@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-
 DEFAULT_COURT_MODEL = Path("models/court_best.pt")
 DEFAULT_OBJECT_MODEL = Path("models/ball,person,paddle.pt")
 DEFAULT_VIDEO_PATH = Path("data/test.mp4")

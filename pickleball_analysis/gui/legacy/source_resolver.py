@@ -6,7 +6,7 @@ from pathlib import Path
 
 import cv2
 
-from ..types import ResolvedSource, SourceSpec
+from .types import ResolvedSource, SourceSpec
 
 
 class SourceResolver:

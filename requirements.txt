@@ -1,6 +1,2 @@
-ultralytics
-customtkinter
-numpy
-opencv-python
-pillow
-yt-dlp
+# Dependencies live in pyproject.toml. This file installs the package with all extras.
+-e .[dev,gui]

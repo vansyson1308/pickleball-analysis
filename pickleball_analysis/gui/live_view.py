@@ -1,18 +1,19 @@
 from __future__ import annotations
 
 import tkinter as tk
+
 import customtkinter as ctk
 import cv2
 from PIL import Image, ImageTk
 
-from ..types import AnalysisEvent
+from .legacy.types import AnalysisEvent
 
-_BG      = "#1e1e2e"
-_TEXT    = "#cdd6f4"
+_BG = "#1e1e2e"
+_TEXT = "#cdd6f4"
 _SUBTEXT = "#a6adc8"
-_GREEN   = "#a6e3a1"
-_YELLOW  = "#f9e2af"
-_BLUE    = "#89b4fa"
+_GREEN = "#a6e3a1"
+_YELLOW = "#f9e2af"
+_BLUE = "#89b4fa"
 _SURFACE = "#313244"
 
 
@@ -29,12 +30,18 @@ class LiveView(ctk.CTkFrame):
         header.pack_propagate(False)
 
         self.status_var = tk.StringVar(value="Load models and select a source.")
-        self.fps_var    = tk.StringVar(value="")
-        self.prog_var   = tk.StringVar(value="")
+        self.fps_var = tk.StringVar(value="")
+        self.prog_var = tk.StringVar(value="")
 
-        ctk.CTkLabel(header, textvariable=self.status_var, text_color=_YELLOW, font=ctk.CTkFont(size=12, weight="bold")).pack(side="left", padx=10)
-        ctk.CTkLabel(header, textvariable=self.fps_var,    text_color=_GREEN,  font=ctk.CTkFont(size=12, weight="bold")).pack(side="right", padx=10)
-        ctk.CTkLabel(header, textvariable=self.prog_var,   text_color=_SUBTEXT, font=ctk.CTkFont(size=11)).pack(side="right", padx=10)
+        ctk.CTkLabel(
+            header, textvariable=self.status_var, text_color=_YELLOW, font=ctk.CTkFont(size=12, weight="bold")
+        ).pack(side="left", padx=10)
+        ctk.CTkLabel(
+            header, textvariable=self.fps_var, text_color=_GREEN, font=ctk.CTkFont(size=12, weight="bold")
+        ).pack(side="right", padx=10)
+        ctk.CTkLabel(header, textvariable=self.prog_var, text_color=_SUBTEXT, font=ctk.CTkFont(size=11)).pack(
+            side="right", padx=10
+        )
 
         # ── Video canvas — fills EVERYTHING ───────────────────────────
         self.canvas = tk.Canvas(self, bg=_BG, highlightthickness=0, cursor="crosshair")

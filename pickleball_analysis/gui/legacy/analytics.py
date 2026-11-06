@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..types import AnalysisEvent, SessionSummary
+from .types import AnalysisEvent, SessionSummary
 
 
 @dataclass(slots=True)
@@ -27,6 +27,8 @@ class AnalyticsState:
     _far_prev: tuple[float, float] | None = None
     _near_prev: tuple[float, float] | None = None
     _ball_prev_pt: tuple[float, float] | None = None
+    _ball_last_frame: int | None = None
+    rally_dead_s: float = 2.0
     far_distance: float = 0.0
     near_distance: float = 0.0
     far_heatmap: np.ndarray | None = None
@@ -46,8 +48,12 @@ class AnalyticsState:
             return
         y_pos = float(point[1])
         side = "far" if y_pos < net_y else "near"
+        # Upstream #4: `rally_count = max(1, ...)` never exceeded 1. A new rally starts after a dead-ball gap.
+        dead_frames = int(self.rally_dead_s * max(1e-6, self.fps))
+        if self._ball_last_frame is None or frame_index - self._ball_last_frame > dead_frames:
+            self.rally_count += 1
+        self._ball_last_frame = frame_index
         if self._ball_prev_side and side != self._ball_prev_side:
-            self.rally_count = max(1, self.rally_count)
             self.shot_count += 1
             self.ball_crossings += 1
             self.events.append(
@@ -66,11 +72,8 @@ class AnalyticsState:
         self._ball_dir_prev = ball_direction
         self._ball_prev_side = side
         self._ball_prev_y = y_pos
-        if self._ball_prev_pt is not None:
-            distance = math.hypot(point[0] - self._ball_prev_pt[0], point[1] - self._ball_prev_pt[1])
-            speed = self._px_to_ft(distance) * self.fps
-            self.ball_speed = 0.7 * self.ball_speed + 0.3 * speed
-            self.ball_peak_speed = max(self.ball_peak_speed, speed)
+        # Upstream #1: ball speed was computed by projecting the airborne ball through the ground homography
+        # (e.g. 494.7 ft/s). Ball speed now comes only from the 3-D physics fit (pba analyze, M3); 0 = n/a here.
         self._ball_prev_pt = (float(point[0]), float(point[1]))
 
     def update_player(

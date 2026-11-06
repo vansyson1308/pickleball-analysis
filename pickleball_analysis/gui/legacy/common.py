@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 
 import numpy as np
 
-from ..constants import DEFAULT_COURT_MODEL, ROLE_ALIASES
+from .constants import DEFAULT_COURT_MODEL, ROLE_ALIASES
 
 
 def to_numpy(value: object) -> np.ndarray:
