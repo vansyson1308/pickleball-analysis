@@ -8,8 +8,9 @@ Pipeline (offline, the whole stream is known):
    motion + appearance; teams and A1/A2/B1/B2 naming; links made without appearance after a long gap are reported.
 4. Output (`build_players_table`): per identity, segments split at long un-bridged gaps or after `jump_frames`
    consecutive observations fail the Kalman innovation gate (isolated failures are dropped as outliers); every frame
-   of a segment is RTS-smoothed; `speed` = |v| of the smoothed state (distance = Σ speed·dt) and is never above
-   `max_speed_mps`; `interpolated` = no detection that frame; ≤ 2 rows per side per frame.
+   of a segment is RTS-smoothed; `speed` = |v| of the smoothed state and is never above `max_speed_mps` (metrics
+   compute distance from the smoothed position steps); `interpolated` = no detection that frame; rows observed only
+   through a bottom-cut box (feet below the image) carry `conf` x `cut_conf_scale`; ≤ 2 rows per side per frame.
 """
 
 from __future__ import annotations
@@ -24,7 +25,14 @@ from ..config import Config
 from ..geometry import NET_Y_M
 from ..io.tables import conform
 from . import kalman as kf
-from .candidates import Candidate, filter_candidates, foot_observations, ground_covariances, in_play_area
+from .candidates import (
+    Candidate,
+    filter_candidates,
+    foot_observations,
+    ground_covariances,
+    in_play_area,
+    refine_cut_depths,
+)
 from .interp import interpolate_gaps
 from .roster import (
     Identity,
@@ -89,6 +97,7 @@ class PlayerTracker:
     boxes: dict[int, np.ndarray] = field(default_factory=dict)  # frame -> (n, 4) person boxes (occluders)
     inputs: list[tuple[int, float, list[Candidate]]] = field(default_factory=list)
     noise_scale: float = 1.0  # variance scale applied to the candidates' ground covariances (adaptive noise)
+    _finished: bool = False
 
     def __post_init__(self) -> None:
         self.builder = TrackletBuilder(self.cfg)
@@ -107,18 +116,25 @@ class PlayerTracker:
             self.boxes[int(frame)] = np.array([[b.x1, b.y1, b.x2, b.y2] for b in persons], dtype=float)
 
     def finish(self, ref_frames: Sequence[int] = (), rallies: Sequence[tuple[float, float]] = ()) -> None:
-        """Link tracklets into named identities; `rallies` = (t_start, t_end) intervals (evidence of play)."""
+        """Link tracklets into named identities; `rallies` = (t_start, t_end) intervals (evidence of play).
+        Idempotent: a second call keeps the result of the first."""
+        if self._finished:
+            return
+        self._finished = True
         self._adapt_noise()
         self.tracklets = self.builder.finish()
         prm = LinkParams.from_config(self.cfg, self.mode)
         self.identities = link_identities(self.tracklets, prm, rallies)
+        for idn in self.identities:
+            refine_cut_depths(idn.tracklets, self.cfg.players)
         assign_teams(self.identities, prm.per_side, sorted(self.frames), ref_frames)
 
     def _adapt_noise(self) -> None:
         """If the foot points are noisier than `meas_sigma_px` (`tracklets.foot_noise_px` larger by more than
-        `noise_adapt_ratio`), every candidate covariance is scaled by the variance ratio (<= `noise_adapt_max`) and
-        stage 1 re-runs once: a noisier detector / footage keeps its tracklets and gets correspondingly smoother
-        output instead of breaking up. Never scaled down (the configured noise is a floor)."""
+        `noise_adapt_ratio`), the pixel-noise part of every candidate covariance is rebuilt for the measured sigma
+        (variance ratio <= `noise_adapt_max`; floor and cut-ray terms unchanged) and stage 1 re-runs once: a noisier
+        detector / footage keeps its tracklets and gets correspondingly smoother output instead of breaking up.
+        Never scaled down (the configured noise is a floor)."""
         pc = self.cfg.players
         sigma = foot_noise_px(self.builder.current(), int(pc.noise_adapt_min_samples))
         if sigma is None or sigma <= float(pc.noise_adapt_ratio) * float(pc.meas_sigma_px):
@@ -127,7 +143,10 @@ class PlayerTracker:
         self.builder = TrackletBuilder(self.cfg)
         for frame, t, cands in self.inputs:
             for c in cands:
-                if c.cov is not None:
+                if c.cov is not None and c.cov_px is not None:
+                    c.cov = c.cov + (self.noise_scale - 1.0) * c.cov_px
+                    c.cov_px = self.noise_scale * c.cov_px
+                elif c.cov is not None:
                     c.cov = c.cov * self.noise_scale
             self.builder.update(frame, t, cands)
 
@@ -148,6 +167,7 @@ class PlayerTracker:
         return sorted(out, key=lambda w: (w["frame_end"], w["player_id"]))
 
     def observations(self) -> list[Observation]:
+        cut_scale = float(self.cfg.players.cut_conf_scale)
         out = []
         for idn in self.identities:
             if idn.player_id is None:
@@ -156,9 +176,8 @@ class PlayerTracker:
                 for k in range(len(tr)):
                     u, v = tr.uv[k]
                     x, y = tr.xy[k]
-                    out.append(
-                        Observation(tr.frames[k], tr.times[k], idn.player_id, 0, u, v, x, y, tr.conf[k], tr.cov[k])
-                    )
+                    conf = tr.conf[k] * (cut_scale if tr.cuts[k] else 1.0)
+                    out.append(Observation(tr.frames[k], tr.times[k], idn.player_id, 0, u, v, x, y, conf, tr.cov[k]))
         return out
 
     def to_frame(self, ref_frames: Sequence[int] = ()) -> pd.DataFrame:

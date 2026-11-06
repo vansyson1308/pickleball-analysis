@@ -20,7 +20,7 @@ from .appearance import hellinger
 from .candidates import Candidate
 
 BIG = 1e9
-_SAMPLE_FIELDS = ("frames", "times", "xy", "uv", "conf", "cov", "apps", "cuts")
+_SAMPLE_FIELDS = ("frames", "times", "xy", "uv", "conf", "cov", "apps", "cuts", "widths", "depths", "rays", "covpx")
 
 
 @dataclass(eq=False)
@@ -37,6 +37,10 @@ class Tracklet:
     cov: list[np.ndarray] = field(default_factory=list)
     apps: list = field(default_factory=list)  # per-sample appearance descriptor or None
     cuts: list = field(default_factory=list)  # per-sample cut flag (feet below the image)
+    widths: list = field(default_factory=list)  # per-sample box width (px)
+    depths: list = field(default_factory=list)  # per-sample camera depth of visible feet (NaN otherwise)
+    rays: list = field(default_factory=list)  # per-sample CutRay of cut boxes (3-D camera) or None
+    covpx: list = field(default_factory=list)  # per-sample pixel-noise part of the covariance (or None)
     app_sum: np.ndarray | None = None
     app_n: int = 0
     n_cut: int = 0
@@ -51,6 +55,10 @@ class Tracklet:
         self.conf.append(c.conf)
         self.cov.append(r)
         self.cuts.append(bool(c.cut))
+        self.widths.append(c.width)
+        self.depths.append(c.depth)
+        self.rays.append(c.ray)
+        self.covpx.append(c.cov_px)
         self.apps.append(c.app)
         self.n_cut += int(c.cut)
         self.last_t = float(t)
@@ -203,8 +211,8 @@ class TrackletBuilder:
         for j, c in enumerate(cands):
             if j in matched:
                 continue
-            if any(np.hypot(c.x - x, c.y - y) < self.gate_noise for x, y in taken):
-                continue  # second box on an already tracked person
+            if not c.can_start or any(np.hypot(c.x - x, c.y - y) < self.gate_noise for x, y in taken):
+                continue  # may only continue a tracklet (cut box, no 3-D camera) / second box on a tracked person
             s, p = kf.initial_state(np.array([c.x, c.y]), rs[j], self.speed_sigma)
             tr = Tracklet(next(self._ids), s, p, t)
             tr.add(frame, t, c, rs[j])

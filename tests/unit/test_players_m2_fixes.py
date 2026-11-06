@@ -144,6 +144,10 @@ def _tracklet(tid: int, frames: range, xy=(2.0, 2.0)) -> Tracklet:
         tr.cov.append(np.eye(2) * 0.01)
         tr.apps.append(None)
         tr.cuts.append(False)
+        tr.widths.append(float("nan"))
+        tr.depths.append(float("nan"))
+        tr.rays.append(None)
+        tr.covpx.append(None)
     return tr
 
 

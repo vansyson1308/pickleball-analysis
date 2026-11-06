@@ -103,6 +103,9 @@ players:
   cut_person_height_m: [1.35, 2.05]   # plausible head height (crouching ... tall)
   cut_head_tol_px: 6.0         # tolerance on the head row (box noise); boxes whose top is within cut_border_px of
                                # the image top have no head row: the head must then be above the image
+  cut_width_min_samples: 15    # depth of a cut box from its width: width x depth learned per identity from >= this
+  cut_width_rel_sigma: 0.15    # many visible-feet frames; relative depth uncertainty of the width estimate
+  cut_conf_scale: 0.5          # output conf of rows observed only through a cut box = detection conf x this
   cut_offset_m: 0.4            # prior: feet this far below the frame (towards the camera; nearest head-consistent
   cut_sigma_m: 0.6             # position is used) with this uncertainty along the ray (also the homography fallback)
   # constant-velocity Kalman / RTS (world metres)
@@ -124,7 +127,6 @@ players:
   min_tracklet_obs: 3           # shorter tracklets are ignored (false positives)
   create_min_s: 0.8             # a new identity needs a tracklet at least this long ...
   create_min_inside_frac: 0.6   # ... with this fraction of samples inside the playing area
-  create_max_cut_frac: 0.5      # tracklets with more cut-box samples than this rank after visible-feet ones
   play_area_side_m: 0.6         # playing area = court + this beyond the sidelines (+ margin_back_m behind baselines)
   inside_window_s: 5.0          # tracklet evidence is measured over its first seconds
   duplicate_dist_m: 0.35        # a tracklet within this of an identity ...
@@ -140,6 +142,13 @@ players:
   evidence_static_motion: 0.3
   revalidate_gap_s: 1.0
   revalidate_margin: 0.5
+  identity_min_play: 0.5        # an identity whose best tracklet has lines + motion + rally below this is no player
+  identity_validate_rounds: 2   # ... it is dissolved and the roster rebuilt without it (at most this many times)
+  entry_outside_s: 2.0          # a tracklet is cut where the person enters the playing area after >= this outside ...
+  entry_inside_s: 1.0           # ... and stays inside >= this (judged on its own: eligible as soon as he plays);
+  entry_frac: 0.8               # "outside" / "inside" over those windows = at least this fraction of samples
+  entry_min_seen: 5             # samples with visible feet needed in each window (cut-box pseudo feet do not vote)
+  rank_cut_frac: 0.5            # roster ranking tie-break (equal evidence): more cut-box samples than this rank last
   # linking
   link_walk_speed_mps: 2.5      # expected displacement per second of gap (normalises the motion cost)
   link_sigma_k: 2.0             # motion cost normaliser: + this many foot-point sigmas

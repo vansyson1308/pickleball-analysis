@@ -21,6 +21,7 @@ A1/B1 = the player in the right-hand court from that team's view facing the net 
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import combinations
@@ -69,6 +70,10 @@ class Identity:
             trim[0].restore(trim[1])
         self.warnings = [w for w in self.warnings if w["tid"] != tr.tid]
         return tr
+
+    def unlink_all(self) -> None:
+        while self.tracklets:
+            self.pop()
 
     @property
     def last(self) -> Tracklet:
@@ -125,7 +130,6 @@ class LinkParams:
     min_obs: int
     create_min_s: float
     create_inside_frac: float
-    create_max_cut_frac: float
     play_side_m: float
     play_back_m: float
     inside_window_s: float
@@ -138,6 +142,13 @@ class LinkParams:
     static_motion: float
     revalidate_gap_s: float
     revalidate_margin: float
+    identity_min_play: float
+    validate_rounds: int
+    entry_outside_s: float
+    entry_inside_s: float
+    entry_frac: float
+    entry_min_seen: int
+    rank_cut_frac: float
     per_side: int
     n_ids: int
 
@@ -168,7 +179,6 @@ class LinkParams:
             min_obs=int(pc.min_tracklet_obs),
             create_min_s=float(pc.create_min_s),
             create_inside_frac=float(pc.create_min_inside_frac),
-            create_max_cut_frac=float(pc.create_max_cut_frac),
             play_side_m=float(pc.play_area_side_m),
             play_back_m=float(pc.margin_back_m),
             inside_window_s=float(pc.inside_window_s),
@@ -181,6 +191,13 @@ class LinkParams:
             static_motion=float(pc.evidence_static_motion),
             revalidate_gap_s=float(pc.revalidate_gap_s),
             revalidate_margin=float(pc.revalidate_margin),
+            identity_min_play=float(pc.identity_min_play),
+            validate_rounds=int(pc.identity_validate_rounds),
+            entry_outside_s=float(pc.entry_outside_s),
+            entry_inside_s=float(pc.entry_inside_s),
+            entry_frac=float(pc.entry_frac),
+            entry_min_seen=int(pc.entry_min_seen),
+            rank_cut_frac=float(pc.rank_cut_frac),
             per_side=per_side,
             n_ids=2 * per_side,
         )
@@ -323,6 +340,49 @@ class _Pool:
         return float(sum(self.parts[tid].values())) if tid in self.parts else 0.0
 
 
+def _max_tid(tracklets: list[Tracklet]) -> int:
+    return max((tr.tid for tr in tracklets), default=0)
+
+
+def split_on_entry(tracklets: list[Tracklet], prm: LinkParams, ids) -> list[Tracklet]:
+    """Cut a tracklet where the person enters the playing area after waiting outside it: at a sample that is inside
+    while >= `entry_frac` of the preceding `entry_outside_s` was outside and >= `entry_frac` of the following
+    `entry_inside_s` is inside (tolerates foot-point flicker at the boundary; cut-box pseudo feet do not vote). The part inside is judged on its own (a
+    player who waits beside the court and walks in gets an identity as soon as he plays); continuity re-links the
+    parts when appropriate."""
+    out = []
+    for tr in tracklets:
+        inside = in_play_area(np.asarray(tr.xy, dtype=float), prm.play_side_m, prm.play_back_m).astype(float)
+        seen = ~np.asarray(tr.cuts, dtype=bool)  # cut-box samples are pseudo feet: they do not vote ...
+        if not seen.any():
+            seen[:] = True  # ... unless there is nothing else
+        t = np.asarray(tr.times)
+        c_in = np.r_[0.0, np.cumsum(inside * seen)]
+        c_n = np.r_[0.0, np.cumsum(seen)]
+        cuts: list[int] = []
+        k = 1
+        while k < len(tr):
+            if inside[k] and seen[k] and t[k] - t[0] >= prm.entry_outside_s:
+                a = int(np.searchsorted(t, t[k] - prm.entry_outside_s))
+                b = int(np.searchsorted(t, t[k] + prm.entry_inside_s, side="right"))
+                n_out, n_in = c_n[k] - c_n[a], c_n[b] - c_n[k]
+                if min(n_out, n_in) < prm.entry_min_seen:
+                    k += 1
+                    continue  # not enough visible feet to tell
+                out_frac = 1.0 - (c_in[k] - c_in[a]) / n_out
+                in_frac = (c_in[b] - c_in[k]) / n_in
+                if out_frac >= prm.entry_frac and in_frac >= prm.entry_frac and t[b - 1] - t[k] >= prm.entry_inside_s:
+                    cuts.append(k)
+                    k = b
+                    continue
+            k += 1
+        pieces = [tr]
+        for c in sorted(cuts, reverse=True):
+            pieces.insert(1, tr.split_at(c, next(ids)))
+        out.extend(pieces)
+    return out
+
+
 class RosterBuilder:
     def __init__(self, prm: LinkParams, rallies: Sequence[tuple[float, float]] = ()) -> None:
         self.prm = prm
@@ -331,25 +391,58 @@ class RosterBuilder:
 
     # -------------------------------------------------------------- main loop
     def run(self, tracklets: list[Tracklet]) -> list[Identity]:
+        """Link, then re-validate: identities without evidence of play are dissolved and the roster is rebuilt
+        without their tracklets (their slots go to the players), at most `validate_rounds` times."""
         prm = self.prm
-        items = sorted((tr for tr in tracklets if len(tr) >= prm.min_obs), key=lambda tr: (tr.start_t, tr.tid))
+        items = split_on_entry(
+            [tr for tr in tracklets if len(tr) >= prm.min_obs], prm, itertools.count(_max_tid(tracklets) + 1)
+        )
+        items = sorted(items, key=lambda tr: (tr.start_t, tr.tid))
+        excluded: set[int] = set()
+        for _ in range(prm.validate_rounds + 1):
+            for idn in self.idents:  # undo the previous round (restores trimmed tails)
+                idn.unlink_all()
+            self.idents = []
+            pool = self._build(items, excluded)
+            bad = [idn for idn in self.idents if self._play(idn, pool) < prm.identity_min_play]
+            if not bad:
+                break
+            for idn in bad:
+                excluded.update(tr.tid for tr in idn.tracklets)
+        self.idents = [idn for idn in self.idents if self._play(idn, pool) >= prm.identity_min_play]
+        for k, idn in enumerate(self.idents):
+            idn.idx = k
+        return self.idents
+
+    def _build(self, items: list[Tracklet], excluded: set[int]) -> _Pool:
+        prm = self.prm
+        use = [tr for tr in items if tr.tid not in excluded]
         pool = _Pool(
-            items,
-            {tr.tid: inside_frac(tr, prm) for tr in items},
-            {tr.tid: evidence_parts(tr, prm, self.rallies) for tr in items},
+            use,
+            {tr.tid: inside_frac(tr, prm) for tr in use},
+            {tr.tid: evidence_parts(tr, prm, self.rallies) for tr in use},
         )
         i = 0
-        while i < len(items):
+        while i < len(use):
             j = i
-            while j < len(items) and items[j].start_t <= items[i].start_t + prm.batch_s:
+            while j < len(use) and use[j].start_t <= use[i].start_t + prm.batch_s:
                 j += 1
-            batch = items[i:j]
+            batch = use[i:j]
             assigned = self._link_batch(batch, pool) if self.idents else set()
             self._create(batch, assigned, pool, j)
             pool.decided.update(tr.tid for tr in batch)
             i = j
         self._revalidate(pool)
-        return self.idents
+        return pool
+
+    def _play(self, idn: Identity, pool: _Pool) -> float:
+        """Evidence of play of an identity: the best (lines + motion + rally) over its tracklets."""
+        best = 0.0
+        for tr in idn.tracklets:
+            p = pool.parts.get(tr.tid)
+            if p is not None:
+                best = max(best, p["lines"] + p["motion"] + p["rally"])
+        return best
 
     def _add(self, ident: Identity, tr: Tracklet) -> None:
         ident.add(tr, unverified=unverified(ident, tr, self.prm))
@@ -398,8 +491,9 @@ class RosterBuilder:
         return tr.duration >= prm.create_min_s and pool.inside[tr.tid] >= prm.create_inside_frac
 
     def _rank_key(self, tr: Tracklet, pool: _Pool) -> tuple:
-        cut_heavy = tr.n_cut > self.prm.create_max_cut_frac * len(tr)
-        return (cut_heavy, -pool.ev(tr.tid), -tr.duration, tr.tid)
+        """Evidence of play first; at equal evidence visible feet beat a mostly cut-box tracklet, then duration."""
+        cut_frac = tr.n_cut / max(len(tr), 1)
+        return (-round(pool.ev(tr.tid), 6), cut_frac > self.prm.rank_cut_frac, -tr.duration, tr.tid)
 
     def _free_slots(self, side: str, t: float) -> int:
         return self.prm.per_side - sum(_side(idn.position_at(t)[1]) == side for idn in self.idents)
@@ -422,8 +516,9 @@ class RosterBuilder:
             self.idents.append(idn)
 
     def _rivals_ahead(self, tr: Tracklet, pool: _Pool, side: str, rejected: set[int]) -> int:
-        """Undecided candidates on the same side that are concurrent with `tr`, start within `roster_defer_s` of it
-        and rank higher (a later continuation of the same person does not overlap it and is no rival)."""
+        """Undecided candidates on the same side that are concurrent with `tr`, start within `roster_defer_s` of it,
+        rank higher and cannot continue an existing identity (a later continuation of the same person does not overlap
+        it and is no rival either)."""
         key = self._rank_key(tr, pool)
         linked = {t.tid for idn in self.idents for t in idn.tracklets}
         n = 0
@@ -434,8 +529,11 @@ class RosterBuilder:
                 continue
             if o.start_t > tr.end_t or o.end_t < tr.start_t or not self._eligible(o, pool):
                 continue
-            if _side(o.xy[0][1]) == side and self._rank_key(o, pool) < key:
-                n += 1
+            if _side(o.xy[0][1]) != side or self._rank_key(o, pool) >= key:
+                continue
+            if any(link_cost(idn, o, self.prm, pool.inside[o.tid]) < BIG for idn in self.idents):
+                continue  # a continuation of an existing identity does not need a free slot
+            n += 1
         return n
 
     # -------------------------------------------------------------- re-validation
@@ -459,10 +557,14 @@ class RosterBuilder:
                 weak = ev_head < prm.evidence_min or weaker
                 if not weak:
                     break
+                trim = idn._trims[k + 1]
+                if trim is not None:  # the head is unlinked: give it back the tail the next episode trimmed
+                    trim[0].restore(trim[1])
                 idn.tracklets = rest
                 idn._trims = idn._trims[k + 1 :]
                 idn._trims[0] = None
-                idn.warnings = [w for w in idn.warnings if w["tid"] not in {t.tid for t in rest[:1]}]
+                dropped = {t.tid for t in head} | {rest[0].tid}
+                idn.warnings = [w for w in idn.warnings if w["tid"] not in dropped]
 
     def _first_episode_end(self, idn: Identity) -> int | None:
         for k in range(len(idn.tracklets) - 1):

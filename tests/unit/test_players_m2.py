@@ -208,7 +208,9 @@ def test_cut_box_becomes_pseudo_foot_towards_the_camera() -> None:
 
     pc = load_config().players
     boxes = [Box(100, 300, 160, 719.5, 0.9), Box(300, 300, 360, 600, 0.9), Box(0, 300, 40, 600, 0.9)]
-    uv, xy, cov, cut = foot_observations(boxes, _Plane(), (1280, 720), pc)
+    fo = foot_observations(boxes, _Plane(), (1280, 720), pc)
+    xy, cov, cut = fo.xy, fo.cov, fo.cut
+    assert fo.can_start.tolist() == [False, True, True]  # no 3-D camera: a cut box may only continue a tracklet
     assert cut.tolist() == [True, False, False]
     assert xy[0][1] == pytest.approx(0.01 - pc.cut_offset_m)  # bottom edge moved towards the camera
     assert cov[0][1, 1] > pc.cut_sigma_m**2 and cov[0][0, 0] < 0.01  # vague in depth, sharp sideways

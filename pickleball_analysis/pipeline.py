@@ -19,7 +19,8 @@ from .events.rally import rallies_from_ball, rally_end_events
 from .io.tables import empty_table
 from .metrics import compute_metrics
 from .track.ball import track_ball_2d
-from .track.players import PlayerTracker, filter_candidates, foot_observations
+from .track.candidates import make_candidates
+from .track.players import PlayerTracker
 from .types import FrameDetections, MatchData, MatchMeta
 
 log = logging.getLogger(__name__)
@@ -79,14 +80,7 @@ def analyze_detections(
 
 def player_candidates(fd: FrameDetections, ground, image_size: tuple[int, int], cfg: Config) -> list:
     """Player candidates of one frame: foot points through the camera (cut boxes as pseudo feet), court + margins."""
-    if ground is None or not fd.persons:
-        return []
-    pc = cfg.players
-    uv, xy, covs, cut = foot_observations(fd.persons, ground, image_size, pc)
-    apps = None
-    if fd.appearance is not None:
-        apps = [fd.appearance[i] if i < len(fd.appearance) else None for i in range(len(fd.persons))]
-    return filter_candidates(uv, xy, [b.conf for b in fd.persons], pc.margin_side_m, pc.margin_back_m, covs, apps, cut)
+    return make_candidates(fd.persons, ground, image_size, cfg.players, fd.appearance)
 
 
 def track_players(frames, timeline, image_size, cfg: Config, meta: MatchMeta, rallies, fps: float):
