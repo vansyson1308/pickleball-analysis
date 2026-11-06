@@ -267,3 +267,57 @@ def test_frame_stride_still_creates_identities() -> None:
             fd.persons = fd.persons[:-1]  # every other processed frame one player is missed
     pl = _analyze(stream).players
     assert set(pl["player_id"]) == {"A1", "A2", "B1", "B2"}
+
+
+def _colour(k: int) -> np.ndarray:
+    a = np.zeros(DIM)
+    a[k] = 1.0
+    return a
+
+
+def test_tracklet_split_where_appearance_changes() -> None:
+    """Stage 1 swapped people (same place, different shirt from frame 60): the tracklet is cut there."""
+    import itertools
+
+    from pickleball_analysis.track.players import split_on_appearance_change
+
+    n = 120
+    tls, _ = _run_builder({"p": _static(2.0, 2.0, n)}, n, apps={"p": _colour(0)})
+    tr = tls[0]
+    tr.apps = [_colour(0) if k < 60 else _colour(10) for k in range(len(tr))]
+    pieces = split_on_appearance_change(tr, 20, 0.45, itertools.count(100))
+    assert [p.frames[0] for p in pieces] == [0, 60]
+    assert pieces[0].appearance[0] == pytest.approx(1.0) and pieces[1].appearance[10] == pytest.approx(1.0)
+    same, _ = _run_builder({"p": _static(2.0, 2.0, n)}, n, apps={"p": _colour(0)})
+    assert len(split_on_appearance_change(same[0], 20, 0.45, itertools.count(100))) == 1
+
+
+def test_no_net_crossing_link_without_a_break_and_a_close_match() -> None:
+    """A far player vanishes and a similar-looking near tracklet appears 2 s later: not the same person."""
+    n = 150
+    look = _colour(3)
+    far = _static(2.0, 11.0, 60) + [None] * 90
+    near_new = [None] * 120 + _static(2.0, 4.0, 30)
+    tracks = {"far": far, "near_new": near_new, "n1": _static(1.5, 2.0, n), "n2": _static(4.5, 2.0, n)}
+    apps = {"far": look, "near_new": look, "n1": _colour(20), "n2": _colour(30)}
+    tls, prm = _run_builder(tracks, n, apps=apps)
+    idents = link_identities(tls, prm)
+    far_id = [idn for idn in idents if idn.tracklets[0].xy[0][1] > NET_Y_M][0]
+    assert len(far_id.tracklets) == 1  # gap 2 s < link_side_change_gap_s: never crosses the net
+
+
+def test_long_continuation_preempts_a_short_fragment() -> None:
+    """A 0.5-s fragment grabs the identity first; the long continuation starting during it (in a later assignment
+    window) takes the identity over and the fragment is unlinked."""
+    n = 150
+    look = _colour(5)
+    first = _static(3.0, 11.0, 30) + [None] * 120
+    frag = [None] * 60 + [(3.0, 16.5)] * 15 + [None] * 75  # reachable from "first", not from "cont"
+    cont = [None] * 72 + _static(3.1, 11.2, 78)
+    tracks = {"first": first, "frag": frag, "cont": cont, "n1": _static(1.5, 2.0, n), "n2": _static(4.5, 2.0, n)}
+    apps = {"first": look, "frag": None, "cont": look, "n1": _colour(20), "n2": _colour(30)}
+    tls, prm = _run_builder(tracks, n, apps=apps)
+    idents = link_identities(tls, prm)
+    far_id = [idn for idn in idents if idn.tracklets[0].xy[0][1] > NET_Y_M][0]
+    assert far_id.tracklets[-1].frames[-1] == n - 1  # the long continuation is the identity's
+    assert all(t.frames[0] != 60 for t in far_id.tracklets)  # the fragment was unlinked
