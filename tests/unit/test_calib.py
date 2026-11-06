@@ -176,6 +176,16 @@ def test_timeline_weak_court_suggests_manual_calibration(caplog: pytest.LogCaptu
     assert "pba calibrate" in caplog.text
 
 
+def test_timeline_warns_when_no_lock_and_cameras_disagree(caplog: pytest.LogCaptureFixture) -> None:
+    cams = [make_cam(pos=(3.0 + 0.3 * i, -5.0 - 0.5 * i, 4.0), focal=900.0 + 120 * i) for i in range(5)]
+    frames = [FrameDetections(30 * i, float(i), kps_of(c, 0.3, i), [], [], []) for i, c in enumerate(cams)]
+    with caplog.at_level(logging.WARNING):
+        tl = build_timeline(frames, IMAGE_SIZE, load_config())
+    s = tl.summary()
+    assert s["locked"] is False and s["n_unlocked_samples"] == 5
+    assert any("pba calibrate" in w for w in s["warnings"]) and "no static-camera lock" in caplog.text
+
+
 def test_analyze_detections_with_manual_camera() -> None:
     cam = make_cam()
     P = cam.K @ np.c_[cam.R, cam.t]

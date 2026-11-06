@@ -77,8 +77,13 @@ class CalibrationTimeline:
         self.n_weak = 0
         self.n_recalibrations = 0
         self.manual: Camera | None = None
+        self.warnings: list[str] = []
         self._frames: list[int] = []
         self._mappers: list[Any] = []
+
+    def warn(self, msg: str) -> None:
+        self.warnings.append(msg)
+        log.warning(msg)
 
     # ---------------------------------------------------------------- lookup
     def _index(self) -> None:
@@ -139,6 +144,7 @@ class CalibrationTimeline:
             "focal_median_px": float(np.median(own_f)) if own_f else None,
             "label_modes": dict(Counter(s.label_mode for s in self.samples)),
             "camera_center_m": cam.center.tolist() if cam is not None else None,
+            "warnings": list(self.warnings),
         }
         if self.manual is not None:
             out["manual_residual_px"] = self.manual.info.get("mean_err_px")
@@ -253,7 +259,10 @@ def build_timeline(
         tl.samples.append(Sample(int(fd.frame), float(fd.t), relabel(k, mode), mode, n))
     if tl.n_court_frames and tl.n_weak > 0 and manual is None:
         msg = SUGGEST_MANUAL.format(min_kps=int(cc.min_kps), n=tl.n_weak, m=tl.n_court_frames)
-        (log.warning if tl.n_weak * 2 >= tl.n_court_frames else log.info)(msg)
+        if tl.n_weak * 2 >= tl.n_court_frames:
+            tl.warn(msg)
+        else:
+            log.info(msg)
     if manual is not None:
         tl.manual = manual
         for s in tl.samples:
@@ -266,8 +275,24 @@ def build_timeline(
         _own_camera(s, size, cfg)
     _walk(tl, size, cfg)
     _finalise(tl, size, cfg)
+    _check_unstable(tl, cfg)
     tl._index()
     return tl
+
+
+def _check_unstable(tl: CalibrationTimeline, cfg: Config) -> None:
+    """No static lock although there were enough good samples: either the camera moves (broadcast) or the court
+    model's keypoints are wrong but self-consistent (e.g. a low club camera). Tell the user how to fix the latter."""
+    ok = [s for s in tl.samples if s.court_ok and s.own is not None]
+    if tl.segments or len(ok) < int(cfg.calib.lock_min_samples):
+        return
+    f = np.array([s.own.focal for s in ok])  # type: ignore[union-attr]
+    spread = float((np.percentile(f, 90) - np.percentile(f, 10)) / np.median(f))
+    tl.warn(
+        f"no static-camera lock over {len(ok)} court samples (per-frame focal spread {100 * spread:.0f} %): the "
+        "camera moves, or the court model is unreliable for this view. For a fixed club camera run "
+        "`pba calibrate VIDEO --out calib.json` once and analyse with `pba analyze VIDEO --calib calib.json`"
+    )
 
 
 def _walk(tl: CalibrationTimeline, size: tuple[int, int], cfg: Config) -> None:
