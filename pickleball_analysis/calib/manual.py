@@ -1,7 +1,7 @@
 """Manual (one-time) calibration of a fixed camera from hand-picked image points (`pba calibrate`).
 
-Points are dicts {"name": str, "u": px, "v": px} with a name from `geometry.CALIB_POINTS_WORLD` (14 court keypoints +
-net/post tops), or {"X", "Y", "Z", "u", "v"} for any other known world point (SPEC §3 frame, metres).
+Points are dicts {"name": str, "u": px, "v": px} with a name from `geometry.CALIB_POINTS_WORLD` (14 court keypoints,
+net/post tops, post bases), or {"X", "Y", "Z", "u", "v"} for any other known world point (SPEC §3 frame, metres).
 
 Solve: focal from candidates (Zhang on the ground points when >= 4 of them, plus a log grid) -> PnP (SQPnP) ->
 Huber LM over f, R, t. The principal point is the image centre unless there are >= `calib.manual_pp_min_points`
@@ -118,7 +118,9 @@ def calibrate_from_points(
             "add points across the court and net/post tops"
         )
     elif coplanar:
-        warnings.append("all points on one plane: adding net_top_*/post_top_* points improves the focal estimate")
+        warnings.append(
+            "all points on one plane: adding net_top_*/post_top_* points (off the ground plane) improves the focal estimate"
+        )
     refine_pp = bool(cb.manual_refine_pp) and not coplanar and len(names) >= int(cb.manual_pp_min_points)
     sigma = float(cb.manual_pp_sigma_frac) * max(size) if refine_pp else None
     span = float(max(size))

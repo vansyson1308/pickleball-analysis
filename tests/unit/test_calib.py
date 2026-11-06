@@ -25,7 +25,17 @@ from pickleball_analysis.calib import (
 )
 from pickleball_analysis.calib.solve import homography, kp_mask
 from pickleball_analysis.calib.timeline import build_timeline
-from pickleball_analysis.calib.tool import _draw, _State, solve_points_file
+from pickleball_analysis.calib.tool import (
+    CHROME_PX,
+    FALLBACK_SCREEN,
+    FIT_FRAC,
+    View,
+    _draw,
+    _State,
+    fit_scale,
+    screen_size,
+    solve_points_file,
+)
 from pickleball_analysis.cli import main
 from pickleball_analysis.geometry import CALIB_POINTS_WORLD, COURT_KEYPOINTS_WORLD, COURT_LENGTH_M, COURT_WIDTH_M
 from pickleball_analysis.types import FrameDetections
@@ -299,3 +309,109 @@ def test_interactive_state_logic_headless() -> None:
     assert st.to_img(x, y) == pytest.approx((100.0, 50.0), abs=1.0)
     img = _draw(st)
     assert img.ndim == 3 and img.shape[1] > IMAGE_SIZE[0] * st.scale
+
+
+# ------------------------------------------------------------------ F-M1-1 display fit / mapping, F-M1-2 post bases
+OWN1 = (1276, 718)
+
+
+@pytest.mark.parametrize("screen", [(1920, 1080), (1366, 768), (1280, 720), (3840, 2160)])
+def test_window_fits_screen(screen: tuple[int, int]) -> None:
+    st = _State(np.zeros((OWN1[1], OWN1[0], 3), np.uint8), None, screen)
+    w, h = st.view.out
+    assert w + CHROME_PX[0] <= FIT_FRAC * screen[0] + 1 and h + CHROME_PX[1] <= FIT_FRAC * screen[1] + 1
+    assert st.view.base <= 1.0
+    if screen == (3840, 2160):
+        assert st.view.base == 1.0  # never upscaled
+    assert fit_scale((100, 100), screen) == 1.0
+
+
+def test_view_mapping_roundtrip_and_zoom_anchor() -> None:
+    v = View(OWN1, 191, 0.78)
+    uv = np.array([[0.0, 0.0], [-74.4, 668.7], [1275.0, 717.0], [637.3, 395.1]])
+    for _ in range(2):
+        d = v.to_display(uv)
+        assert np.allclose([v.to_native(*p) for p in d], uv, atol=1e-9)
+        v.zoom_at(500.0, 400.0, 3.0)
+    assert v.zoom == pytest.approx(9.0)
+    v2 = View(OWN1, 191, 0.78)
+    before = v2.to_native(321.0, 654.0)
+    v2.zoom_at(321.0, 654.0, 4.0)
+    assert v2.to_native(321.0, 654.0) == pytest.approx(before, abs=1e-9)  # point under the cursor stays put
+    v2.zoom_at(321.0, 654.0, 0.01)
+    assert v2.zoom == 1.0 and np.allclose(v2.origin, 0.0)  # clamped back to the full view
+
+
+def test_view_clamps_inside_canvas() -> None:
+    v = View(OWN1, 191, 0.78)
+    v.zoom_at(0.0, 0.0, 5.0)
+    v.pan(-1e6, -1e6)
+    assert np.allclose(v.origin, 0.0)
+    v.pan(1e6, 1e6)
+    far = v.to_native(*v.out)
+    assert far == pytest.approx((OWN1[0] + 191, OWN1[1] + 191), abs=1e-6)  # bottom-right canvas corner
+
+
+def test_render_pixel_matches_mapping() -> None:
+    frame = np.zeros((OWN1[1], OWN1[0], 3), np.uint8)
+    u0, v0 = 900, 650  # near the bottom of the frame (near baseline area)
+    frame[v0, u0] = 255
+    st = _State(frame, None, (1920, 1080))
+    for zoom in (1.0, 4.0):
+        if zoom > 1:
+            x, y = st.to_view(np.array([[u0, v0]]))[0]
+            st.view.zoom_at(x, y, zoom)
+        img = st.view.render(st.canvas)
+        assert img.shape[:2] == (st.view.out[1], st.view.out[0])
+        x, y = st.to_view(np.array([[u0, v0]]))[0]
+        assert img[int(round(y)), int(round(x))].max() > 0
+    # sub-pixel clicks when zoomed: one display px = 1 / (base * zoom) native px
+    a, b = st.to_img(100.0, 100.0), st.to_img(101.0, 100.0)
+    assert b[0] - a[0] == pytest.approx(1.0 / st.scale) and 1.0 / st.scale < 0.5
+
+
+def test_click_mapping_places_native_points_and_keys() -> None:
+    cam = make_cam(pos=(3.3, -3.6, 1.45), focal=870.0, size=OWN1)
+    st = _State(np.zeros((OWN1[1], OWN1[0], 3), np.uint8), None, (1920, 1080))
+    names = LOW_NAMES + ["post_base_left", "post_base_right", "center_bottom"]
+    for p in _points(cam, names):
+        st.sel = list(CALIB_POINTS_WORLD).index(p["name"])
+        x, y = st.to_view(np.array([[p["u"], p["v"]]]))[0]
+        assert 0 <= x < st.view.out[0] and 0 <= y < st.view.out[1], p["name"]  # clickable on screen
+        st.handle_mouse("left", x, y)
+        assert st.points[p["name"]] == pytest.approx((p["u"], p["v"]), abs=1e-6)
+    assert st.cam is not None and st.cam.focal == pytest.approx(870.0, rel=1e-3)
+    st.handle_mouse("move", 400, 300)
+    assert st.handle_key(ord("z")) is None and st.view.zoom == pytest.approx(3.0)
+    o = st.view.origin.copy()
+    st.handle_key(ord("l"))
+    assert st.view.origin[0] > o[0]
+    st.handle_key(ord("z"))
+    assert st.view.zoom == 1.0
+    st.handle_mouse("wheel", 400, 300, wheel=120)
+    assert st.view.zoom > 1.0
+    st.handle_key(ord("0"))
+    assert st.view.zoom == 1.0
+    sel = st.sel
+    st.handle_key(ord("n"))
+    assert st.sel == (sel + 1) % len(CALIB_POINTS_WORLD)
+    assert st.handle_key(ord("s")) == "save" and st.handle_key(27) == "quit"
+    assert _draw(st).shape[:2] == (st.view.out[1], st.view.out[0])
+
+
+def test_screen_size_env_override_and_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PBA_SCREEN", "1920x1080")
+    assert screen_size() == (1920, 1080)
+    monkeypatch.setenv("PBA_SCREEN", "bogus")
+    monkeypatch.setattr("sys.platform", "darwin")
+    assert screen_size() == FALLBACK_SCREEN
+
+
+def test_post_base_points() -> None:
+    assert CALIB_POINTS_WORLD["post_base_left"] == pytest.approx((-0.3048, 6.7056, 0.0))
+    assert CALIB_POINTS_WORLD["post_base_right"] == pytest.approx((6.4008, 6.7056, 0.0))
+    cam = make_cam(pos=(3.0, -4.0, 2.0))
+    names = ["post_base_left", "post_base_right", "post_top_left", "post_top_right", "nvz_left_bottom", "outer_tl"]
+    est = calibrate_from_points(_points(cam, names), IMAGE_SIZE)
+    assert est.focal == pytest.approx(1000.0, rel=1e-4)
+    assert {p["name"] for p in est.info["points"]} == set(names)
