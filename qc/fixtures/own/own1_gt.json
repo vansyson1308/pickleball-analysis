@@ -1,0 +1,655 @@
+{
+ "video": "own1.mp4",
+ "fps": 29.99,
+ "n_frames": 11384,
+ "labeller": "QC-agent",
+ "method": "Frames decoded sequentially (0-based index, ffmpeg dump verified against OpenCV). Candidate ball blobs from yellowness (G-B>=32, G>=R-25) AND 3-frame differencing, linked into tracks; tracks used only to propose rally windows/events. Every listed event was checked on zoomed consecutive-frame strips; rally winners cross-checked with doubles serve rotation (who serves next, from which side). Far-court ground positions from the QC calibration (K,R,t).",
+ "teams": {
+  "near": {
+   "players": {
+    "white": "white T-shirt (blue square print on back), navy shorts",
+    "black": "black polo, black shorts, glasses"
+   },
+   "note": "near end for the whole clip"
+  },
+  "far": {
+   "players": {
+    "red": "red/purple-gradient shirt, blue cap, dark shorts, knee brace",
+    "tank": "black sleeveless tank top, dark shorts"
+   },
+   "note": "far end for the whole clip"
+  },
+  "end_change": "none observed (one game; players shake hands ~10350-10530; a different group appears from ~11000)"
+ },
+ "player_labels_note": "hit.player uses short labels white/black (near) and red/tank (far)",
+ "rallies": [
+  {
+   "id": 1,
+   "start_frame": 126,
+   "end_frame": 232,
+   "serving_end": "far",
+   "server": "black sleeveless tank top, dark shorts (far-right, seen holding ball; contact occluded by near white player)",
+   "winner_end": "near",
+   "end_reason": "out",
+   "confidence": "medium",
+   "events_complete": false,
+   "notes": "Serve contact hidden behind near player -> start is an estimate. Near white returned (~160), far red lobbed high/wide left (~195); ball landed well left of the left sideline (u~30,v~500).",
+   "start_frame_uncertainty": 8,
+   "end_frame_uncertainty": 3
+  },
+  {
+   "id": 2,
+   "start_frame": 457,
+   "end_frame": 668,
+   "serving_end": "near",
+   "server": "white T-shirt (blue square print on back), navy shorts (near-left)",
+   "winner_end": "near",
+   "end_reason": "winner_unreturned",
+   "confidence": "medium",
+   "events_complete": true,
+   "notes": "Third shot by black; far tank-top lob; white volley/drive at 621 lands in far kitchen (Y~8 m) and is not played; ball rolls. End = approx second bounce (ball rolling, not resolvable).",
+   "end_frame_uncertainty": 6
+  },
+  {
+   "id": 3,
+   "start_frame": 954,
+   "end_frame": 1048,
+   "serving_end": "near",
+   "server": "white T-shirt (blue square print on back), navy shorts (near-right)",
+   "winner_end": "far",
+   "end_reason": "net",
+   "confidence": "high",
+   "events_complete": true,
+   "notes": "Return by red (far-left, deep). White's third shot (~1030) goes into the net and drops on the near side (~1048)."
+  },
+  {
+   "id": 4,
+   "start_frame": 1314,
+   "end_frame": 1607,
+   "serving_end": "near",
+   "server": "black polo, black shorts, glasses (near-left)",
+   "winner_end": "far",
+   "end_reason": "net",
+   "confidence": "low",
+   "events_complete": false,
+   "notes": "Long dink/volley rally at the kitchen. Ends with white's overhead (~1593) dropping into/onto the net and falling near the net; next serve is by the far team (consistent with near losing).",
+   "end_frame_uncertainty": 4
+  },
+  {
+   "id": 5,
+   "start_frame": 1947,
+   "end_frame": 2194,
+   "serving_end": "far",
+   "server": "red/purple-gradient shirt, blue cap, dark shorts, knee brace (far-left)",
+   "winner_end": "near",
+   "end_reason": "out",
+   "confidence": "low",
+   "events_complete": false,
+   "notes": "Long rally. Final shot (~2164, from the far side - ball grows/approaches camera) flies wide right of the court and lands outside the right sideline (~2194). Next serve is by near team (consistent).",
+   "end_frame_uncertainty": 4
+  },
+  {
+   "id": 6,
+   "start_frame": 3027,
+   "end_frame": 3051,
+   "serving_end": "near",
+   "server": "white T-shirt (blue square print on back), navy shorts (near-right, partly out of frame)",
+   "winner_end": "far",
+   "end_reason": "out",
+   "confidence": "low",
+   "events_complete": true,
+   "notes": "Serve lands behind the far receiver's feet (v~382 -> ~2.5 m beyond far baseline by calibration); receiver (red) lets it pass and taps it afterwards. CONFLICT: the next serve is again by white from the other side, which by rotation would mean near won -> either the players replayed/ignored it or the serve was judged in. Treat winner as low confidence.",
+   "start_frame_uncertainty": 2
+  },
+  {
+   "id": 7,
+   "start_frame": 3407,
+   "end_frame": 3555,
+   "serving_end": "near",
+   "server": "white T-shirt (blue square print on back), navy shorts (near-left)",
+   "winner_end": "near",
+   "end_reason": "out",
+   "confidence": "low",
+   "events_complete": false,
+   "notes": "Dink rally; ends with black chasing a ball to the right (~3550). Winner inferred only from rotation (white serves next from the right).",
+   "start_frame_uncertainty": 2,
+   "end_frame_uncertainty": 8
+  },
+  {
+   "id": 8,
+   "start_frame": 3795,
+   "end_frame": 4370,
+   "serving_end": "near",
+   "server": "white T-shirt (blue square print on back), navy shorts (near-right)",
+   "winner_end": "far",
+   "end_reason": "winner_unreturned",
+   "confidence": "low",
+   "events_complete": false,
+   "notes": "Long kitchen rally; ends with a ball landing deep near-left (~4365) moving away from the near players. Black serves next (2nd server) -> near lost.",
+   "start_frame_uncertainty": 4,
+   "end_frame_uncertainty": 8
+  },
+  {
+   "id": 9,
+   "start_frame": 4547,
+   "end_frame": 5025,
+   "serving_end": "near",
+   "server": "black polo, black shorts, glasses (near-left)",
+   "winner_end": "near",
+   "end_reason": "net",
+   "confidence": "low",
+   "events_complete": false,
+   "notes": "Long rally with several high lobs (~4725-4890). Ball ends resting at the net (far side, u~650 v~428) from ~5025. Black serves next from the right -> near won.",
+   "start_frame_uncertainty": 2,
+   "end_frame_uncertainty": 10
+  },
+  {
+   "id": 10,
+   "start_frame": 5344,
+   "end_frame": 5875,
+   "serving_end": "near",
+   "server": "black polo, black shorts, glasses (near-right)",
+   "winner_end": "near",
+   "end_reason": "unknown",
+   "confidence": "low",
+   "events_complete": false,
+   "notes": "Long rally; ball ends at the centre of the net (~5872). Black serves next from the left -> near won.",
+   "start_frame_uncertainty": 3,
+   "end_frame_uncertainty": 10
+  },
+  {
+   "id": 11,
+   "start_frame": 6214,
+   "end_frame": 6428,
+   "serving_end": "near",
+   "server": "black polo, black shorts, glasses (near-left)",
+   "winner_end": "near",
+   "end_reason": "out",
+   "confidence": "low",
+   "events_complete": false,
+   "notes": "Ends with a shot from the far side going wide right of the near court (~6426). Black serves next from the right -> near won.",
+   "start_frame_uncertainty": 2,
+   "end_frame_uncertainty": 6
+  },
+  {
+   "id": 12,
+   "start_frame": 6717,
+   "end_frame": 6745,
+   "serving_end": "near",
+   "server": "black polo, black shorts, glasses (near-right)",
+   "winner_end": "far",
+   "end_reason": "out",
+   "confidence": "medium",
+   "events_complete": true,
+   "notes": "Serve lands at the far baseline/long (v~389); receiver red scoops it up, no return. Side-out follows (far team serves next).",
+   "start_frame_uncertainty": 1,
+   "end_frame_uncertainty": 2
+  },
+  {
+   "id": 13,
+   "start_frame": 7710,
+   "end_frame": 7895,
+   "serving_end": "far",
+   "server": "black sleeveless tank top, dark shorts (far-right)",
+   "winner_end": "near",
+   "end_reason": "net",
+   "confidence": "low",
+   "events_complete": false,
+   "notes": "Long gap before this rally (people walking in front of camera 7040-7560). Ball ends in the net centre-right (~7895). Near team serves next.",
+   "start_frame_uncertainty": 1,
+   "end_frame_uncertainty": 10
+  },
+  {
+   "id": 14,
+   "start_frame": 8112,
+   "end_frame": 8573,
+   "serving_end": "near",
+   "server": "black polo, black shorts, glasses (near-right, likely)",
+   "winner_end": "near",
+   "end_reason": "unknown",
+   "confidence": "low",
+   "events_complete": false,
+   "notes": "Long rally; ends ~8573 with ball moving right across the near court. Black serves next from the left -> near won.",
+   "start_frame_uncertainty": 4,
+   "end_frame_uncertainty": 10
+  },
+  {
+   "id": 15,
+   "start_frame": 8764,
+   "end_frame": 9132,
+   "serving_end": "near",
+   "server": "black polo, black shorts, glasses (near-left)",
+   "winner_end": "near",
+   "end_reason": "unknown",
+   "confidence": "low",
+   "events_complete": false,
+   "notes": "Long rally; ball tracking poor. Black serves next from the right -> near won.",
+   "start_frame_uncertainty": 4,
+   "end_frame_uncertainty": 10
+  },
+  {
+   "id": 16,
+   "start_frame": 9242,
+   "end_frame": 9272,
+   "serving_end": "near",
+   "server": "black polo, black shorts, glasses (near-right)",
+   "winner_end": "near",
+   "end_reason": "winner_unreturned",
+   "confidence": "low",
+   "events_complete": true,
+   "notes": "Serve lands deep near red's feet (v~387, possibly ~1 m long by calibration); red lunges and misses (no contact seen), then scoops the ball. Rotation (black serves next from the left) supports near winning (ace). If the serve was out, winner would be far.",
+   "start_frame_uncertainty": 1,
+   "end_frame_uncertainty": 3
+  },
+  {
+   "id": 17,
+   "start_frame": 9756,
+   "end_frame": 9870,
+   "serving_end": "near",
+   "server": "black polo, black shorts, glasses (near-left)",
+   "winner_end": "near",
+   "end_reason": "unknown",
+   "confidence": "low",
+   "events_complete": false,
+   "notes": "Last rally of the game (players gather at net ~9900, handshakes ~10350-10530). Winner inferred: under side-out scoring the game can only end on a point won by the serving team. Serve frame from a coarse strip only.",
+   "start_frame_uncertainty": 4,
+   "end_frame_uncertainty": 15
+  }
+ ],
+ "hits": [
+  {
+   "frame": 160,
+   "rally_id": 1,
+   "end": "near",
+   "player": "white",
+   "shot_idx": 2,
+   "confidence": "medium",
+   "uncertainty_frames": 2,
+   "note": "return; serve (shot 1) occluded"
+  },
+  {
+   "frame": 195,
+   "rally_id": 1,
+   "end": "far",
+   "player": "red",
+   "shot_idx": 3,
+   "confidence": "medium"
+  },
+  {
+   "frame": 457,
+   "rally_id": 2,
+   "end": "near",
+   "player": "white",
+   "shot_idx": 1,
+   "confidence": "high"
+  },
+  {
+   "frame": 486,
+   "rally_id": 2,
+   "end": "far",
+   "player": "tank",
+   "shot_idx": 2,
+   "confidence": "high"
+  },
+  {
+   "frame": 538,
+   "rally_id": 2,
+   "end": "near",
+   "player": "black",
+   "shot_idx": 3,
+   "confidence": "medium"
+  },
+  {
+   "frame": 568,
+   "rally_id": 2,
+   "end": "far",
+   "player": "tank",
+   "shot_idx": 4,
+   "confidence": "medium",
+   "uncertainty_frames": 2
+  },
+  {
+   "frame": 621,
+   "rally_id": 2,
+   "end": "near",
+   "player": "white",
+   "shot_idx": 5,
+   "confidence": "high"
+  },
+  {
+   "frame": 954,
+   "rally_id": 3,
+   "end": "near",
+   "player": "white",
+   "shot_idx": 1,
+   "confidence": "high"
+  },
+  {
+   "frame": 986,
+   "rally_id": 3,
+   "end": "far",
+   "player": "red",
+   "shot_idx": 2,
+   "confidence": "medium",
+   "uncertainty_frames": 2
+  },
+  {
+   "frame": 1030,
+   "rally_id": 3,
+   "end": "near",
+   "player": "white",
+   "shot_idx": 3,
+   "confidence": "medium",
+   "uncertainty_frames": 2,
+   "note": "contact hidden behind player's body"
+  },
+  {
+   "frame": 1314,
+   "rally_id": 4,
+   "end": "near",
+   "player": "black",
+   "shot_idx": 1,
+   "confidence": "high"
+  },
+  {
+   "frame": 1566,
+   "rally_id": 4,
+   "end": "near",
+   "player": "black",
+   "shot_idx": null,
+   "confidence": "medium",
+   "uncertainty_frames": 2,
+   "note": "overhead; shot index unknown (rally not fully labelled)"
+  },
+  {
+   "frame": 1593,
+   "rally_id": 4,
+   "end": "near",
+   "player": "white",
+   "shot_idx": null,
+   "confidence": "high",
+   "note": "overhead; shot index unknown"
+  },
+  {
+   "frame": 1947,
+   "rally_id": 5,
+   "end": "far",
+   "player": "red",
+   "shot_idx": 1,
+   "confidence": "high"
+  },
+  {
+   "frame": 3027,
+   "rally_id": 6,
+   "end": "near",
+   "player": "white",
+   "shot_idx": 1,
+   "confidence": "medium",
+   "uncertainty_frames": 2,
+   "note": "server at right frame edge"
+  },
+  {
+   "frame": 3407,
+   "rally_id": 7,
+   "end": "near",
+   "player": "white",
+   "shot_idx": 1,
+   "confidence": "medium",
+   "uncertainty_frames": 2,
+   "note": "from track discontinuity"
+  },
+  {
+   "frame": 3437,
+   "rally_id": 7,
+   "end": "far",
+   "player": "tank",
+   "shot_idx": 2,
+   "confidence": "medium",
+   "uncertainty_frames": 2
+  },
+  {
+   "frame": 3491,
+   "rally_id": 7,
+   "end": "near",
+   "player": "white",
+   "shot_idx": 3,
+   "confidence": "low",
+   "uncertainty_frames": 3,
+   "note": "from track reversal at near-left"
+  },
+  {
+   "frame": 6717,
+   "rally_id": 12,
+   "end": "near",
+   "player": "black",
+   "shot_idx": 1,
+   "confidence": "high"
+  },
+  {
+   "frame": 7710,
+   "rally_id": 13,
+   "end": "far",
+   "player": "tank",
+   "shot_idx": 1,
+   "confidence": "high"
+  },
+  {
+   "frame": 9242,
+   "rally_id": 16,
+   "end": "near",
+   "player": "black",
+   "shot_idx": 1,
+   "confidence": "high"
+  }
+ ],
+ "bounces": [
+  {
+   "frame": 478,
+   "rally_id": 2,
+   "end": "far",
+   "u": 740,
+   "v": 395,
+   "confidence": "medium"
+  },
+  {
+   "frame": 524,
+   "rally_id": 2,
+   "end": "near",
+   "u": null,
+   "v": null,
+   "confidence": "low",
+   "uncertainty_frames": 3,
+   "note": "hidden behind black; inferred from trajectory"
+  },
+  {
+   "frame": 562,
+   "rally_id": 2,
+   "end": "far",
+   "u": null,
+   "v": null,
+   "confidence": "low",
+   "uncertainty_frames": 3,
+   "note": "behind net mesh/paddle; inferred (ball low then rises before tank's hit)"
+  },
+  {
+   "frame": 607,
+   "rally_id": 2,
+   "end": "near",
+   "u": 610,
+   "v": 471,
+   "confidence": "high"
+  },
+  {
+   "frame": 662,
+   "rally_id": 2,
+   "end": "far",
+   "u": 845,
+   "v": 423,
+   "confidence": "medium",
+   "uncertainty_frames": 2,
+   "note": "lands in far kitchen; ball then rolls"
+  },
+  {
+   "frame": 977,
+   "rally_id": 3,
+   "end": "far",
+   "u": 586,
+   "v": 390,
+   "confidence": "medium",
+   "uncertainty_frames": 2
+  },
+  {
+   "frame": 1017,
+   "rally_id": 3,
+   "end": "near",
+   "u": 870,
+   "v": 489,
+   "confidence": "high"
+  },
+  {
+   "frame": 1975,
+   "rally_id": 5,
+   "end": "near",
+   "u": 1002,
+   "v": 576,
+   "confidence": "medium",
+   "uncertainty_frames": 2
+  },
+  {
+   "frame": 3051,
+   "rally_id": 6,
+   "end": "far",
+   "u": 595,
+   "v": 382,
+   "confidence": "medium",
+   "uncertainty_frames": 1,
+   "note": "OUT (long)"
+  },
+  {
+   "frame": 3426,
+   "rally_id": 7,
+   "end": "far",
+   "u": 750,
+   "v": 383,
+   "confidence": "medium",
+   "uncertainty_frames": 2
+  },
+  {
+   "frame": 3475,
+   "rally_id": 7,
+   "end": "near",
+   "u": 486,
+   "v": 466,
+   "confidence": "medium"
+  },
+  {
+   "frame": 6745,
+   "rally_id": 12,
+   "end": "far",
+   "u": 679,
+   "v": 389,
+   "confidence": "medium",
+   "uncertainty_frames": 1,
+   "note": "serve landing, judged out (long)"
+  },
+  {
+   "frame": 9265,
+   "rally_id": 16,
+   "end": "far",
+   "u": 532,
+   "v": 387,
+   "confidence": "medium",
+   "uncertainty_frames": 2,
+   "note": "serve landing (deep)"
+  },
+  {
+   "frame": 9271,
+   "rally_id": 16,
+   "end": "far",
+   "u": null,
+   "v": null,
+   "confidence": "low",
+   "uncertainty_frames": 3,
+   "note": "second bounce (ball rolling)"
+  }
+ ],
+ "dead_time_segments": [
+  {
+   "start_frame": 0,
+   "end_frame": 125
+  },
+  {
+   "start_frame": 233,
+   "end_frame": 456
+  },
+  {
+   "start_frame": 669,
+   "end_frame": 953
+  },
+  {
+   "start_frame": 1049,
+   "end_frame": 1313
+  },
+  {
+   "start_frame": 1608,
+   "end_frame": 1946
+  },
+  {
+   "start_frame": 2195,
+   "end_frame": 3026
+  },
+  {
+   "start_frame": 3052,
+   "end_frame": 3406
+  },
+  {
+   "start_frame": 3556,
+   "end_frame": 3794
+  },
+  {
+   "start_frame": 4371,
+   "end_frame": 4546
+  },
+  {
+   "start_frame": 5026,
+   "end_frame": 5343
+  },
+  {
+   "start_frame": 5876,
+   "end_frame": 6213
+  },
+  {
+   "start_frame": 6429,
+   "end_frame": 6716
+  },
+  {
+   "start_frame": 6746,
+   "end_frame": 7709
+  },
+  {
+   "start_frame": 7896,
+   "end_frame": 8111
+  },
+  {
+   "start_frame": 8574,
+   "end_frame": 8763
+  },
+  {
+   "start_frame": 9133,
+   "end_frame": 9241
+  },
+  {
+   "start_frame": 9273,
+   "end_frame": 9755
+  },
+  {
+   "start_frame": 9871,
+   "end_frame": 11383
+  }
+ ],
+ "dead_time_notes": {
+  "6746-7709": "includes people walking in front of the camera (~7040-7560)",
+  "9871-11383": "game over: players at net, handshakes, other players arriving"
+ },
+ "qc_status": "v0 provisional (2026-11-07): rally boundaries usable (17 rallies); winners mostly low confidence; hits/bounces complete for 5 rallies only; self-audit 6/8 within \u00b12 frames. To be extended with pipeline-assisted labelling in M3/M4 (near-side events first; far court is ~47 px tall behind the net mesh)."
+}
