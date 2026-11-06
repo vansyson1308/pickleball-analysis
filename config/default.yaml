@@ -80,52 +80,101 @@ objects:
 players:
   margin_back_m: 3.5    # candidate area behind each baseline
   margin_side_m: 1.8    # candidate area beyond each sideline
-  max_speed_mps: 8.0    # gating
+  max_speed_mps: 8.0    # gating; no reported speed is ever above this
   gate_noise_m: 0.35    # gating slack for foot-point noise
-  max_gap_frames: 30    # an identity's segment is bridged (RTS prediction) across gaps up to this many frames
-  max_occluded_gap_s: 4.0  # longer gaps are bridged too if the player was hidden behind a nearer person ...
-  occluded_frac: 0.5       # ... on at least this fraction of the gap frames (interpolated foot pixel inside a box)
-  max_lost_s: 0.6       # a tracklet survives this long without a detection
-  cut_border_px: 4.0    # box bottom within this of the image bottom = feet cut off -> pseudo foot point ...
-  cut_offset_m: 0.4     # ... the bottom-edge ground point moved this far towards the camera ...
-  cut_sigma_m: 0.6      # ... with this uncertainty along that direction
-  side_border_px: 3.0   # box touching the left/right edge: sigma_u = half the visible width
+  gate_sigma_k: 3.0     # Euclidean gates also allow this many foot-point sigmas
+  max_candidates: 24    # per frame, highest confidence first
   per_side_doubles: 2
   per_side_singles: 1
+  # foot points (SPEC 5.4): pixel noise mapped to the ground through the camera Jacobian
+  meas_sigma_px: 4.0
+  meas_sigma_min_m: 0.03       # isotropic floor added to every ground covariance
+  default_meas_sigma_m: 0.05   # covariance used when a candidate carries none (hand-built candidates)
+  side_border_px: 3.0   # box touching the left/right edge: sigma_u = half the visible width
+  # boxes cut by the bottom image edge (feet below the frame): the feet are searched along the ground ray of the box
+  # column below the edge; only positions where a person of plausible height has the head at the box top and that
+  # lie inside the candidate area are kept (a bystander between the camera and the court has none)
+  cut_border_px: 4.0
+  cut_search_m: 10.0           # how far below the bottom edge (towards the camera) feet are searched
+  cut_search_step_m: 0.05
+  cut_person_height_m: [1.35, 2.05]   # plausible head height (crouching ... tall)
+  cut_head_tol_px: 6.0         # tolerance on the head row (box noise); boxes whose top is within cut_border_px of
+                               # the image top have no head row: the head must then be above the image
+  cut_sigma_min_m: 0.2         # minimum depth uncertainty of a cut-box foot point
+  cut_offset_m: 0.4            # fallback without a 3-D camera (homography only): edge point moved this far ...
+  cut_sigma_m: 0.6             # ... with this uncertainty along the ray
   # constant-velocity Kalman / RTS (world metres)
   kalman_q: 8.0                 # tracklet filter: white-acceleration spectral density (m^2/s^3)
   smooth_q: 0.5                 # RTS smoother for the output (positions, speed, distance); lower = smoother
   init_speed_sigma_mps: 2.0
-  meas_sigma_px: 4.0            # foot-point noise (px), mapped to the ground through the camera Jacobian
-  meas_sigma_min_m: 0.03
   gate_chi2: 16.0               # Mahalanobis gate (2 dof)
+  # stage 1: tracklets
+  max_lost_s: 0.6               # a tracklet survives this long without a detection
   tracklet_confirm_hits: 3      # a new tracklet is tentative until it has this many detections ...
-  tracklet_tentative_lost_s: 0.1  # ... and is dropped if it misses for longer than this meanwhile
+  tracklet_tentative_lost_s: 0.1     # ... and is dropped if it misses for longer than this ...
+  tracklet_tentative_lost_frames: 2.5  # ... or than this many processed-frame intervals (frame stride)
   tracklet_merge_dist_m: 0.3    # a coasting tracklet this close to an updated one ...
   tracklet_merge_frames: 3      # ... for this many frames is a duplicate and ends
   appearance_change_window: 20  # a tracklet is split where the mean of 20 descriptors before and after ...
   appearance_change_max: 0.45   # ... differ by more than this (it switched people); 0 window = off
   appearance_weight: 8.0        # tracklet cost: + weight * Hellinger distance (chi2 units)
-  appearance_max_occlusion: 0.25  # torso covered by a nearer box above this fraction -> no appearance descriptor
-  # identity linking (roster of 2 per side)
+  # stage 2: identity roster (2 per side)
   min_tracklet_obs: 3           # shorter tracklets are ignored (false positives)
   create_min_s: 0.8             # a new identity needs a tracklet at least this long ...
   create_min_inside_frac: 0.6   # ... with this fraction of samples inside the playing area
+  create_max_cut_frac: 0.5      # tracklets with more cut-box samples than this rank after visible-feet ones
   play_area_side_m: 0.6         # playing area = court + this beyond the sidelines (+ margin_back_m behind baselines)
-  inside_window_s: 5.0          # the inside fraction is measured over a tracklet's first seconds
+  inside_window_s: 5.0          # tracklet evidence is measured over its first seconds
+  duplicate_dist_m: 0.35        # a tracklet within this of an identity ...
+  duplicate_quantile: 0.9       # ... on this quantile of common frames is a second box on the same person
+  # roster ranking by evidence of play: inside the lines + motion + overlap with rallies + duration
+  roster_defer_s: 5.0           # a new identity is created only if its tracklet ranks among the free slots of its
+                                # side against all candidates starting within this window
+  evidence_lines_side_m: 0.3    # "inside the lines": court + this beyond the sidelines (+ margin_back_m behind)
+  evidence_motion_ref_m: 0.5    # positional spread (m) that counts as full motion evidence
+  evidence_min: 1.0             # an identity's leading episode (tracklets before a gap > revalidate_gap_s) is unlinked
+                                # below this evidence, or if it is shorter than roster_defer_s, static (motion part
+                                # < evidence_static_motion) and weaker than the next episode by revalidate_margin
+  evidence_static_motion: 0.3
+  revalidate_gap_s: 1.0
+  revalidate_margin: 0.5
+  # linking
   link_walk_speed_mps: 2.5      # expected displacement per second of gap (normalises the motion cost)
+  link_sigma_k: 2.0             # motion cost normaliser: + this many foot-point sigmas
+  link_extrapolate_s: 0.3       # the identity's last velocity is extrapolated at most this long
   link_max_cost: 2.0            # accept a tracklet -> identity link below this cost
   link_short_gap_s: 1.5         # longer gaps: only tracklets inside the playing area
+  link_long_gap_s: 5.0          # gaps at least this long need appearance on both sides; without it the link is kept
+                                # but reported in metrics.json tracking.warnings ("identity not verified")
   link_app_max: 0.35            # Hellinger distance above which appearances are different people
-  link_app_soft_max: 0.5        # same-side link of a long player-like tracklet: appearance limit relaxed to this
-  link_side_change_gap_s: 5.0   # a link across the net needs at least this gap (end change between games) ...
-  link_side_change_app_max: 0.25  # ... and a close appearance match (same-person tracklet means: ~0.03-0.2)
+  link_app_soft_max: 0.5        # short-gap same-side link of a long player-like tracklet: limit relaxed to this
+  link_side_change_app_max: 0.25  # a link across the net (only after link_long_gap_s) needs this close a match ...
+  gallery_min_samples: 10         # ... from at least this many descriptors; also the size of a gallery entry
   link_short_penalty: 0.5       # batch assignment: tracklets shorter than create_min_s pay this (fragments)
   link_app_weight: 1.0
   link_app_missing: 0.5         # cost (x weight) of a tracklet without appearance when the identity has one
   link_overlap_s: 0.7           # a continuation may start this long before the identity's last tracklet ends
   link_probe_s: 0.5             # a link is scored on the best of the tracklet's first samples within this time
   link_batch_s: 0.3             # tracklets starting within this window are assigned jointly (Hungarian)
+  # output segments
+  max_gap_frames: 30            # an identity's segment is bridged (RTS) across gaps up to this many frames
+  max_occluded_gap_s: 4.0       # longer gaps are bridged too if the player was hidden behind a nearer person ...
+  occluded_frac: 0.5            # ... on at least this fraction of the gap frames (interpolated foot pixel inside a box
+  occluded_margin_px: 2.0       # ... at least this far above the box bottom)
+  jump_frames: 3                # a segment is split only after this many consecutive observations fail the Kalman
+                                # innovation gate (gate_chi2); isolated failures are dropped as outliers
+
+appearance:
+  max_occlusion: 0.25           # torso covered by a nearer box above this fraction -> no descriptor
+  regions: [[0.18, 0.48], [0.48, 0.66]]   # (top, bottom) fractions of the box height: shirt, shorts
+  region_weights: [0.7, 0.3]
+  width_frac: 0.5               # central fraction of the box width
+  h_bins: 8
+  s_bins: 3
+  v_bins: 6
+  sat_min: 60                   # OpenCV S in [0, 255]; below this a pixel is achromatic
+  val_min: 40                   # chromatic pixels need at least this V (dark pixels have unreliable hue)
+  min_region_px: 24
 
 ball:
   conf: 0.25

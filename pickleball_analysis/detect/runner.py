@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..config import Config
-from ..track.appearance import frame_descriptors
+from ..track.appearance import AppearanceParams, frame_descriptors
 from ..types import FrameDetections
 from .court import CourtDetector, CourtSchedule, court_usable
 from .device import resolve_device
@@ -58,6 +58,7 @@ class DetectionRunner:
         self.objects = ObjectDetector(cfg, self.device, image_size)
         self.persons: PersonDetector | None = build_person_detector(cfg, self.device, image_size)
         self.schedule = CourtSchedule(cfg)
+        self.appearance = AppearanceParams.from_config(cfg.get("appearance"))
         self.timings = DetectorTimings()
         self.timings.extra["device"] = self.device
         self.timings.extra["persons_source"] = "coco" if self.persons is not None else "object_model"
@@ -113,8 +114,8 @@ class DetectionRunner:
             persons = [o.persons for o in objs]
 
         start = time.perf_counter()
-        max_occ = float(self.cfg.players.appearance_max_occlusion)
-        appear = [frame_descriptors(img, pers, max_occ) for img, pers in zip(images, persons, strict=True)]
+        prm = self.appearance
+        appear = [frame_descriptors(img, pers, prm=prm) for img, pers in zip(images, persons, strict=True)]
         self.timings.appearance_s += time.perf_counter() - start
 
         out: list[FrameDetections] = []
