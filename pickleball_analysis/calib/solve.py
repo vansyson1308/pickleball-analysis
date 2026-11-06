@@ -169,12 +169,23 @@ class _Fit:
     k1: float
     cost: float
     errors: np.ndarray  # per-observation px error
+    pp: tuple[float, float] | None = None  # principal point (None = image centre)
 
 
-def _project(obj: np.ndarray, f: float, rvec: np.ndarray, tvec: np.ndarray, k1: float, size: tuple[int, int]):
+def _project(
+    obj: np.ndarray,
+    f: float,
+    rvec: np.ndarray,
+    tvec: np.ndarray,
+    k1: float,
+    size: tuple[int, int],
+    pp: tuple[float, float] | None = None,
+):
     import cv2
 
     K = intrinsics(f, size)
+    if pp is not None:
+        K[0, 2], K[1, 2] = pp
     uv, J = cv2.projectPoints(obj, rvec, tvec, K, np.array([k1, 0.0, 0.0, 0.0]))
     return uv.reshape(-1, 2), J
 
@@ -190,18 +201,30 @@ def refine(
     k10: float = 0.0,
     max_iter: int = 100,
     huber_px: float = 2.0,
+    pp_sigma_px: float | None = None,
 ) -> _Fit:
-    """Huber-weighted Levenberg–Marquardt over (f, rvec, tvec[, k1]); principal point fixed at the centre."""
+    """Huber-weighted Levenberg–Marquardt over (f, rvec, tvec[, k1][, cx, cy]).
+
+    The principal point stays at the image centre unless `pp_sigma_px` is given; then it is refined under a
+    Gaussian prior (sigma px) centred on the image centre."""
+    centre = np.array([image_size[0] / 2.0, image_size[1] / 2.0])
+    refine_pp = pp_sigma_px is not None and pp_sigma_px > 0
     p = np.r_[f0, np.asarray(rvec0, float).reshape(3), np.asarray(tvec0, float).reshape(3)]
     if refine_k1:
         p = np.r_[p, k10]
+    if refine_pp:
+        p = np.r_[p, centre]
+    i_k1 = 7 if refine_k1 else None
+    i_pp = 7 + int(refine_k1) if refine_pp else None
 
-    def unpack(q: np.ndarray) -> tuple[float, np.ndarray, np.ndarray, float]:
-        return float(q[0]), q[1:4], q[4:7], float(q[7]) if refine_k1 else k10
+    def unpack(q: np.ndarray):
+        k1 = float(q[i_k1]) if i_k1 is not None else k10
+        pp = (float(q[i_pp]), float(q[i_pp + 1])) if i_pp is not None else None
+        return float(q[0]), q[1:4], q[4:7], k1, pp
 
     def evaluate(q: np.ndarray) -> tuple[float, np.ndarray, np.ndarray, np.ndarray]:
-        f, r, t, k1 = unpack(q)
-        uv, J = _project(obj, f, r, t, k1, image_size)
+        f, r, t, k1, pp = unpack(q)
+        uv, J = _project(obj, f, r, t, k1, image_size, pp)
         res = uv - img
         e = np.linalg.norm(res, axis=1)
         w = np.where(e <= huber_px, 1.0, huber_px / np.maximum(e, 1e-12))
@@ -209,9 +232,18 @@ def refine(
         cols = [J[:, 6] + J[:, 7], J[:, 0:3], J[:, 3:6]]
         if refine_k1:
             cols.append(J[:, 10:11])
+        if refine_pp:
+            cols.append(J[:, 8:10])
         Jp = np.column_stack(cols)
         sw = np.repeat(np.sqrt(w), 2)
-        return cost, res.ravel() * sw, Jp * sw[:, None], e
+        rv, Jv = res.ravel() * sw, Jp * sw[:, None]
+        if refine_pp:
+            d = (np.asarray(pp) - centre) / float(pp_sigma_px)
+            cost += 0.5 * float(d @ d)
+            Jprior = np.zeros((2, Jv.shape[1]))
+            Jprior[0, i_pp] = Jprior[1, i_pp + 1] = 1.0 / float(pp_sigma_px)
+            rv, Jv = np.r_[rv, d], np.vstack([Jv, Jprior])
+        return cost, rv, Jv, e
 
     cost, r, J, e = evaluate(p)
     lam = 1e-3
@@ -220,9 +252,12 @@ def refine(
             break
         A = J.T @ J
         g = J.T @ r
-        improved = False
+        improved, rel = False, 0.0
         for _ in range(10):
-            step = np.linalg.solve(A + lam * np.diag(np.diag(A) + 1e-12), -g) if np.isfinite(A).all() else None
+            try:
+                step = np.linalg.solve(A + lam * np.diag(np.diag(A) + 1e-12), -g)
+            except np.linalg.LinAlgError:
+                step = None
             if step is None or not np.isfinite(step).all():
                 break
             q = p + step
@@ -239,8 +274,8 @@ def refine(
             lam *= 4.0
         if not improved or rel < 1e-10:
             break
-    f, rv, tv, k1 = unpack(p)
-    return _Fit(f, np.array(rv), np.array(tv), k1, cost, e)
+    f, rv, tv, k1, pp = unpack(p)
+    return _Fit(f, np.array(rv), np.array(tv), k1, cost, e, pp)
 
 
 # ---------------------------------------------------------------------------------------------- calibrate

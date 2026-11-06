@@ -71,6 +71,19 @@ COURT_LINES: tuple[tuple[int, int], ...] = (
     (12, 13),
 )
 
+NET_POST_OFFSET_M = 0.3048  # posts 12 in outside each sideline
+
+# Named world points for manual calibration (`pba calibrate`): the 14 court keypoints (SPEC §3 names) plus
+# non-planar net points, which make focal/pose well conditioned for low cameras.
+CALIB_POINTS_WORLD: dict[str, tuple[float, float, float]] = {
+    **{name: tuple(float(v) for v in COURT_KEYPOINTS_WORLD[i]) for i, name in enumerate(COURT_KEYPOINT_NAMES)},
+    "net_top_left": (0.0, NET_Y_M, NET_HEIGHT_SIDELINE_M),
+    "net_top_right": (COURT_WIDTH_M, NET_Y_M, NET_HEIGHT_SIDELINE_M),
+    "net_top_center": (CENTER_X_M, NET_Y_M, NET_HEIGHT_CENTER_M),
+    "post_top_left": (-NET_POST_OFFSET_M, NET_Y_M, NET_HEIGHT_SIDELINE_M),
+    "post_top_right": (COURT_WIDTH_M + NET_POST_OFFSET_M, NET_Y_M, NET_HEIGHT_SIDELINE_M),
+}
+
 Side = Literal["near", "far"]
 Zone = Literal["nvz", "transition", "back"]
 
