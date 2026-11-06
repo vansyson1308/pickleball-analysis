@@ -1,94 +1,70 @@
-# Advanced Pickleball Analysis
+# Pickleball Performance Analytics
 
-A comprehensive desktop application designed for automated pickleball match analysis using computer vision and deep learning.
+Công cụ nội bộ phân tích video pickleball **đánh đôi** quay bằng camera cố định của CLB: bảng vị trí người chơi,
+bóng, pha bóng, chỉ số (KPI) và báo cáo tiếng Việt. Fork từ [sumanblack666/pickleball-analysis](https://github.com/sumanblack666/pickleball-analysis)
+(mã nguồn MIT; hai model Ultralytics đi kèm theo AGPL — chỉ dùng nội bộ).
 
-![Analysis Preview](outputs/preview.jpg)
+![Preview](outputs/preview.jpg)
 
-## Features
+## Bắt đầu nhanh (Windows, Python 3.10, dùng `uv`)
 
-- **Object Detection:** Real-time tracking of players, paddles, and the pickleball using YOLOv8/v11.
-- **Court Mapping:** Automated court keypoint detection and homography estimation for top-down analytics.
-- **Live Analysis:** Integrated GUI for real-time video processing and visualization.
-- **Analytics & Insights:**
-  - Trajectory interpolation for missing ball detections.
-  - Interactive heatmaps of player and ball movements.
-  - Event logging and session summaries.
-- **YouTube Support:** Directly analyze matches from YouTube URLs using `yt-dlp`.
-- **Data Export:** Export results to MP4 (annotated video), CSV (event log), and JSON (summary).
+```powershell
+# 1. Cài uv (một lần):  https://docs.astral.sh/uv/
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 
-## Repository Structure
+# 2. Lấy mã nguồn và tạo môi trường ảo
+git clone https://github.com/vansyson1308/pickleball-analysis.git
+cd pickleball-analysis
+uv venv --python 3.10 .venv
+.venv\Scripts\activate
 
-```text
-.
-├── data/               # Sample videos and test data
-├── models/             # Pre-trained YOLO models (.pt)
-├── outputs/            # Generated analysis reports and videos
-├── pickleball_analysis/ # Core package source code
-│   ├── core/           # Analysis logic, models, and tracking
-│   └── gui/            # CustomTkinter interface components
-├── main.py             # Application entry point
-├── requirements.txt    # Project dependencies
-└── README.md           # Project documentation
+# 3. Card NVIDIA (GTX 1650...): cài torch bản CUDA trước, rồi cài gói
+uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+uv pip install -e .[dev]
+
+# 4. Phân tích một video (60 giây đầu), kết quả vào runs\bcast
+pba analyze data\test.mp4 --out runs\bcast --start 0 --end 60 --device auto
+
+# 5. Kiểm tra nhanh kết quả và mở báo cáo
+pba qc runs\bcast
+start runs\bcast\report.html
 ```
 
-## Installation
+Linux/macOS: giống hệt, thay `.venv\Scripts\activate` bằng `source .venv/bin/activate` và bỏ bước torch CUDA nếu chỉ chạy CPU.
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/yourusername/pickleball-analysis.git
-   cd pickleball-analysis
-   ```
+Lần chạy đầu tiên tự tải model nhận diện người COCO `yolo26s.pt` vào `models/pretrained/` (được kiểm tra SHA-256 và
+quét an toàn trước khi nạp). Không có mạng: đặt `persons: {source: object_model}` trong file cấu hình riêng.
 
-2. **Create a virtual environment (recommended):**
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
-   ```
+## Lệnh
 
-3. **Install dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
+| Lệnh | Việc làm |
+|---|---|
+| `pba analyze VIDEO --out DIR [--config cfg.yaml] [--device auto\|cpu\|0] [--singles] [--start S --end S] [--stride N]` | Phân tích video → bảng Parquet/CSV + `metrics.json` + `report.html` |
+| `pba report DIR` | Dựng lại `report.html` từ bảng trong DIR |
+| `pba reanalyze DIR` | Phân tích lại từ `detections.jsonl.gz` (không chạy model) |
+| `pba qc DIR` | Kiểm tra hợp lệ (tốc độ, số người mỗi bên, schema) → `DIR/qc.json` |
+| `pba gui` | Giao diện desktop cũ (cần `pip install -e .[gui]`) |
+| `pba trends`, `pba label` | Chưa có ở M0 |
 
-   *Note: Ensure you have `ffmpeg` installed on your system for video processing.*
+Mọi ngưỡng nằm trong `config/default.yaml`; file `--config` chỉ cần ghi những khoá muốn đổi.
 
-## Usage
+## Đầu ra (`DIR/`)
 
-Run the main application using the following command:
+`players`, `ball`, `events`, `shots`, `rallies`, `pose`, `technique` (mỗi bảng có `.parquet` và `.csv`),
+`metrics.json`, `report.html`, `run.json` (thời gian chạy, fps xử lý), `detections.jsonl.gz` (kết quả nhận diện thô). Định nghĩa cột: `docs/SPEC.md` §4.2.
+
+## Tài liệu
+
+- Đặc tả kỹ thuật: [`docs/SPEC.md`](docs/SPEC.md) · Tiêu chí nghiệm thu: [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md)
+- Tiến độ: [`docs/STATUS.md`](docs/STATUS.md) · Lắp camera ở sân: [`docs/CAMERA_SETUP.md`](docs/CAMERA_SETUP.md)
+- Luật & huấn luyện: [`docs/domain/RULES_DIGEST.md`](docs/domain/RULES_DIGEST.md), [`docs/domain/COACHING_DIGEST.md`](docs/domain/COACHING_DIGEST.md)
+
+## Phát triển
 
 ```bash
-python main.py
+pip install -e .[dev]
+pytest -q
+ruff check . && ruff format --check .
 ```
 
-### CLI Arguments
-
-You can also customize the launch parameters via command line:
-
-```bash
-python main.py --source data/test.mp4 --device 0 --imgsz 960 --heatmap
-```
-
-- `--source`: Path to a video file or YouTube URL.
-- `--device`: Torch device (e.g., `0`, `1`, or `cpu`).
-- `--heatmap`: Enable heatmap generation by default.
-- `--court-model`: Path to a custom court pose model.
-- `--object-model`: Path to a custom object detection model.
-
-## Core Dependencies
-
-- [Ultralytics](https://github.com/ultralytics/ultralytics): Powering the YOLO object detection and pose models.
-- [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter): Providing a modern desktop UI.
-- [OpenCV](https://opencv.org/): For high-performance video frame processing.
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp): For seamless YouTube video integration.
-
-## Status & Contributing
-
-⚠️ **Note:** This project is still in early development and may contain bugs. 
-
-Contributions are welcome! If you encounter issues or have ideas for improvements, please feel free to:
-- Open an **Issue** to report a bug.
-- Submit a **Pull Request (PR)** with your fixes or enhancements.
-
-## License
-
-Distributed under the MIT License. See `LICENSE` for more information.
+Giấy phép: MIT (mã nguồn), xem `LICENSE`. Model Ultralytics: AGPL-3.0.
