@@ -15,7 +15,8 @@ from pickleball_analysis.types import Box, FrameDetections, MatchData, MatchMeta
 #   MatchData: attributes players, ball, events, shots, rallies, pose, technique (pandas.DataFrame, columns per SPEC §4.2),
 #              camera (Camera | None), metrics (dict, SPEC §7 layout), meta (MatchMeta)
 
-analyze_detections(stream, fps: float, image_size: tuple[int, int], config=None, match_meta=None) -> MatchData
+analyze_detections(stream, fps: float, image_size: tuple[int, int], config=None, match_meta=None, camera=None) -> MatchData
+#   camera: a calibrated Camera (e.g. from calibrate_from_points); when given, court_kps are not needed (added 2026-11-07)
 analyze_video(path, out_dir, config=None, match_meta=None, device="auto", start_s=None, end_s=None) -> MatchData
 load_config(path: str | None = None) -> Config        # Config supports attribute + dict access: cfg["players"]["max_speed_mps"]
 
