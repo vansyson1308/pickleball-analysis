@@ -2,8 +2,7 @@
 
 Tracklets are linked to identities in time order by motion continuity and appearance (Hungarian over tracklets that
 start together). Identity follows the person, not the court half. Rules:
-- after a gap > `link_short_gap_s` only tracklets inside the playing area and at least `create_min_s` long link
-  (bystanders by the posts look alike; short fragments after an absence are mostly foot-point noise);
+- after a gap > `link_short_gap_s` only tracklets inside the playing area link (bystanders by the posts look alike);
 - after a gap >= `link_long_gap_s` appearance is required on both sides; without it a same-side link is kept but
   reported (`Identity.warnings` -> metrics.json `tracking.warnings`, "identity not verified");
 - crossing the net between tracklets (ends change only between games) needs a long gap and a close appearance match;
@@ -309,8 +308,8 @@ def link_cost(ident: Identity, tr: Tracklet, prm: LinkParams, inside: float) -> 
         cost += prm.app_weight * app / prm.app_max
     elif ident.appearance is not None:
         cost += prm.app_weight * prm.app_missing  # no evidence: never cheaper than a plausible appearance match
-    if gap > prm.short_gap_s and (inside < prm.create_inside_frac or tr.duration < prm.create_min_s):
-        return BIG  # long gap: only a substantial tracklet inside the playing area (bystanders, noise fragments)
+    if gap > prm.short_gap_s and inside < prm.create_inside_frac:
+        return BIG  # long gap: only a tracklet inside the playing area (dark-clothed bystanders look alike)
     return cost if cost <= prm.max_cost else BIG
 
 
@@ -611,7 +610,10 @@ def assign_teams(idents: list[Identity], per_side: int, frames: Sequence[int], r
         pos = {idn.idx: idn.tracklets[0].xy[0] for idn in idents}
         groups = [g[:per_side] for g in _pairs_by_cooccurrence(idents)] if per_side > 1 else [[i] for i in idents]
         groups.sort(key=lambda g: (_first_side(g) != "near", min(tr.start_t for i in g for tr in i.tracklets[:1])))
-        near, far = groups[0], [i for g in groups[1:] for i in g][:per_side]
+        if _first_side(groups[0]) == "near":
+            near, far = groups[0], [i for g in groups[1:] for i in g][:per_side]
+        else:  # nobody was ever seen near first: the (only) pair is the far team
+            near, far = [], [i for g in groups for i in g][:per_side]
     near = sorted(near, key=lambda i: -pos[i.idx][0])  # right court of the near team = +X
     far = sorted(far, key=lambda i: pos[i.idx][0])  # right court of the far team = -X
     for team, members in (("A", near), ("B", far)):
