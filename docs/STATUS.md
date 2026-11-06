@@ -8,13 +8,13 @@ Current milestone: **M1 — Calibration**
 | M1 Calibration | in progress | — |
 | M2 Players | todo | — |
 | M3 Ball / 3-D / events | todo | — |
-| M4 Rallies / shots / rules / score | todo | — |
+| M4 Rallies / shots / rules / score | ScoreEngine merged early (82/82 test_score) | — |
 | M5 Metrics | todo | — |
 | M6 Pose & technique | todo | — |
 | M7 Report / video / trends | todo | — |
 | M8 Broadcast/YouTube mode (low priority) | backlog | — |
 
-Pending external inputs: **D-OWN** club fixed-camera footage (≥ 2 clips × ≥ 5 min doubles, 1080p) — requested from owner.
+D-OWN interim footage received 2026-11-07 (see `qc/fixtures/own/MANIFEST.md`): own1 = 6 m 20 s fixed phone camera 1.48 m high. Court model fails on it → manual point calibration added to M1 (AC-1.4 interim, AC-1.5). Proper footage (camera ≥ 2.5 m, 1080p) to follow later; [OWN] results on own1 are interim.
 
 ## Open QC findings (builder: fix these first)
 _none — F-M0-1..3 verified fixed on W (see QC log)_
@@ -23,6 +23,9 @@ _none — F-M0-1..3 verified fixed on W (see QC log)_
 - 2026-11-07 QC: baseline review of upstream. Court model good (YOLO26m-pose 14 kps, val mAP50-95(P) 0.975). Object model YOLO26n recall 0.59 (2 of 4 players detected on test frame). Both checkpoints statically verified: pickle globals only torch/ultralytics/collections/builtins.set; `torch.load(weights_only=True)` with allowlist succeeds.
 
 - 2026-11-07 QC verdict **M0 PASS** (m0 @ 1531c01 + main @ f0c691c). L: `pytest -q` 203 passed / 183 skipped (later milestones gated by qc/CURRENT_MILESTONE), test_m0 35/35 incl. 24 crafted malicious checkpoints rejected without execution; ruff clean. W (GTX 1650, py3.10): pytest 203 passed; `pba analyze data/test.mp4 --start 0 --end 60` **44.81 processed fps** (AC-0.7 ≥ 10), precision fp32 for all models via GTX-16 blocklist (F-M0-1), persons in 99.7 % of frames, ball 27.5 %, 5992 player rows, max player speed 7.72 m/s, `pba qc` all 7 checks PASS (F-M0-2 checks present). AC-0.6 player bound holds by construction — accuracy judged in M2. Watch item for M3: ball boxes in only 27.5 % of frames at native 640.
+
+- 2026-11-07 QC: own1 court-model check — only centreline kps confident (9/10/11), others < 0.15 or wrong. QC hand calibration from line fits on a 60-frame median plate: focal 869 px (hFOV 72.5°), camera at (3.29, −3.59, 1.48) m, mean residual 2.50 px over 13 points incl. post bases/tops; overlay verified visually. Camera static (< 0.4 px drift over the clip).
+- 2026-11-07 QC: m4-score reviewed & merged — PBA_ALL_MILESTONES=1 test_score.py 82/82 + 28 unit tests.
 
 ## Builder log
 ### 2026-11-07 builder — M0 (branch `m0`)
@@ -65,6 +68,10 @@ _none — F-M0-1..3 verified fixed on W (see QC log)_
 - `pba analyze data/test.mp4 --out runs/bcast --start 0 --end 60` (FP32, all models imgsz 640, batch 8): 1798 frames, **5.86 processed fps on CPU** (was 3.27; objects 313 s → 74 s), 5 m 10 s wall. `pba qc`: all 7 checks PASS — persons in 99.7 % of frames, ball in 26.4 %, 6007 player rows, max player speed 8.00 m/s (bound), no ball speeds, ≤ 2/side.
 - Trade-off: at native 640 the object model finds fewer balls than at upscaled 1280 (508 ball boxes vs ~750 tracked detections before). SPEC 5.2's imgsz ≥ 1280 still applies to ≥ 1280-px sources; a dedicated ball model is M3b.
 - Full `pytest -q` (unit + all acceptance + qc/sim): 27 failed, 241 passed, 118 skipped. All 27 failures are later-milestone accuracy tests (test_m2 IDF1/speed/distance, test_m4 rallies/shots/score, test_m5 K3/K18, test_metrics K1/K3/K4/K5/K11/K18/K19/K20) — see Questions. Nothing that passed before fails now.
+
+### 2026-11-07 builder — M4 score engine only (branch `m4-score`, parallel to M1)
+**Built**: `events/score.py` `ScoreEngine` per API_CONTRACT (pure, no CV): side-out doubles 0-0-2, server 1/2, side out to the right-court player [5.B.2], server switches sides on points won, parity [5.B.3] via `expected_side`; rally scoring [14.A]; singles; `game_to`/`win_by`; rallies after game over ignored; `replay()` no-op. Additions beyond the contract (backward compatible): kw `end_change=True` → `end_change_at = (game_to+1)//2` (6/8/11, [21.B]) and persistent `state()["ends_switched"]`; `state()["server_role"]` ("starting"|"partner", doubles; None singles) for identity-based parity checks; `ScoreEngine.parity_check(team_score, starting_server_side)` (SPEC 5.7) and `parity_ok(team, side)`. Rally-winner derivation from end reason is not in here (pipeline M4 work).
+**Measured (L)**: `PBA_ALL_MILESTONES=1 pytest -q tests/acceptance/test_score.py` 82/82 passed; `tests/unit/test_score_engine.py` 28 passed; plain `pytest -q` green; ruff clean. No test in test_score.py looks inconsistent with RULES_DIGEST §4.
 
 ## Questions
 _(builder → QC)_

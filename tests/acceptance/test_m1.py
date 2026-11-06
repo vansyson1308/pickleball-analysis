@@ -139,3 +139,97 @@ def test_ac_1_3_broadcast_reprojection(tmp_path):
 @pytest.mark.own
 def test_ac_1_4_own_footage():
     pytest.skip("AC-1.4 is evaluated by QC on D-OWN footage (manual run of pba analyze + pba qc)")
+
+
+# ---- AC-1.5 manual / point calibration (added 2026-11-07 after first club footage) -------------------------
+# Low fixed phone cameras (1.2–1.6 m) see only part of the court; the club calibrates once by clicking points.
+_NAMED_EXTRA = {
+    "net_top_left": (0.0, 6.7056, 0.9144),
+    "net_top_right": (6.096, 6.7056, 0.9144),
+    "net_top_center": (3.048, 6.7056, 0.8636),
+    "post_top_left": (-0.3048, 6.7056, 0.9144),
+    "post_top_right": (6.4008, 6.7056, 0.9144),
+}
+_KP_NAMES = [
+    "outer_tl", "outer_tr", "outer_br", "outer_bl", "nvz_left_top", "nvz_right_top", "nvz_left_bottom",
+    "nvz_right_bottom", "center_top", "center_top_nvz", "center_bottom_nvz", "center_bottom", "net_left", "net_right",
+]  # fmt: skip
+
+
+def _low_camera_points(seed: int):
+    """A low camera with partial visibility; returns (cam, points) using only points inside the image."""
+    from qc.sim.camera import make_camera
+
+    rng = np.random.default_rng(seed)
+    cam = make_camera(
+        height=float(rng.uniform(1.2, 1.6)),
+        back=float(rng.uniform(1.5, 4.0)),
+        lateral=float(rng.uniform(-0.8, 0.8)),
+        hfov=float(rng.uniform(60, 80)),
+        image_size=(1280, 720),
+    )
+    world = {n: tuple(COURT_KPS_WORLD[i]) for i, n in enumerate(_KP_NAMES)} | _NAMED_EXTRA
+    pts = []
+    for n, xyz in world.items():
+        uv = cam.project(np.array([xyz]))[0]
+        if cam.in_image(uv[None], margin=5)[0] and cam.depth(np.array([xyz]))[0] > 0:
+            uv = uv + rng.normal(0, 1.0, 2)
+            pts.append({"name": n, "u": float(uv[0]), "v": float(uv[1])})
+    # arbitrary XYZ entries (e.g. post bases) are also allowed
+    for xyz in [(-0.3048, 6.7056, 0.0), (6.4008, 6.7056, 0.0)]:
+        uv = cam.project(np.array([xyz]))[0] + rng.normal(0, 1.0, 2)
+        if cam.in_image(uv[None], margin=5)[0]:
+            pts.append({"X": xyz[0], "Y": xyz[1], "Z": xyz[2], "u": float(uv[0]), "v": float(uv[1])})
+    return cam, pts
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_ac_1_5_calibrate_from_points_low_cameras(seed):
+    calib = require("pickleball_analysis.calib", "calibrate_from_points")
+    cam, pts = _low_camera_points(seed)
+    assert len(pts) >= 6, "scenario must give the solver enough points"
+    est = calib.calibrate_from_points(pts, (1280, 720))
+    assert abs(float(est.focal) - cam.focal) / cam.focal <= 0.03
+    court_ground = sample_points_3d(200, seed=seed)
+    court_ground = court_ground[court_ground[:, 1] < 6.7]  # near half: the part a low camera measures well
+    court_ground[:, 2] = 0.0
+    g = np.asarray(est.image_to_ground(cam.project(court_ground)))
+    assert np.median(np.linalg.norm(g - court_ground[:, :2], axis=1)) <= 0.10
+    rep = np.linalg.norm(np.asarray(est.project(court_ground)) - cam.project(court_ground), axis=1)
+    assert np.median(rep) <= 3.0
+
+
+def test_ac_1_5_calib_file_roundtrip(tmp_path):
+    calib = require("pickleball_analysis.calib", "calibrate_from_points", "save_camera", "load_camera")
+    cam, pts = _low_camera_points(3)
+    est = calib.calibrate_from_points(pts, (1280, 720))
+    p = tmp_path / "calib.json"
+    calib.save_camera(est, p, points=pts)
+    back = calib.load_camera(p)
+    X = sample_points_3d(50, seed=1)
+    assert np.allclose(np.asarray(back.project(X)), np.asarray(est.project(X)), atol=1e-6)
+
+
+def test_ac_1_4_own1_manual_calibration():
+    """AC-1.4 (interim, own1): calibrating from QC's hand-measured points reproduces QC's camera.
+
+    QC's own solution (independent OpenCV solvePnP + focal scan) has mean residual 2.50 px.
+    """
+    import json
+
+    from qc.acc import ROOT
+    from qc.sim.camera import project
+
+    calib = require("pickleball_analysis.calib", "calibrate_from_points")
+    gt = json.loads((ROOT / "qc/fixtures/own/own1_calib_gt.json").read_text())
+    est = calib.calibrate_from_points(gt["points"], tuple(gt["image_size"]))
+    qc = gt["qc_camera"]
+    K, R, t = (np.array(qc[k], dtype=float) for k in ("K", "R", "t"))
+    # court + net points over the visible court
+    X = np.array([[x, y, 0.0] for x in np.linspace(0, 6.096, 7) for y in np.linspace(0, 13.4112, 9)])
+    X = np.vstack([X, [[x, 6.7056, 0.9] for x in np.linspace(0, 6.096, 5)]])
+    d = np.linalg.norm(np.asarray(est.project(X)) - project(K, R, t, X), axis=1)
+    assert np.mean(d) <= 3.0, f"mean disagreement with QC camera {np.mean(d):.2f}px"
+    assert abs(float(est.focal) - K[0, 0]) / K[0, 0] <= 0.05
+    # residual on the clicked points
+    assert est.reprojection_error_points(gt["points"]) <= 4.0
