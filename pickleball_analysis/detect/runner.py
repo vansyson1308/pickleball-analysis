@@ -12,7 +12,7 @@ import numpy as np
 from ..config import Config
 from ..types import FrameDetections
 from .court import CourtDetector, CourtSchedule
-from .device import resolve_device, use_half
+from .device import resolve_device
 from .objects import ObjectDetector
 from .persons import PersonDetector, build_person_detector
 
@@ -26,17 +26,32 @@ class DetectorTimings:
     objects_s: float = 0.0
     frames: int = 0
     court_calls: int = 0
+    frames_with_persons: int = 0
+    frames_with_balls: int = 0
+    n_persons: int = 0
+    n_balls: int = 0
     extra: dict[str, str] = field(default_factory=dict)
+
+    def detection_stats(self) -> dict[str, float | int]:
+        n = max(1, self.frames)
+        return {
+            "frames": self.frames,
+            "frames_with_persons": self.frames_with_persons,
+            "frames_with_balls": self.frames_with_balls,
+            "persons": self.n_persons,
+            "balls": self.n_balls,
+            "person_frame_frac": self.frames_with_persons / n if self.frames else 0.0,
+            "ball_frame_frac": self.frames_with_balls / n if self.frames else 0.0,
+        }
 
 
 class DetectionRunner:
     def __init__(self, cfg: Config, image_size: tuple[int, int], device: str | int | None = "auto") -> None:
         self.cfg = cfg
         self.device = resolve_device(device if device is not None else cfg.get("device", "auto"))
-        self.half = use_half(self.device)
-        self.court = CourtDetector(cfg, self.device, self.half, image_size)
-        self.objects = ObjectDetector(cfg, self.device, self.half, image_size)
-        self.persons: PersonDetector | None = build_person_detector(cfg, self.device, self.half, image_size)
+        self.court = CourtDetector(cfg, self.device, image_size)
+        self.objects = ObjectDetector(cfg, self.device, image_size)
+        self.persons: PersonDetector | None = build_person_detector(cfg, self.device, image_size)
         self.schedule = CourtSchedule(cfg)
         self.timings = DetectorTimings()
         self.timings.extra["device"] = self.device
@@ -45,6 +60,13 @@ class DetectionRunner:
             f"court={self.court.imgsz} objects={self.objects.imgsz} "
             f"persons={self.persons.imgsz if self.persons is not None else self.objects.imgsz}"
         )
+
+    def precision(self) -> dict[str, str]:
+        """Per-model precision decision (fp16/fp32 + reason); 'undecided' until the model first ran."""
+        out = {"court": self.court.predict.note, "objects": self.objects.predict.note}
+        if self.persons is not None:
+            out["persons"] = self.persons.predict.note
+        return out
 
     def run(self, frames: Iterable[tuple[int, float, np.ndarray]]) -> Iterator[FrameDetections]:
         batch_size = max(1, int(self.cfg.detect.batch))
@@ -94,4 +116,9 @@ class DetectionRunner:
                 )
             )
         self.timings.frames += len(batch)
+        for fd in out:
+            self.timings.frames_with_persons += bool(fd.persons)
+            self.timings.frames_with_balls += bool(fd.balls)
+            self.timings.n_persons += len(fd.persons)
+            self.timings.n_balls += len(fd.balls)
         return out

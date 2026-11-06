@@ -6,14 +6,20 @@ device: auto            # auto | cpu | 0 | cuda:0   (auto -> cuda:0 if available
 
 video:
   frame_stride: 1       # process every N-th source frame (1 = all)
+  prefetch: 32          # frames decoded ahead on a background thread (0 = off)
 
 detect:
-  batch: 4              # frames per inference batch (keep modest for 4 GB VRAM)
+  batch: 8              # frames per inference batch (8 fits a 4 GB GTX 1650 in FP32 at <= 1280)
+  # FP16 only after a startup self-check (FP32 vs FP16 on the first frames). auto | true | false
+  half: auto
+  fp16_blocklist: ["GTX 16"]   # auto -> FP32 without trying (Turing TU116/117 FP16 returns no boxes)
+  fp16_check_frames: 2
+  fp16_max_count_diff_ratio: 0.2
+  fp16_max_conf_diff: 0.1
 
 court:
   weights: models/court_best.pt
   imgsz: 640
-  max_upscale: 1.0      # effective imgsz = min(imgsz, ceil32(max(W,H) * max_upscale))
   conf: 0.25
   kp_conf: 0.5          # keypoint confidence threshold
   min_kps: 6            # minimum confident keypoints for a usable court estimate
@@ -37,14 +43,12 @@ persons:
   allow_download: true
   fallback_to_object_model: true
   imgsz: 960
-  max_upscale: 1.0
   conf: 0.35
   coco_person_class: 0
 
 objects:
   weights: "models/ball,person,paddle.pt"
-  imgsz: 1280           # SPEC 5.2: ball & paddle at imgsz >= 1280
-  max_upscale: 2.0
+  imgsz: 1280           # SPEC 5.2: ball & paddle at imgsz >= 1280 (never above the source long side)
   conf: 0.25
   person_conf: 0.35     # used only when persons.source = object_model
   tile: false           # optional tiling for 4K (M3)
@@ -142,3 +146,6 @@ qc:
   max_player_speed_mps: 8.0
   max_ball_speed_mps: 35.0
   max_players_per_side: 2
+  min_person_frame_frac: 0.5   # FAIL if fewer processed frames have >= 1 person detection
+  min_ball_frame_frac: 0.05    # FAIL if fewer processed frames have >= 1 ball detection
+  min_player_rows: 1           # FAIL if the players table has fewer rows

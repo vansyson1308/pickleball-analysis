@@ -1,6 +1,7 @@
 """Sanity checks behind `pba qc DIR` (writes DIR/qc.json).
 
-Checks: table schemas, metrics.json against schemas/metrics.schema.json, player speed <= qc.max_player_speed_mps,
+Checks: table schemas, metrics.json against schemas/metrics.schema.json, detections present (persons/ball in enough
+frames; from detections.jsonl.gz or run.json), players table non-empty, player speed <= qc.max_player_speed_mps,
 ball speed <= qc.max_ball_speed_mps (ball speeds exist only from the 3-D fit: shot speed_out and `fit` samples),
 <= qc.max_players_per_side player ids per side of the net in any frame.
 """
@@ -17,6 +18,7 @@ import pandas as pd
 
 from .config import REPO_ROOT, Config, ensure_config
 from .geometry import NET_Y_M
+from .io.detections import DETECTIONS_FILE, load_detections
 from .io.tables import TABLE_SCHEMAS, schema_mismatches
 
 METRICS_SCHEMA_PATH = REPO_ROOT / "schemas" / "metrics.schema.json"
@@ -83,7 +85,7 @@ def check_metrics(out_dir: Path) -> CheckResult:
 
 def check_player_speed(players: pd.DataFrame | None, limit: float) -> CheckResult:
     if players is None or len(players) == 0:
-        return CheckResult("player_speed", True, "no player rows", None)
+        return CheckResult("player_speed", False, "no player rows (nothing to check counts as FAIL)", None)
     speeds = pd.to_numeric(players["speed"], errors="coerce").to_numpy(dtype=float)
     finite = speeds[np.isfinite(speeds)]
     vmax = float(finite.max()) if len(finite) else None
@@ -123,7 +125,7 @@ def check_ball_speed(ball: pd.DataFrame | None, shots: pd.DataFrame | None, limi
 
 def check_players_per_side(players: pd.DataFrame | None, limit: int) -> CheckResult:
     if players is None or len(players) == 0:
-        return CheckResult("players_per_side", True, "no player rows", 0)
+        return CheckResult("players_per_side", False, "no player rows (nothing to check counts as FAIL)", 0)
     df = players.assign(side=np.where(pd.to_numeric(players["y"], errors="coerce") < NET_Y_M, "near", "far"))
     per = df.groupby(["frame", "side"])["player_id"].nunique()
     vmax = int(per.max()) if len(per) else 0
@@ -138,13 +140,72 @@ def check_players_per_side(players: pd.DataFrame | None, limit: int) -> CheckRes
     )
 
 
+def detection_stats(out_dir: Path) -> dict[str, Any] | None:
+    """Per-run detection counts: from detections.jsonl.gz (exact) else run.json["detections"]; None if neither."""
+    det_path = out_dir / DETECTIONS_FILE
+    if det_path.exists():
+        frames = persons = balls = with_p = with_b = 0
+        for fd in load_detections(det_path):
+            frames += 1
+            persons += len(fd.persons)
+            balls += len(fd.balls)
+            with_p += bool(fd.persons)
+            with_b += bool(fd.balls)
+        n = max(1, frames)
+        return {
+            "frames": frames,
+            "frames_with_persons": with_p,
+            "frames_with_balls": with_b,
+            "persons": persons,
+            "balls": balls,
+            "person_frame_frac": with_p / n if frames else 0.0,
+            "ball_frame_frac": with_b / n if frames else 0.0,
+        }
+    run_path = out_dir / "run.json"
+    if run_path.exists():
+        stats = json.loads(run_path.read_text(encoding="utf-8")).get("detections")
+        return stats if isinstance(stats, dict) else None
+    return None
+
+
+def check_detections_present(stats: dict[str, Any] | None, min_person_frac: float, min_ball_frac: float) -> CheckResult:
+    """F-M0-2: a run whose detectors saw (almost) nothing must FAIL, never pass vacuously."""
+    if stats is None:
+        return CheckResult("detections_present", False, f"no {DETECTIONS_FILE} or run.json detection record", None)
+    frames = int(stats.get("frames", 0))
+    pf = float(stats.get("person_frame_frac", 0.0))
+    bf = float(stats.get("ball_frame_frac", 0.0))
+    problems = []
+    if frames == 0:
+        problems.append("0 processed frames")
+    if pf < min_person_frac:
+        problems.append(f"persons in {pf:.1%} of frames (< {min_person_frac:.0%})")
+    if bf < min_ball_frac:
+        problems.append(f"ball in {bf:.1%} of frames (< {min_ball_frac:.0%})")
+    detail = (
+        f"{frames} frames; {stats.get('persons', 0)} person boxes in {pf:.1%} of frames; "
+        f"{stats.get('balls', 0)} ball boxes in {bf:.1%} of frames"
+    )
+    if problems:
+        detail = "; ".join(problems) + " — " + detail
+    return CheckResult("detections_present", not problems, detail, pf)
+
+
+def check_players_present(players: pd.DataFrame | None, min_rows: int) -> CheckResult:
+    n = 0 if players is None else int(len(players))
+    return CheckResult("players_present", n >= min_rows, f"{n} player rows (min {min_rows})", n)
+
+
 def run_checks(out_dir: str | Path, config: Config | None = None) -> dict[str, Any]:
     cfg = ensure_config(config)
     out = Path(out_dir)
     tables_result, tables = check_tables(out)
+    qc = cfg.qc
     results = [
         tables_result,
         check_metrics(out),
+        check_detections_present(detection_stats(out), float(qc.min_person_frame_frac), float(qc.min_ball_frame_frac)),
+        check_players_present(tables.get("players"), int(qc.min_player_rows)),
         check_player_speed(tables.get("players"), float(cfg.qc.max_player_speed_mps)),
         check_ball_speed(tables.get("ball"), tables.get("shots"), float(cfg.qc.max_ball_speed_mps)),
         check_players_per_side(tables.get("players"), int(cfg.qc.max_players_per_side)),

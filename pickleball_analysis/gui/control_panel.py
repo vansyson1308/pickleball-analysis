@@ -26,7 +26,7 @@ class ControlPanel(ctk.CTkFrame):
         self.kp_conf_var = tk.DoubleVar(value=0.35)
         self.frame_skip_var = tk.IntVar(value=1)
         self.save_video_var = tk.BooleanVar(value=True)
-        self.half_precision_var = tk.BooleanVar(value=True)
+        self.half_precision_var = tk.BooleanVar(value=False)  # F-M0-1: FP16 returns no boxes on GTX 16xx
         self.heatmap_var = tk.BooleanVar(value=False)
         self.export_data_var = tk.BooleanVar(value=True)
         self.infer_missing_keypoints_var = tk.BooleanVar(value=True)

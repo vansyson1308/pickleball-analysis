@@ -7,8 +7,9 @@ from typing import Any
 import numpy as np
 
 from ..config import Config
-from .models import effective_imgsz, load_yolo, precision_kwargs
+from .models import effective_imgsz, load_yolo
 from .parse import best_court_keypoints
+from .precision import Predictor
 
 
 class CourtSchedule:
@@ -33,22 +34,13 @@ class CourtSchedule:
 
 
 class CourtDetector:
-    def __init__(self, cfg: Config, device: str, half: bool, image_size: tuple[int, int]) -> None:
+    def __init__(self, cfg: Config, device: str, image_size: tuple[int, int]) -> None:
         self.cfg = cfg
-        self.model = load_yolo(cfg.court.weights)
-        self.device = device
-        self.half = half
-        self.imgsz = effective_imgsz(cfg.court.imgsz, image_size, cfg.court.max_upscale)
+        self.imgsz = effective_imgsz(cfg.court.imgsz, image_size)
+        self.predict = Predictor(load_yolo(cfg.court.weights), "court", device, self.imgsz, cfg)
 
     def __call__(self, images: list[np.ndarray]) -> list[np.ndarray | None]:
         if not images:
             return []
-        results: list[Any] = self.model.predict(
-            images,
-            imgsz=self.imgsz,
-            conf=float(self.cfg.court.conf),
-            device=self.device,
-            **precision_kwargs(self.half),
-            verbose=False,
-        )
+        results: list[Any] = self.predict(images, conf=float(self.cfg.court.conf))
         return [best_court_keypoints(r, 14, float(self.cfg.court.kp_conf)) for r in results]

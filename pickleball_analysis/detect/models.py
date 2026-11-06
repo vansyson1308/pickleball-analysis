@@ -93,9 +93,9 @@ def precision_kwargs(half: bool) -> dict[str, Any]:
     return {"quantize": 16} if "quantize" in DEFAULT_CFG_DICT else {"half": True}
 
 
-def effective_imgsz(imgsz: int, image_size: tuple[int, int], max_upscale: float) -> int:
-    """min(imgsz, longest image side * max_upscale), rounded up to a multiple of 32 (stride)."""
+def effective_imgsz(imgsz: int, image_size: tuple[int, int]) -> int:
+    """Never upscale beyond the source (F-M0-3): min(imgsz, longest side rounded up to a multiple of 32)."""
     longest = max(int(image_size[0]), int(image_size[1]))
-    cap = int(math.ceil(longest * float(max_upscale) / 32.0) * 32)
+    cap = int(math.ceil(longest / 32.0) * 32)
     size = min(int(imgsz), cap) if cap > 0 else int(imgsz)
     return max(32, int(math.ceil(size / 32.0) * 32))

@@ -9,6 +9,7 @@ from synth_helpers import IMAGE_SIZE, make_stream
 
 from pickleball_analysis import analyze_detections, load_config
 from pickleball_analysis.checks import run_checks, validate_metrics
+from pickleball_analysis.io.detections import DETECTIONS_FILE, save_detections
 from pickleball_analysis.io.tables import TABLE_SCHEMAS
 from pickleball_analysis.io.writers import write_match
 from pickleball_analysis.types import FrameDetections, MatchData, MatchMeta
@@ -70,6 +71,7 @@ def test_written_output_passes_qc(tmp_path) -> None:
     stream, _ = make_stream(_players(90), 90, FPS)
     match = analyze_detections(stream, FPS, IMAGE_SIZE)
     write_match(match, tmp_path)
+    save_detections(stream, tmp_path / DETECTIONS_FILE)
     report = run_checks(tmp_path)
     assert report["passed"], report
     assert (tmp_path / "qc.json").exists()

@@ -42,5 +42,5 @@ def resolve_device(device: str | int | None = "auto") -> str:
 
 
 def use_half(device: str) -> bool:
-    """FP16 only on CUDA."""
+    """FP16 is possible only on CUDA; whether it is used is decided by detect.precision (self-check)."""
     return str(device).startswith("cuda")

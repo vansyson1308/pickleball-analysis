@@ -8,14 +8,15 @@ import numpy as np
 
 from ..config import Config
 from ..types import Box
-from .models import effective_imgsz, ensure_pretrained, load_yolo, precision_kwargs
+from .models import effective_imgsz, ensure_pretrained, load_yolo
 from .parse import boxes_by_class
+from .precision import Predictor
 
 log = logging.getLogger(__name__)
 
 
 class PersonDetector:
-    def __init__(self, cfg: Config, device: str, half: bool, image_size: tuple[int, int]) -> None:
+    def __init__(self, cfg: Config, device: str, image_size: tuple[int, int]) -> None:
         pc = cfg.persons
         path = ensure_pretrained(
             str(pc.weights),
@@ -25,29 +26,19 @@ class PersonDetector:
             allow_download=bool(pc.allow_download),
         )
         self.weights_path = path
-        self.model = load_yolo(path)
         self.class_id = int(pc.coco_person_class)
         self.conf = float(pc.conf)
-        self.device = device
-        self.half = half
-        self.imgsz = effective_imgsz(pc.imgsz, image_size, pc.max_upscale)
+        self.imgsz = effective_imgsz(pc.imgsz, image_size)
+        self.predict = Predictor(load_yolo(path), "persons", device, self.imgsz, cfg)
 
     def __call__(self, images: list[np.ndarray]) -> list[list[Box]]:
         if not images:
             return []
-        results = self.model.predict(
-            images,
-            imgsz=self.imgsz,
-            conf=self.conf,
-            classes=[self.class_id],
-            device=self.device,
-            **precision_kwargs(self.half),
-            verbose=False,
-        )
+        results = self.predict(images, conf=self.conf, classes=[self.class_id])
         return [boxes_by_class(r, self.class_id, self.conf) for r in results]
 
 
-def build_person_detector(cfg: Config, device: str, half: bool, image_size: tuple[int, int]) -> PersonDetector | None:
+def build_person_detector(cfg: Config, device: str, image_size: tuple[int, int]) -> PersonDetector | None:
     """Return a COCO PersonDetector, or None meaning "use the object model's Person class".
 
     None is returned when `persons.source == object_model`, or when the COCO weights cannot be obtained
@@ -56,7 +47,7 @@ def build_person_detector(cfg: Config, device: str, half: bool, image_size: tupl
     if str(cfg.persons.source) == "object_model":
         return None
     try:
-        return PersonDetector(cfg, device, half, image_size)
+        return PersonDetector(cfg, device, image_size)
     except Exception as exc:
         if not bool(cfg.persons.fallback_to_object_model):
             raise

@@ -8,8 +8,9 @@ import numpy as np
 
 from ..config import Config
 from ..types import Box
-from .models import effective_imgsz, load_yolo, precision_kwargs
+from .models import effective_imgsz, load_yolo
 from .parse import boxes_by_class, class_ids_for_roles
+from .precision import Predictor
 
 
 @dataclass
@@ -20,23 +21,18 @@ class ObjectDetections:
 
 
 class ObjectDetector:
-    def __init__(self, cfg: Config, device: str, half: bool, image_size: tuple[int, int]) -> None:
+    def __init__(self, cfg: Config, device: str, image_size: tuple[int, int]) -> None:
         self.cfg = cfg
-        self.model = load_yolo(cfg.objects.weights)
-        self.roles = class_ids_for_roles(
-            getattr(self.model, "names", {}) or {0: "Paddle", 1: "Person", 2: "Pickleball"}
-        )
-        self.device = device
-        self.half = half
-        self.imgsz = effective_imgsz(cfg.objects.imgsz, image_size, cfg.objects.max_upscale)
+        model = load_yolo(cfg.objects.weights)
+        self.roles = class_ids_for_roles(getattr(model, "names", {}) or {0: "Paddle", 1: "Person", 2: "Pickleball"})
+        self.imgsz = effective_imgsz(cfg.objects.imgsz, image_size)
+        self.predict = Predictor(model, "objects", device, self.imgsz, cfg)
 
     def __call__(self, images: list[np.ndarray], with_persons: bool = False) -> list[ObjectDetections]:
         if not images:
             return []
         conf = min(float(self.cfg.objects.conf), float(self.cfg.ball.conf), float(self.cfg.objects.person_conf))
-        results = self.model.predict(
-            images, imgsz=self.imgsz, conf=conf, device=self.device, **precision_kwargs(self.half), verbose=False
-        )
+        results = self.predict(images, conf=conf)
         out: list[ObjectDetections] = []
         for r in results:
             out.append(

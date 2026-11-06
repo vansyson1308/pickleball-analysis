@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import queue
+import threading
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeVar
 
 import numpy as np
+
+T = TypeVar("T")
+_DONE = object()
 
 
 @dataclass(frozen=True)
@@ -77,3 +83,46 @@ def iter_frames(
             index += 1
     finally:
         cap.release()
+
+
+def prefetch(items: Iterable[T], maxsize: int = 16) -> Iterator[T]:
+    """Produce ``items`` on a background thread (video decode overlaps inference). maxsize <= 0 disables it."""
+    if maxsize <= 0:
+        yield from items
+        return
+    q: queue.Queue[object] = queue.Queue(maxsize=maxsize)
+    stop = threading.Event()
+
+    def worker() -> None:
+        try:
+            for item in items:
+                if stop.is_set():
+                    return
+                q.put(item)
+        except BaseException as exc:  # re-raised in the consumer
+            q.put(_Raised(exc))
+        finally:
+            q.put(_DONE)
+
+    thread = threading.Thread(target=worker, name="pba-prefetch", daemon=True)
+    thread.start()
+    try:
+        while True:
+            item = q.get()
+            if item is _DONE:
+                break
+            if isinstance(item, _Raised):
+                raise item.exc
+            yield item  # type: ignore[misc]
+    finally:
+        stop.set()
+        while thread.is_alive():  # unblock a producer waiting on a full queue
+            try:
+                q.get_nowait()
+            except queue.Empty:
+                thread.join(timeout=0.05)
+
+
+@dataclass
+class _Raised:
+    exc: BaseException

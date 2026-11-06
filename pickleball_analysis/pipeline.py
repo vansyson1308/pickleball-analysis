@@ -123,7 +123,7 @@ def analyze_video(
     """Read video, run detectors, analyse, and write all tables + metrics.json (+ run.json) into `out_dir`."""
     from .detect.runner import DetectionRunner
     from .io.detections import DETECTIONS_FILE, save_detections
-    from .io.reader import iter_frames, probe
+    from .io.reader import iter_frames, prefetch, probe
     from .io.writers import write_json, write_match
 
     cfg = ensure_config(config)
@@ -132,7 +132,9 @@ def analyze_video(
     t_start = time.perf_counter()
     runner = DetectionRunner(cfg, image_size, device=device)
     t_loaded = time.perf_counter()
-    frames_iter = iter_frames(path, start_s, end_s, stride=int(cfg.video.frame_stride))
+    frames_iter = prefetch(
+        iter_frames(path, start_s, end_s, stride=int(cfg.video.frame_stride)), int(cfg.video.prefetch)
+    )
     stream = list(runner.run(frames_iter))
     t_detected = time.perf_counter()
     match = analyze_detections(stream, info.fps, image_size, cfg, match_meta)
@@ -157,6 +159,9 @@ def analyze_video(
         "device": timings.extra.get("device"),
         "persons_source": timings.extra.get("persons_source"),
         "imgsz": timings.extra.get("imgsz"),
+        "batch": int(cfg.detect.batch),
+        "precision": runner.precision(),
+        "detections": timings.detection_stats(),
         "seconds": {
             "load_models": t_loaded - t_start,
             "read_and_detect": detect_s,
