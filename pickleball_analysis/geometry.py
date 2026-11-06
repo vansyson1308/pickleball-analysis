@@ -82,6 +82,8 @@ CALIB_POINTS_WORLD: dict[str, tuple[float, float, float]] = {
     "net_top_center": (CENTER_X_M, NET_Y_M, NET_HEIGHT_CENTER_M),
     "post_top_left": (-NET_POST_OFFSET_M, NET_Y_M, NET_HEIGHT_SIDELINE_M),
     "post_top_right": (COURT_WIDTH_M + NET_POST_OFFSET_M, NET_Y_M, NET_HEIGHT_SIDELINE_M),
+    "post_base_left": (-NET_POST_OFFSET_M, NET_Y_M, 0.0),
+    "post_base_right": (COURT_WIDTH_M + NET_POST_OFFSET_M, NET_Y_M, 0.0),
 }
 
 Side = Literal["near", "far"]
