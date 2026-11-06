@@ -58,3 +58,4 @@ models/*
 *.mov
 *.mkv
 *.avi
+.claude/worktrees/

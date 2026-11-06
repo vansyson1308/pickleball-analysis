@@ -1,0 +1,124 @@
+"""M3 — Ball, 3-D, hits, bounces (AC-3.1 .. AC-3.5) on D-SYN via analyze_detections.
+
+QC readings:
+- GT bounces include every ball-ground contact while the ball is visible, also the ones that end a
+  rally (double bounce / out); the ball disappears <= 0.4 s after the rally-ending event.
+- Shot-level 3-D quantities (AC-3.2) are compared on shots matched by hit frame (+-3), excluding
+  shots that hit the net; launch speed = |v| at contact, apex = max ball-centre z before the first
+  bounce / next contact, net clearance = ball-centre z at the net plane minus net height there.
+- Correct hitter is judged through the IDF1 identity mapping (builder ids may be permuted).
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+
+import numpy as np
+import pytest
+
+from qc.acc import ROOT, analyzed, id_mapping, require
+from qc.sim import metrics_eval as me
+from qc.sim import scenarios as S
+
+TOL = 3
+
+
+@pytest.fixture(scope="module", params=["end_change_match", "high_fps"])
+def run(request):
+    require("pickleball_analysis", "analyze_detections")
+    sc = S.ALL[request.param]()
+    md = analyzed(sc)
+    if md.events is None or not (md.events["type"] == "hit").any():
+        pytest.skip("no hit events (M3 not built yet)")
+    return sc, md
+
+
+def _tol(sc):
+    return TOL  # AC-3.1: +-3 frames, literally (also at 60 fps)
+
+
+def test_ac_3_1_bounce_f1_and_landing(run):
+    sc, md = run
+    gb = sc.gt.bounces
+    pb = md.events[md.events["type"] == "bounce"].reset_index(drop=True)
+    r = me.match_events(gb["frame"], pb["frame"], tol=_tol(sc))
+    assert r["f1"] >= 0.90, r
+    err = [np.hypot(gb.loc[g, "x"] - pb.loc[p, "x"], gb.loc[g, "y"] - pb.loc[p, "y"]) for g, p in r["pairs"]]
+    assert np.nanmedian(err) <= 0.25, np.nanmedian(err)
+
+
+def test_ac_3_1_hit_f1_and_player(run):
+    sc, md = run
+    gh = sc.gt.hits
+    ph = md.events[md.events["type"] == "hit"].reset_index(drop=True)
+    r = me.match_events(gh["frame"], ph["frame"], tol=_tol(sc))
+    assert r["f1"] >= 0.90, r
+    mp = id_mapping(md, sc)["mapping"]
+    ok = [mp.get(ph.loc[p, "player_id"]) == gh.loc[g, "player_id"] for g, p in r["pairs"]]
+    assert np.mean(ok) >= 0.95, np.mean(ok)
+
+
+def _matched_shots(sc, md):
+    gs = sc.gt.shots
+    ps = md.shots.reset_index(drop=True)
+    r = me.match_events(gs["frame"], ps["frame"], tol=_tol(sc))
+    return [(gs.iloc[g], ps.iloc[p]) for g, p in r["pairs"]]
+
+
+def test_ac_3_2_speed_apex_clearance(run):
+    sc, md = run
+    if md.shots is None or len(md.shots) == 0:
+        pytest.skip("shots table empty")
+    pairs = [(g, p) for g, p in _matched_shots(sc, md) if g["outcome"] != "error_net"]
+    sp = [abs(p["speed_out"] - g["speed_out"]) / g["speed_out"] for g, p in pairs if np.isfinite(p["speed_out"])]
+    ap = [abs(p["apex_z"] - g["apex_z"]) for g, p in pairs if np.isfinite(p["apex_z"])]
+    nc = [
+        abs(p["net_clearance"] - g["net_clearance"])
+        for g, p in pairs
+        if np.isfinite(p["net_clearance"]) and np.isfinite(g["net_clearance"])
+    ]
+    assert len(sp) >= 0.8 * len(pairs) and len(nc) >= 0.7 * len(pairs)
+    assert np.median(sp) <= 0.10, np.median(sp)
+    assert np.median(ap) <= 0.25, np.median(ap)
+    assert np.median(nc) <= 0.10, np.median(nc)
+
+
+def test_ac_3_3_airborne_ball_not_ground_projected(run):
+    """3-D ball positions of airborne frames must come from the physics fit: wherever the builder reports
+    x, y, z for a ball higher than 0.5 m, its height and ground position must be close to the truth (a
+    ground-homography projection of an airborne ball is metres off and has z = 0)."""
+    sc, md = run
+    b = md.ball.dropna(subset=["x", "y", "z"])
+    g = sc.gt.ball.set_index("frame")
+    b = b[b["frame"].isin(g.index)]
+    gz = g.loc[b["frame"], "z"].to_numpy()
+    air = gz > 0.5
+    assert air.sum() > 100
+    bz = b["z"].to_numpy()[air]
+    dxy = np.hypot(
+        b["x"].to_numpy()[air] - g.loc[b["frame"], "x"].to_numpy()[air],
+        b["y"].to_numpy()[air] - g.loc[b["frame"], "y"].to_numpy()[air],
+    )
+    assert np.median(np.abs(bz - gz[air])) <= 0.3
+    assert np.median(dxy) <= 0.5
+    assert np.nanmax(md.shots["speed_out"].to_numpy(dtype=float), initial=0.0) <= 35.0
+
+
+def test_ac_3_4_label_and_train_smoke():
+    require("pickleball_analysis.cli", "main")
+    code = "import sys; from pickleball_analysis.cli import main; sys.argv=['pba']+sys.argv[1:]; sys.exit(main())"
+    r = subprocess.run(
+        [sys.executable, "-c", code, "label", "--help"], cwd=ROOT, capture_output=True, text=True, timeout=120
+    )
+    assert r.returncode == 0, r.stderr[-2000:]
+    script = ROOT / "scripts" / "train_ball.py"
+    if not script.exists():
+        pytest.skip("scripts/train_ball.py not present yet (M3b)")
+    r = subprocess.run([sys.executable, str(script), "--help"], cwd=ROOT, capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[-2000:]
+
+
+@pytest.mark.own
+def test_ac_3_5_own_footage():
+    pytest.skip("AC-3.5 is evaluated by QC against D-OWN-GT labels")
