@@ -80,6 +80,7 @@ objects:
 players:
   margin_back_m: 3.5    # candidate area behind each baseline
   margin_side_m: 1.8    # candidate area beyond each sideline
+  candidate_sigma_k: 1.0  # a foot point must be inside the candidate area by this many of its own sigmas
   max_speed_mps: 8.0    # gating; no reported speed is ever above this
   gate_noise_m: 0.35    # gating slack for foot-point noise
   gate_sigma_k: 3.0     # Euclidean gates also allow this many foot-point sigmas
@@ -128,14 +129,16 @@ players:
   create_min_s: 0.8             # a new identity needs a tracklet at least this long ...
   create_min_inside_frac: 0.6   # ... with this fraction of samples inside the playing area
   play_area_side_m: 0.6         # playing area = court + this beyond the sidelines (+ margin_back_m behind baselines)
-  inside_window_s: 5.0          # tracklet evidence is measured over its first seconds
+  inside_window_s: 5.0          # tracklet eligibility / evidence: its best window of this length (most time inside)
   duplicate_dist_m: 0.35        # a tracklet within this of an identity ...
   duplicate_quantile: 0.9       # ... on this quantile of common frames is a second box on the same person
   # roster ranking by evidence of play: inside the lines + motion + overlap with rallies + duration
   roster_defer_s: 5.0           # a new identity is created only if its tracklet ranks among the free slots of its
                                 # side against all candidates starting within this window
-  evidence_lines_side_m: 0.3    # "inside the lines": court + this beyond the sidelines (+ margin_back_m behind)
-  evidence_motion_ref_m: 0.5    # positional spread (m) that counts as full motion evidence
+  evidence_lines_side_m: 0.3    # "inside the lines": court + this beyond the sidelines ...
+  evidence_lines_back_m: 2.0    # ... + this behind the baselines (servers/returners; spectators stand further back)
+  evidence_motion_ref_m: 0.5    # positional spread (m) beyond the foot-point noise that counts as full motion
+  evidence_duration_ref_s: 30.0 # tracklet duration that counts as full duration evidence
   evidence_min: 1.0             # an identity's leading episode (tracklets before a gap > revalidate_gap_s) is unlinked
                                 # below this evidence, or if it is shorter than roster_defer_s, static (motion part
                                 # < evidence_static_motion) and weaker than the next episode by revalidate_margin
@@ -144,10 +147,6 @@ players:
   revalidate_margin: 0.5
   identity_min_play: 0.5        # an identity whose best tracklet has lines + motion + rally below this is no player
   identity_validate_rounds: 2   # ... it is dissolved and the roster rebuilt without it (at most this many times)
-  entry_outside_s: 2.0          # a tracklet is cut where the person enters the playing area after >= this outside ...
-  entry_inside_s: 1.0           # ... and stays inside >= this (judged on its own: eligible as soon as he plays);
-  entry_frac: 0.8               # "outside" / "inside" over those windows = at least this fraction of samples
-  entry_min_seen: 5             # samples with visible feet needed in each window (cut-box pseudo feet do not vote)
   rank_cut_frac: 0.5            # roster ranking tie-break (equal evidence): more cut-box samples than this rank last
   # linking
   link_walk_speed_mps: 2.5      # expected displacement per second of gap (normalises the motion cost)

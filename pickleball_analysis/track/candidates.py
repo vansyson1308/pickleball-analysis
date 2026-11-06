@@ -22,7 +22,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from ..geometry import in_court_mask
+from ..geometry import COURT_LENGTH_M, COURT_WIDTH_M, in_court_mask
 from .appearance import sanitize
 
 
@@ -211,12 +211,26 @@ def foot_observations(boxes, mapper, image_size: tuple[int, int], pc) -> FootObs
     return FootObs(uv, xy, cov, cut, cov_px, can_start, depth, rays)
 
 
+def inside_with_uncertainty(xy: np.ndarray, cov: np.ndarray, pc) -> np.ndarray:
+    """Candidate area test that accounts for each foot point's own uncertainty: the point must lie inside the court
+    + margins shrunk by `candidate_sigma_k` standard deviations (along x for the sidelines, along y for the
+    baselines), so a bystander standing just outside the area does not enter it on foot-point noise. Never clips."""
+    xy = np.asarray(xy, dtype=float).reshape(-1, 2)
+    k = float(pc.candidate_sigma_k)
+    sx = k * np.sqrt(np.maximum(cov[:, 0, 0], 0.0))
+    sy = k * np.sqrt(np.maximum(cov[:, 1, 1], 0.0))
+    side, back = float(pc.margin_side_m), float(pc.margin_back_m)
+    ok = (xy[:, 0] >= -(side - sx)) & (xy[:, 0] <= COURT_WIDTH_M + side - sx)
+    ok &= (xy[:, 1] >= -(back - sy)) & (xy[:, 1] <= COURT_LENGTH_M + back - sy)
+    return ok & np.isfinite(xy).all(axis=1)
+
+
 def make_candidates(boxes, mapper, image_size: tuple[int, int], pc, apps=None) -> list[Candidate]:
-    """Player candidates of one frame: `foot_observations` + the candidate-area filter (no clipping)."""
+    """Player candidates of one frame: `foot_observations` + the candidate-area filter (`inside_with_uncertainty`)."""
     if mapper is None or not boxes:
         return []
     fo = foot_observations(boxes, mapper, image_size, pc)
-    keep = in_court_mask(fo.xy, float(pc.margin_side_m), float(pc.margin_back_m))
+    keep = inside_with_uncertainty(fo.xy, fo.cov, pc)
     out = []
     for i in np.flatnonzero(keep):
         b = boxes[i]

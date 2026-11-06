@@ -153,7 +153,7 @@ def test_identity_follows_players_through_an_end_change() -> None:
     walk = 240
     tracks = {}
     starts = {"a1": (4.5, 2.0), "a2": (1.5, 2.0), "b1": (1.5, 11.0), "b2": (4.5, 11.0)}
-    lanes = {"a1": -0.3, "a2": -0.8, "b1": -1.3, "b2": -1.75}
+    lanes = {"a1": -0.3, "a2": -0.75, "b1": -1.1, "b2": -1.45}  # inside the 1.8 m candidate margin
     for k, (x, y) in starts.items():
         y_end = 13.4112 - y
         stay = _static(x, y, 60)

@@ -2,7 +2,8 @@
 
 Tracklets are linked to identities in time order by motion continuity and appearance (Hungarian over tracklets that
 start together). Identity follows the person, not the court half. Rules:
-- after a gap > `link_short_gap_s` only tracklets inside the playing area link (bystanders by the posts look alike);
+- after a gap > `link_short_gap_s` only tracklets inside the playing area and at least `create_min_s` long link
+  (bystanders by the posts look alike; short fragments after an absence are mostly foot-point noise);
 - after a gap >= `link_long_gap_s` appearance is required on both sides; without it a same-side link is kept but
   reported (`Identity.warnings` -> metrics.json `tracking.warnings`, "identity not verified");
 - crossing the net between tracklets (ends change only between games) needs a long gap and a close appearance match;
@@ -21,7 +22,6 @@ A1/B1 = the player in the right-hand court from that team's view facing the net 
 
 from __future__ import annotations
 
-import itertools
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import combinations
@@ -137,6 +137,8 @@ class LinkParams:
     duplicate_q: float
     defer_s: float
     lines_side_m: float
+    lines_back_m: float
+    duration_ref_s: float
     motion_ref_m: float
     evidence_min: float
     static_motion: float
@@ -144,10 +146,6 @@ class LinkParams:
     revalidate_margin: float
     identity_min_play: float
     validate_rounds: int
-    entry_outside_s: float
-    entry_inside_s: float
-    entry_frac: float
-    entry_min_seen: int
     rank_cut_frac: float
     per_side: int
     n_ids: int
@@ -186,6 +184,8 @@ class LinkParams:
             duplicate_q=float(pc.duplicate_quantile),
             defer_s=float(pc.roster_defer_s),
             lines_side_m=float(pc.evidence_lines_side_m),
+            lines_back_m=float(pc.evidence_lines_back_m),
+            duration_ref_s=float(pc.evidence_duration_ref_s),
             motion_ref_m=float(pc.evidence_motion_ref_m),
             evidence_min=float(pc.evidence_min),
             static_motion=float(pc.evidence_static_motion),
@@ -193,10 +193,6 @@ class LinkParams:
             revalidate_margin=float(pc.revalidate_margin),
             identity_min_play=float(pc.identity_min_play),
             validate_rounds=int(pc.identity_validate_rounds),
-            entry_outside_s=float(pc.entry_outside_s),
-            entry_inside_s=float(pc.entry_inside_s),
-            entry_frac=float(pc.entry_frac),
-            entry_min_seen=int(pc.entry_min_seen),
             rank_cut_frac=float(pc.rank_cut_frac),
             per_side=per_side,
             n_ids=2 * per_side,
@@ -204,31 +200,45 @@ class LinkParams:
 
 
 # ------------------------------------------------------------------------------------------------ tracklet features
-def _window(tr: Tracklet, prm: LinkParams) -> np.ndarray:
-    n = int(np.searchsorted(tr.times, tr.start_t + prm.inside_window_s, side="right"))
-    return np.asarray(tr.xy[: max(n, 1)], dtype=float)
+def _window(tr: Tracklet, prm: LinkParams) -> slice:
+    """The tracklet's `inside_window_s` window with the largest fraction inside the playing area (the earliest one
+    on ties): a player who waits beside the court and then walks in, or walks round the post at an end change, is
+    judged on the part where he plays."""
+    t = np.asarray(tr.times)
+    inside = in_play_area(np.asarray(tr.xy, dtype=float), prm.play_side_m, prm.play_back_m).astype(float)
+    c = np.r_[0.0, np.cumsum(inside)]
+    ends = np.searchsorted(t, t + prm.inside_window_s, side="right")
+    starts = np.flatnonzero((t + prm.inside_window_s <= t[-1]) | (np.arange(len(t)) == 0))
+    frac = (c[ends[starts]] - c[starts]) / (ends[starts] - starts)
+    i = int(starts[int(np.argmax(frac))])
+    return slice(i, int(ends[i]))
 
 
 def inside_frac(tr: Tracklet, prm: LinkParams) -> float:
-    """Fraction of the tracklet's first `inside_window_s` inside the playing area (where it appears matters: a later
-    walk round the post at an end change must not disqualify it)."""
-    return float(np.mean(in_play_area(_window(tr, prm), prm.play_side_m, prm.play_back_m)))
+    """Fraction of the tracklet's best `inside_window_s` window (`_window`) inside the playing area."""
+    xy = np.asarray(tr.xy, dtype=float)[_window(tr, prm)]
+    return float(np.mean(in_play_area(xy, prm.play_side_m, prm.play_back_m)))
 
 
 def evidence_parts(tr: Tracklet, prm: LinkParams, rallies: Sequence[tuple[float, float]] = ()) -> dict[str, float]:
-    """Evidence of play over the tracklet's first `inside_window_s`, each part in [0, 1]: `lines` = fraction inside
-    the lines (court + `evidence_lines_side_m` sideways, the back margin behind the baselines), `motion` =
-    positional spread / `evidence_motion_ref_m` (capped), `rally` = fraction of time inside rallies, `duration` =
-    duration / window."""
-    xy = _window(tr, prm)
-    lines = float(np.mean(in_court_mask(xy, prm.lines_side_m, prm.play_back_m)))
-    spread = float(np.sqrt(np.var(xy[:, 0]) + np.var(xy[:, 1]))) if len(xy) > 1 else 0.0
+    """Evidence of play over the tracklet's best window (`_window`), each part in [0, 1]: `lines` = fraction inside
+    the lines (court + `evidence_lines_side_m` sideways, + `evidence_lines_back_m` behind the baselines), `motion` =
+    positional spread in excess of the foot-point noise / `evidence_motion_ref_m` (capped), `rally` = fraction of
+    time inside rallies, `duration` = whole tracklet duration / `evidence_duration_ref_s` (capped; noise fragments and
+    passers-by are short, players stay)."""
+    win = _window(tr, prm)
+    xy = np.asarray(tr.xy, dtype=float)[win]
+    lines = float(np.mean(in_court_mask(xy, prm.lines_side_m, prm.lines_back_m)))
+    # positional spread beyond what the foot-point noise alone produces (a static person far away "moves" on noise)
+    var = float(np.var(xy[:, 0]) + np.var(xy[:, 1])) if len(xy) > 1 else 0.0
+    noise = float(np.mean([np.trace(c) for c in tr.cov[win]])) if len(xy) > 1 else 0.0
+    spread = float(np.sqrt(max(var - noise, 0.0)))
     motion = min(1.0, spread / prm.motion_ref_m) if prm.motion_ref_m > 0 else 0.0
-    t = np.asarray(tr.times[: len(xy)])
+    t = np.asarray(tr.times)[win]
     in_rally = np.zeros(len(t), dtype=bool)
     for a, b in rallies:
         in_rally |= (t >= a) & (t <= b)
-    dur = min(tr.duration, prm.inside_window_s) / prm.inside_window_s if prm.inside_window_s > 0 else 1.0
+    dur = min(tr.duration, prm.duration_ref_s) / prm.duration_ref_s if prm.duration_ref_s > 0 else 1.0
     return {"lines": lines, "motion": motion, "rally": float(in_rally.mean()), "duration": dur}
 
 
@@ -299,8 +309,8 @@ def link_cost(ident: Identity, tr: Tracklet, prm: LinkParams, inside: float) -> 
         cost += prm.app_weight * app / prm.app_max
     elif ident.appearance is not None:
         cost += prm.app_weight * prm.app_missing  # no evidence: never cheaper than a plausible appearance match
-    if gap > prm.short_gap_s and inside < prm.create_inside_frac:
-        return BIG  # long gap: only a tracklet inside the playing area (dark-clothed bystanders look alike)
+    if gap > prm.short_gap_s and (inside < prm.create_inside_frac or tr.duration < prm.create_min_s):
+        return BIG  # long gap: only a substantial tracklet inside the playing area (bystanders, noise fragments)
     return cost if cost <= prm.max_cost else BIG
 
 
@@ -340,49 +350,6 @@ class _Pool:
         return float(sum(self.parts[tid].values())) if tid in self.parts else 0.0
 
 
-def _max_tid(tracklets: list[Tracklet]) -> int:
-    return max((tr.tid for tr in tracklets), default=0)
-
-
-def split_on_entry(tracklets: list[Tracklet], prm: LinkParams, ids) -> list[Tracklet]:
-    """Cut a tracklet where the person enters the playing area after waiting outside it: at a sample that is inside
-    while >= `entry_frac` of the preceding `entry_outside_s` was outside and >= `entry_frac` of the following
-    `entry_inside_s` is inside (tolerates foot-point flicker at the boundary; cut-box pseudo feet do not vote). The part inside is judged on its own (a
-    player who waits beside the court and walks in gets an identity as soon as he plays); continuity re-links the
-    parts when appropriate."""
-    out = []
-    for tr in tracklets:
-        inside = in_play_area(np.asarray(tr.xy, dtype=float), prm.play_side_m, prm.play_back_m).astype(float)
-        seen = ~np.asarray(tr.cuts, dtype=bool)  # cut-box samples are pseudo feet: they do not vote ...
-        if not seen.any():
-            seen[:] = True  # ... unless there is nothing else
-        t = np.asarray(tr.times)
-        c_in = np.r_[0.0, np.cumsum(inside * seen)]
-        c_n = np.r_[0.0, np.cumsum(seen)]
-        cuts: list[int] = []
-        k = 1
-        while k < len(tr):
-            if inside[k] and seen[k] and t[k] - t[0] >= prm.entry_outside_s:
-                a = int(np.searchsorted(t, t[k] - prm.entry_outside_s))
-                b = int(np.searchsorted(t, t[k] + prm.entry_inside_s, side="right"))
-                n_out, n_in = c_n[k] - c_n[a], c_n[b] - c_n[k]
-                if min(n_out, n_in) < prm.entry_min_seen:
-                    k += 1
-                    continue  # not enough visible feet to tell
-                out_frac = 1.0 - (c_in[k] - c_in[a]) / n_out
-                in_frac = (c_in[b] - c_in[k]) / n_in
-                if out_frac >= prm.entry_frac and in_frac >= prm.entry_frac and t[b - 1] - t[k] >= prm.entry_inside_s:
-                    cuts.append(k)
-                    k = b
-                    continue
-            k += 1
-        pieces = [tr]
-        for c in sorted(cuts, reverse=True):
-            pieces.insert(1, tr.split_at(c, next(ids)))
-        out.extend(pieces)
-    return out
-
-
 class RosterBuilder:
     def __init__(self, prm: LinkParams, rallies: Sequence[tuple[float, float]] = ()) -> None:
         self.prm = prm
@@ -394,10 +361,7 @@ class RosterBuilder:
         """Link, then re-validate: identities without evidence of play are dissolved and the roster is rebuilt
         without their tracklets (their slots go to the players), at most `validate_rounds` times."""
         prm = self.prm
-        items = split_on_entry(
-            [tr for tr in tracklets if len(tr) >= prm.min_obs], prm, itertools.count(_max_tid(tracklets) + 1)
-        )
-        items = sorted(items, key=lambda tr: (tr.start_t, tr.tid))
+        items = sorted((tr for tr in tracklets if len(tr) >= prm.min_obs), key=lambda tr: (tr.start_t, tr.tid))
         excluded: set[int] = set()
         for _ in range(prm.validate_rounds + 1):
             for idn in self.idents:  # undo the previous round (restores trimmed tails)
