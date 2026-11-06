@@ -192,3 +192,65 @@ def test_singles_one_per_side() -> None:
     assert set(pl["player_id"]) == {"A1", "B1"}
     side = np.where(pl["y"] < NET_Y_M, 0, 1)
     assert pl.assign(side=side).groupby(["frame", "side"]).size().max() == 1
+
+
+# ------------------------------------------------------------------ foot points, bridging, plausibility
+class _Plane:
+    """Toy ground mapper: 1 px = 1 cm, v grows towards the camera (y decreases)."""
+
+    def image_to_ground(self, uv):
+        uv = np.asarray(uv, float).reshape(-1, 2)
+        return np.c_[uv[:, 0] / 100.0, (720.0 - uv[:, 1]) / 100.0]
+
+
+def test_cut_box_becomes_pseudo_foot_towards_the_camera() -> None:
+    from pickleball_analysis.track.players import foot_observations
+
+    pc = load_config().players
+    boxes = [Box(100, 300, 160, 719.5, 0.9), Box(300, 300, 360, 600, 0.9), Box(0, 300, 40, 600, 0.9)]
+    uv, xy, cov, cut = foot_observations(boxes, _Plane(), (1280, 720), pc)
+    assert cut.tolist() == [True, False, False]
+    assert xy[0][1] == pytest.approx(0.01 - pc.cut_offset_m)  # bottom edge moved towards the camera
+    assert cov[0][1, 1] > pc.cut_sigma_m**2 and cov[0][0, 0] < 0.01  # vague in depth, sharp sideways
+    assert xy[1].tolist() == pytest.approx([3.3, 1.2])
+    assert cov[2][0, 0] > 10 * cov[1][0, 0]  # box touching the left edge: horizontal centre unreliable
+
+
+def test_occlusion_bridge_only_when_hidden_behind_a_box() -> None:
+    from pickleball_analysis.track.players import Observation, _occlusion_bridge
+
+    a = Observation(0, 0.0, "B1", 0, 500.0, 400.0, 2.0, 10.0, 0.9)
+    b = Observation(60, 2.0, "B1", 0, 520.0, 400.0, 2.2, 10.0, 0.9)
+    hide = {f: np.array([[450.0, 200.0, 600.0, 700.0]]) for f in range(1, 60)}
+    assert _occlusion_bridge(hide, 4.0, 0.5)(a, b)
+    assert not _occlusion_bridge({}, 4.0, 0.5)(a, b)
+    behind = {f: np.array([[450.0, 200.0, 600.0, 380.0]]) for f in range(1, 60)}  # box ends above the feet
+    assert not _occlusion_bridge(behind, 4.0, 0.5)(a, b)
+    assert not _occlusion_bridge(hide, 1.0, 0.5)(a, b)  # too long
+
+
+def test_noisy_jump_never_reported_above_max_speed() -> None:
+    from pickleball_analysis.track.players import Observation, build_players_table
+
+    cfg = load_config()
+    r = np.eye(2) * 0.3**2
+    obs = [Observation(f, f / FPS, "A1", 0, 0, 0, 1.0, 2.0, 0.9, r) for f in range(30)]
+    obs += [Observation(f, f / FPS, "A1", 0, 0, 0, 3.2, 2.0, 0.9, r) for f in range(33, 60)]
+    pl = build_players_table(obs, list(range(60)), [f / FPS for f in range(60)], cfg)
+    assert pl["speed"].max() <= cfg.players.max_speed_mps
+
+
+def test_overlapping_continuation_trims_the_previous_tail() -> None:
+    """A tracklet's tail overlaps the person's continuation (e.g. it drifted onto another box): link + trim."""
+    n = 120
+    true = _static(2.0, 2.0, n)
+    first = true[:60] + [None] * 60
+    second = [None] * 50 + true[50:]
+    app = np.full(DIM, 1.0 / DIM)
+    tls, prm = _run_builder({"first": first}, n, apps={"first": app})
+    tls2, _ = _run_builder({"second": second}, n, apps={"second": app})
+    for k, tr in enumerate(tls2):
+        tr.tid = 1000 + k
+    idents = link_identities(sorted(tls + tls2, key=lambda t: t.start_t), prm)
+    assert len(idents) == 1 and len(idents[0].tracklets) == 2
+    assert idents[0].tracklets[0].frames[-1] < 50  # tail trimmed where the continuation starts

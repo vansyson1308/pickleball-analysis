@@ -103,9 +103,6 @@ players:
   tracklet_tentative_lost_s: 0.1  # ... and is dropped if it misses for longer than this meanwhile
   tracklet_merge_dist_m: 0.3    # a coasting tracklet this close to an updated one ...
   tracklet_merge_frames: 3      # ... for this many frames is a duplicate and ends
-  tracklet_logdet: false
-  hidden_feet: false
-  tracklet_app_max: 0.0         # per-frame Hellinger gate between a tracklet's mean appearance and a detection
   appearance_weight: 8.0        # tracklet cost: + weight * Hellinger distance (chi2 units)
   appearance_max_occlusion: 0.25  # torso covered by a nearer box above this fraction -> no appearance descriptor
   # identity linking (roster of 2 per side)

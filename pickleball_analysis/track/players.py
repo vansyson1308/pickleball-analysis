@@ -122,14 +122,12 @@ def _ground_jacobian(mapper, uv: np.ndarray) -> np.ndarray:
 def foot_observations(
     boxes, mapper, image_size: tuple[int, int], pc
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Foot points of person boxes -> (uv (N,2), ground xy (N,2), cov (N,2,2), pseudo (N,) bool).
+    """Foot points of person boxes -> (uv (N,2), ground xy (N,2), cov (N,2,2), cut (N,) bool).
 
     A box cut by the bottom image edge has its feet below the frame: the observation is the bottom-edge ground point
     moved `cut_offset_m` towards the camera with `cut_sigma_m` uncertainty along that direction (sideways it is as
     good as any foot point). A box cut by the left/right edge has an unreliable horizontal centre: sigma_u = half the
-    visible width. A box whose bottom is hidden behind a nearer person (far player behind a near one) and whose visible
-    bottom therefore maps outside the candidate area gets a pseudo foot point spread over its possible ground
-    positions (`_hidden_foot`). Points are never clipped onto the court."""
+    visible width. Points are never clipped onto the court."""
     w, h = image_size
     uv = np.array([b.foot for b in boxes], dtype=float).reshape(-1, 2)
     x1 = np.array([b.x1 for b in boxes], dtype=float)
@@ -148,47 +146,7 @@ def foot_observations(
         d = np.divide(toward, norm, out=np.zeros_like(toward), where=norm > 0)
         xy[cut] = xy[cut] + float(pc.cut_offset_m) * d
         cov[cut] = cov[cut] + float(pc.cut_sigma_m) ** 2 * np.einsum("ni,nj->nij", d, d)
-    # only when the visible bottom maps outside the candidate area (else the plain foot point is kept)
-    outside = ~in_court_mask(xy, float(pc.margin_side_m), float(pc.margin_back_m))
-    hidden = _feet_hidden(boxes, cut) & outside if bool(pc.hidden_feet) else np.zeros(len(cut), dtype=bool)
-    for i in np.flatnonzero(hidden):
-        est = _hidden_foot(mapper, uv[i], h, pc)
-        if est is not None:
-            xy[i], cov[i] = est
-            cut[i] = True
     return uv, xy, cov, cut
-
-
-def _feet_hidden(boxes, cut: np.ndarray) -> np.ndarray:
-    """Boxes whose bottom-centre lies inside a nearer person's box (feet hidden behind that person)."""
-    out = np.zeros(len(boxes), dtype=bool)
-    for i, b in enumerate(boxes):
-        if cut[i]:
-            continue
-        fu, fv = b.foot
-        for o in boxes:
-            if o is not b and o.y2 > fv + 5.0 and o.x1 <= fu <= o.x2 and o.y1 <= fv:
-                out[i] = True
-                break
-    return out
-
-
-def _hidden_foot(mapper, foot_uv: np.ndarray, image_h: int, pc) -> tuple[np.ndarray, np.ndarray] | None:
-    """Pseudo foot point for a box whose feet are hidden behind a nearer person: the feet are somewhere below the
-    visible box bottom in the same image column, on the same side of the net as the visible bottom, inside the
-    candidate area. Mean and covariance of that ground segment (uniform), plus the measurement floor."""
-    vs = np.linspace(float(foot_uv[1]), float(image_h) - 1.0, 48)
-    g = mapper.image_to_ground(np.c_[np.full(len(vs), float(foot_uv[0])), vs])
-    g0 = mapper.image_to_ground(np.asarray(foot_uv, float)[None])[0]
-    if not np.isfinite(g0).all():
-        return None
-    far = g0[1] >= NET_Y_M
-    ok = in_court_mask(g, float(pc.margin_side_m), float(pc.margin_back_m)) & ((g[:, 1] >= NET_Y_M) == far)
-    if ok.sum() < 2:
-        return None
-    seg = g[ok]
-    cov = np.cov(seg.T) + float(pc.meas_sigma_min_m) ** 2 * np.eye(2) + 0.05**2 * np.eye(2)
-    return seg.mean(axis=0), cov
 
 
 def in_play_area(xy: np.ndarray, side_m: float, back_m: float) -> np.ndarray:
@@ -271,8 +229,6 @@ class TrackletBuilder:
         self.gate_chi2 = float(pc.gate_chi2)
         self.max_lost = float(pc.max_lost_s)
         self.app_w = float(pc.appearance_weight)
-        self.app_gate = float(pc.tracklet_app_max)
-        self.logdet = bool(pc.tracklet_logdet)
         self.confirm_hits = int(pc.tracklet_confirm_hits)
         self.tentative_lost = float(pc.tracklet_tentative_lost_s)
         self.merge_dist = float(pc.tracklet_merge_dist_m)
@@ -306,13 +262,9 @@ class TrackletBuilder:
                 if d2 > self.gate_chi2:
                     continue
                 a = tr.appearance
-                # negative log-likelihood (up to a constant): vague measurements (pseudo feet) cannot win cheaply
-                cost[i, j] = d2 + (float(np.log(np.linalg.det(pp[:2, :2] + r))) if self.logdet else 0.0)
+                cost[i, j] = d2
                 if a is not None and c.app is not None:
-                    h_app = hellinger(a, c.app)
-                    if self.app_gate > 0 and h_app > self.app_gate and tr.app_n >= self.confirm_hits:
-                        continue  # a different-looking person: the tracklet ends rather than switching people
-                    cost[i, j] += self.app_w * h_app
+                    cost[i, j] += self.app_w * hellinger(a, c.app)
                 if len(tr) < self.confirm_hits:
                     cost[i, j] += self.gate_chi2  # established tracklets take precedence
         matched: set[int] = set()
@@ -716,7 +668,9 @@ def build_players_table(
         obs.sort(key=lambda o: o.frame)
         bridge = _occlusion_bridge(boxes, float(pc.max_occluded_gap_s), float(pc.occluded_frac)) if boxes else None
         for piece in split_segments(obs, float(pc.max_speed_mps), max_gap, float(pc.gate_noise_m), bridge):
-            rows.extend(_segment_rows(pid, piece, all_frames, all_times, q, speed_sigma, default_r))
+            rows.extend(
+                _plausible_rows(pid, piece, all_frames, all_times, q, speed_sigma, default_r, float(pc.max_speed_mps))
+            )
     df = pd.DataFrame(rows)
     if len(df):
         df = df.sort_values(["frame", "player_id"], kind="stable")
@@ -784,6 +738,31 @@ def split_implausible(obs: list[Observation], max_speed_mps: float) -> list[list
         else:
             pieces[-1].append(cur)
     return pieces
+
+
+def _plausible_rows(
+    pid: str,
+    obs: list[Observation],
+    all_frames: np.ndarray,
+    all_times: np.ndarray,
+    q: float,
+    speed_sigma: float,
+    default_r: np.ndarray,
+    max_speed: float,
+    depth: int = 0,
+) -> list[dict]:
+    """Smoothed rows of one segment; if the smoothed speed anywhere exceeds `max_speed` (noisy foot points bridging a
+    gap), the segment is split at the observation gap containing the peak and each part is smoothed on its own. Speed
+    is never clipped: an impossible value means the segment was wrong, not that the player was slow."""
+    rows = _segment_rows(pid, obs, all_frames, all_times, q, speed_sigma, default_r)
+    peak = max(rows, key=lambda r: r["speed"]) if rows else None
+    if peak is None or peak["speed"] <= max_speed or len(obs) < 2 or depth > 32:
+        return rows
+    frames = np.array([o.frame for o in obs])
+    k = int(np.searchsorted(frames, peak["frame"], side="right"))
+    k = min(max(k, 1), len(obs) - 1)
+    args = (all_frames, all_times, q, speed_sigma, default_r, max_speed, depth + 1)
+    return _plausible_rows(pid, obs[:k], *args) + _plausible_rows(pid, obs[k:], *args)
 
 
 def _segment_rows(
