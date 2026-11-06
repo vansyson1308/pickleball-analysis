@@ -1,0 +1,78 @@
+# Acceptance criteria (QC-owned)
+
+A milestone is DONE only when every criterion below for it is marked PASS by QC in `docs/STATUS.md`.
+The builder may not edit this file, `tests/acceptance/`, `qc/sim/`, or `qc/fixtures/`. Disagreements go to `docs/STATUS.md › Questions`.
+
+## Datasets
+| ID | What | Source | Used for |
+|---|---|---|---|
+| D-SYN | Synthetic doubles rallies → `FrameDetections` stream + ground truth (players, ball 3-D, hits, bounces, shot types, rally outcomes, camera). Noise, dropouts, false positives, spectators, ID crossings, side switches, end change. Deterministic seeds. | `qc/sim/` (QC-owned) | algorithm accuracy |
+| D-BCAST | `data/test.mp4` — 640×360 PPA broadcast highlights (cuts, moving camera) | upstream repo | smoke + "must not crash / no absurd values" |
+| D-OWN | Club fixed-camera doubles footage, ≥ 2 clips × ≥ 5 min, 1080p ≥ 30 fps | owner (pending) | real-world accuracy |
+| D-OWN-GT | QC/owner labels on D-OWN: rally boundaries, winner team, hits (frame, player), bounces (frame) for ≥ 15 rallies | `pba label` | real-world accuracy |
+
+Real-footage criteria are marked **[OWN]** and stay PENDING until D-OWN exists; they do not block starting later milestones,
+but the project is not complete until they pass.
+
+Machines: L = Linux CPU (QC container). W = owner's Windows laptop (i5-11400H, GTX 1650 Max-Q 4 GB, Python 3.10).
+
+## M0 — Foundation & upstream bug fixes
+- AC-0.1 `pip install -e .[dev]` then `pytest -q` passes on L and W. `ruff check .` clean.
+- AC-0.2 `pba analyze data/test.mp4 --out runs/bcast --start 0 --end 60` completes headless on L (CPU) and W (GPU), writes every table of SPEC §4.2 (empty tables allowed where the stage is not built yet, with correct columns) + `metrics.json` valid against schema.
+- AC-0.3 Core imports no tkinter/customtkinter (`tests/acceptance/test_m0.py::test_headless_imports`).
+- AC-0.4 `safety.verify_checkpoint` accepts both shipped models and rejects a crafted malicious pickle (os.system global) without executing it.
+- AC-0.5 Upstream defects SPEC §10 #2, #4, #5, #8, #9 fixed and covered by tests; `--device auto` falls back to CPU.
+- AC-0.6 D-BCAST sanity (`pba qc`): no reported player speed > 8 m/s, no ball speed > 35 m/s (ball speeds only from 3-D fit or absent).
+- AC-0.7 W throughput on D-BCAST: ≥ 10 processed frames/s (report measured value).
+
+## M1 — Calibration
+- AC-1.1 D-SYN: over ≥ 50 random fixed-camera poses (height 2.5–6 m, 0–8 m behind baseline, lateral offset ±2 m, hFOV 50–100°, 1920×1080), with kp noise σ = 1.5 px: median focal error ≤ 3 %, median reprojection error of 3-D test points (incl. z up to 3 m) ≤ 3 px, ground back-projection error at court points ≤ 0.10 m.
+- AC-1.2 Mirrored/flipped kp sets are detected and corrected (D-SYN cases).
+- AC-1.3 D-BCAST: on frames with court_ok, mean kp reprojection error ≤ 3 px (640×360).
+- AC-1.4 [OWN] mean reprojection error ≤ 4 px at 1080p; static lock engages within first 20 s; no false re-calibration over the clip.
+
+## M2 — Players (doubles)
+- AC-2.1 D-SYN (≥ 30 rallies incl. crossings, stacking switch, poach, end change, 2 spectators, 1 referee): IDF1 ≥ 0.95; ID switches ≤ 1 per 10 rallies; spectators/referee never assigned a player_id.
+- AC-2.2 D-SYN: median foot-position error ≤ 0.15 m; speed RMSE ≤ 0.4 m/s; distance error ≤ 5 %.
+- AC-2.3 D-BCAST: never more than 2 player_ids per side; no player speed > 8 m/s.
+- AC-2.4 [OWN] ≥ 95 % of in-rally frames have all 4 players; QC review of 50 random frames: correct identity ≥ 96 %.
+
+## M3 — Ball, 3-D, hits, bounces
+- AC-3.1 D-SYN: bounce F1 ≥ 0.90 (match ±3 frames); bounce landing error median ≤ 0.25 m; hit F1 ≥ 0.90 (±3 frames) with correct player ≥ 95 % of matched hits.
+- AC-3.2 D-SYN: launch speed error median ≤ 10 %; apex error median ≤ 0.25 m; net clearance error median ≤ 0.10 m.
+- AC-3.3 Ball speed is never computed from ground projection of an airborne ball (code review + test).
+- AC-3.4 `pba label` tool works (smoke test) and `scripts/train_ball.py` runs one epoch on a tiny fixture dataset (smoke).
+- AC-3.5 [OWN] vs D-OWN-GT: hit precision ≥ 0.85 & recall ≥ 0.85; bounce recall ≥ 0.80.
+
+## M4 — Rallies, shots, rules, score
+- AC-4.1 `tests/acceptance/test_score.py` (≥ 40 rule cases from RULES_DIGEST §4): 100 % pass.
+- AC-4.2 D-SYN: rally count exact; rally winner correct ≥ 95 %; shot idx correct ≥ 95 %; shot type accuracy ≥ 85 % (macro over types present); two-bounce faults detected ≥ 90 %.
+- AC-4.3 Score reconstruction on D-SYN full games: final score exact for ≥ 90 % of games; parity check flags injected position errors.
+- AC-4.4 [OWN] rally count within ±5 % of D-OWN-GT; winner team correct ≥ 85 %.
+
+## M5 — Metrics
+- AC-5.1 Every KPI K1–K24 of SPEC §7 implemented; `tests/acceptance/test_metrics.py` hand-computed fixtures pass (tolerance 1 %).
+- AC-5.2 `metrics.json` validates against `schemas/metrics.schema.json`; every rate exposes numerator & denominator.
+- AC-5.3 D-SYN: K3 kitchen_arrival_s error median ≤ 0.2 s; K18 partner distance error ≤ 0.15 m.
+
+## M6 — Pose & technique
+- AC-6.1 Angle/geometry functions unit-tested (QC fixtures).
+- AC-6.2 D-SYN with pose: every check of SPEC §5.8 returns correct verdict on QC scenarios ≥ 90 %; serve legality outputs only FAULT / UNCERTAIN / OK and returns UNCERTAIN when keypoint confidence is low.
+- AC-6.3 [OWN] keyframes exist for ≥ 90 % of near-side shots; QC review of 20 keyframes: skeleton on the correct player ≥ 90 %, caption correct.
+- AC-6.4 W: pose adds ≤ 50 % to total processing time (pose only in windows).
+
+## M7 — Report, video, trends
+- AC-7.1 `pba report` produces a single offline-viewable `report.html` (no external network requests), Vietnamese labels, all sections of SPEC §5.10; QC screenshot review at 1440 px and 390 px widths shows no broken layout.
+- AC-7.2 `annotated.mp4` plays, overlays correct IDs/score (QC frame review).
+- AC-7.3 `pba trends` over ≥ 2 match dirs produces `trends.html` + `trends.csv`.
+- AC-7.4 W end-to-end on a 10-minute 1080p30 clip: total time ≤ 3× video duration (report measured).
+
+## Global
+- AC-G.1 All acceptance + unit tests pass on L and W; ruff clean.
+- AC-G.2 README (Vietnamese quick start for the club) + `docs/CAMERA_SETUP.md` up to date.
+- AC-G.3 No secrets, no videos > 20 MB committed besides upstream `data/test.mp4`.
+
+## QC procedure (per milestone)
+1. Builder opens a PR-like branch `m<N>-…`, updates `docs/STATUS.md` with what it claims.
+2. QC runs: `pytest -q`, acceptance tests, `pba qc` on D-BCAST (and D-OWN when present), GPU run on W, code review (independent reviewer when high-stakes).
+3. QC writes verdict per AC in `docs/STATUS.md`. Failing items return to builder with concrete repro. Loop until all PASS.
