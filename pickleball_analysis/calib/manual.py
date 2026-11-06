@@ -43,7 +43,7 @@ def parse_points(points: Sequence[Mapping[str, Any]]) -> tuple[list[str], np.nda
             xyz = CALIB_POINTS_WORLD[name]
         elif all(k in p for k in ("X", "Y", "Z")):
             xyz = (float(p["X"]), float(p["Y"]), float(p["Z"]))
-            name = str(p.get("name") or f"point_{i}")
+            name = str(p.get("name") or p.get("label") or f"point_{i}")
         else:
             known = ", ".join(CALIB_POINTS_WORLD)
             raise ValueError(f"point {i}: unknown name {p.get('name')!r} and no X/Y/Z (known names: {known})")
@@ -186,7 +186,7 @@ def _camera(fit: Any, size: tuple[int, int], cfg: Config) -> Camera:
 
 
 # --------------------------------------------------------------------------------------------- calib.json
-def save_camera(path: str | Path, camera: Camera, points: Sequence[Mapping[str, Any]] | None = None) -> Path:
+def save_camera(camera: Camera, path: str | Path, points: Sequence[Mapping[str, Any]] | None = None) -> Path:
     """Write calib.json. `points` default to the camera's own (with residuals)."""
     pts = list(points) if points is not None else list(camera.info.get("points", []))
     doc = {

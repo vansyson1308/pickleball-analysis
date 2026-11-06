@@ -100,8 +100,11 @@ def analyze_video(
     device: str | int | None = "auto",
     start_s: float | None = None,
     end_s: float | None = None,
+    camera: Camera | None = None,
 ) -> MatchData:
-    """Read video, run detectors, analyse, and write all tables + metrics.json (+ run.json) into `out_dir`."""
+    """Read video, run detectors, analyse, and write all tables + metrics.json (+ run.json) into `out_dir`.
+
+    `camera` (manual calibration, e.g. `calib.load_camera("calib.json")`): static camera, the court model is skipped."""
     from .detect.runner import DetectionRunner
     from .io.detections import DETECTIONS_FILE, save_detections
     from .io.reader import iter_frames, prefetch, probe
@@ -111,14 +114,19 @@ def analyze_video(
     info = probe(path)
     image_size = (info.width, info.height)
     t_start = time.perf_counter()
-    runner = DetectionRunner(cfg, image_size, device=device)
+    if camera is not None:
+        from .calib.manual import scale_camera
+
+        camera = scale_camera(camera, image_size)
+        log.info("manual calibration (focal %.1f px): court model disabled, camera assumed static", camera.focal)
+    runner = DetectionRunner(cfg, image_size, device=device, court=camera is None)
     t_loaded = time.perf_counter()
     frames_iter = prefetch(
         iter_frames(path, start_s, end_s, stride=int(cfg.video.frame_stride)), int(cfg.video.prefetch)
     )
     stream = list(runner.run(frames_iter))
     t_detected = time.perf_counter()
-    match = analyze_detections(stream, info.fps, image_size, cfg, match_meta)
+    match = analyze_detections(stream, info.fps, image_size, cfg, match_meta, camera=camera)
     match.info["video"] = str(path)
     match.metrics["meta"]["video"] = str(path)
     t_analyzed = time.perf_counter()
@@ -154,6 +162,7 @@ def analyze_video(
             "total": t_written - t_start,
         },
         "processed_fps": timings.frames / detect_s if detect_s > 0 else None,
+        "manual_camera": camera.to_dict() if camera is not None else None,
     }
     match.info["run"] = run_info
     write_json(run_info, out / "run.json")
@@ -175,7 +184,9 @@ def reanalyze_dir(
     run = json.loads((out / "run.json").read_text(encoding="utf-8"))
     cfg = ensure_config(config)
     size = (int(run["image_size"][0]), int(run["image_size"][1]))
-    match = analyze_detections(load_detections(out / DETECTIONS_FILE), float(run["fps_source"]), size, cfg, match_meta)
+    manual = Camera.from_dict(run["manual_camera"]) if run.get("manual_camera") else None
+    stream = load_detections(out / DETECTIONS_FILE)
+    match = analyze_detections(stream, float(run["fps_source"]), size, cfg, match_meta, camera=manual)
     match.info["video"] = run.get("video")
     match.metrics["meta"]["video"] = run.get("video")
     write_match(match, out)

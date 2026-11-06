@@ -124,6 +124,15 @@ class Camera:
                     best = m
         return best
 
+    def reprojection_error_points(self, points: list[dict[str, Any]]) -> float:
+        """Mean px residual over calibration points ({"name","u","v"} or {"X","Y","Z","u","v"})."""
+        from .manual import parse_points
+
+        _, world, image = parse_points(points)
+        if not len(world):
+            return float("nan")
+        return float(np.nanmean(np.linalg.norm(self.project(world) - image, axis=1)))
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "K": self.K.tolist(),
