@@ -1,0 +1,57 @@
+# Public API contract (QC-owned; acceptance tests import exactly these)
+
+Builder must implement these names/signatures. Internals are free. Additions allowed; renames/removals not.
+
+```python
+# pickleball_analysis/__init__.py re-exports
+from pickleball_analysis import analyze_detections, analyze_video, load_config
+
+# types
+from pickleball_analysis.types import Box, FrameDetections, MatchData, MatchMeta
+#   Box(x1, y1, x2, y2, conf)                       — pixels
+#   FrameDetections(frame, t, court_kps, persons, balls, paddles, pose=None)   (SPEC §4.1)
+#   MatchMeta(mode="doubles"|"singles", first_server_team="A"|"B"|None, scoring="sideout"|"rally", game_to=11,
+#             team_names: dict[str,str] | None = None)
+#   MatchData: attributes players, ball, events, shots, rallies, pose, technique (pandas.DataFrame, columns per SPEC §4.2),
+#              camera (Camera | None), metrics (dict, SPEC §7 layout), meta (MatchMeta)
+
+analyze_detections(stream, fps: float, image_size: tuple[int, int], config=None, match_meta=None) -> MatchData
+analyze_video(path, out_dir, config=None, match_meta=None, device="auto", start_s=None, end_s=None) -> MatchData
+load_config(path: str | None = None) -> Config        # Config supports attribute + dict access: cfg["players"]["max_speed_mps"]
+
+# safety
+from pickleball_analysis.safety import verify_checkpoint, UnsafeModelError
+verify_checkpoint(path) -> None                        # raises UnsafeModelError; must NOT unpickle
+
+# geometry
+from pickleball_analysis.geometry import COURT_KEYPOINTS_WORLD   # np.ndarray (14, 3) per SPEC §3
+from pickleball_analysis.geometry import net_height_at(x: float) -> float
+
+# calibration
+from pickleball_analysis.calib import calibrate, Camera
+calibrate(kps_seq: list[np.ndarray (14,3)], image_size: tuple[int,int]) -> Camera
+Camera.K (3x3), Camera.R (3x3), Camera.t (3,), Camera.focal (float, px)
+Camera.project(xyz: np.ndarray (N,3)) -> np.ndarray (N,2)
+Camera.image_to_ground(uv: np.ndarray (N,2)) -> np.ndarray (N,2)  # intersection with z=0
+Camera.reprojection_error(kps (14,3)) -> float                   # mean px over kps with conf >= threshold
+
+# score (pure rules, no CV)
+from pickleball_analysis.events.score import ScoreEngine
+eng = ScoreEngine(mode="doubles", scoring="sideout", game_to=11, win_by=2, first_server_team="A")
+eng.state() -> dict  # {"serving_team": "A", "server_number": 2, "score": {"A": 0, "B": 0},
+                      #  "call": "0-0-2", "server_side": "right"|"left", "game_over": False, "winner": None}
+eng.rally(winner_team: str) -> dict   # applies one rally outcome, returns new state()
+eng.replay() -> dict                  # no change
+eng.expected_side(team: str, player: "starting"|"partner") -> "right"|"left"   # position parity (RULES_DIGEST §4)
+# singles: call is "S-R" two numbers; rally scoring: call "S-R" two numbers, one server per side out.
+
+# metrics
+from pickleball_analysis.metrics import compute_metrics
+compute_metrics(match: MatchData, config=None) -> dict   # SPEC §7 layout
+
+# technique (M6)
+from pickleball_analysis.technique import angle_deg, knee_angle_deg, serve_legality
+angle_deg(a, b, c) -> float            # angle at b, degrees
+knee_angle_deg(kp17: np.ndarray (17,3), side: "left"|"right") -> float
+serve_legality(kp17, paddle_box: Box | None, contact_uv) -> "FAULT"|"UNCERTAIN"|"OK"
+```

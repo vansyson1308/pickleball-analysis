@@ -8,10 +8,11 @@ Forked from sumanblack666/pickleball-analysis (MIT code; shipped Ultralytics mod
 2. `docs/SPEC.md` — architecture, data contracts, thresholds. The spec wins over your own ideas; propose changes in STATUS › Questions.
 3. `docs/ACCEPTANCE.md` — how your work will be judged.
 4. `docs/prompts/M<N>.md` — the task brief for the milestone you are on.
-5. Domain: `docs/domain/RULES_DIGEST.md`, `docs/domain/COACHING_DIGEST.md`.
+5. `docs/API_CONTRACT.md` — public names the acceptance tests import (QC-owned, do not edit).
+6. Domain: `docs/domain/RULES_DIGEST.md`, `docs/domain/COACHING_DIGEST.md`.
 
 ## Hard rules
-- **Do not edit** `docs/ACCEPTANCE.md`, `tests/acceptance/**`, `qc/sim/**`, `qc/fixtures/**`. They belong to QC. If a test seems wrong, write it up in STATUS › Questions and continue with something else.
+- **Do not edit** `docs/ACCEPTANCE.md`, `docs/API_CONTRACT.md`, `tests/acceptance/**`, `qc/sim/**`, `qc/fixtures/**`. They belong to QC. If a test seems wrong, write it up in STATUS › Questions and continue with something else.
 - Never weaken a check to make a test pass (no skipping, no loosening tolerances, no special-casing simulator seeds).
 - Core package `pickleball_analysis/` must not import tkinter/customtkinter; GUI lives in `pickleball_analysis/gui/` and is optional.
 - SI units internally. World frame and keypoint table: SPEC §3. Do not invent another frame.
