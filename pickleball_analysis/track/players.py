@@ -237,12 +237,19 @@ class TrackletBuilder:
         self.active: list[Tracklet] = []
         self.done: list[Tracklet] = []
         self._ids = itertools.count()
+        self._last_t: float | None = None
+        self._step = 0.0  # time between processed frames (frame stride / fps)
 
     def update(self, frame: int, t: float, cands: list[Candidate]) -> None:
+        if self._last_t is not None and t > self._last_t:
+            self._step = t - self._last_t if self._step == 0.0 else min(self._step, t - self._last_t)
+        self._last_t = t
+        # a tentative tracklet may miss at least one processed frame, whatever the frame stride
+        tentative_lost = max(self.tentative_lost, 2.5 * self._step)
         keep = []
         for tr in self.active:
             lost = t - tr.last_t
-            if len(tr) < self.confirm_hits and lost > self.tentative_lost:
+            if len(tr) < self.confirm_hits and lost > tentative_lost:
                 continue  # unconfirmed (false positive / noise): dropped
             (keep if lost <= self.max_lost else self.done).append(tr)
         self.active = keep

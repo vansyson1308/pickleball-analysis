@@ -254,3 +254,16 @@ def test_overlapping_continuation_trims_the_previous_tail() -> None:
     idents = link_identities(sorted(tls + tls2, key=lambda t: t.start_t), prm)
     assert len(idents) == 1 and len(idents[0].tracklets) == 2
     assert idents[0].tracklets[0].frames[-1] < 50  # tail trimmed where the continuation starts
+
+
+def test_frame_stride_still_creates_identities() -> None:
+    """Every 3rd frame processed (video.frame_stride 3): tentative tracklets must survive one missed step."""
+    n = 30
+    spots = {"a": (1.5, 2.0), "b": (4.5, 2.0), "c": (1.5, 11.0), "d": (4.5, 11.0)}
+    stream, _ = make_stream({k: _static(x, y, n) for k, (x, y) in spots.items()}, n, FPS, shuffle_seed=None)
+    for k, fd in enumerate(stream):
+        fd.frame, fd.t = 3 * k, 3 * k / FPS
+        if k % 2:
+            fd.persons = fd.persons[:-1]  # every other processed frame one player is missed
+    pl = _analyze(stream).players
+    assert set(pl["player_id"]) == {"A1", "A2", "B1", "B2"}
