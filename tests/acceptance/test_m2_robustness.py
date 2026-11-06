@@ -138,3 +138,137 @@ def test_noise_x2_position_and_distance(noisy):
         g = sc.gt.players[sc.gt.players["player_id"] == gid].sort_values("frame")
         dist_g = me.path_length(g[["x", "y"]].to_numpy())
         assert abs(dist_p - dist_g) <= 0.05 * dist_g, (pid, gid, dist_p, dist_g)
+
+
+# ---- added 2026-11-07 (M2 re-review): LOW club camera + players who start outside the lines ----------------------
+LW, LH = 1276, 718
+_CAL_NAMES = {
+    "outer_tl": (0.0, 13.4112, 0.0), "outer_tr": (6.096, 13.4112, 0.0), "outer_br": (6.096, 0.0, 0.0),
+    "outer_bl": (0.0, 0.0, 0.0), "nvz_left_top": (0.0, 8.8392, 0.0), "nvz_right_top": (6.096, 8.8392, 0.0),
+    "nvz_left_bottom": (0.0, 4.572, 0.0), "nvz_right_bottom": (6.096, 4.572, 0.0),
+    "center_top": (3.048, 13.4112, 0.0), "center_bottom": (3.048, 0.0, 0.0),
+    "post_top_left": (-0.3048, 6.7056, 0.9144), "post_top_right": (6.4008, 6.7056, 0.9144),
+}  # fmt: skip
+
+
+def _low_camera(bottom_y: float):
+    """own1-like camera (1.48 m high, 3.59 m behind the near baseline, hFOV 72.5°, 1276x718) tilted so that the
+    bottom image row meets the ground at Y = bottom_y on the centre column."""
+    best = None
+    for tz in np.linspace(0.0, 3.0, 301):
+        c = make_camera(height=1.48, back=3.59, lateral=0.24, hfov=72.5, image_size=(LW, LH), target=(3.048, 6.7, tz))
+        g = c.ground_from_pixel([[LW / 2, LH - 1]])[0]
+        if best is None or abs(g[1] - bottom_y) < best[0]:
+            best = (abs(g[1] - bottom_y), c)
+    return best[1]
+
+
+def _builder_camera(sim_cam):
+    """The club calibrates by clicking points: use the contract API on exact projections of visible points."""
+    calib = require("pickleball_analysis.calib", "calibrate_from_points")
+    pts = []
+    for n, xyz in _CAL_NAMES.items():
+        uv = sim_cam.project(np.array([xyz]))[0]
+        if sim_cam.in_image(uv[None], margin=5)[0]:
+            pts.append({"name": n, "u": float(uv[0]), "v": float(uv[1])})
+    return calib.calibrate_from_points(pts, (LW, LH))
+
+
+def _low_paths(n):
+    t = np.arange(n) / FPS
+    return {
+        "A1": np.c_[4.6 + 0.8 * np.sin(2 * np.pi * t / 7.0), 1.3 + 2.5 * np.sin(2 * np.pi * t / 11.0 + 0.5)],
+        "A2": np.c_[1.5 + 0.8 * np.sin(2 * np.pi * t / 6.0 + 1), 1.3 + 2.5 * np.sin(2 * np.pi * t / 13.0 + 2.0)],
+        "B1": np.c_[1.5 + 0.8 * np.sin(2 * np.pi * t / 8.0), 11.5 + 1.5 * np.sin(2 * np.pi * t / 9.0)],
+        "B2": np.c_[4.6 + 0.8 * np.sin(2 * np.pi * t / 7.5 + 2), 11.5 + 1.5 * np.sin(2 * np.pi * t / 10.0 + 1)],
+    }
+
+
+def _low_box(cam, x, y, rng, Box):
+    foot = cam.project(np.array([[x, y, 0.0]]))[0]
+    head = cam.project(np.array([[x, y, 1.75]]))[0]
+    h = foot[1] - head[1]
+    w = 0.4 * h
+    nz = rng.normal(0, 2.0, 4)
+    x1, y1, x2, y2 = foot[0] - w / 2 + nz[0], head[1] + nz[1], foot[0] + w / 2 + nz[2], foot[1] + nz[3]
+    if x2 < 0 or x1 > LW - 1 or y1 > LH - 1:
+        return None
+    return Box(float(max(0, x1)), float(max(0, y1)), float(min(LW - 1, x2)), float(min(LH - 1, y2)), 0.9)
+
+
+def _low_run(bottom_y, paths, extra=(), n=1800, seed=0):
+    pa = require("pickleball_analysis", "analyze_detections")
+    types = require("pickleball_analysis.types", "FrameDetections", "Box")
+    sim = _low_camera(bottom_y)
+    rng = np.random.default_rng(seed)
+    stream = []
+    for f in range(n):
+        ps = [_low_box(sim, *xy[f], rng, types.Box) for xy in paths.values()]
+        ps += [_low_box(sim, *e, rng, types.Box) for e in extra]
+        ps = [b for b in ps if b is not None]
+        rng.shuffle(ps)
+        stream.append(types.FrameDetections(f, f / FPS, None, ps, [], []))
+    return pa.analyze_detections(stream, FPS, (LW, LH), camera=_builder_camera(sim)).players
+
+
+def _identity_owner(df, paths, n):
+    """For every output id: which real player it follows (nearest per frame, majority) and median error."""
+    out = {}
+    for pid, g in df.dropna(subset=["x", "y"]).groupby("player_id"):
+        fr = g["frame"].to_numpy(dtype=int)
+        xy = g[["x", "y"]].to_numpy(dtype=float)
+        d = np.stack([np.linalg.norm(xy - paths[k][fr], axis=1) for k in paths])
+        near = np.array(list(paths))[np.argmin(d, axis=0)]
+        owner = max(set(near), key=lambda k: int((near == k).sum()))
+        out[pid] = {"owner": owner, "share": float(np.mean(near == owner)), "med_err": float(np.median(d.min(axis=0))),
+                    "frames": set(fr.tolist())}  # fmt: skip
+    return out
+
+
+@pytest.mark.parametrize("bottom_y", [-0.3, 1.0, 2.0])
+def test_low_camera_static_sideline_coach_never_takes_a_slot(bottom_y):
+    """Club camera height; near players' feet below the image 25–56 % of the time; a coach stands still 0.5 m
+    outside the near right sideline for the whole minute. Both near players must keep an identity."""
+    n = 1800
+    paths = _low_paths(n)
+    df = _low_run(bottom_y, paths, extra=[(6.6, 5.0)], n=n)
+    ids = _identity_owner(df, paths, n)
+    ghosts = {p: v for p, v in ids.items() if v["med_err"] > 1.0}
+    assert not ghosts, (
+        f"identity on a non-player: { {p: (round(v['med_err'], 2), len(v['frames'])) for p, v in ghosts.items()} }"
+    )
+    for k in ("A1", "A2"):
+        cov = sum(len(v["frames"]) for v in ids.values() if v["owner"] == k and v["share"] >= 0.9) / n
+        assert cov >= 0.9, f"near player {k} covered {cov:.0%} (bottom_y={bottom_y})"
+
+
+@pytest.mark.parametrize("bottom_y", [-0.3, None])
+def test_player_who_starts_outside_the_lines_gets_an_identity_once_he_plays(bottom_y):
+    """A near player waits 1.0 m outside the left sideline for 8 s, walks in over 2 s and plays (one unbroken
+    detection track). He must be tracked from 1 s after entering the court. bottom_y=None: standard 2.5 m camera."""
+    n = 1800
+    paths = _low_paths(n)
+    p = paths["A2"]
+    p[:240] = (-1.0, 2.0)
+    p[240:300] = np.linspace((-1.0, 2.0), p[300], 60)
+    if bottom_y is None:
+        types = require("pickleball_analysis.types", "FrameDetections", "Box")
+        pa = require("pickleball_analysis", "analyze_detections")
+        cam = make_camera(height=2.5, back=6.0, lateral=0.0, hfov=70, image_size=(W, H))
+        rng = np.random.default_rng(5)
+        stream = []
+        for f in range(n):
+            ps = [_box(cam, *xy[f], rng, types.Box) for xy in paths.values()]
+            kps = court_kps_px(cam, rng=rng) if f % 30 == 0 else None
+            stream.append(types.FrameDetections(f, f / FPS, kps, [b for b in ps if b is not None], [], []))
+        df = pa.analyze_detections(stream, FPS, (W, H)).players
+    else:
+        df = _low_run(bottom_y, paths, n=n)
+    ids = _identity_owner(df, paths, n)
+    frames = set()
+    for v in ids.values():
+        if v["owner"] == "A2" and v["share"] >= 0.9:
+            frames |= v["frames"]
+    need = set(range(330, n))
+    cov = len(frames & need) / len(need)
+    assert cov >= 0.9, f"player who started outside the lines covered {cov:.0%} after entering"
