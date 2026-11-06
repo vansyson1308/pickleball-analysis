@@ -10,8 +10,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..config import Config
-from ..types import FrameDetections
 from ..track.appearance import frame_descriptors
+from ..types import FrameDetections
 from .court import CourtDetector, CourtSchedule, court_usable
 from .device import resolve_device
 from .objects import ObjectDetector

@@ -1,0 +1,194 @@
+"""M2 player tracking: Kalman/RTS, appearance descriptors, identity linking, teams, side cap, re-ID across gaps."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+from synth_helpers import IMAGE_SIZE, linear_path, make_stream
+
+from pickleball_analysis import analyze_detections, load_config
+from pickleball_analysis.geometry import NET_Y_M
+from pickleball_analysis.io.detections import load_detections, save_detections
+from pickleball_analysis.track import kalman as kf
+from pickleball_analysis.track.appearance import DIM, frame_descriptors, hellinger, occluded_fraction
+from pickleball_analysis.track.players import (
+    Candidate,
+    LinkParams,
+    TrackletBuilder,
+    assign_teams,
+    cap_per_side,
+    link_identities,
+)
+from pickleball_analysis.types import Box
+
+FPS = 30.0
+
+
+def _static(x: float, y: float, n: int) -> list[tuple[float, float]]:
+    return [(x, y)] * n
+
+
+def _analyze(stream, **kw):
+    return analyze_detections(stream, FPS, IMAGE_SIZE, load_config(), **kw)
+
+
+# ------------------------------------------------------------------ Kalman / RTS
+def test_rts_recovers_constant_velocity_and_bridges_gaps() -> None:
+    rng = np.random.default_rng(0)
+    t = np.arange(90) / FPS
+    true = np.c_[1.0 + 2.0 * t, 3.0 - 1.0 * t]
+    z = true + rng.normal(0, 0.05, true.shape)
+    z[40:50] = np.nan  # missing measurements: prediction only
+    r = np.repeat((0.05**2 * np.eye(2))[None], len(t), axis=0)
+    s, p = kf.rts_smooth(t, z, r, q=1.0, speed_sigma=2.0)
+    assert np.median(np.linalg.norm(s[:, :2] - true, axis=1)) < 0.03
+    assert np.median(np.hypot(s[10:, 2], s[10:, 3])) == pytest.approx(np.hypot(2.0, 1.0), rel=0.05)
+    assert np.isfinite(s).all() and (np.linalg.eigvalsh(p[45]) > 0).all()
+
+
+# ------------------------------------------------------------------ appearance
+def _shirt_image(colours: list[tuple[int, int, int]], width: int = 100) -> np.ndarray:
+    img = np.zeros((400, width * len(colours), 3), np.uint8)
+    for i, c in enumerate(colours):
+        img[:, i * width : (i + 1) * width] = c
+    return img
+
+
+def test_descriptors_separate_colours_and_skip_occluded_torsos() -> None:
+    img = _shirt_image([(255, 255, 255), (20, 20, 20), (0, 0, 200)])
+    boxes = [Box(10, 50, 90, 350, 0.9), Box(110, 50, 190, 350, 0.9), Box(210, 50, 290, 350, 0.9)]
+    d = frame_descriptors(img, boxes, max_occlusion=0.25)
+    assert all(x is not None and x.shape == (DIM,) and x.sum() == pytest.approx(1.0) for x in d)
+    assert hellinger(d[0], d[0]) == pytest.approx(0.0, abs=1e-9)
+    assert hellinger(d[0], d[1]) > 0.5 and hellinger(d[1], d[2]) > 0.5  # white / black / red differ
+    front = Box(15, 80, 95, 380, 0.9)  # stands in front of box 0 (feet lower in the image)
+    assert occluded_fraction(boxes[0], [boxes[0], front]) > 0.9
+    assert frame_descriptors(img, [boxes[0], front], max_occlusion=0.25)[0] is None
+
+
+def test_appearance_round_trips_through_detections_file(tmp_path) -> None:
+    stream, _ = make_stream({"p": _static(1.0, 2.0, 3)}, 3, FPS)
+    stream[0].appearance = [np.full(DIM, 1.0 / DIM)]
+    stream[1].appearance = [None]
+    path = save_detections(stream, tmp_path / "d.jsonl.gz")
+    back = list(load_detections(path))
+    assert back[0].appearance is not None and np.allclose(back[0].appearance[0], 1.0 / DIM, atol=1e-3)
+    assert back[1].appearance == [None] and back[2].appearance is None
+
+
+# ------------------------------------------------------------------ tracklets + identity linking (world-level)
+def _run_builder(tracks: dict[str, list], n: int, apps: dict[str, np.ndarray] | None = None, drop=None):
+    cfg = load_config()
+    b = TrackletBuilder(cfg)
+    for f in range(n):
+        cands = []
+        for name, path in tracks.items():
+            if path[f] is None or (drop and drop(name, f)):
+                continue
+            cands.append(
+                Candidate(
+                    path[f][0], path[f][1], 0.0, 0.0, 0.9, np.eye(2) * 0.03**2, None if apps is None else apps[name]
+                )
+            )
+        b.update(f, f / FPS, cands)
+    return b.finish(), LinkParams.from_config(cfg, "doubles")
+
+
+def test_referee_outside_the_sideline_never_gets_an_identity() -> None:
+    n = 120
+    tracks = {
+        "p1": _static(1.5, 2.0, n),
+        "p2": _static(4.5, 2.0, n),
+        "p3": _static(1.5, 11.0, n),
+        "p4": _static(4.5, 11.0, n),
+        "ref": _static(7.6, NET_Y_M, n),  # inside the 1.8 m candidate margin, outside the playing area
+    }
+    tls, prm = _run_builder(tracks, n)
+    idents = link_identities(tls, prm)
+    assert len(idents) == 4
+    for idn in idents:
+        assert all(abs(x - 7.6) > 1.0 for tr in idn.tracklets for x, _ in tr.xy)
+
+
+def test_long_occlusion_relinked_by_appearance_not_by_proximity() -> None:
+    """Two far players are hidden for 3 s; when they reappear swapped in x, appearance keeps the identities."""
+    n = 240
+    red, blue = np.zeros(DIM), np.zeros(DIM)
+    red[0], blue[10] = 1.0, 1.0
+    a = _static(1.5, 11.0, 60) + [None] * 90 + _static(4.5, 11.0, 90)
+    b = _static(4.5, 11.0, 60) + [None] * 90 + _static(1.5, 11.0, 90)
+    tracks = {"red": a, "blue": b, "n1": _static(1.5, 2.0, n), "n2": _static(4.5, 2.0, n)}
+    tls, prm = _run_builder(
+        tracks, n, apps={"red": red, "blue": blue, "n1": red * 0 + 1 / DIM, "n2": red * 0 + 1 / DIM}
+    )
+    idents = link_identities(tls, prm)
+    far = [idn for idn in idents if idn.tracklets[0].xy[0][1] > NET_Y_M]
+    assert len(far) == 2
+    for idn in far:
+        assert len(idn.tracklets) == 2
+        x0, x1 = idn.tracklets[0].xy[0][0], idn.tracklets[1].xy[0][0]
+        assert abs(x0 - x1) > 2.0  # followed the person to the other court half
+
+
+def test_teams_near_end_is_a_and_right_court_is_number_one() -> None:
+    n = 60
+    tracks = {
+        "nl": _static(1.5, 2.0, n),
+        "nr": _static(4.5, 2.0, n),
+        "fl": _static(4.5, 11.0, n),  # far team's right court is at small X (they face -Y)
+        "fr": _static(1.5, 11.0, n),
+    }
+    tls, prm = _run_builder(tracks, n)
+    idents = link_identities(tls, prm)
+    assign_teams(idents, 2, list(range(n)))
+    names = {idn.player_id: idn.tracklets[0].xy[0] for idn in idents}
+    assert names["A1"] == (4.5, 2.0) and names["A2"] == (1.5, 2.0)
+    assert names["B1"] == (1.5, 11.0) and names["B2"] == (4.5, 11.0)
+
+
+def test_identity_follows_players_through_an_end_change() -> None:
+    """Teams walk round the post to the other end: ids follow the people (team A ends up on the far side)."""
+    n = 360
+    walk = 240
+    tracks = {}
+    starts = {"a1": (4.5, 2.0), "a2": (1.5, 2.0), "b1": (1.5, 11.0), "b2": (4.5, 11.0)}
+    lanes = {"a1": -0.3, "a2": -0.8, "b1": -1.3, "b2": -1.75}
+    for k, (x, y) in starts.items():
+        y_end = 13.4112 - y
+        stay = _static(x, y, 60)
+        p1 = linear_path((x, y), (lanes[k], y), 60)
+        p2 = linear_path((lanes[k], y), (lanes[k], y_end), walk - 120)
+        p3 = linear_path((lanes[k], y_end), (6.1 - x, y_end), 60)
+        tracks[k] = stay + p1 + p2 + p3 + _static(6.1 - x, y_end, n - 60 - walk)
+    stream, _ = make_stream(tracks, n, FPS)
+    pl = _analyze(stream).players
+    assert set(pl["player_id"]) == {"A1", "A2", "B1", "B2"}
+    last = pl[pl["frame"] == n - 1].set_index("player_id")
+    assert (last.loc[["A1", "A2"], "y"] > NET_Y_M).all() and (last.loc[["B1", "B2"], "y"] < NET_Y_M).all()
+    assert pl.groupby("player_id").size().min() >= 0.95 * n
+
+
+def test_cap_per_side_drops_the_row_closest_to_the_net() -> None:
+    df = pd.DataFrame(
+        {
+            "frame": [0, 0, 0, 0],
+            "player_id": ["A1", "A2", "B1", "B2"],
+            "y": [1.0, 3.0, 6.5, 12.0],
+            "x": [1.0, 2.0, 3.0, 4.0],
+        }
+    )
+    out = cap_per_side(df, 2)
+    assert sorted(out["player_id"]) == ["A1", "A2", "B2"]
+
+
+def test_singles_one_per_side() -> None:
+    n = 60
+    tracks = {"s1": _static(3.0, 1.0, n), "s2": _static(3.0, 12.0, n), "extra": _static(1.0, 3.0, n)}
+    stream, _ = make_stream(tracks, n, FPS)
+    from pickleball_analysis.types import MatchMeta
+
+    pl = _analyze(stream, match_meta=MatchMeta(mode="singles")).players
+    assert set(pl["player_id"]) == {"A1", "B1"}
+    side = np.where(pl["y"] < NET_Y_M, 0, 1)
+    assert pl.assign(side=side).groupby(["frame", "side"]).size().max() == 1

@@ -89,8 +89,7 @@ players:
   per_side_singles: 1
   # constant-velocity Kalman / RTS (world metres)
   kalman_q: 8.0                 # tracklet filter: white-acceleration spectral density (m^2/s^3)
-  smooth_q: 1.0                 # RTS smoother for the output (positions, speed, distance)
-  speed_debias: true            # speed = sqrt(max(|v|^2 - tr(P_v), 0)) from the smoother covariance
+  smooth_q: 0.5                 # RTS smoother for the output (positions, speed, distance); lower = smoother
   init_speed_sigma_mps: 2.0
   meas_sigma_px: 2.5            # foot-point noise (px), mapped to the ground through the camera Jacobian
   meas_sigma_min_m: 0.03
@@ -106,6 +105,7 @@ players:
   create_min_s: 0.8             # a new identity needs a tracklet at least this long ...
   create_min_inside_frac: 0.6   # ... with this fraction of samples inside the playing area
   play_area_side_m: 0.6         # playing area = court + this beyond the sidelines (+ margin_back_m behind baselines)
+  inside_window_s: 5.0          # the inside fraction is measured over a tracklet's first seconds
   link_walk_speed_mps: 2.5      # expected displacement per second of gap (normalises the motion cost)
   link_max_cost: 2.0            # accept a tracklet -> identity link below this cost
   link_short_gap_s: 1.5         # longer gaps: only player-like tracklets or matching appearance

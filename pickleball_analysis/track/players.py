@@ -316,6 +316,7 @@ class LinkParams:
     create_min_s: float
     create_inside_frac: float
     play_side_m: float
+    inside_window_s: float
     play_back_m: float
     per_side: int
     n_ids: int
@@ -337,6 +338,7 @@ class LinkParams:
             create_min_s=float(pc.create_min_s),
             create_inside_frac=float(pc.create_min_inside_frac),
             play_side_m=float(pc.play_area_side_m),
+            inside_window_s=float(pc.inside_window_s),
             play_back_m=float(pc.margin_back_m),
             per_side=per_side,
             n_ids=2 * per_side,
@@ -344,7 +346,10 @@ class LinkParams:
 
 
 def _inside_frac(tr: Tracklet, prm: LinkParams) -> float:
-    return float(np.mean(in_play_area(np.asarray(tr.xy), prm.play_side_m, prm.play_back_m)))
+    """Fraction of the tracklet's first `inside_window_s` spent inside the playing area (where it appears matters:
+    a later walk round the post at an end change must not disqualify it)."""
+    n = int(np.searchsorted(tr.times, tr.start_t + prm.inside_window_s, side="right"))
+    return float(np.mean(in_play_area(np.asarray(tr.xy[: max(n, 1)]), prm.play_side_m, prm.play_back_m)))
 
 
 def _sigma(tr: Tracklet, k: int) -> float:
@@ -382,7 +387,7 @@ def _side(y: float) -> str:
 
 
 def _is_duplicate(tr: Tracklet, idents: list[Identity], gate: float) -> bool:
-    """`tr` runs alongside an identity at (almost) the same place: a second box on the same person."""
+    """`tr` stays on top of an identity (90 % of common frames within `gate`): a second box on the same person."""
     fr = np.asarray(tr.frames)
     xy = np.asarray(tr.xy)
     for ident in idents:
@@ -390,7 +395,10 @@ def _is_duplicate(tr: Tracklet, idents: list[Identity], gate: float) -> bool:
             if other.end_t < tr.start_t or other.start_t > tr.end_t:
                 continue
             common, ia, ib = np.intersect1d(fr, np.asarray(other.frames), return_indices=True)
-            if len(common) and float(np.median(np.linalg.norm(xy[ia] - np.asarray(other.xy)[ib], axis=1))) < gate:
+            if (
+                len(common)
+                and float(np.percentile(np.linalg.norm(xy[ia] - np.asarray(other.xy)[ib], axis=1), 90)) < gate
+            ):
                 return True
     return False
 
@@ -425,7 +433,7 @@ def link_identities(tracklets: list[Tracklet], prm: LinkParams) -> list[Identity
                 continue
             side = _side(tr.xy[0][1])
             n_side = sum(_side(idn.position_at(tr.start_t)[1]) == side for idn in idents)
-            if n_side >= prm.per_side or _is_duplicate(tr, idents, 2.0 * prm.gate_noise):
+            if n_side >= prm.per_side or _is_duplicate(tr, idents, prm.gate_noise):
                 continue
             idn = Identity(len(idents))
             idn.add(tr)
@@ -543,7 +551,6 @@ def build_players_table(
     pc = cfg.players
     max_gap = int(pc.max_gap_frames)
     q = float(pc.smooth_q)
-    debias = bool(pc.speed_debias)
     speed_sigma = float(pc.init_speed_sigma_mps)
     default_r = np.eye(2) * max(float(pc.meas_sigma_min_m), 0.05) ** 2
     all_frames = np.asarray(frames, dtype=np.int64)
@@ -557,7 +564,7 @@ def build_players_table(
     for pid, obs in sorted(by_pid.items()):
         obs.sort(key=lambda o: o.frame)
         for piece in split_segments(obs, float(pc.max_speed_mps), max_gap, float(pc.gate_noise_m)):
-            rows.extend(_segment_rows(pid, piece, all_frames, all_times, q, speed_sigma, default_r, debias))
+            rows.extend(_segment_rows(pid, piece, all_frames, all_times, q, speed_sigma, default_r))
     df = pd.DataFrame(rows)
     if len(df):
         df = df.sort_values(["frame", "player_id"], kind="stable")
@@ -608,7 +615,6 @@ def _segment_rows(
     q: float,
     speed_sigma: float,
     default_r: np.ndarray,
-    debias: bool = True,
 ) -> list[dict]:
     f = np.array([o.frame for o in obs], dtype=np.int64)
     sel = (all_frames >= f[0]) & (all_frames <= f[-1])
@@ -618,10 +624,10 @@ def _segment_rows(
     r = np.repeat(default_r[None], len(qf), axis=0)
     z[idx] = [[o.x, o.y] for o in obs]
     r[idx] = [default_r if o.cov is None else o.cov for o in obs]
-    s, p = kf.rts_smooth(qt, z, r, q, speed_sigma)
+    s, _ = kf.rts_smooth(qt, z, r, q, speed_sigma)
     uvc = np.array([[o.u, o.v, o.conf] for o in obs], dtype=float)
     filled, interp = interpolate_gaps(f, uvc, qf, len(qf))
-    speed = smoothed_speed_from_states(s, p, debias)
+    speed = np.hypot(s[:, 2], s[:, 3])  # |v| of the smoothed state; distance = sum(speed) * dt
     team = pid[0]
     return [
         {
@@ -639,15 +645,6 @@ def _segment_rows(
         }
         for i in range(len(qf))
     ]
-
-
-def smoothed_speed_from_states(s: np.ndarray, p: np.ndarray, debias: bool) -> np.ndarray:
-    """|v| of smoothed states; with `debias`, E|v_hat|^2 = |v|^2 + tr(P_v) is corrected (noise at standstill would
-    otherwise add distance): speed = sqrt(max(|v_hat|^2 - tr(P_v), 0))."""
-    v2 = s[:, 2] ** 2 + s[:, 3] ** 2
-    if debias:
-        v2 = np.maximum(v2 - (p[:, 2, 2] + p[:, 3, 3]), 0.0)
-    return np.sqrt(v2)
 
 
 def cap_per_side(df: pd.DataFrame, per_side: int) -> pd.DataFrame:

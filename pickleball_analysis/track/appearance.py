@@ -62,19 +62,28 @@ def occluded_fraction(box: Box, others: Sequence[Box]) -> float:
     return float(min(covered, 1.0))
 
 
-def person_descriptor(hsv_image: np.ndarray, box: Box) -> np.ndarray | None:
-    """Descriptor (DIM,) of one person box on an HSV image (OpenCV ranges), or None if the box is too small."""
-    hgt, wid = hsv_image.shape[:2]
+def person_descriptor(image_bgr: np.ndarray, box: Box) -> np.ndarray | None:
+    """Descriptor (DIM,) of one person box on a BGR frame, or None if the box is too small.
+
+    Only the box's torso/shorts strip is converted to HSV (cheap: no full-frame conversion per frame)."""
+    import cv2
+
+    hgt, wid = image_bgr.shape[:2]
     cx = 0.5 * (box.x1 + box.x2)
     half = 0.5 * WIDTH_FRAC * box.width
     xa, xb = int(max(0, round(cx - half))), int(min(wid, round(cx + half)))
+    top = int(max(0, round(box.y1 + REGIONS[0][0] * box.height)))
+    bottom = int(min(hgt, round(box.y1 + REGIONS[-1][1] * box.height)))
+    if xb <= xa or bottom <= top:
+        return None
+    hsv = cv2.cvtColor(np.ascontiguousarray(image_bgr[top:bottom, xa:xb]), cv2.COLOR_BGR2HSV)
     parts = []
     for (a, b), weight in zip(REGIONS, REGION_WEIGHTS, strict=True):
-        ya = int(max(0, round(box.y1 + a * box.height)))
-        yb = int(min(hgt, round(box.y1 + b * box.height)))
-        if xb <= xa or yb <= ya:
+        ya = int(max(0, round(box.y1 + a * box.height))) - top
+        yb = int(min(hgt, round(box.y1 + b * box.height))) - top
+        if yb <= ya:
             return None
-        hist = _region_hist(hsv_image[ya:yb, xa:xb])
+        hist = _region_hist(hsv[ya:yb])
         if hist is None:
             return None
         parts.append(weight * hist)
@@ -83,17 +92,12 @@ def person_descriptor(hsv_image: np.ndarray, box: Box) -> np.ndarray | None:
 
 def frame_descriptors(image_bgr: np.ndarray, boxes: Sequence[Box], max_occlusion: float) -> list[np.ndarray | None]:
     """Descriptors for all person boxes of one frame; None for boxes whose torso is occluded by a nearer person."""
-    if not boxes:
-        return []
-    import cv2
-
-    hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
     out: list[np.ndarray | None] = []
     for b in boxes:
         if occluded_fraction(b, boxes) > max_occlusion:
             out.append(None)
         else:
-            out.append(person_descriptor(hsv, b))
+            out.append(person_descriptor(image_bgr, b))
     return out
 
 
