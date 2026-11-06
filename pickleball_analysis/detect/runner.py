@@ -46,10 +46,13 @@ class DetectorTimings:
 
 
 class DetectionRunner:
-    def __init__(self, cfg: Config, image_size: tuple[int, int], device: str | int | None = "auto") -> None:
+    def __init__(
+        self, cfg: Config, image_size: tuple[int, int], device: str | int | None = "auto", court: bool = True
+    ) -> None:
+        """`court=False` (manual calibration, static camera): the court model is never loaded or run."""
         self.cfg = cfg
         self.device = resolve_device(device if device is not None else cfg.get("device", "auto"))
-        self.court = CourtDetector(cfg, self.device, image_size)
+        self.court: CourtDetector | None = CourtDetector(cfg, self.device, image_size) if court else None
         self.objects = ObjectDetector(cfg, self.device, image_size)
         self.persons: PersonDetector | None = build_person_detector(cfg, self.device, image_size)
         self.schedule = CourtSchedule(cfg)
@@ -57,13 +60,14 @@ class DetectionRunner:
         self.timings.extra["device"] = self.device
         self.timings.extra["persons_source"] = "coco" if self.persons is not None else "object_model"
         self.timings.extra["imgsz"] = (
-            f"court={self.court.imgsz} objects={self.objects.imgsz} "
+            f"court={self.court.imgsz if self.court is not None else 'off'} objects={self.objects.imgsz} "
             f"persons={self.persons.imgsz if self.persons is not None else self.objects.imgsz}"
         )
 
     def precision(self) -> dict[str, str]:
         """Per-model precision decision (fp16/fp32 + reason); 'undecided' until the model first ran."""
-        out = {"court": self.court.predict.note, "objects": self.objects.predict.note}
+        out = {"court": self.court.predict.note if self.court is not None else "off (manual calibration)"}
+        out["objects"] = self.objects.predict.note
         if self.persons is not None:
             out["persons"] = self.persons.predict.note
         return out
@@ -84,11 +88,11 @@ class DetectionRunner:
 
     def _run_batch(self, batch: list[tuple[int, float, np.ndarray]], t0: float) -> list[FrameDetections]:
         images = [img for _, _, img in batch]
-        due = [self.schedule.due(t - t0) for _, t, _ in batch]
+        due = [self.court is not None and self.schedule.due(t - t0) for _, t, _ in batch]
         court_imgs = [img for img, d in zip(images, due, strict=True) if d]
 
         start = time.perf_counter()
-        court_list = self.court(court_imgs)
+        court_list = self.court(court_imgs) if self.court is not None else []
         cc = self.cfg.court
         self.schedule.report(any(court_usable(k, float(cc.kp_conf), int(cc.min_kps)) for k in court_list))
         court_kps = iter(court_list)

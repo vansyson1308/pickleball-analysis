@@ -14,7 +14,8 @@ from typing import Any
 
 import numpy as np
 
-from .calib.ground import GroundTimeline, fit_ground_homography
+from .calib.camera import Camera
+from .calib.timeline import build_timeline
 from .config import Config, ensure_config
 from .events.rally import rallies_from_ball, rally_end_events
 from .io.tables import empty_table
@@ -26,57 +27,35 @@ from .types import FrameDetections, MatchData, MatchMeta
 log = logging.getLogger(__name__)
 
 
-def _ground_timeline(frames: list[FrameDetections], cfg: Config) -> GroundTimeline:
-    cc = cfg.court
-    timeline = GroundTimeline()
-    for fd in frames:
-        if fd.court_kps is None:
-            continue
-        gh = fit_ground_homography(
-            fd.court_kps, cc.kp_conf, cc.min_kps, cc.ransac_px, cc.max_homography_err_px, frame=fd.frame
-        )
-        if gh is not None:
-            timeline.add(gh)
-    return timeline
-
-
-def _calibration_summary(timeline: GroundTimeline, n_court_frames: int) -> dict[str, Any]:
-    errs = [gh.reproj_err_px for gh in timeline.items]
-    return {
-        "focal_px": None,  # pinhole calibration is M1
-        "reproj_err_px": float(np.median(errs)) if errs else None,
-        "locked": False,
-        "method": "ground_homography_m0",
-        "n_court_samples": int(n_court_frames),
-        "n_valid_samples": len(errs),
-    }
-
-
 def analyze_detections(
     stream: Iterable[FrameDetections],
     fps: float,
     image_size: tuple[int, int],
     config: Config | Mapping[str, Any] | None = None,
     match_meta: MatchMeta | None = None,
+    camera: Camera | None = None,
 ) -> MatchData:
-    """Turn a FrameDetections stream into MatchData (tables + metrics). Never touches video or models."""
+    """Turn a FrameDetections stream into MatchData (tables + metrics). Never touches video or models.
+
+    `camera`: a manual calibration (`pba calibrate`); then the camera is static and court keypoints are only
+    checked against it. Otherwise the camera comes from the court keypoints (`calib.timeline`)."""
     cfg = ensure_config(config)
     meta = match_meta or MatchMeta()
     frames = sorted(stream, key=lambda fd: fd.frame)
-    timeline = _ground_timeline(frames, cfg)
+    timeline = build_timeline(frames, image_size, cfg, manual=camera)
 
     tracker = PlayerTracker(cfg, mode=meta.mode)
     pc = cfg.players
     bottom_limit = float(image_size[1]) - float(pc.bottom_border_px)
     for fd in frames:
-        gh = timeline.at(fd.frame)
+        ground = timeline.at(fd.frame)  # Camera (or logged homography fallback): ground points only
         cands = []
         # a box touching the bottom image edge has no visible foot point -> not a ground observation
         persons = [b for b in fd.persons if b.y2 < bottom_limit]
-        if gh is not None and persons:
+        if ground is not None and persons:
             uv = np.array([b.foot for b in persons], dtype=float)
             cands = filter_candidates(
-                uv, gh.image_to_ground(uv), [b.conf for b in persons], pc.margin_side_m, pc.margin_back_m
+                uv, ground.image_to_ground(uv), [b.conf for b in persons], pc.margin_side_m, pc.margin_back_m
             )
         tracker.update(fd.frame, fd.t, cands)
     players = tracker.to_frame()
@@ -97,14 +76,16 @@ def analyze_detections(
         rallies=rallies,
         pose=empty_table("pose"),
         technique=empty_table("technique"),
-        camera=None,
+        camera=timeline.main_camera(),
         meta=meta,
+        calib_timeline=timeline,
         info={
             "fps": float(fps),
             "image_size": [int(image_size[0]), int(image_size[1])],
             "n_frames": len(frames),
             "duration_s": float(clip_end_t - t0) if frames else 0.0,
-            "calibration": _calibration_summary(timeline, sum(fd.court_kps is not None for fd in frames)),
+            "calibration": timeline.summary(),
+            "calibration_detail": timeline.detail(),
         },
     )
     match.metrics = compute_metrics(match, cfg)
@@ -119,8 +100,11 @@ def analyze_video(
     device: str | int | None = "auto",
     start_s: float | None = None,
     end_s: float | None = None,
+    camera: Camera | None = None,
 ) -> MatchData:
-    """Read video, run detectors, analyse, and write all tables + metrics.json (+ run.json) into `out_dir`."""
+    """Read video, run detectors, analyse, and write all tables + metrics.json (+ run.json) into `out_dir`.
+
+    `camera` (manual calibration, e.g. `calib.load_camera("calib.json")`): static camera, the court model is skipped."""
     from .detect.runner import DetectionRunner
     from .io.detections import DETECTIONS_FILE, save_detections
     from .io.reader import iter_frames, prefetch, probe
@@ -130,14 +114,19 @@ def analyze_video(
     info = probe(path)
     image_size = (info.width, info.height)
     t_start = time.perf_counter()
-    runner = DetectionRunner(cfg, image_size, device=device)
+    if camera is not None:
+        from .calib.manual import scale_camera
+
+        camera = scale_camera(camera, image_size)
+        log.info("manual calibration (focal %.1f px): court model disabled, camera assumed static", camera.focal)
+    runner = DetectionRunner(cfg, image_size, device=device, court=camera is None)
     t_loaded = time.perf_counter()
     frames_iter = prefetch(
         iter_frames(path, start_s, end_s, stride=int(cfg.video.frame_stride)), int(cfg.video.prefetch)
     )
     stream = list(runner.run(frames_iter))
     t_detected = time.perf_counter()
-    match = analyze_detections(stream, info.fps, image_size, cfg, match_meta)
+    match = analyze_detections(stream, info.fps, image_size, cfg, match_meta, camera=camera)
     match.info["video"] = str(path)
     match.metrics["meta"]["video"] = str(path)
     t_analyzed = time.perf_counter()
@@ -173,6 +162,7 @@ def analyze_video(
             "total": t_written - t_start,
         },
         "processed_fps": timings.frames / detect_s if detect_s > 0 else None,
+        "manual_camera": camera.to_dict() if camera is not None else None,
     }
     match.info["run"] = run_info
     write_json(run_info, out / "run.json")
@@ -194,7 +184,9 @@ def reanalyze_dir(
     run = json.loads((out / "run.json").read_text(encoding="utf-8"))
     cfg = ensure_config(config)
     size = (int(run["image_size"][0]), int(run["image_size"][1]))
-    match = analyze_detections(load_detections(out / DETECTIONS_FILE), float(run["fps_source"]), size, cfg, match_meta)
+    manual = Camera.from_dict(run["manual_camera"]) if run.get("manual_camera") else None
+    stream = load_detections(out / DETECTIONS_FILE)
+    match = analyze_detections(stream, float(run["fps_source"]), size, cfg, match_meta, camera=manual)
     match.info["video"] = run.get("video")
     match.metrics["meta"]["video"] = run.get("video")
     write_match(match, out)

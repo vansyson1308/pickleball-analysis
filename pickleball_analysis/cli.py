@@ -28,6 +28,14 @@ def _build_parser() -> argparse.ArgumentParser:
     a.add_argument("--stride", type=int, default=None, help="process every N-th frame (overrides video.frame_stride)")
     a.add_argument("--no-video", action="store_true", help="do not write annotated.mp4 (not produced before M7)")
     a.add_argument("--no-report", action="store_true", help="do not write report.html")
+    a.add_argument("--calib", default=None, help="calib.json from `pba calibrate` (static camera, court model skipped)")
+
+    c = sub.add_parser("calibrate", help="one-time manual camera calibration -> calib.json")
+    c.add_argument("video")
+    c.add_argument("--out", default="calib.json", help="output calib.json (default calib.json)")
+    c.add_argument("--frame-s", type=float, default=None, help="time of the frame to click on (default 10 s)")
+    c.add_argument("--points", default=None, help="points.json: solve non-interactively (no window)")
+    c.add_argument("--config", default=None)
 
     ra = sub.add_parser("reanalyze", help="re-run analysis from DIR/detections.jsonl.gz without inference")
     ra.add_argument("dir")
@@ -62,7 +70,14 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
     overrides = {"video": {"frame_stride": int(args.stride)}} if args.stride else None
     cfg = load_config(args.config, overrides=overrides)
     meta = MatchMeta(mode="singles" if args.singles else "doubles")
-    match = analyze_video(args.video, args.out, cfg, meta, device=args.device, start_s=args.start, end_s=args.end)
+    camera = None
+    if args.calib:
+        from .calib import load_camera
+
+        camera = load_camera(args.calib, cfg)
+    match = analyze_video(
+        args.video, args.out, cfg, meta, device=args.device, start_s=args.start, end_s=args.end, camera=camera
+    )
     if not args.no_report:
         write_report(args.out)
     run = match.info.get("run", {})
@@ -70,6 +85,30 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
         f"done: {run.get('frames_processed')} frames on {run.get('device')} "
         f"at {run.get('processed_fps') or 0:.2f} processed fps -> {args.out}"
     )
+    return 0
+
+
+def _cmd_calibrate(args: argparse.Namespace) -> int:
+    from .calib.solve import CalibrationError
+    from .calib.tool import run_interactive, solve_points_file, summary_lines
+    from .config import load_config
+
+    cfg = load_config(args.config)
+    try:
+        if args.points:
+            cam = solve_points_file(args.video, args.points, args.out, cfg)
+        else:
+            t = float(args.frame_s) if args.frame_s is not None else float(cfg.calib.manual_frame_s)
+            cam = run_interactive(args.video, args.out, t, cfg)
+            if cam is None:
+                print("calibration cancelled (nothing saved)", file=sys.stderr)
+                return 1
+    except (CalibrationError, ValueError, OSError) as exc:
+        print(f"pba calibrate: {exc}", file=sys.stderr)
+        return 1
+    for line in summary_lines(cam):
+        print(line)
+    print(f"saved {args.out}")
     return 0
 
 
@@ -125,6 +164,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     if args.command == "analyze":
         return _cmd_analyze(args)
+    if args.command == "calibrate":
+        return _cmd_calibrate(args)
     if args.command == "report":
         return _cmd_report(args)
     if args.command == "reanalyze":
