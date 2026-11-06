@@ -1,0 +1,143 @@
+# Default configuration — every threshold named in docs/SPEC.md lives here.
+# Units: SI (m, s, m/s) unless the key name says otherwise (_px, _frames, _ms, _deg).
+# Override with `pba analyze ... --config my.yaml` (deep-merged over this file).
+
+device: auto            # auto | cpu | 0 | cuda:0   (auto -> cuda:0 if available else cpu; FP16 only on CUDA)
+
+video:
+  frame_stride: 1       # process every N-th source frame (1 = all)
+
+detect:
+  batch: 4              # frames per inference batch (keep modest for 4 GB VRAM)
+
+court:
+  weights: models/court_best.pt
+  imgsz: 640
+  max_upscale: 1.0      # effective imgsz = min(imgsz, ceil32(max(W,H) * max_upscale))
+  conf: 0.25
+  kp_conf: 0.5          # keypoint confidence threshold
+  min_kps: 6            # minimum confident keypoints for a usable court estimate
+  ransac_px: 3.0        # homography RANSAC threshold (world->image, px)
+  max_homography_err_px: 10.0
+  # fixed-camera sampling (SPEC 5.2): every 2 s for the first 20 s, then every 30 s
+  sample_every_s_initial: 2.0
+  initial_window_s: 20.0
+  sample_every_s_after: 30.0
+  # static-camera lock / drift check (M1)
+  lock_motion_px: 1.5
+  drift_reproj_px: 4.0
+
+persons:
+  source: coco          # coco | object_model (fallback: Person class of the upstream object model)
+  weights: yolo26s.pt   # Ultralytics COCO detect weights
+  cache_dir: models/pretrained
+  download_url: "https://github.com/ultralytics/assets/releases/download/v8.4.0/{name}"
+  # sha256 of yolo26s.pt from ultralytics/assets v8.4.0 (measured 2026-11-07); set null when changing `weights`
+  sha256: 646f8bc3fe0a656803d95c294f7852321748cb29d13466a1af8862e2db384a1b
+  allow_download: true
+  fallback_to_object_model: true
+  imgsz: 960
+  max_upscale: 1.0
+  conf: 0.35
+  coco_person_class: 0
+
+objects:
+  weights: "models/ball,person,paddle.pt"
+  imgsz: 1280           # SPEC 5.2: ball & paddle at imgsz >= 1280
+  max_upscale: 2.0
+  conf: 0.25
+  person_conf: 0.35     # used only when persons.source = object_model
+  tile: false           # optional tiling for 4K (M3)
+
+players:
+  margin_back_m: 3.5    # candidate area behind each baseline
+  margin_side_m: 1.8    # candidate area beyond each sideline
+  max_speed_mps: 8.0    # gating
+  gate_noise_m: 0.35    # gating slack for foot-point noise
+  max_gap_frames: 15    # interpolate gaps up to this many source frames (linear, between known points only)
+  max_lost_s: 1.0       # a lost slot can be re-initialised after this
+  smooth_window: 7      # centred moving-average window (samples, odd)
+  per_side_doubles: 2
+  per_side_singles: 1
+
+ball:
+  conf: 0.25
+  max_gap_frames: 8     # interpolate gaps up to this many source frames
+  max_speed_diag_per_s: 2.5   # 2-D gate: image diagonals per second
+  drag_k: 0.012         # quadratic drag coefficient (1/m) for the physics fit (M3)
+  radius_m: 0.0368
+  contact_z_min_m: 0.2
+  contact_z_max_m: 2.6
+
+hits:
+  max_player_dist_m: 1.5
+
+bounces:
+  min_speed_loss_ratio: 0.15
+
+rally:
+  min_dead_s: 2.0       # dead-ball period that separates rallies
+  lost_ball_s: 2.0
+  min_active_s: 1.0     # M0 activity segmentation: ignore shorter ball activity
+  min_ball_dets: 5
+
+kitchen:
+  at_line_max_m: 0.6
+
+zones:
+  nvz_depth_m: 2.1336
+  transition_max_m: 5.0
+
+rules:
+  nvz_clear_margin_m: 0.15
+  inout_uncertainty_m: 0.05
+
+score:
+  scoring: sideout      # sideout | rally
+  game_to: 11
+  win_by: 2
+
+shots:
+  dink_contact_max_from_nvz_m: 1.0
+  dink_max_speed_mps: 8.0
+  drop_contact_min_behind_nvz_m: 1.5
+  drop_landing_beyond_nvz_m: 1.0
+  drop_max_apex_m: 2.5
+  drop_max_speed_mps: 12.0
+  drive_min_speed_mps: 12.0
+  drive_max_apex_m: 2.2
+  lob_min_apex_m: 3.0
+  overhead_min_contact_z_m: 2.0
+  reset_max_speed_mps: 8.0
+  reset_incoming_min_speed_mps: 10.0
+  reset_low_contact_z_m: 0.5
+  speedup_min_speed_mps: 10.0
+  speedup_prev_dinks: 2
+  popup_min_net_clearance_m: 0.6
+
+pose:
+  weights: yolo26s-pose.pt
+  window_s: 0.5
+  kp_conf: 0.3
+
+technique:
+  ready_knee_min_deg: 140.0
+  ready_knee_max_deg: 170.0
+  stationary_max_speed_mps: 1.0
+  backpedal_min_speed_mps: 1.5
+  head_still_window_ms: 100
+
+metrics:
+  serve_depth_good_m: 1.5
+  partner_dist_min_m: 2.0
+  partner_dist_max_m: 4.0
+  split_dy_m: 2.5
+  set_max_speed_mps: 0.5
+  unforced_incoming_max_speed_mps: 10.0
+  unforced_set_max_speed_mps: 1.0
+  reset_followup_shots: 2
+
+qc:
+  max_player_speed_mps: 8.0
+  max_ball_speed_mps: 35.0
+  max_players_per_side: 2

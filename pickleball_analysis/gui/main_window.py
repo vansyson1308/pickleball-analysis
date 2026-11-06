@@ -2,16 +2,16 @@ from __future__ import annotations
 
 import customtkinter as ctk
 
-from ..types import AppConfig
 from .control_panel import ControlPanel
 from .dashboard_view import DashboardView
+from .legacy.types import AppConfig
 from .live_view import LiveView
 from .summary_view import SummaryView
 from .theme import apply_dark_theme
 
-_BG    = "#1e1e2e"
-_TEXT   = "#cdd6f4"
-_BLUE  = "#89b4fa"
+_BG = "#1e1e2e"
+_TEXT = "#cdd6f4"
+_BLUE = "#89b4fa"
 
 
 class MainWindow:

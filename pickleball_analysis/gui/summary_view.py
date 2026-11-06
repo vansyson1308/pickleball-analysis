@@ -1,23 +1,22 @@
 from __future__ import annotations
 
-import tkinter as tk
 import customtkinter as ctk
 
-from ..types import SessionSummary
+from .legacy.types import SessionSummary
 
-_BG      = "#1e1e2e"
+_BG = "#1e1e2e"
 _SURFACE = "#313244"
-_CARD    = "#2a2a3c"
-_BORDER  = "#45475a"
-_TEXT    = "#cdd6f4"
+_CARD = "#2a2a3c"
+_BORDER = "#45475a"
+_TEXT = "#cdd6f4"
 _SUBTEXT = "#a6adc8"
-_BLUE    = "#89b4fa"
-_GREEN   = "#a6e3a1"
-_YELLOW  = "#f9e2af"
-_RED     = "#f38ba8"
-_PEACH   = "#fab387"
-_MAUVE   = "#cba6f7"
-_TEAL    = "#94e2d5"
+_BLUE = "#89b4fa"
+_GREEN = "#a6e3a1"
+_YELLOW = "#f9e2af"
+_RED = "#f38ba8"
+_PEACH = "#fab387"
+_MAUVE = "#cba6f7"
+_TEAL = "#94e2d5"
 
 
 class _MiniStat(ctk.CTkFrame):
@@ -29,7 +28,9 @@ class _MiniStat(ctk.CTkFrame):
         stripe.pack(side="left", fill="y", padx=(6, 0), pady=8)
         inner = ctk.CTkFrame(self, fg_color="transparent")
         inner.pack(side="left", fill="both", expand=True, padx=10, pady=8)
-        self.val = ctk.CTkLabel(inner, text=value, font=ctk.CTkFont(size=22, weight="bold"), text_color=accent, anchor="w")
+        self.val = ctk.CTkLabel(
+            inner, text=value, font=ctk.CTkFont(size=22, weight="bold"), text_color=accent, anchor="w"
+        )
         self.val.pack(anchor="w")
         ctk.CTkLabel(inner, text=title, font=ctk.CTkFont(size=10), text_color=_SUBTEXT, anchor="w").pack(anchor="w")
 
@@ -46,17 +47,25 @@ class SummaryView(ctk.CTkFrame):
         header = ctk.CTkFrame(self, fg_color="transparent")
         header.pack(fill="x", padx=10, pady=(10, 5))
 
-        ctk.CTkLabel(header, text="Session Report", font=ctk.CTkFont(size=18, weight="bold"), text_color=_TEXT).pack(side="left")
+        ctk.CTkLabel(header, text="Session Report", font=ctk.CTkFont(size=18, weight="bold"), text_color=_TEXT).pack(
+            side="left"
+        )
 
-        self.export_csv_button = ctk.CTkButton(header, text="Export CSV", width=110, state="disabled", fg_color=_SURFACE, hover_color=_BORDER)
+        self.export_csv_button = ctk.CTkButton(
+            header, text="Export CSV", width=110, state="disabled", fg_color=_SURFACE, hover_color=_BORDER
+        )
         self.export_csv_button.pack(side="right", padx=5)
-        self.export_json_button = ctk.CTkButton(header, text="Export JSON", width=110, state="disabled", fg_color=_SURFACE, hover_color=_BORDER)
+        self.export_json_button = ctk.CTkButton(
+            header, text="Export JSON", width=110, state="disabled", fg_color=_SURFACE, hover_color=_BORDER
+        )
         self.export_json_button.pack(side="right", padx=5)
 
         # ── Meta info ─────────────────────────────────────────────────
         self.source_label = ctk.CTkLabel(self, text="", font=ctk.CTkFont(size=12), text_color=_SUBTEXT)
         self.source_label.pack(anchor="w", padx=16, pady=(0, 5))
-        self.status_label = ctk.CTkLabel(self, text="No analysis completed yet.", font=ctk.CTkFont(size=12), text_color=_YELLOW)
+        self.status_label = ctk.CTkLabel(
+            self, text="No analysis completed yet.", font=ctk.CTkFont(size=12), text_color=_YELLOW
+        )
         self.status_label.pack(anchor="w", padx=16, pady=(0, 8))
 
         # ── Stat cards grid ───────────────────────────────────────────
@@ -67,8 +76,8 @@ class SummaryView(ctk.CTkFrame):
         self.c_frames = _MiniStat(cards, "Processed Frames", accent=_TEAL)
         self.c_duration = _MiniStat(cards, "Duration", accent=_GREEN)
         self.c_rallies = _MiniStat(cards, "Rallies", accent=_MAUVE)
-        self.c_shots   = _MiniStat(cards, "Total Shots", accent=_BLUE)
-        self.c_peak    = _MiniStat(cards, "Peak Ball Speed", accent=_RED)
+        self.c_shots = _MiniStat(cards, "Total Shots", accent=_BLUE)
+        self.c_peak = _MiniStat(cards, "Peak Ball Speed", accent=_RED)
 
         for i, c in enumerate([self.c_frames, self.c_duration, self.c_rallies, self.c_shots, self.c_peak]):
             c.grid(row=0, column=i, sticky="nsew", padx=5, pady=5)
@@ -81,22 +90,34 @@ class SummaryView(ctk.CTkFrame):
         # Far player
         self.far_frame = ctk.CTkFrame(players, corner_radius=10, fg_color=_CARD, border_width=1, border_color=_BORDER)
         self.far_frame.grid(row=0, column=0, sticky="nsew", padx=(0, 5), pady=5)
-        ctk.CTkLabel(self.far_frame, text="● Far Player", font=ctk.CTkFont(size=13, weight="bold"), text_color=_PEACH).pack(anchor="w", padx=12, pady=(10, 4))
-        self.far_detail = ctk.CTkLabel(self.far_frame, text="—", font=ctk.CTkFont(size=12), text_color=_TEXT, justify="left")
+        ctk.CTkLabel(
+            self.far_frame, text="● Far Player", font=ctk.CTkFont(size=13, weight="bold"), text_color=_PEACH
+        ).pack(anchor="w", padx=12, pady=(10, 4))
+        self.far_detail = ctk.CTkLabel(
+            self.far_frame, text="—", font=ctk.CTkFont(size=12), text_color=_TEXT, justify="left"
+        )
         self.far_detail.pack(anchor="w", padx=16, pady=(0, 10))
 
         # Near player
         self.near_frame = ctk.CTkFrame(players, corner_radius=10, fg_color=_CARD, border_width=1, border_color=_BORDER)
         self.near_frame.grid(row=0, column=1, sticky="nsew", padx=(5, 0), pady=5)
-        ctk.CTkLabel(self.near_frame, text="● Near Player", font=ctk.CTkFont(size=13, weight="bold"), text_color=_BLUE).pack(anchor="w", padx=12, pady=(10, 4))
-        self.near_detail = ctk.CTkLabel(self.near_frame, text="—", font=ctk.CTkFont(size=12), text_color=_TEXT, justify="left")
+        ctk.CTkLabel(
+            self.near_frame, text="● Near Player", font=ctk.CTkFont(size=13, weight="bold"), text_color=_BLUE
+        ).pack(anchor="w", padx=12, pady=(10, 4))
+        self.near_detail = ctk.CTkLabel(
+            self.near_frame, text="—", font=ctk.CTkFont(size=12), text_color=_TEXT, justify="left"
+        )
         self.near_detail.pack(anchor="w", padx=16, pady=(0, 10))
 
         # ── Timeline ──────────────────────────────────────────────────
         tl_frame = ctk.CTkFrame(self, corner_radius=10, fg_color=_CARD, border_width=1, border_color=_BORDER)
         tl_frame.pack(fill="both", expand=True, padx=10, pady=(0, 10))
-        ctk.CTkLabel(tl_frame, text="Session Timeline", font=ctk.CTkFont(size=13, weight="bold"), text_color=_YELLOW).pack(anchor="w", padx=12, pady=(10, 4))
-        self.timeline_text = ctk.CTkTextbox(tl_frame, fg_color=_SURFACE, text_color=_TEXT, font=ctk.CTkFont(family="Consolas", size=12))
+        ctk.CTkLabel(
+            tl_frame, text="Session Timeline", font=ctk.CTkFont(size=13, weight="bold"), text_color=_YELLOW
+        ).pack(anchor="w", padx=12, pady=(10, 4))
+        self.timeline_text = ctk.CTkTextbox(
+            tl_frame, fg_color=_SURFACE, text_color=_TEXT, font=ctk.CTkFont(family="Consolas", size=12)
+        )
         self.timeline_text.pack(fill="both", expand=True, padx=10, pady=(0, 10))
         self.timeline_text.configure(state="disabled")
 
@@ -132,13 +153,13 @@ class SummaryView(ctk.CTkFrame):
 
         self.far_detail.configure(
             text=f"Speed: {summary.far_speed_ft_s:.1f} ft/s\n"
-                 f"Distance: {summary.far_distance_ft:.1f} ft\n"
-                 f"Left Occupancy: {summary.far_left_pct:.0%}"
+            f"Distance: {summary.far_distance_ft:.1f} ft\n"
+            f"Left Occupancy: {summary.far_left_pct:.0%}"
         )
         self.near_detail.configure(
             text=f"Speed: {summary.near_speed_ft_s:.1f} ft/s\n"
-                 f"Distance: {summary.near_distance_ft:.1f} ft\n"
-                 f"Left Occupancy: {summary.near_left_pct:.0%}"
+            f"Distance: {summary.near_distance_ft:.1f} ft\n"
+            f"Left Occupancy: {summary.near_left_pct:.0%}"
         )
 
         # Timeline

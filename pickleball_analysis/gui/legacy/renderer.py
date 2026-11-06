@@ -5,8 +5,8 @@ from collections import deque
 import cv2
 import numpy as np
 
-from ..constants import COURT_KEYPOINT_NAMES, COURT_SKELETON, ROLE_COLORS_BGR
-from ..types import AnalysisEvent, DetectedObject, ProjectedObject
+from .constants import COURT_KEYPOINT_NAMES, COURT_SKELETON, ROLE_COLORS_BGR
+from .types import AnalysisEvent, DetectedObject, ProjectedObject
 
 
 class FrameRenderer:
@@ -55,7 +55,9 @@ class FrameRenderer:
             conf_b = float(point_b[2]) if len(point_b) > 2 else 1.0
             if conf_a < kp_conf_threshold or conf_b < kp_conf_threshold:
                 continue
-            is_inferred = bool(inferred_keypoint_mask is not None and (inferred_keypoint_mask[start] or inferred_keypoint_mask[end]))
+            is_inferred = bool(
+                inferred_keypoint_mask is not None and (inferred_keypoint_mask[start] or inferred_keypoint_mask[end])
+            )
             line_color = (0, 165, 255) if is_inferred else (64, 200, 255)
             thickness = 3 if is_inferred else 2
             draw_a = self._clamp_draw_point((int(point_a[0]), int(point_a[1])), frame_width, frame_height, margin=4)
@@ -126,16 +128,46 @@ class FrameRenderer:
                 cv2.circle(minimap, projected.point_xy, 5, (20, 20, 20), -1)
                 cv2.circle(minimap, projected.point_xy, 4, color, -1)
 
-        persons = sorted([projected for projected in projected_objects if projected.role == "person"], key=lambda projected: projected.point_xy[1])
+        persons = sorted(
+            [projected for projected in projected_objects if projected.role == "person"],
+            key=lambda projected: projected.point_xy[1],
+        )
         if persons:
-            cv2.putText(minimap, "P_far", (persons[0].point_xy[0] + 6, persons[0].point_xy[1] - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (255, 210, 120), 1, cv2.LINE_AA)
+            cv2.putText(
+                minimap,
+                "P_far",
+                (persons[0].point_xy[0] + 6, persons[0].point_xy[1] - 6),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.42,
+                (255, 210, 120),
+                1,
+                cv2.LINE_AA,
+            )
         if len(persons) > 1:
-            cv2.putText(minimap, "P_near", (persons[-1].point_xy[0] + 6, persons[-1].point_xy[1] - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (120, 200, 255), 1, cv2.LINE_AA)
+            cv2.putText(
+                minimap,
+                "P_near",
+                (persons[-1].point_xy[0] + 6, persons[-1].point_xy[1] - 6),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.42,
+                (120, 200, 255),
+                1,
+                cv2.LINE_AA,
+            )
 
         balls = [projected for projected in projected_objects if projected.role == "pickleball"]
         if balls:
             best_ball = max(balls, key=lambda projected: projected.confidence)
-            cv2.putText(minimap, "Ball", (best_ball.point_xy[0] + 6, best_ball.point_xy[1] - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 240, 255), 1, cv2.LINE_AA)
+            cv2.putText(
+                minimap,
+                "Ball",
+                (best_ball.point_xy[0] + 6, best_ball.point_xy[1] - 6),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.42,
+                (0, 240, 255),
+                1,
+                cv2.LINE_AA,
+            )
         return minimap
 
     def compose_output_frame(
@@ -162,14 +194,18 @@ class FrameRenderer:
         text_y += 6
         text_y = self._draw_section(panel, text_y, "Analytics", analytics_lines, (100, 255, 150))
         text_y += 6
-        event_lines = [f"{event.timestamp_seconds:6.2f}s  {event.title}" for event in recent_events[-4:]] or ["No events yet"]
+        event_lines = [f"{event.timestamp_seconds:6.2f}s  {event.title}" for event in recent_events[-4:]] or [
+            "No events yet"
+        ]
         self._draw_section(panel, text_y, "Recent Events", event_lines, (255, 215, 120))
 
         spacer = np.full((frame_height, 6, 3), (12, 12, 12), dtype=np.uint8)
         return np.hstack((annotated_frame, spacer, panel))
 
     @staticmethod
-    def _draw_section(panel: np.ndarray, y_pos: int, title: str, lines: list[str], title_color: tuple[int, int, int]) -> int:
+    def _draw_section(
+        panel: np.ndarray, y_pos: int, title: str, lines: list[str], title_color: tuple[int, int, int]
+    ) -> int:
         cv2.putText(panel, f"-- {title} --", (8, y_pos), cv2.FONT_HERSHEY_SIMPLEX, 0.38, title_color, 1, cv2.LINE_AA)
         y_pos += 15
         for line in lines:
@@ -191,8 +227,12 @@ class FrameRenderer:
         overlay = frame.copy()
         cv2.rectangle(overlay, (x_pos - 6, y_pos - 14), (x_pos + banner_width + 8, y_pos + 24), (10, 10, 10), -1)
         cv2.addWeighted(overlay, 0.55, frame, 0.45, 0, frame)
-        cv2.putText(frame, banner_lines[0], (x_pos, y_pos), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 215, 255), 1, cv2.LINE_AA)
-        cv2.putText(frame, banner_lines[1], (x_pos, y_pos + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (235, 235, 235), 1, cv2.LINE_AA)
+        cv2.putText(
+            frame, banner_lines[0], (x_pos, y_pos), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 215, 255), 1, cv2.LINE_AA
+        )
+        cv2.putText(
+            frame, banner_lines[1], (x_pos, y_pos + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (235, 235, 235), 1, cv2.LINE_AA
+        )
 
     @staticmethod
     def _clamp_draw_point(point: tuple[int, int], frame_width: int, frame_height: int, margin: int) -> tuple[int, int]:

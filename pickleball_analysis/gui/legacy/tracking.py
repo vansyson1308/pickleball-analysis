@@ -2,15 +2,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..types import DetectedObject
 from .common import role_from_class_id, to_numpy
+from .types import DetectedObject
 
-try:
-    import supervision as sv
-
-    HAS_SUPERVISION = True
-except ImportError:
-    HAS_SUPERVISION = False
+# Upstream #5: `supervision` was an undeclared optional dependency (tracking silently off) and
+# `sv.ByteTrack` was removed in supervision >= 0.26 (crash); IDs were also mapped by list index.
+# The legacy GUI no longer tracks IDs; the analysis pipeline has its own tracker (pickleball_analysis.track).
+HAS_SUPERVISION = False
 
 
 class DetectionTracker:
@@ -25,22 +23,9 @@ class DetectionTracker:
         self.role_ids = role_ids
 
     def reset(self, frame_rate: float = 30.0) -> None:
-        if not HAS_SUPERVISION:
-            self.ball_tracker = None
-            self.player_tracker = None
-            return
-        self.ball_tracker = sv.ByteTrack(
-            track_activation_threshold=0.3,
-            lost_track_buffer=30,
-            minimum_matching_threshold=0.6,
-            frame_rate=int(frame_rate),
-        )
-        self.player_tracker = sv.ByteTrack(
-            track_activation_threshold=0.4,
-            lost_track_buffer=15,
-            minimum_matching_threshold=0.7,
-            frame_rate=int(frame_rate),
-        )
+        del frame_rate
+        self.ball_tracker = None
+        self.player_tracker = None
 
     def extract_detections(self, result: object) -> list[DetectedObject]:
         boxes_data = to_numpy(getattr(getattr(result, "boxes", None), "data", None))
@@ -73,23 +58,7 @@ class DetectionTracker:
         return detections
 
     def apply_tracking(self, detections: list[DetectedObject]) -> list[DetectedObject]:
-        if not HAS_SUPERVISION or self.ball_tracker is None:
-            return detections
-
-        for role_name, tracker in (("pickleball", self.ball_tracker), ("person", self.player_tracker)):
-            role_detections = [detection for detection in detections if detection.role == role_name]
-            if not role_detections:
-                continue
-            xyxy = np.array([detection.box_xyxy for detection in role_detections], dtype=np.float32)
-            confidences = np.array([detection.confidence for detection in role_detections], dtype=np.float32)
-            class_ids = np.array([detection.class_id for detection in role_detections], dtype=int)
-            tracked = tracker.update_with_detections(sv.Detections(xyxy=xyxy, confidence=confidences, class_id=class_ids))
-            if tracked.tracker_id is None:
-                continue
-            for index, tracker_id in enumerate(tracked.tracker_id):
-                if index < len(role_detections):
-                    role_detections[index].track_id = int(tracker_id)
-        return detections
+        return detections  # no ID tracking in the legacy GUI (see note above)
 
 
 class TrajectoryInterpolator:
@@ -111,13 +80,7 @@ class TrajectoryInterpolator:
             self.gap = 0
             return point, False
 
+        # Upstream #9: this used to *extrapolate* (last + delta * gap * 0.5). A real-time view cannot interpolate
+        # without future samples, so missing points stay missing. Offline interpolation: track.interp.
         self.gap += 1
-        if self.gap > self.max_gap or self.last_point is None:
-            return None, False
-        if self.second_last_point is not None:
-            delta_x = self.last_point[0] - self.second_last_point[0]
-            delta_y = self.last_point[1] - self.second_last_point[1]
-            interpolated_x = int(self.last_point[0] + delta_x * self.gap * 0.5)
-            interpolated_y = int(self.last_point[1] + delta_y * self.gap * 0.5)
-            return (interpolated_x, interpolated_y), True
-        return self.last_point, True
+        return None, False

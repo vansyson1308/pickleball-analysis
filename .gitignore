@@ -39,7 +39,6 @@ outputs/*
 *.csv
 *.json
 !data/test.mp4
-!models/*.pt
 
 # harness
 runs/
@@ -49,3 +48,13 @@ runs/
 __pycache__/
 .pytest_cache/
 .ruff_cache/
+models/*
+!models/court_best.pt
+!models/ball,person,paddle.pt
+*.pt.part
+!schemas/*.json
+!qc/fixtures/**/*.json
+!qc/fixtures/**/*.csv
+*.mov
+*.mkv
+*.avi

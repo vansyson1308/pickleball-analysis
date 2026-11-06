@@ -2,8 +2,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..types import AnalysisConfig
+from ...detect.device import resolve_device
+from ...detect.device import use_half as device_supports_half
+from ...safety import verify_checkpoint
 from .common import normalize_model_names, resolve_role_ids
+from .types import AnalysisConfig
 
 
 class ModelManager:
@@ -32,6 +35,8 @@ class ModelManager:
         except Exception as exc:
             raise RuntimeError(f"Failed to import ultralytics: {exc}") from exc
 
+        verify_checkpoint(court_path)  # every model load is safety-gated (SPEC 5.1)
+        verify_checkpoint(object_path)
         self.court_model = YOLO(str(court_path))
         self.object_model = YOLO(str(object_path))
         self.loaded_paths = requested_paths
@@ -54,8 +59,8 @@ class ModelManager:
         if model is None:
             raise RuntimeError("Models are not loaded")
 
-        device = config.device.strip() or None
-        use_half = config.half_precision and device != "cpu" and self._half_precision_available
+        device = resolve_device(config.device)  # upstream #8: 'auto' / CPU fallback instead of crashing on '0'
+        use_half = config.half_precision and device_supports_half(device) and self._half_precision_available
         try:
             return model.predict(
                 source=frame,

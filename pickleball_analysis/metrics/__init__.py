@@ -1,0 +1,74 @@
+"""KPIs (SPEC §7). M0 fills movement KPIs (K15–K17) and the rally count; the rest are null until M5."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from ..config import Config, ensure_config
+from ..types import MatchData
+from .layout import empty_metrics, scalar
+
+__all__ = ["compute_metrics", "player_distance_m"]
+
+
+def player_distance_m(track: pd.DataFrame, max_speed_mps: float, max_gap_frames: int) -> float:
+    """Sum of smoothed step lengths; steps across track breaks (long gaps / gating jumps) are not counted."""
+    if len(track) < 2:
+        return 0.0
+    tr = track.sort_values("frame")
+    xy = tr[["x", "y"]].to_numpy(dtype=float)
+    f = tr["frame"].to_numpy()
+    t = tr["t"].to_numpy(dtype=float)
+    step = np.linalg.norm(np.diff(xy, axis=0), axis=1)
+    dt = np.diff(t)
+    ok = (np.diff(f) <= max_gap_frames + 1) & (dt > 0) & np.isfinite(step)
+    ok &= step <= max_speed_mps * np.where(dt > 0, dt, 0.0) + 1e-9
+    return float(step[ok].sum())
+
+
+def _meta_block(match: MatchData) -> dict[str, Any]:
+    info = match.info
+    return {
+        "video": info.get("video"),
+        "fps": info.get("fps"),
+        "duration_s": info.get("duration_s"),
+        "mode": match.meta.mode,
+        "teams": match.meta.teams(),
+        "team_names": match.meta.team_names,
+        "first_server_team": match.meta.first_server_team,
+        "scoring": match.meta.scoring,
+        "game_to": match.meta.game_to,
+        "milestone": "M0",
+    }
+
+
+def compute_metrics(match: MatchData, config: Config | None = None) -> dict[str, Any]:
+    cfg = ensure_config(config)
+    out = empty_metrics(_meta_block(match), match.meta.teams())
+    calib = match.info.get("calibration")
+    if isinstance(calib, dict):
+        out["calibration"].update(calib)
+    rallies = match.rallies
+    out["match"]["n_rallies"]["count"] = int(len(rallies))
+    players = match.players
+    for pid, block in out["players"].items():
+        track = players[players["player_id"] == pid] if len(players) else players
+        if len(track) == 0:
+            continue
+        speeds = track["speed"].to_numpy(dtype=float)
+        finite = speeds[np.isfinite(speeds)]
+        block["K15_distance_m"] = scalar(
+            player_distance_m(track, float(cfg.players.max_speed_mps), int(cfg.players.max_gap_frames))
+        )
+        block["K16_max_speed_mps"] = scalar(float(finite.max()) if len(finite) else None)
+        if len(rallies):
+            t = track["t"].to_numpy(dtype=float)
+            in_rally = np.zeros(len(track), dtype=bool)
+            for r in rallies.itertuples(index=False):
+                in_rally |= (t >= float(r.t_start)) & (t <= float(r.t_end))
+            sel = speeds[in_rally & np.isfinite(speeds)]
+            block["K17_avg_speed_in_rally_mps"] = scalar(float(sel.mean()) if len(sel) else None)
+    return out

@@ -7,14 +7,14 @@ from pathlib import Path
 
 import cv2
 
-from ..constants import COURT_KEYPOINT_NAMES
-from ..types import AnalysisConfig, FramePacket, ProjectedObject, SessionSummary, SourceSpec
 from .analytics import AnalyticsEngine
+from .constants import COURT_KEYPOINT_NAMES
 from .court_mapper import CourtMapper, extract_best_court_keypoints
 from .model_manager import ModelManager
 from .renderer import FrameRenderer
 from .source_resolver import SourceResolver
 from .tracking import DetectionTracker, TrajectoryInterpolator
+from .types import AnalysisConfig, FramePacket, ProjectedObject, SessionSummary, SourceSpec
 from .video_writer import VideoWriterService
 
 
@@ -50,7 +50,13 @@ class AnalysisPipeline:
 
             cap = cv2.VideoCapture(str(resolved.video_path))
             if not cap.isOpened():
-                emit_packet(FramePacket(packet_type="error", status_text="Cannot open video", error_message=f"Cannot open: {resolved.video_path}"))
+                emit_packet(
+                    FramePacket(
+                        packet_type="error",
+                        status_text="Cannot open video",
+                        error_message=f"Cannot open: {resolved.video_path}",
+                    )
+                )
                 return None
 
             total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
@@ -83,12 +89,20 @@ class AnalysisPipeline:
                     court_result = [] if skip_court_inference else self.model_manager.predict_court(frame, config)
                     object_result = self.model_manager.predict_objects(frame, config)
                 except Exception as exc:
-                    emit_packet(FramePacket(packet_type="error", status_text="Inference failed", error_message=f"Inference failed: {exc}"))
+                    emit_packet(
+                        FramePacket(
+                            packet_type="error",
+                            status_text="Inference failed",
+                            error_message=f"Inference failed: {exc}",
+                        )
+                    )
                     return None
 
                 court_primary = court_result[0] if court_result else None
                 object_primary = object_result[0] if object_result else None
-                raw_keypoints = extract_best_court_keypoints(court_primary, len(COURT_KEYPOINT_NAMES)) if court_primary else None
+                raw_keypoints = (
+                    extract_best_court_keypoints(court_primary, len(COURT_KEYPOINT_NAMES)) if court_primary else None
+                )
                 court_update = self.court_mapper.update(
                     keypoints=raw_keypoints,
                     kp_conf_threshold=config.kp_conf,
@@ -122,15 +136,22 @@ class AnalysisPipeline:
                     )
 
                 ball_candidates = [projected for projected in projected_objects if projected.role == "pickleball"]
-                best_ball_point = max(ball_candidates, key=lambda item: item.confidence).point_xy if ball_candidates else None
+                best_ball_point = (
+                    max(ball_candidates, key=lambda item: item.confidence).point_xy if ball_candidates else None
+                )
                 ball_point, ball_interpolated = ball_interpolator.update(best_ball_point)
                 if ball_point:
                     ball_trace.append(ball_point)
                     if ball_interpolated and not ball_candidates:
-                        projected_objects.append(ProjectedObject("pickleball", "ball", 0.3, ball_point, interpolated=True))
+                        projected_objects.append(
+                            ProjectedObject("pickleball", "ball", 0.3, ball_point, interpolated=True)
+                        )
                     self.analytics.update_ball(ball_point, self.court_mapper.net_y, frame_index)
 
-                persons = sorted([projected for projected in projected_objects if projected.role == "person"], key=lambda item: item.point_xy[1])
+                persons = sorted(
+                    [projected for projected in projected_objects if projected.role == "person"],
+                    key=lambda item: item.point_xy[1],
+                )
                 far_point = persons[0].point_xy if persons else None
                 near_point = persons[-1].point_xy if len(persons) > 1 else None
                 far_point_i, far_interpolated = far_interpolator.update(far_point)
@@ -139,12 +160,16 @@ class AnalysisPipeline:
                 if far_point_i:
                     far_trace.append(far_point_i)
                     if far_interpolated and not far_point:
-                        projected_objects.append(ProjectedObject("person", "player", 0.3, far_point_i, interpolated=True))
+                        projected_objects.append(
+                            ProjectedObject("person", "player", 0.3, far_point_i, interpolated=True)
+                        )
                     self.analytics.update_player("far", far_point_i, frame_index)
                 if near_point_i:
                     near_trace.append(near_point_i)
                     if near_interpolated and not near_point:
-                        projected_objects.append(ProjectedObject("person", "player", 0.3, near_point_i, interpolated=True))
+                        projected_objects.append(
+                            ProjectedObject("person", "player", 0.3, near_point_i, interpolated=True)
+                        )
                     self.analytics.update_player("near", near_point_i, frame_index)
 
                 recent_events = self.analytics.recent_events(5)
@@ -187,7 +212,9 @@ class AnalysisPipeline:
                     if config.save_video:
                         self.video_writer.write(config.output_video_path, source_fps, output_frame)
                 except Exception as exc:
-                    emit_packet(FramePacket(packet_type="error", status_text="Video writer failed", error_message=str(exc)))
+                    emit_packet(
+                        FramePacket(packet_type="error", status_text="Video writer failed", error_message=str(exc))
+                    )
                     return None
 
                 elapsed = max(1e-6, time.perf_counter() - start_time)

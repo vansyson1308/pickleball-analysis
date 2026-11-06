@@ -3,10 +3,11 @@ from __future__ import annotations
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog
+
 import customtkinter as ctk
 
-from ..core.common import is_probable_url
-from ..types import AnalysisConfig, AppConfig, SourceSpec
+from .legacy.common import is_probable_url
+from .legacy.types import AnalysisConfig, AppConfig, SourceSpec
 
 
 class ControlPanel(ctk.CTkFrame):
@@ -18,7 +19,7 @@ class ControlPanel(ctk.CTkFrame):
         self.source_kind_var = tk.StringVar(value=default_source_kind)
         self.source_value_var = tk.StringVar(value=str(app_config.source_default))
         self.output_path_var = tk.StringVar(value=str(app_config.output_default))
-        self.device_var = tk.StringVar(value="0")
+        self.device_var = tk.StringVar(value="auto")
         self.imgsz_var = tk.IntVar(value=960)
         self.court_conf_var = tk.DoubleVar(value=0.25)
         self.object_conf_var = tk.DoubleVar(value=0.25)
@@ -42,8 +43,10 @@ class ControlPanel(ctk.CTkFrame):
         # Setup Frame
         config_frame = ctk.CTkFrame(self, corner_radius=8)
         config_frame.pack(fill="x", pady=(0, 10))
-        
-        ctk.CTkLabel(config_frame, text="Configurations", font=ctk.CTkFont(size=14, weight="bold")).grid(row=0, column=0, columnspan=3, sticky="w", padx=10, pady=(10, 5))
+
+        ctk.CTkLabel(config_frame, text="Configurations", font=ctk.CTkFont(size=14, weight="bold")).grid(
+            row=0, column=0, columnspan=3, sticky="w", padx=10, pady=(10, 5)
+        )
 
         rows = [
             ("Court Pose Model", self.court_model_path_var, self._browse_court_model),
@@ -51,24 +54,30 @@ class ControlPanel(ctk.CTkFrame):
             ("Source Value", self.source_value_var, self._browse_source),
             ("Output Base / Video", self.output_path_var, self._browse_output),
         ]
-        
+
         for row_index, (label, variable, command) in enumerate(rows, start=1):
             ctk.CTkLabel(config_frame, text=label).grid(row=row_index, column=0, sticky="w", padx=10, pady=5)
-            ctk.CTkEntry(config_frame, textvariable=variable, width=600).grid(row=row_index, column=1, sticky="ew", padx=(10, 5), pady=5)
+            ctk.CTkEntry(config_frame, textvariable=variable, width=600).grid(
+                row=row_index, column=1, sticky="ew", padx=(10, 5), pady=5
+            )
             button = ctk.CTkButton(config_frame, text="Browse", width=80, command=command)
             button.grid(row=row_index, column=2, padx=10, pady=5)
             if label == "Source Value":
                 self.source_browse_button = button
-                
+
         ctk.CTkLabel(config_frame, text="Source Type").grid(row=5, column=0, sticky="w", padx=10, pady=(5, 10))
-        ctk.CTkOptionMenu(config_frame, variable=self.source_kind_var, values=["file", "youtube"], width=120).grid(row=5, column=1, sticky="w", padx=(10, 5), pady=(5, 10))
+        ctk.CTkOptionMenu(config_frame, variable=self.source_kind_var, values=["file", "youtube"], width=120).grid(
+            row=5, column=1, sticky="w", padx=(10, 5), pady=(5, 10)
+        )
         config_frame.columnconfigure(1, weight=1)
 
         # Params Frame
         params_frame = ctk.CTkFrame(self, corner_radius=8)
         params_frame.pack(fill="x", pady=(0, 10))
-        
-        ctk.CTkLabel(params_frame, text="Runtime Parameters", font=ctk.CTkFont(size=14, weight="bold")).grid(row=0, column=0, columnspan=6, sticky="w", padx=10, pady=(10, 5))
+
+        ctk.CTkLabel(params_frame, text="Runtime Parameters", font=ctk.CTkFont(size=14, weight="bold")).grid(
+            row=0, column=0, columnspan=6, sticky="w", padx=10, pady=(10, 5)
+        )
 
         items = [
             ("Device", self.device_var, 80),
@@ -78,17 +87,19 @@ class ControlPanel(ctk.CTkFrame):
             ("KP Conf", self.kp_conf_var, 80),
             ("Frame Skip", self.frame_skip_var, 80),
         ]
-        
+
         inputs_frame = ctk.CTkFrame(params_frame, fg_color="transparent")
         inputs_frame.grid(row=1, column=0, columnspan=6, sticky="w", padx=10, pady=5)
-        
+
         for column, (label, variable, width) in enumerate(items):
             ctk.CTkLabel(inputs_frame, text=label).grid(row=0, column=column * 2, padx=(10, 5), pady=5)
-            ctk.CTkEntry(inputs_frame, textvariable=variable, width=width).grid(row=0, column=column * 2 + 1, padx=(0, 10), pady=5)
+            ctk.CTkEntry(inputs_frame, textvariable=variable, width=width).grid(
+                row=0, column=column * 2 + 1, padx=(0, 10), pady=5
+            )
 
         switches_frame = ctk.CTkFrame(params_frame, fg_color="transparent")
         switches_frame.grid(row=2, column=0, columnspan=6, sticky="w", padx=10, pady=(5, 10))
-        
+
         toggles = [
             ("Save Video", self.save_video_var),
             ("FP16", self.half_precision_var),
@@ -97,23 +108,44 @@ class ControlPanel(ctk.CTkFrame):
             ("Infer Missing Court KPs", self.infer_missing_keypoints_var),
             ("Lock Static Court", self.lock_static_court_var),
         ]
-        
+
         for column, (text, var) in enumerate(toggles):
             ctk.CTkSwitch(switches_frame, text=text, variable=var).grid(row=0, column=column, padx=(10, 15), pady=5)
 
-        ctk.CTkLabel(params_frame, textvariable=self.class_map_var, text_color="gray").grid(row=3, column=0, columnspan=6, sticky="w", padx=10, pady=(0, 10))
+        ctk.CTkLabel(params_frame, textvariable=self.class_map_var, text_color="gray").grid(
+            row=3, column=0, columnspan=6, sticky="w", padx=10, pady=(0, 10)
+        )
 
         # Actions Frame
         actions_frame = ctk.CTkFrame(self, fg_color="transparent")
         actions_frame.pack(fill="x", pady=(5, 0))
-        
-        self.load_models_button = ctk.CTkButton(actions_frame, text="Load Models", fg_color="#3b82f6", hover_color="#2563eb", font=ctk.CTkFont(weight="bold"))
+
+        self.load_models_button = ctk.CTkButton(
+            actions_frame,
+            text="Load Models",
+            fg_color="#3b82f6",
+            hover_color="#2563eb",
+            font=ctk.CTkFont(weight="bold"),
+        )
         self.load_models_button.pack(side="left", padx=(0, 10))
-        
-        self.start_button = ctk.CTkButton(actions_frame, text="Start Analysis", fg_color="#10b981", hover_color="#059669", font=ctk.CTkFont(weight="bold"))
+
+        self.start_button = ctk.CTkButton(
+            actions_frame,
+            text="Start Analysis",
+            fg_color="#10b981",
+            hover_color="#059669",
+            font=ctk.CTkFont(weight="bold"),
+        )
         self.start_button.pack(side="left", padx=10)
-        
-        self.stop_button = ctk.CTkButton(actions_frame, text="Stop", fg_color="#ef4444", hover_color="#dc2626", state="disabled", font=ctk.CTkFont(weight="bold"))
+
+        self.stop_button = ctk.CTkButton(
+            actions_frame,
+            text="Stop",
+            fg_color="#ef4444",
+            hover_color="#dc2626",
+            state="disabled",
+            font=ctk.CTkFont(weight="bold"),
+        )
         self.stop_button.pack(side="left", padx=10)
 
         self.source_kind_var.trace_add("write", lambda *_: self._refresh_source_controls())
@@ -149,7 +181,7 @@ class ControlPanel(ctk.CTkFrame):
             court_model_path=Path(self.court_model_path_var.get()).expanduser(),
             object_model_path=Path(self.object_model_path_var.get()).expanduser(),
             output_video_path=output_path,
-            device=self.device_var.get().strip() or "0",
+            device=self.device_var.get().strip() or "auto",
             imgsz=max(160, int(self.imgsz_var.get())),
             court_conf=float(self.court_conf_var.get()),
             object_conf=float(self.object_conf_var.get()),
@@ -167,12 +199,14 @@ class ControlPanel(ctk.CTkFrame):
         if self.source_browse_button is None:
             return
         if self.source_kind_var.get() == "file":
-             self.source_browse_button.configure(state="normal")
+            self.source_browse_button.configure(state="normal")
         else:
-             self.source_browse_button.configure(state="disabled")
+            self.source_browse_button.configure(state="disabled")
 
     def _browse_court_model(self) -> None:
-        path = filedialog.askopenfilename(title="Court pose model", filetypes=[("Model", "*.pt *.onnx"), ("All", "*.*")])
+        path = filedialog.askopenfilename(
+            title="Court pose model", filetypes=[("Model", "*.pt *.onnx"), ("All", "*.*")]
+        )
         if path:
             self.court_model_path_var.set(path)
 
@@ -184,11 +218,17 @@ class ControlPanel(ctk.CTkFrame):
     def _browse_source(self) -> None:
         if self.source_kind_var.get() != "file":
             return
-        path = filedialog.askopenfilename(title="Input video", filetypes=[("Video", "*.mp4 *.avi *.mov *.mkv *.webm"), ("All", "*.*")])
+        path = filedialog.askopenfilename(
+            title="Input video", filetypes=[("Video", "*.mp4 *.avi *.mov *.mkv *.webm"), ("All", "*.*")]
+        )
         if path:
             self.source_value_var.set(path)
 
     def _browse_output(self) -> None:
-        path = filedialog.asksaveasfilename(title="Output video", defaultextension=".mp4", filetypes=[("MP4", "*.mp4"), ("AVI", "*.avi"), ("All", "*.*")])
+        path = filedialog.asksaveasfilename(
+            title="Output video",
+            defaultextension=".mp4",
+            filetypes=[("MP4", "*.mp4"), ("AVI", "*.avi"), ("All", "*.*")],
+        )
         if path:
             self.output_path_var.set(path)

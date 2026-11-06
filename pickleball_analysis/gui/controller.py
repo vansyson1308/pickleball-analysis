@@ -5,9 +5,9 @@ import threading
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
-from ..core import (
-    AnalyticsEngine,
+from .legacy import (
     AnalysisPipeline,
+    AnalyticsEngine,
     CourtMapper,
     DetectionTracker,
     FrameRenderer,
@@ -17,7 +17,7 @@ from ..core import (
     write_events_csv,
     write_summary_json,
 )
-from ..types import FramePacket
+from .legacy.types import FramePacket
 
 
 class AppController:
@@ -156,7 +156,9 @@ class AppController:
     def export_json(self) -> None:
         if self.current_summary is None:
             return
-        path = filedialog.asksaveasfilename(title="Export summary JSON", defaultextension=".json", filetypes=[("JSON", "*.json"), ("All", "*.*")])
+        path = filedialog.asksaveasfilename(
+            title="Export summary JSON", defaultextension=".json", filetypes=[("JSON", "*.json"), ("All", "*.*")]
+        )
         if not path:
             return
         write_summary_json(Path(path), self.current_summary)
@@ -165,7 +167,9 @@ class AppController:
     def export_csv(self) -> None:
         if self.current_summary is None:
             return
-        path = filedialog.asksaveasfilename(title="Export events CSV", defaultextension=".csv", filetypes=[("CSV", "*.csv"), ("All", "*.*")])
+        path = filedialog.asksaveasfilename(
+            title="Export events CSV", defaultextension=".csv", filetypes=[("CSV", "*.csv"), ("All", "*.*")]
+        )
         if not path:
             return
         write_events_csv(Path(path), self.current_summary.recent_events)

@@ -1,14 +1,24 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import cv2
 import numpy as np
 
-from ..constants import COURT_KEYPOINT_NAMES, COURT_SKELETON
+from ...config import load_config
 from .common import to_numpy
+from .constants import COURT_KEYPOINT_NAMES, COURT_SKELETON
 
 DISPLAY_COMPLETION_CONF_THRESHOLD = 0.65
+M_PER_FT = 0.3048
+
+
+@lru_cache(maxsize=1)
+def _player_margins_ft() -> tuple[float, float]:
+    """(side, back) candidate margins in feet, from config players.margin_side_m / margin_back_m."""
+    players = load_config().players
+    return float(players.margin_side_m) / M_PER_FT, float(players.margin_back_m) / M_PER_FT
 
 
 @dataclass(slots=True)
@@ -93,7 +103,9 @@ class CourtMapper:
             smooth_alpha=smooth_alpha,
         )
         completed_keypoints: np.ndarray | None = normalized_keypoints
-        inferred_mask: np.ndarray | None = np.zeros(len(self.template_points), dtype=bool) if normalized_keypoints is not None else None
+        inferred_mask: np.ndarray | None = (
+            np.zeros(len(self.template_points), dtype=bool) if normalized_keypoints is not None else None
+        )
         if infer_missing_keypoints and self.last_h is not None:
             completed_keypoints, inferred_mask = complete_keypoints_with_homography(
                 normalized_keypoints,
@@ -108,10 +120,7 @@ class CourtMapper:
                 self.static_streak += 1
             else:
                 self.static_streak = 0
-            if (
-                self.static_streak >= max(1, static_court_stable_frames)
-                and completed_keypoints is not None
-            ):
+            if self.static_streak >= max(1, static_court_stable_frames) and completed_keypoints is not None:
                 self.court_locked = True
                 self.locked_keypoints = completed_keypoints.copy()
                 self.locked_inferred_mask = None if inferred_mask is None else inferred_mask.copy()
@@ -143,8 +152,15 @@ class CourtMapper:
         src = np.array([[[point_xy[0], point_xy[1]]]], dtype=np.float32)
         dst = cv2.perspectiveTransform(src, self.last_h)
         x_pos, y_pos = float(dst[0, 0, 0]), float(dst[0, 0, 1])
-        height, width = self.minimap_base.shape[:2]
-        return int(round(np.clip(x_pos, 0, width - 1))), int(round(np.clip(y_pos, 0, height - 1)))
+        # Upstream #2: points outside the court were clipped onto it (spectators became players). Reject them.
+        tl, br = self.template_points[0], self.template_points[2]
+        side_ft, back_ft = _player_margins_ft()
+        margin_side, margin_back = side_ft * self.px_per_ft, back_ft * self.px_per_ft
+        if not (
+            tl[0] - margin_side <= x_pos <= br[0] + margin_side and tl[1] - margin_back <= y_pos <= br[1] + margin_back
+        ):
+            return None
+        return int(round(x_pos)), int(round(y_pos))
 
     @staticmethod
     def _build_court_template(minimap_height: int, padding: int) -> tuple[np.ndarray, np.ndarray, float, float]:
@@ -207,11 +223,11 @@ def extract_best_court_keypoints(result: object, expected_count: int = 14) -> np
             if boxes_data.size > 0 and index < len(boxes_data) and len(boxes_data[index]) >= 5
             else 0.0
         )
-        
+
         # Prioritize detections with higher number of confident keypoints
         confident_kps = np.sum(keypoint_set[:, 2] > 0.3) if keypoint_set.shape[1] >= 3 else 0
         score = confident_kps + (0.9 * detection_conf)
-        
+
         if len(keypoint_set) <= expected_count and score > best_score:
             best_score, best_idx = score, index
 
@@ -262,7 +278,9 @@ def complete_keypoints_with_homography(
     for index, template_point in enumerate(template_points):
         if completed[index, 2] >= kp_conf_threshold:
             continue
-        projected = cv2.perspectiveTransform(np.array([[[template_point[0], template_point[1]]]], dtype=np.float32), inverse_h)
+        projected = cv2.perspectiveTransform(
+            np.array([[[template_point[0], template_point[1]]]], dtype=np.float32), inverse_h
+        )
         completed[index, 0] = float(projected[0, 0, 0])
         completed[index, 1] = float(projected[0, 0, 1])
         completed[index, 2] = kp_conf_threshold
@@ -277,16 +295,16 @@ def mean_keypoint_motion(
 ) -> float | None:
     if previous_keypoints is None or current_keypoints is None:
         return None
-        
+
     limit = min(len(previous_keypoints), len(current_keypoints))
     prev_kps = previous_keypoints[:limit]
     curr_kps = current_keypoints[:limit]
-    
+
     valid_mask = (prev_kps[:, 2] >= kp_conf_threshold) & (curr_kps[:, 2] >= kp_conf_threshold)
-    
+
     if np.sum(valid_mask) < 4:
         return None
-        
+
     displacements = np.linalg.norm(curr_kps[valid_mask, :2] - prev_kps[valid_mask, :2], axis=1)
     return float(np.mean(displacements))
 

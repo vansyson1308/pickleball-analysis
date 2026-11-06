@@ -1,24 +1,23 @@
 from __future__ import annotations
 
-import tkinter as tk
 import customtkinter as ctk
 
-from ..types import AnalysisEvent, FramePacket
+from .legacy.types import AnalysisEvent, FramePacket
 
 # ── Catppuccin Mocha palette ──────────────────────────────────────────
-_BG        = "#1e1e2e"
-_SURFACE   = "#313244"
-_CARD      = "#2a2a3c"
-_BORDER    = "#45475a"
-_TEXT      = "#cdd6f4"
-_SUBTEXT   = "#a6adc8"
-_BLUE      = "#89b4fa"
-_GREEN     = "#a6e3a1"
-_YELLOW    = "#f9e2af"
-_RED       = "#f38ba8"
-_PEACH     = "#fab387"
-_MAUVE     = "#cba6f7"
-_TEAL      = "#94e2d5"
+_BG = "#1e1e2e"
+_SURFACE = "#313244"
+_CARD = "#2a2a3c"
+_BORDER = "#45475a"
+_TEXT = "#cdd6f4"
+_SUBTEXT = "#a6adc8"
+_BLUE = "#89b4fa"
+_GREEN = "#a6e3a1"
+_YELLOW = "#f9e2af"
+_RED = "#f38ba8"
+_PEACH = "#fab387"
+_MAUVE = "#cba6f7"
+_TEAL = "#94e2d5"
 
 
 class _StatCard(ctk.CTkFrame):
@@ -88,13 +87,21 @@ class _PlayerCard(ctk.CTkFrame):
         body.pack(fill="x", padx=12, pady=(0, 10))
         body.grid_columnconfigure((0, 1), weight=1)
 
-        self.speed_val = ctk.CTkLabel(body, text="0.0", font=ctk.CTkFont(size=20, weight="bold"), text_color=accent, anchor="w")
+        self.speed_val = ctk.CTkLabel(
+            body, text="0.0", font=ctk.CTkFont(size=20, weight="bold"), text_color=accent, anchor="w"
+        )
         self.speed_val.grid(row=0, column=0, sticky="w")
-        ctk.CTkLabel(body, text="Speed (ft/s)", font=ctk.CTkFont(size=10), text_color=_SUBTEXT, anchor="w").grid(row=1, column=0, sticky="w")
+        ctk.CTkLabel(body, text="Speed (ft/s)", font=ctk.CTkFont(size=10), text_color=_SUBTEXT, anchor="w").grid(
+            row=1, column=0, sticky="w"
+        )
 
-        self.dist_val = ctk.CTkLabel(body, text="0", font=ctk.CTkFont(size=20, weight="bold"), text_color=accent, anchor="w")
+        self.dist_val = ctk.CTkLabel(
+            body, text="0", font=ctk.CTkFont(size=20, weight="bold"), text_color=accent, anchor="w"
+        )
         self.dist_val.grid(row=0, column=1, sticky="w", padx=(20, 0))
-        ctk.CTkLabel(body, text="Distance (ft)", font=ctk.CTkFont(size=10), text_color=_SUBTEXT, anchor="w").grid(row=1, column=1, sticky="w", padx=(20, 0))
+        ctk.CTkLabel(body, text="Distance (ft)", font=ctk.CTkFont(size=10), text_color=_SUBTEXT, anchor="w").grid(
+            row=1, column=1, sticky="w", padx=(20, 0)
+        )
 
     def set(self, speed: float, distance: float) -> None:
         self.speed_val.configure(text=f"{speed:.1f}")
@@ -115,12 +122,12 @@ class DashboardView(ctk.CTkFrame):
         cards_row.grid(row=0, column=0, columnspan=2, sticky="ew", padx=10, pady=(10, 5))
         cards_row.grid_columnconfigure((0, 1, 2, 3, 4, 5), weight=1)
 
-        self.card_rally   = _StatCard(cards_row, "Rallies",     accent=_MAUVE)
-        self.card_shots   = _StatCard(cards_row, "Total Shots", accent=_BLUE)
-        self.card_fps     = _StatCard(cards_row, "FPS",         accent=_GREEN)
-        self.card_ball_sp = _StatCard(cards_row, "Ball Speed",  accent=_YELLOW, unit=" ft/s")
-        self.card_peak    = _StatCard(cards_row, "Peak Speed",  accent=_RED,    unit=" ft/s")
-        self.card_hstate  = _StatCard(cards_row, "Court State", accent=_TEAL)
+        self.card_rally = _StatCard(cards_row, "Rallies", accent=_MAUVE)
+        self.card_shots = _StatCard(cards_row, "Total Shots", accent=_BLUE)
+        self.card_fps = _StatCard(cards_row, "FPS", accent=_GREEN)
+        self.card_ball_sp = _StatCard(cards_row, "Ball Speed", accent=_YELLOW, unit=" ft/s")
+        self.card_peak = _StatCard(cards_row, "Peak Speed", accent=_RED, unit=" ft/s")
+        self.card_hstate = _StatCard(cards_row, "Court State", accent=_TEAL)
 
         for idx, card in enumerate(
             [self.card_rally, self.card_shots, self.card_fps, self.card_ball_sp, self.card_peak, self.card_hstate]
@@ -133,7 +140,7 @@ class DashboardView(ctk.CTkFrame):
         left_col.grid_rowconfigure(2, weight=1)
         left_col.grid_columnconfigure((0, 1), weight=1)
 
-        self.far_card  = _PlayerCard(left_col, "Far Player",  accent=_PEACH)
+        self.far_card = _PlayerCard(left_col, "Far Player", accent=_PEACH)
         self.near_card = _PlayerCard(left_col, "Near Player", accent=_BLUE)
         self.far_card.grid(row=0, column=0, sticky="nsew", padx=(0, 5), pady=(0, 5))
         self.near_card.grid(row=0, column=1, sticky="nsew", padx=(5, 0), pady=(0, 5))
@@ -142,7 +149,9 @@ class DashboardView(ctk.CTkFrame):
         det_frame = ctk.CTkFrame(left_col, corner_radius=10, fg_color=_CARD, border_width=1, border_color=_BORDER)
         det_frame.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(5, 0))
 
-        ctk.CTkLabel(det_frame, text="Detection Info", font=ctk.CTkFont(size=13, weight="bold"), text_color=_TEAL).pack(anchor="w", padx=12, pady=(10, 4))
+        ctk.CTkLabel(det_frame, text="Detection Info", font=ctk.CTkFont(size=13, weight="bold"), text_color=_TEAL).pack(
+            anchor="w", padx=12, pady=(10, 4)
+        )
 
         self.det_text = ctk.CTkTextbox(
             det_frame,
@@ -170,7 +179,9 @@ class DashboardView(ctk.CTkFrame):
         event_frame = ctk.CTkFrame(self, corner_radius=10, fg_color=_CARD, border_width=1, border_color=_BORDER)
         event_frame.grid(row=1, column=1, sticky="nsew", padx=(5, 10), pady=5)
 
-        ctk.CTkLabel(event_frame, text="Event Feed", font=ctk.CTkFont(size=13, weight="bold"), text_color=_YELLOW).pack(anchor="w", padx=12, pady=(10, 4))
+        ctk.CTkLabel(event_frame, text="Event Feed", font=ctk.CTkFont(size=13, weight="bold"), text_color=_YELLOW).pack(
+            anchor="w", padx=12, pady=(10, 4)
+        )
 
         self.event_feed = ctk.CTkTextbox(
             event_frame,
@@ -184,7 +195,14 @@ class DashboardView(ctk.CTkFrame):
     # ── Public API ────────────────────────────────────────────────────
 
     def reset(self) -> None:
-        for card in (self.card_rally, self.card_shots, self.card_fps, self.card_ball_sp, self.card_peak, self.card_hstate):
+        for card in (
+            self.card_rally,
+            self.card_shots,
+            self.card_fps,
+            self.card_ball_sp,
+            self.card_peak,
+            self.card_hstate,
+        ):
             card.set("—")
         self.far_card.set(0.0, 0.0)
         self.near_card.set(0.0, 0.0)
