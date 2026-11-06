@@ -230,6 +230,10 @@ class TrackletBuilder:
             keep.append(tr)
         self.active = keep
 
+    def current(self) -> list[Tracklet]:
+        """All tracklets so far (finished and active), without finishing."""
+        return self.done + self.active
+
     def finish(self) -> list[Tracklet]:
         out = self.done + self.active
         self.done, self.active = [], []
@@ -237,6 +241,26 @@ class TrackletBuilder:
         for tr in out:
             pieces.extend(split_on_appearance_change(tr, self.change_window, self.change_max, self._ids))
         return sorted(pieces, key=lambda tr: (tr.start_t, tr.tid))
+
+
+def foot_noise_px(tracklets: list[Tracklet], min_samples: int) -> float | None:
+    """Robust estimate of the foot-point pixel noise (image rows) from second differences over consecutive frames:
+    for smooth motion v[k+1] - 2 v[k] + v[k-1] is almost pure noise with variance 6 sigma² ->
+    sigma = 1.4826 * MAD / sqrt(6). Samples from boxes cut by the image bottom are skipped. None with fewer than
+    `min_samples` triples."""
+    vals = []
+    for tr in tracklets:
+        f = np.asarray(tr.frames)
+        if len(f) < 3:
+            continue
+        v = np.asarray(tr.uv, dtype=float)[:, 1]
+        cut = np.asarray(tr.cuts, dtype=bool)
+        ok = (f[2:] - f[1:-1] == 1) & (f[1:-1] - f[:-2] == 1) & ~(cut[2:] | cut[1:-1] | cut[:-2])
+        vals.append((v[2:] - 2.0 * v[1:-1] + v[:-2])[ok])
+    d2 = np.concatenate(vals) if vals else np.zeros(0)
+    if len(d2) < min_samples:
+        return None
+    return float(1.4826 * np.median(np.abs(d2 - np.median(d2))) / np.sqrt(6.0))
 
 
 def split_on_appearance_change(tr: Tracklet, window: int, threshold: float, ids) -> list[Tracklet]:

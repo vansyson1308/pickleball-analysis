@@ -49,7 +49,7 @@ def analyze_detections(
     rallies = rallies_from_ball(ball, cfg, clip_end_t=clip_end_t)
     events = rally_end_events(rallies, fps)
 
-    players = track_players(frames, timeline, image_size, cfg, meta, rallies, fps)
+    players, tracking_warnings = track_players(frames, timeline, image_size, cfg, meta, rallies, fps)
 
     t0 = frames[0].t if frames else 0.0
     match = MatchData(
@@ -73,6 +73,7 @@ def analyze_detections(
         },
     )
     match.metrics = compute_metrics(match, cfg)
+    match.metrics["tracking"] = {"warnings": tracking_warnings}
     return match
 
 
@@ -94,10 +95,13 @@ def track_players(frames, timeline, image_size, cfg: Config, meta: MatchMeta, ra
     for fd in frames:
         tracker.update(fd.frame, fd.t, player_candidates(fd, timeline.at(fd.frame), image_size, cfg), fd.persons)
     ref_frames: list[int] = []
+    intervals: list[tuple[float, float]] = []
     if rallies is not None and len(rallies):
         ref_frames = [int(round(t * fps)) for t in rallies["t_start"].to_numpy(dtype=float)]
-    tracker.finish(ref_frames)
-    return tracker.to_frame()
+        starts, ends = rallies["t_start"].to_numpy(dtype=float), rallies["t_end"].to_numpy(dtype=float)
+        intervals = list(zip(starts, ends, strict=True))
+    tracker.finish(ref_frames, intervals)
+    return tracker.to_frame(), tracker.warnings()
 
 
 def analyze_video(

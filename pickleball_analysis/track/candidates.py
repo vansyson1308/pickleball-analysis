@@ -7,8 +7,8 @@ resolution are weighted accordingly, and an optional appearance descriptor.
 
 Boxes cut by the bottom image edge have their feet below the frame. With a 3-D camera the feet are searched along
 the ground ray of the box column below the edge: only positions inside the candidate area where a person of
-plausible height (`cut_person_height_m`) would have the head at the visible box top are kept. The candidate is the
-mean of that set, uncertain along the ray. A bystander between the camera and the court (head far lower/higher than
+plausible height (`cut_person_height_m`) would have the head at the visible box top are kept; the candidate is the
+one nearest to the prior offset below the frame, uncertain along the ray. A bystander between the camera and the court (head far lower/higher than
 a person at any allowed position) yields no candidate at all (QC F-M2-1).
 """
 
@@ -103,7 +103,9 @@ def cut_box_foot(mapper, box, g0: np.ndarray, toward: np.ndarray, pc) -> tuple[n
 
     Positions g0 + d * toward (d >= 0, up to `cut_search_m`) inside the candidate area are kept where a person of
     height in `cut_person_height_m` standing there has the head row within `cut_head_tol_px` of the box top (if the
-    box top touches the image top, the head must be above the image)."""
+    box top touches the image top, the head must be above the image). The estimate is the head-consistent position
+    nearest to the prior `cut_offset_m` (feet usually just below the frame), uncertain by `cut_sigma_m` along the
+    ray: with a low camera the head constrains the depth only loosely, so it validates more than it locates."""
     ds = np.arange(0.0, float(pc.cut_search_m) + 1e-9, float(pc.cut_search_step_m))
     pts = g0[None, :] + ds[:, None] * toward[None, :]
     ok = in_court_mask(pts, float(pc.margin_side_m), float(pc.margin_back_m))
@@ -120,9 +122,9 @@ def cut_box_foot(mapper, box, g0: np.ndarray, toward: np.ndarray, pc) -> tuple[n
     if not ok.any():
         return None
     sel = ds[ok]
-    xy = g0 + float(sel.mean()) * toward
-    var_d = float(sel.var()) + float(pc.cut_search_step_m) ** 2 / 12.0 + float(pc.cut_sigma_min_m) ** 2
-    return xy, var_d * np.outer(toward, toward)
+    # the feet are usually just below the frame: the prior offset, moved to the nearest head-consistent position
+    d = float(sel[np.argmin(np.abs(sel - float(pc.cut_offset_m)))])
+    return g0 + d * toward, float(pc.cut_sigma_m) ** 2 * np.outer(toward, toward)
 
 
 def foot_observations(
