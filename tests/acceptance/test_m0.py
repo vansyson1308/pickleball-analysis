@@ -109,8 +109,53 @@ def test_unsafe_model_error_is_exception():
     reason="QC TODO: rejection of a crafted checkpoint is reviewed by QC separately "
     "(fixture not shipped in this suite) — see qc/README.md"
 )
-def test_malicious_checkpoint_rejected():  # AC-0.4 second half
-    pass
+class _Evil:
+    """Pickles to a call of `func(*args)` on load. Dumping never executes anything."""
+
+    def __init__(self, func, args):
+        self.func, self.args = func, args
+
+    def __reduce__(self):
+        return (self.func, self.args)
+
+
+def _evil_payloads(sentinel: Path):
+    import builtins
+    import os
+    import subprocess as sp
+
+    cmd = f'echo pwned > "{sentinel}"'
+    return {
+        "os_system": _Evil(os.system, (cmd,)),
+        "builtins_eval": _Evil(builtins.eval, (f"open(r'{sentinel}', 'w').write('x')",)),
+        "subprocess_popen": _Evil(sp.Popen, (cmd,)),
+        # nested inside an otherwise normal-looking checkpoint dict
+        "nested": {"model": None, "train_args": {"x": _Evil(os.system, (cmd,))}, "epoch": 1},
+    }
+
+
+@pytest.mark.parametrize("payload", ["os_system", "builtins_eval", "subprocess_popen", "nested"])
+@pytest.mark.parametrize("protocol", [2, 4, 5])
+@pytest.mark.parametrize("container", ["raw", "torch_zip"])
+def test_malicious_checkpoint_rejected(tmp_path, payload, protocol, container):  # AC-0.4 second half
+    """Crafted malicious checkpoints are rejected with UnsafeModelError and never executed (sentinel absent)."""
+    import pickle
+    import zipfile
+
+    safety = require("pickleball_analysis.safety", "verify_checkpoint", "UnsafeModelError")
+    sentinel = tmp_path / "SENTINEL_EXECUTED"
+    data = pickle.dumps(_evil_payloads(sentinel)[payload], protocol=protocol)
+    ckpt = tmp_path / f"evil_{payload}_{protocol}_{container}.pt"
+    if container == "raw":
+        ckpt.write_bytes(data)
+    else:  # torch zip layout: <name>/data.pkl + version files
+        with zipfile.ZipFile(ckpt, "w") as z:
+            z.writestr("evil/data.pkl", data)
+            z.writestr("evil/version", "3\n")
+            z.writestr("evil/byteorder", "little")
+    with pytest.raises(safety.UnsafeModelError):
+        safety.verify_checkpoint(str(ckpt))
+    assert not sentinel.exists(), "verify_checkpoint executed the payload"
 
 
 def test_non_checkpoint_file_rejected(tmp_path):

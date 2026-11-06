@@ -62,7 +62,7 @@ Default scenario camera: 5 m high, 5 m behind the near baseline, centred, hFOV 8
 |---|---|---|
 | 0.2 / 0.6 | `test_m0.py::test_cli_*` (2-s clip of data/test.mp4) | all SPEC §4.2 tables + columns, metrics.json layout/schema, player speed ≤ 8 m/s, ball speed ≤ 35 m/s |
 | 0.3 | `test_m0.py::test_headless_imports` | no tkinter / customtkinter after importing every non-gui submodule |
-| 0.4 | `test_m0.py::test_shipped_models_*` | both models accepted without unpickling (crafted-checkpoint rejection: see "Open items") |
+| 0.4 | `test_m0.py::test_shipped_models_*` | both models accepted without unpickling + `test_malicious_checkpoint_rejected` (24 crafted payload/protocol/container cases, sentinel proves non-execution) |
 | 0.5 | `test_m0.py::test_device_auto_*`, `test_load_config_*` | `device="auto"` default; config keys |
 | 1.1 | `test_m1.py` (60 cameras × 10 frames, σ 1.5 px) | median focal err ≤ 3 %, median 3-D reproj ≤ 3 px, median ground err ≤ 0.10 m |
 | 1.2 | `test_m1.py::test_ac_1_2_*` (`lr`, `tb`, `both`) | camera centre ≤ 0.3 m, ground err ≤ 0.10 m |
@@ -112,6 +112,4 @@ Default scenario camera: 5 m high, 5 m behind the near baseline, centred, hFOV 8
 
 ## Open items
 
-- AC-0.4 second half (a crafted unsafe checkpoint is rejected and not executed) has no automated fixture in this
-  suite (`test_malicious_checkpoint_rejected` is a skipped placeholder); QC verifies it by review.
 - AC-0.1, 0.7, 6.4, 7.x, G.x are run/reviewed manually by QC (install, W timing, report screenshots).
