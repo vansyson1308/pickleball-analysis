@@ -103,6 +103,8 @@ players:
   tracklet_tentative_lost_s: 0.1  # ... and is dropped if it misses for longer than this meanwhile
   tracklet_merge_dist_m: 0.3    # a coasting tracklet this close to an updated one ...
   tracklet_merge_frames: 3      # ... for this many frames is a duplicate and ends
+  appearance_change_window: 20  # a tracklet is split where the mean of 20 descriptors before and after ...
+  appearance_change_max: 0.45   # ... differ by more than this (it switched people); 0 window = off
   appearance_weight: 8.0        # tracklet cost: + weight * Hellinger distance (chi2 units)
   appearance_max_occlusion: 0.25  # torso covered by a nearer box above this fraction -> no appearance descriptor
   # identity linking (roster of 2 per side)
@@ -113,8 +115,12 @@ players:
   inside_window_s: 5.0          # the inside fraction is measured over a tracklet's first seconds
   link_walk_speed_mps: 2.5      # expected displacement per second of gap (normalises the motion cost)
   link_max_cost: 2.0            # accept a tracklet -> identity link below this cost
-  link_short_gap_s: 1.5         # longer gaps: only player-like tracklets or matching appearance
+  link_short_gap_s: 1.5         # longer gaps: only tracklets inside the playing area
   link_app_max: 0.35            # Hellinger distance above which appearances are different people
+  link_app_soft_max: 0.5        # same-side link of a long player-like tracklet: appearance limit relaxed to this
+  link_side_change_gap_s: 5.0   # a link across the net needs at least this gap (end change between games) ...
+  link_side_change_app_max: 0.25  # ... and a close appearance match (same-person tracklet means: ~0.03-0.2)
+  link_short_penalty: 0.5       # batch assignment: tracklets shorter than create_min_s pay this (fragments)
   link_app_weight: 1.0
   link_app_missing: 0.5         # cost (x weight) of a tracklet without appearance when the identity has one
   link_overlap_s: 0.7           # a continuation may start this long before the identity's last tracklet ends

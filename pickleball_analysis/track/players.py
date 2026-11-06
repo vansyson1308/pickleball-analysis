@@ -39,6 +39,7 @@ from .appearance import hellinger
 from .interp import interpolate_gaps
 
 MAX_CANDIDATES = 24
+GALLERY_MIN_SAMPLES = 10
 BIG = 1e9
 
 
@@ -171,6 +172,8 @@ class Tracklet:
     app_n: int = 0
     end_s: np.ndarray | None = None  # filtered state at the last measurement
     n_cut: int = 0  # samples from boxes cut by the bottom image edge
+    apps: list = field(default_factory=list)  # per-sample appearance descriptor or None
+    cuts: list = field(default_factory=list)  # per-sample cut flag
     dup_count: int = 0  # consecutive frames spent coasting on top of another (updated) tracklet
 
     def add(self, frame: int, t: float, c: Candidate, r: np.ndarray) -> None:
@@ -181,6 +184,8 @@ class Tracklet:
         self.conf.append(c.conf)
         self.cov.append(r)
         self.n_cut += int(c.cut)
+        self.cuts.append(bool(c.cut))
+        self.apps.append(None if c.app is None else np.asarray(c.app, float))
         self.last_t = float(t)
         self.end_s = self.s.copy()
         if c.app is not None:
@@ -197,9 +202,29 @@ class Tracklet:
         k = max(1, int(np.searchsorted(self.times, t, side="left")))
         if k >= len(self.frames):
             return
-        for name in ("frames", "times", "xy", "uv", "conf", "cov"):
+        for name in ("frames", "times", "xy", "uv", "conf", "cov", "apps", "cuts"):
             setattr(self, name, getattr(self, name)[:k])
         self.end_s = None
+        self._recount()
+
+    def _recount(self) -> None:
+        a = [x for x in self.apps if x is not None]
+        self.app_sum = np.sum(a, axis=0) if a else None
+        self.app_n = len(a)
+        self.n_cut = int(sum(self.cuts))
+
+    def split_at(self, k: int, new_tid: int) -> Tracklet:
+        """Keep samples [:k] here, return samples [k:] as a new tracklet."""
+        tail = Tracklet(new_tid, self.s, self.p, self.last_t)
+        for name in ("frames", "times", "xy", "uv", "conf", "cov", "apps", "cuts"):
+            setattr(tail, name, getattr(self, name)[k:])
+            setattr(self, name, getattr(self, name)[:k])
+        tail.end_s = self.end_s
+        self.end_s = None
+        self.last_t = self.times[-1]
+        tail._recount()
+        self._recount()
+        return tail
 
     @property
     def start_t(self) -> float:
@@ -233,6 +258,8 @@ class TrackletBuilder:
         self.tentative_lost = float(pc.tracklet_tentative_lost_s)
         self.merge_dist = float(pc.tracklet_merge_dist_m)
         self.merge_frames = int(pc.tracklet_merge_frames)
+        self.change_window = int(pc.appearance_change_window)
+        self.change_max = float(pc.appearance_change_max)
         self.default_r = np.eye(2) * max(float(pc.meas_sigma_min_m), 0.05) ** 2
         self.active: list[Tracklet] = []
         self.done: list[Tracklet] = []
@@ -325,7 +352,44 @@ class TrackletBuilder:
     def finish(self) -> list[Tracklet]:
         out = self.done + self.active
         self.done, self.active = [], []
-        return sorted(out, key=lambda tr: (tr.start_t, tr.tid))
+        pieces = []
+        for tr in out:
+            pieces.extend(split_on_appearance_change(tr, self.change_window, self.change_max, self._ids))
+        return sorted(pieces, key=lambda tr: (tr.start_t, tr.tid))
+
+
+def split_on_appearance_change(tr: Tracklet, window: int, threshold: float, ids) -> list[Tracklet]:
+    """Split a tracklet where the mean appearance of the `window` descriptors before a sample and of the `window`
+    after it differ by more than `threshold` (Hellinger): the tracklet switched people (e.g. partners crossing while
+    one hid the other). Window means are compared, not single noisy descriptors; the strongest change points first,
+    at least `window` descriptors apart."""
+    if window <= 0:
+        return [tr]
+    idx = [k for k, a in enumerate(tr.apps) if a is not None]
+    if len(idx) < 2 * window:
+        return [tr]
+    a = np.array([tr.apps[k] for k in idx])
+    csum = np.vstack([np.zeros(a.shape[1]), np.cumsum(a, axis=0)])
+    score = np.zeros(len(idx))
+    for j in range(window, len(idx) - window + 1):
+        before = (csum[j] - csum[j - window]) / window
+        after = (csum[j + window] - csum[j]) / window
+        score[j] = hellinger(before, after)
+    cuts: list[int] = []
+    order = np.argsort(-score)
+    for j in order:
+        if score[j] <= threshold:
+            break
+        if all(abs(j - c) >= window for c in cuts):
+            cuts.append(int(j))
+    if not cuts:
+        return [tr]
+    pieces = [tr]
+    for j in sorted(cuts, reverse=True):  # split from the end so earlier indices stay valid
+        k = idx[j]
+        if 0 < k < len(pieces[0]):
+            pieces.insert(1, pieces[0].split_at(k, next(ids)))
+    return pieces
 
 
 # ---------------------------------------------------------------------------------------------------------- 3
@@ -346,6 +410,16 @@ class Identity:
             self.app_sum = tr.app_sum.copy() if self.app_sum is None else self.app_sum + tr.app_sum
             self.app_n += tr.app_n
 
+    def pop(self) -> Tracklet:
+        """Unlink the last tracklet (preempted by a better continuation)."""
+        tr = self.tracklets.pop()
+        if tr.app_sum is not None and self.app_sum is not None:
+            self.app_sum = self.app_sum - tr.app_sum
+            self.app_n -= tr.app_n
+            if self.app_n <= 0:
+                self.app_sum, self.app_n = None, 0
+        return tr
+
     @property
     def last(self) -> Tracklet:
         return self.tracklets[-1]
@@ -353,6 +427,15 @@ class Identity:
     @property
     def appearance(self) -> np.ndarray | None:
         return None if self.app_sum is None else self.app_sum / self.app_n
+
+    def appearance_distance(self, desc: np.ndarray) -> float | None:
+        """Nearest-neighbour Hellinger distance to the identity's gallery (overall mean + every linked tracklet's
+        mean with >= GALLERY_MIN_SAMPLES descriptors): front/back views and lighting changes each get an entry."""
+        gallery = [tr.appearance for tr in self.tracklets if tr.app_n >= GALLERY_MIN_SAMPLES]
+        if self.appearance is not None:
+            gallery.append(self.appearance)
+        gallery = [g for g in gallery if g is not None]
+        return min(hellinger(g, desc) for g in gallery) if gallery else None
 
     def position_at(self, t: float) -> tuple[float, float]:
         """Last known position at or before t (or the first known one)."""
@@ -378,6 +461,10 @@ class LinkParams:
     probe_s: float
     overlap_s: float
     app_missing: float
+    app_soft_max: float
+    side_change_gap_s: float
+    side_change_app_max: float
+    short_penalty: float
     min_obs: int
     create_min_s: float
     create_inside_frac: float
@@ -403,6 +490,10 @@ class LinkParams:
             probe_s=float(pc.link_probe_s),
             overlap_s=float(pc.link_overlap_s),
             app_missing=float(pc.link_app_missing),
+            app_soft_max=float(pc.link_app_soft_max),
+            side_change_gap_s=float(pc.link_side_change_gap_s),
+            side_change_app_max=float(pc.link_side_change_app_max),
+            short_penalty=float(pc.link_short_penalty),
             min_obs=int(pc.min_tracklet_obs),
             create_min_s=float(pc.create_min_s),
             create_inside_frac=float(pc.create_min_inside_frac),
@@ -431,8 +522,11 @@ def link_cost(ident: Identity, tr: Tracklet, prm: LinkParams, inside: float) -> 
     Motion: distance from the identity's (briefly extrapolated) last state to the tracklet's first samples (best of
     the first `link_probe_s`, so one bad foot point at a tracklet start does not break the link), normalised by
     noise + `link_walk_speed_mps` x gap. Appearance (when both have it): Hellinger distance, hard limit
-    `link_app_max`. A link that changes the side of the net needs matching appearance (players only change ends
-    between games; without appearance a side change is never inferred across a gap)."""
+    `link_app_max` (relaxed to `link_app_soft_max` for a long same-side tracklet inside the playing area). A link
+    that changes the side of the net needs a gap >= `link_side_change_gap_s` and a close appearance match
+    (<= `link_side_change_app_max`) from >= 10
+    descriptors (players change ends only between games); after a gap > `link_short_gap_s` only tracklets inside
+    the playing area can be linked."""
     last = ident.last
     if tr.start_t <= last.start_t:
         return BIG
@@ -465,19 +559,23 @@ def link_cost(ident: Identity, tr: Tracklet, prm: LinkParams, inside: float) -> 
         return BIG
     gap = tr.start_t - end_t
     a, b = ident.appearance, tr.appearance
-    app = None if a is None or b is None else hellinger(a, b)
+    app = None if b is None else ident.appearance_distance(b)
+    same_side = _side(end_xy[1]) == _side(tr.xy[best_k][1])
     cost = best
     if app is not None:
-        if app > prm.app_max:
+        # hard limit; on the same side of the net a long player-like tracklet may differ more (view / light changes)
+        soft = same_side and inside >= prm.create_inside_frac and tr.duration >= prm.create_min_s
+        if app > (prm.app_soft_max if soft else prm.app_max):
             return BIG
         cost += prm.app_weight * app / prm.app_max
-    else:
-        if _side(end_xy[1]) != _side(tr.xy[best_k][1]):
-            return BIG  # crossing the net between tracklets needs appearance evidence
-        if a is not None:
-            cost += prm.app_weight * prm.app_missing  # no evidence: never cheaper than a plausible appearance match
-    if gap > prm.short_gap_s and inside < prm.create_inside_frac and app is None:
-        return BIG  # long gap: only a player-like tracklet or a matching appearance can be the same person
+    elif a is not None:
+        cost += prm.app_weight * prm.app_missing  # no evidence: never cheaper than a plausible appearance match
+    if not same_side and (
+        app is None or app > prm.side_change_app_max or tr.app_n < GALLERY_MIN_SAMPLES or gap < prm.side_change_gap_s
+    ):
+        return BIG  # ends change only between games: a net crossing across a gap needs a long break + appearance
+    if gap > prm.short_gap_s and inside < prm.create_inside_frac:
+        return BIG  # long gap: only a tracklet inside the playing area (dark-clothed bystanders look alike)
     return cost if cost <= prm.max_cost else BIG
 
 
@@ -517,12 +615,37 @@ def link_identities(tracklets: list[Tracklet], prm: LinkParams) -> list[Identity
         i = j
         assigned: set[int] = set()
         if idents:
+            # short fragments pay a penalty so a long continuation starting in the same window wins the identity
+            short = np.array([prm.short_penalty if tr.duration < prm.create_min_s else 0.0 for tr in batch])
             cost = np.array([[link_cost(idn, tr, prm, inside[tr.tid]) for idn in idents] for tr in batch])
-            ri, ci = linear_sum_assignment(cost)
+            ri, ci = linear_sum_assignment(cost + short[:, None])
             for a, b in zip(ri, ci, strict=True):
                 if cost[a, b] < BIG:
                     idents[b].add(batch[a])
                     assigned.add(a)
+            # second chance (longest first): continue an identity just given a tracklet of this window, overlapping
+            # it briefly (the overlapped tail is trimmed)
+            for k in sorted((k for k in range(len(batch)) if k not in assigned), key=lambda k: -batch[k].duration):
+                tr = batch[k]
+                if tr.duration < prm.create_min_s:
+                    continue
+                c2 = [link_cost(idn, tr, prm, inside[tr.tid]) for idn in idents]
+                b = int(np.argmin(c2))
+                if c2[b] < BIG:
+                    idents[b].add(tr)
+                    assigned.add(k)
+                    continue
+                # preemption: a short fragment just linked to an identity blocks this long tracklet -> replace it
+                for idn in idents:
+                    frag = idn.last
+                    if len(idn.tracklets) < 2 or frag.duration >= prm.create_min_s or frag.end_t < tr.start_t:
+                        continue
+                    idn.pop()
+                    if link_cost(idn, tr, prm, inside[tr.tid]) < BIG:
+                        idn.add(tr)
+                        assigned.add(k)
+                        break
+                    idn.add(frag)
         # creation order: tracklets with visible feet first, then the longest
         rest = sorted(
             (k for k in range(len(batch)) if k not in assigned),
