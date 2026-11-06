@@ -29,6 +29,7 @@ court:
   sample_every_s_initial: 2.0
   initial_window_s: 20.0
   sample_every_s_after: 30.0
+  search_every_s: 0.25   # until a usable court is found (clip may open without the court in view)
   # static-camera lock / drift check (M1)
   lock_motion_px: 1.5
   drift_reproj_px: 4.0

@@ -11,7 +11,7 @@ import numpy as np
 
 from ..config import Config
 from ..types import FrameDetections
-from .court import CourtDetector, CourtSchedule
+from .court import CourtDetector, CourtSchedule, court_usable
 from .device import resolve_device
 from .objects import ObjectDetector
 from .persons import PersonDetector, build_person_detector
@@ -88,7 +88,10 @@ class DetectionRunner:
         court_imgs = [img for img, d in zip(images, due, strict=True) if d]
 
         start = time.perf_counter()
-        court_kps = iter(self.court(court_imgs))
+        court_list = self.court(court_imgs)
+        cc = self.cfg.court
+        self.schedule.report(any(court_usable(k, float(cc.kp_conf), int(cc.min_kps)) for k in court_list))
+        court_kps = iter(court_list)
         self.timings.court_s += time.perf_counter() - start
         self.timings.court_calls += len(court_imgs)
 

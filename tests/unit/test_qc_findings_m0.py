@@ -226,3 +226,24 @@ def test_qc_passes_on_healthy_run(tmp_path: Path) -> None:
     stream, _ = make_stream(_players(60), 60, FPS)
     report = _write_run(tmp_path, stream)
     assert report["passed"], report
+
+
+# ---------------------------------------------------------------- court search until the court is found
+def test_court_schedule_searches_until_found() -> None:
+    from pickleball_analysis.detect.court import CourtSchedule, court_usable
+
+    sched = CourtSchedule(load_config())
+    times = [f / 30.0 for f in range(0, 300)]
+    due = []
+    for t in times:
+        if sched.due(t):
+            due.append(round(t, 3))
+            sched.report(t >= 1.0)  # court comes into view after 1 s
+    early = [t for t in due if t < 1.3]
+    assert len(early) >= 5  # searching every 0.25 s
+    later = [t for t in due if t > 1.5]
+    assert all(b - a >= 1.9 for a, b in zip(later[:-1], later[1:], strict=True))  # normal 2 s cadence after lock
+    kps = np.zeros((14, 3))
+    assert not court_usable(kps, 0.5, 6) and not court_usable(None, 0.5, 6)
+    kps[:8, 2] = 0.9
+    assert court_usable(kps, 0.5, 6)
