@@ -17,7 +17,11 @@ Current milestone: **M0 — Foundation & upstream bug fixes**
 Pending external inputs: **D-OWN** club fixed-camera footage (≥ 2 clips × ≥ 5 min doubles, 1080p) — requested from owner.
 
 ## Open QC findings (builder: fix these first)
-_none yet_
+QC run 2026-11-07 on W (GTX 1650 Max-Q, branch m0 @ ec9b941): `pytest` 146 passed; `pba analyze data/test.mp4 --start 0 --end 60` finished at 8.61 fps but produced **0 persons, 0 balls, 0 paddles in all 1798 frames**; `pba qc` still reported PASS.
+- **F-M0-1 (blocker)** FP16 is broken on GTX 16xx (Turing TU116/TU117, no tensor cores): Ultralytics predict with `quantize=16` or `half=True` on `cuda:0` returns 0 boxes on frames where FP32 returns 5 persons (QC repro: yolo26s.pt, frame 6000 of data/test.mp4, batch of 2). Fix: FP16 must be opt-in only after a startup self-check (run warm-up frame(s) FP16 vs FP32; if box counts/scores disagree, use FP32 and log it); default FP32 on GPUs whose name matches `GTX 16`. Unit-test the decision logic with a fake predictor.
+- **F-M0-2 (blocker)** `pba qc` must FAIL (not pass) when a video run yields no persons at all, or when < 50 % of processed frames have ≥ 1 person / when the players table is empty while detections were expected. Add check `detections_present` (persons, ball) with thresholds in config. "no player rows" must not be PASS.
+- **F-M0-3 (AC-0.7)** Throughput after F-M0-1 (FP32) must still be ≥ 10 processed fps on W for D-BCAST. Hints: never upscale beyond source resolution (imgsz = min(cfg, source long side rounded up to 32) — objects currently run at 1280 on a 640×360 video), batch frames (e.g. 8), keep court model sampled. Report measured fps in run.json and STATUS.
+
 
 ## QC log
 - 2026-11-07 QC: baseline review of upstream. Court model good (YOLO26m-pose 14 kps, val mAP50-95(P) 0.975). Object model YOLO26n recall 0.59 (2 of 4 players detected on test frame). Both checkpoints statically verified: pickle globals only torch/ultralytics/collections/builtins.set; `torch.load(weights_only=True)` with allowlist succeeds.
