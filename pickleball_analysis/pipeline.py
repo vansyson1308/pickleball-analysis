@@ -12,8 +12,6 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-
 from .calib.camera import Camera
 from .calib.timeline import build_timeline
 from .config import Config, ensure_config
@@ -21,7 +19,7 @@ from .events.rally import rallies_from_ball, rally_end_events
 from .io.tables import empty_table
 from .metrics import compute_metrics
 from .track.ball import track_ball_2d
-from .track.players import PlayerTracker, filter_candidates, ground_covariances
+from .track.players import PlayerTracker, filter_candidates, foot_observations
 from .types import FrameDetections, MatchData, MatchMeta
 
 log = logging.getLogger(__name__)
@@ -79,27 +77,22 @@ def analyze_detections(
 
 
 def player_candidates(fd: FrameDetections, ground, image_size: tuple[int, int], cfg: Config) -> list:
-    """Player candidates of one frame (feet mapped through the camera; boxes cut by the bottom edge dropped)."""
-    pc = cfg.players
-    bottom_limit = float(image_size[1]) - float(pc.bottom_border_px)
-    # a box touching the bottom image edge has no visible foot point -> not a ground observation
-    idx = [i for i, b in enumerate(fd.persons) if b.y2 < bottom_limit]
-    if ground is None or not idx:
+    """Player candidates of one frame: foot points through the camera (cut boxes as pseudo feet), court + margins."""
+    if ground is None or not fd.persons:
         return []
-    persons = [fd.persons[i] for i in idx]
-    apps = None if fd.appearance is None else [fd.appearance[i] if i < len(fd.appearance) else None for i in idx]
-    uv = np.array([b.foot for b in persons], dtype=float)
-    covs = ground_covariances(ground, uv, float(pc.meas_sigma_px), float(pc.meas_sigma_min_m))
-    return filter_candidates(
-        uv, ground.image_to_ground(uv), [b.conf for b in persons], pc.margin_side_m, pc.margin_back_m, covs, apps
-    )
+    pc = cfg.players
+    uv, xy, covs, cut = foot_observations(fd.persons, ground, image_size, pc)
+    apps = None
+    if fd.appearance is not None:
+        apps = [fd.appearance[i] if i < len(fd.appearance) else None for i in range(len(fd.persons))]
+    return filter_candidates(uv, xy, [b.conf for b in fd.persons], pc.margin_side_m, pc.margin_back_m, covs, apps, cut)
 
 
 def track_players(frames, timeline, image_size, cfg: Config, meta: MatchMeta, rallies, fps: float):
     """M2 tracker over the whole stream; team reference = first provisional rally start (else first full frame)."""
     tracker = PlayerTracker(cfg, mode=meta.mode)
     for fd in frames:
-        tracker.update(fd.frame, fd.t, player_candidates(fd, timeline.at(fd.frame), image_size, cfg))
+        tracker.update(fd.frame, fd.t, player_candidates(fd, timeline.at(fd.frame), image_size, cfg), fd.persons)
     ref_frames: list[int] = []
     if rallies is not None and len(rallies):
         ref_frames = [int(round(t * fps)) for t in rallies["t_start"].to_numpy(dtype=float)]

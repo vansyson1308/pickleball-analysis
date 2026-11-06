@@ -51,6 +51,7 @@ class Candidate:
     conf: float
     cov: np.ndarray | None = None  # (2, 2) ground covariance, m²
     app: np.ndarray | None = None  # appearance descriptor (track.appearance) or None
+    cut: bool = False  # feet below the image (box cut by the bottom edge): pseudo foot point
 
 
 @dataclass
@@ -76,6 +77,7 @@ def filter_candidates(
     margin_back_m: float,
     covs: np.ndarray | None = None,
     apps: Sequence[np.ndarray | None] | None = None,
+    cut: np.ndarray | None = None,
 ) -> list[Candidate]:
     """Keep persons whose foot point maps inside the court expanded by the margins (no clipping)."""
     foot_xy = np.asarray(foot_xy, dtype=float).reshape(-1, 2)
@@ -89,23 +91,104 @@ def filter_candidates(
             float(confs[i]),
             None if covs is None else np.asarray(covs[i], float),
             None if apps is None else apps[i],
+            False if cut is None else bool(cut[i]),
         )
         for i in np.flatnonzero(keep)
     ]
 
 
-def ground_covariances(mapper, uv: np.ndarray, sigma_px: float, min_sigma_m: float) -> np.ndarray:
-    """(N, 2, 2) ground covariance of foot points with isotropic pixel noise `sigma_px` (camera Jacobian by finite
-    differences of `mapper.image_to_ground`), plus an isotropic floor `min_sigma_m`."""
+def ground_covariances(mapper, uv: np.ndarray, sigma_px, min_sigma_m: float, sigma_v_px=None) -> np.ndarray:
+    """(N, 2, 2) ground covariance of foot points with pixel noise `sigma_px` in u (and `sigma_v_px` in v, default
+    the same; scalars or (N,) arrays), mapped by the camera Jacobian (finite differences of
+    `mapper.image_to_ground`), plus an isotropic floor `min_sigma_m`."""
     uv = np.asarray(uv, dtype=float).reshape(-1, 2)
-    g0 = mapper.image_to_ground(uv)
-    gu = mapper.image_to_ground(uv + np.array([1.0, 0.0]))
-    gv = mapper.image_to_ground(uv + np.array([0.0, 1.0]))
-    jac = np.stack([gu - g0, gv - g0], axis=2)  # (N, 2, 2): columns d/du, d/dv
-    cov = sigma_px**2 * np.einsum("nij,nkj->nik", jac, jac) + min_sigma_m**2 * np.eye(2)[None]
+    jac = _ground_jacobian(mapper, uv)
+    su = np.broadcast_to(np.asarray(sigma_px, float), (len(uv),))
+    sv = su if sigma_v_px is None else np.broadcast_to(np.asarray(sigma_v_px, float), (len(uv),))
+    scaled = jac * np.stack([su, sv], axis=1)[:, None, :]
+    cov = np.einsum("nij,nkj->nik", scaled, scaled) + min_sigma_m**2 * np.eye(2)[None]
     bad = ~np.isfinite(cov).all(axis=(1, 2))
     cov[bad] = np.eye(2) * 1e6
     return cov
+
+
+def _ground_jacobian(mapper, uv: np.ndarray) -> np.ndarray:
+    g0 = mapper.image_to_ground(uv)
+    gu = mapper.image_to_ground(uv + np.array([1.0, 0.0]))
+    gv = mapper.image_to_ground(uv + np.array([0.0, 1.0]))
+    return np.stack([gu - g0, gv - g0], axis=2)  # (N, 2, 2): columns d/du, d/dv
+
+
+def foot_observations(
+    boxes, mapper, image_size: tuple[int, int], pc
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Foot points of person boxes -> (uv (N,2), ground xy (N,2), cov (N,2,2), pseudo (N,) bool).
+
+    A box cut by the bottom image edge has its feet below the frame: the observation is the bottom-edge ground point
+    moved `cut_offset_m` towards the camera with `cut_sigma_m` uncertainty along that direction (sideways it is as
+    good as any foot point). A box cut by the left/right edge has an unreliable horizontal centre: sigma_u = half the
+    visible width. A box whose bottom is hidden behind a nearer person (far player behind a near one) and whose visible
+    bottom therefore maps outside the candidate area gets a pseudo foot point spread over its possible ground
+    positions (`_hidden_foot`). Points are never clipped onto the court."""
+    w, h = image_size
+    uv = np.array([b.foot for b in boxes], dtype=float).reshape(-1, 2)
+    x1 = np.array([b.x1 for b in boxes], dtype=float)
+    x2 = np.array([b.x2 for b in boxes], dtype=float)
+    cut = uv[:, 1] >= float(h) - float(pc.cut_border_px)
+    side = (x1 <= float(pc.side_border_px)) | (x2 >= float(w) - 1.0 - float(pc.side_border_px))
+    uv[cut, 1] = float(h) - 1.0
+    sig = float(pc.meas_sigma_px)
+    su = np.where(side, np.maximum(sig, 0.5 * (x2 - x1)), sig)
+    xy = mapper.image_to_ground(uv)
+    cov = ground_covariances(mapper, uv, su, float(pc.meas_sigma_min_m), sig)
+    if cut.any():
+        jac = _ground_jacobian(mapper, uv[cut])
+        toward = jac[:, :, 1]  # increasing v = towards the camera on the ground
+        norm = np.linalg.norm(toward, axis=1, keepdims=True)
+        d = np.divide(toward, norm, out=np.zeros_like(toward), where=norm > 0)
+        xy[cut] = xy[cut] + float(pc.cut_offset_m) * d
+        cov[cut] = cov[cut] + float(pc.cut_sigma_m) ** 2 * np.einsum("ni,nj->nij", d, d)
+    # only when the visible bottom maps outside the candidate area (else the plain foot point is kept)
+    outside = ~in_court_mask(xy, float(pc.margin_side_m), float(pc.margin_back_m))
+    hidden = _feet_hidden(boxes, cut) & outside if bool(pc.hidden_feet) else np.zeros(len(cut), dtype=bool)
+    for i in np.flatnonzero(hidden):
+        est = _hidden_foot(mapper, uv[i], h, pc)
+        if est is not None:
+            xy[i], cov[i] = est
+            cut[i] = True
+    return uv, xy, cov, cut
+
+
+def _feet_hidden(boxes, cut: np.ndarray) -> np.ndarray:
+    """Boxes whose bottom-centre lies inside a nearer person's box (feet hidden behind that person)."""
+    out = np.zeros(len(boxes), dtype=bool)
+    for i, b in enumerate(boxes):
+        if cut[i]:
+            continue
+        fu, fv = b.foot
+        for o in boxes:
+            if o is not b and o.y2 > fv + 5.0 and o.x1 <= fu <= o.x2 and o.y1 <= fv:
+                out[i] = True
+                break
+    return out
+
+
+def _hidden_foot(mapper, foot_uv: np.ndarray, image_h: int, pc) -> tuple[np.ndarray, np.ndarray] | None:
+    """Pseudo foot point for a box whose feet are hidden behind a nearer person: the feet are somewhere below the
+    visible box bottom in the same image column, on the same side of the net as the visible bottom, inside the
+    candidate area. Mean and covariance of that ground segment (uniform), plus the measurement floor."""
+    vs = np.linspace(float(foot_uv[1]), float(image_h) - 1.0, 48)
+    g = mapper.image_to_ground(np.c_[np.full(len(vs), float(foot_uv[0])), vs])
+    g0 = mapper.image_to_ground(np.asarray(foot_uv, float)[None])[0]
+    if not np.isfinite(g0).all():
+        return None
+    far = g0[1] >= NET_Y_M
+    ok = in_court_mask(g, float(pc.margin_side_m), float(pc.margin_back_m)) & ((g[:, 1] >= NET_Y_M) == far)
+    if ok.sum() < 2:
+        return None
+    seg = g[ok]
+    cov = np.cov(seg.T) + float(pc.meas_sigma_min_m) ** 2 * np.eye(2) + 0.05**2 * np.eye(2)
+    return seg.mean(axis=0), cov
 
 
 def in_play_area(xy: np.ndarray, side_m: float, back_m: float) -> np.ndarray:
@@ -129,6 +212,7 @@ class Tracklet:
     app_sum: np.ndarray | None = None
     app_n: int = 0
     end_s: np.ndarray | None = None  # filtered state at the last measurement
+    n_cut: int = 0  # samples from boxes cut by the bottom image edge
     dup_count: int = 0  # consecutive frames spent coasting on top of another (updated) tracklet
 
     def add(self, frame: int, t: float, c: Candidate, r: np.ndarray) -> None:
@@ -138,6 +222,7 @@ class Tracklet:
         self.uv.append((c.u, c.v))
         self.conf.append(c.conf)
         self.cov.append(r)
+        self.n_cut += int(c.cut)
         self.last_t = float(t)
         self.end_s = self.s.copy()
         if c.app is not None:
@@ -148,6 +233,15 @@ class Tracklet:
     @property
     def appearance(self) -> np.ndarray | None:
         return None if self.app_sum is None else self.app_sum / self.app_n
+
+    def truncate(self, t: float) -> None:
+        """Drop samples at or after t (the tail overlapped a better continuation of the same identity)."""
+        k = max(1, int(np.searchsorted(self.times, t, side="left")))
+        if k >= len(self.frames):
+            return
+        for name in ("frames", "times", "xy", "uv", "conf", "cov"):
+            setattr(self, name, getattr(self, name)[:k])
+        self.end_s = None
 
     @property
     def start_t(self) -> float:
@@ -177,6 +271,8 @@ class TrackletBuilder:
         self.gate_chi2 = float(pc.gate_chi2)
         self.max_lost = float(pc.max_lost_s)
         self.app_w = float(pc.appearance_weight)
+        self.app_gate = float(pc.tracklet_app_max)
+        self.logdet = bool(pc.tracklet_logdet)
         self.confirm_hits = int(pc.tracklet_confirm_hits)
         self.tentative_lost = float(pc.tracklet_tentative_lost_s)
         self.merge_dist = float(pc.tracklet_merge_dist_m)
@@ -210,7 +306,13 @@ class TrackletBuilder:
                 if d2 > self.gate_chi2:
                     continue
                 a = tr.appearance
-                cost[i, j] = d2 + (self.app_w * hellinger(a, c.app) if a is not None and c.app is not None else 0.0)
+                # negative log-likelihood (up to a constant): vague measurements (pseudo feet) cannot win cheaply
+                cost[i, j] = d2 + (float(np.log(np.linalg.det(pp[:2, :2] + r))) if self.logdet else 0.0)
+                if a is not None and c.app is not None:
+                    h_app = hellinger(a, c.app)
+                    if self.app_gate > 0 and h_app > self.app_gate and tr.app_n >= self.confirm_hits:
+                        continue  # a different-looking person: the tracklet ends rather than switching people
+                    cost[i, j] += self.app_w * h_app
                 if len(tr) < self.confirm_hits:
                     cost[i, j] += self.gate_chi2  # established tracklets take precedence
         matched: set[int] = set()
@@ -278,6 +380,8 @@ class Identity:
     player_id: str | None = None
 
     def add(self, tr: Tracklet) -> None:
+        if self.tracklets and tr.start_t <= self.last.end_t:
+            self.last.truncate(tr.start_t)
         self.tracklets.append(tr)
         if tr.app_sum is not None:
             self.app_sum = tr.app_sum.copy() if self.app_sum is None else self.app_sum + tr.app_sum
@@ -312,6 +416,9 @@ class LinkParams:
     app_max: float
     app_weight: float
     batch_s: float
+    probe_s: float
+    overlap_s: float
+    app_missing: float
     min_obs: int
     create_min_s: float
     create_inside_frac: float
@@ -334,6 +441,9 @@ class LinkParams:
             app_max=float(pc.link_app_max),
             app_weight=float(pc.link_app_weight),
             batch_s=float(pc.link_batch_s),
+            probe_s=float(pc.link_probe_s),
+            overlap_s=float(pc.link_overlap_s),
+            app_missing=float(pc.link_app_missing),
             min_obs=int(pc.min_tracklet_obs),
             create_min_s=float(pc.create_min_s),
             create_inside_frac=float(pc.create_min_inside_frac),
@@ -357,26 +467,56 @@ def _sigma(tr: Tracklet, k: int) -> float:
 
 
 def link_cost(ident: Identity, tr: Tracklet, prm: LinkParams, inside: float) -> float:
-    """Cost of continuing `ident` with tracklet `tr` (BIG = not allowed)."""
+    """Cost of continuing `ident` with tracklet `tr` (BIG = not allowed).
+
+    Motion: distance from the identity's (briefly extrapolated) last state to the tracklet's first samples (best of
+    the first `link_probe_s`, so one bad foot point at a tracklet start does not break the link), normalised by
+    noise + `link_walk_speed_mps` x gap. Appearance (when both have it): Hellinger distance, hard limit
+    `link_app_max`. A link that changes the side of the net needs matching appearance (players only change ends
+    between games; without appearance a side change is never inferred across a gap)."""
     last = ident.last
-    gap = tr.start_t - last.end_t
-    if gap <= 0:
-        return BIG  # overlapping in time: a different person (or a duplicate box)
-    end_s = last.end_s if last.end_s is not None else np.r_[last.xy[-1], 0.0, 0.0]
-    p_hat = end_s[:2] + end_s[2:] * min(gap, 0.3)
-    start = np.asarray(tr.xy[0])
-    d = float(np.hypot(*(start - p_hat)))
-    d0 = float(np.hypot(*(start - np.asarray(last.xy[-1]))))
-    sig = max(_sigma(tr, 0), _sigma(last, -1))
-    if d0 > prm.max_speed * gap + prm.gate_noise + 3.0 * sig:
-        return BIG  # physically unreachable
-    cost = d / (prm.gate_noise + 2.0 * sig + prm.walk_speed * gap)
+    if tr.start_t <= last.start_t:
+        return BIG
+    k_ref = len(last) - 1
+    if tr.start_t <= last.end_t:  # overlap: allowed briefly, the identity's tail after tr.start_t would be dropped
+        if last.end_t - tr.start_t > prm.overlap_s:
+            return BIG
+        k_ref = int(np.searchsorted(last.times, tr.start_t, side="left")) - 1
+        if k_ref < 0:
+            return BIG
+    end_t = last.times[k_ref]
+    end_xy = np.asarray(last.xy[k_ref])
+    end_s = last.end_s if (k_ref == len(last) - 1 and last.end_s is not None) else np.r_[end_xy, 0.0, 0.0]
+    sig_last = _sigma(last, k_ref)
+    best = BIG
+    best_k = 0
+    for k in range(len(tr)):
+        gap = max(tr.times[k] - end_t, 1e-3)
+        if k and tr.times[k] - tr.start_t > prm.probe_s:
+            break
+        z = np.asarray(tr.xy[k])
+        sig = max(_sigma(tr, k), sig_last)
+        if float(np.hypot(*(z - end_xy))) > prm.max_speed * gap + prm.gate_noise + 3.0 * sig:
+            continue  # physically unreachable
+        p_hat = end_s[:2] + end_s[2:] * min(gap, 0.3)
+        c = float(np.hypot(*(z - p_hat))) / (prm.gate_noise + 2.0 * sig + prm.walk_speed * gap)
+        if c < best:
+            best, best_k = c, k
+    if best >= BIG:
+        return BIG
+    gap = tr.start_t - end_t
     a, b = ident.appearance, tr.appearance
     app = None if a is None or b is None else hellinger(a, b)
+    cost = best
     if app is not None:
         if app > prm.app_max:
             return BIG
         cost += prm.app_weight * app / prm.app_max
+    else:
+        if _side(end_xy[1]) != _side(tr.xy[best_k][1]):
+            return BIG  # crossing the net between tracklets needs appearance evidence
+        if a is not None:
+            cost += prm.app_weight * prm.app_missing  # no evidence: never cheaper than a plausible appearance match
     if gap > prm.short_gap_s and inside < prm.create_inside_frac and app is None:
         return BIG  # long gap: only a player-like tracklet or a matching appearance can be the same person
     return cost if cost <= prm.max_cost else BIG
@@ -424,7 +564,11 @@ def link_identities(tracklets: list[Tracklet], prm: LinkParams) -> list[Identity
                 if cost[a, b] < BIG:
                     idents[b].add(batch[a])
                     assigned.add(a)
-        rest = sorted((k for k in range(len(batch)) if k not in assigned), key=lambda k: -batch[k].duration)
+        # creation order: tracklets with visible feet first, then the longest
+        rest = sorted(
+            (k for k in range(len(batch)) if k not in assigned),
+            key=lambda k: (batch[k].n_cut > 0.5 * len(batch[k]), -batch[k].duration),
+        )
         for k in rest:
             tr = batch[k]
             if len(idents) >= prm.n_ids:
@@ -496,14 +640,17 @@ class PlayerTracker:
     times: list[float] = field(default_factory=list)
     identities: list[Identity] = field(default_factory=list)
     tracklets: list[Tracklet] = field(default_factory=list)
+    boxes: dict[int, np.ndarray] = field(default_factory=dict)  # frame -> (n, 4) person boxes (occluders)
 
     def __post_init__(self) -> None:
         self.builder = TrackletBuilder(self.cfg)
 
-    def update(self, frame: int, t: float, candidates: list[Candidate]) -> None:
+    def update(self, frame: int, t: float, candidates: list[Candidate], persons: Sequence | None = None) -> None:
         self.frames.append(int(frame))
         self.times.append(float(t))
         self.builder.update(frame, t, candidates)
+        if persons:
+            self.boxes[int(frame)] = np.array([[b.x1, b.y1, b.x2, b.y2] for b in persons], dtype=float)
 
     def finish(self, ref_frames: Sequence[int] = ()) -> None:
         self.tracklets = self.builder.finish()
@@ -540,12 +687,16 @@ class PlayerTracker:
         per_side = int(
             self.cfg.players.per_side_singles if self.mode == "singles" else self.cfg.players.per_side_doubles
         )
-        df = build_players_table(self.observations(), self.frames, self.times, self.cfg)
+        df = build_players_table(self.observations(), self.frames, self.times, self.cfg, self.boxes)
         return cap_per_side(df, per_side)
 
 
 def build_players_table(
-    observations: list[Observation], frames: Sequence[int], times: Sequence[float], cfg: Config
+    observations: list[Observation],
+    frames: Sequence[int],
+    times: Sequence[float],
+    cfg: Config,
+    boxes: dict[int, np.ndarray] | None = None,
 ) -> pd.DataFrame:
     """Per player: split into plausible segments, RTS-smooth every frame of each segment, speed = |v|."""
     pc = cfg.players
@@ -563,7 +714,8 @@ def build_players_table(
     rows: list[dict] = []
     for pid, obs in sorted(by_pid.items()):
         obs.sort(key=lambda o: o.frame)
-        for piece in split_segments(obs, float(pc.max_speed_mps), max_gap, float(pc.gate_noise_m)):
+        bridge = _occlusion_bridge(boxes, float(pc.max_occluded_gap_s), float(pc.occluded_frac)) if boxes else None
+        for piece in split_segments(obs, float(pc.max_speed_mps), max_gap, float(pc.gate_noise_m), bridge):
             rows.extend(_segment_rows(pid, piece, all_frames, all_times, q, speed_sigma, default_r))
     df = pd.DataFrame(rows)
     if len(df):
@@ -575,9 +727,35 @@ def _obs_sigma(o: Observation) -> float:
     return 0.0 if o.cov is None else float(np.sqrt(np.max(np.linalg.eigvalsh(o.cov))))
 
 
-def split_segments(obs: list[Observation], max_speed_mps: float, max_gap_frames: int, noise_m: float = 0.0):
-    """Split a frame-sorted track at gaps > max_gap_frames missing frames or steps faster than max_speed_mps
-    (allowing 2 sigma of foot-point noise of both samples)."""
+def _occlusion_bridge(boxes: dict[int, np.ndarray], max_gap_s: float, min_frac: float):
+    """Gap test: the player was hidden behind someone nearer the camera. True when, on >= `min_frac` of the gap's
+    frames, the linearly interpolated foot pixel lies inside a person box whose bottom is lower in the image."""
+
+    def bridge(prev: Observation, cur: Observation) -> bool:
+        if cur.t - prev.t > max_gap_s:
+            return False
+        fr = np.arange(prev.frame + 1, cur.frame)
+        if not len(fr):
+            return True
+        w = (fr - prev.frame) / float(cur.frame - prev.frame)
+        u = prev.u + w * (cur.u - prev.u)
+        v = prev.v + w * (cur.v - prev.v)
+        hidden = 0
+        for f, uu, vv in zip(fr, u, v, strict=True):
+            b = boxes.get(int(f))
+            if b is not None and len(b):
+                inside = (b[:, 0] <= uu) & (uu <= b[:, 2]) & (b[:, 1] <= vv) & (vv < b[:, 3] - 2.0)
+                hidden += bool(inside.any())
+        return hidden >= min_frac * len(fr)
+
+    return bridge
+
+
+def split_segments(
+    obs: list[Observation], max_speed_mps: float, max_gap_frames: int, noise_m: float = 0.0, bridge=None
+):
+    """Split a frame-sorted track at gaps > max_gap_frames missing frames (unless `bridge(prev, cur)` says the
+    player was occluded meanwhile) or steps faster than max_speed_mps (allowing 2 sigma of foot-point noise)."""
     if not obs:
         return []
     pieces: list[list[Observation]] = [[obs[0]]]
@@ -585,7 +763,8 @@ def split_segments(obs: list[Observation], max_speed_mps: float, max_gap_frames:
         dt = cur.t - prev.t
         dist = float(np.hypot(cur.x - prev.x, cur.y - prev.y))
         slack = 2.0 * float(np.hypot(_obs_sigma(prev), _obs_sigma(cur)))
-        if dt <= 0 or cur.frame - prev.frame - 1 > max_gap_frames or dist > max_speed_mps * dt + slack:
+        long_gap = cur.frame - prev.frame - 1 > max_gap_frames and not (bridge is not None and bridge(prev, cur))
+        if dt <= 0 or long_gap or dist > max_speed_mps * dt + slack:
             pieces.append([cur])
         else:
             pieces[-1].append(cur)
