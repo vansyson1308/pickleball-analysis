@@ -1,0 +1,4 @@
+# root .gitignore ignores *.json / *.csv / *.parquet; QC fixtures are small and must be committed
+!*.json
+!*.csv
+!*.parquet
