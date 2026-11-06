@@ -1,12 +1,12 @@
 # STATUS
 
-Current milestone: **M1 — Calibration**
+Current milestone: **M2 — Players (doubles)**
 
 | Milestone | State | QC verdict |
 |---|---|---|
 | M0 Foundation | done (merged 2026-11-07) | **PASS** AC-0.1–0.7 |
-| M1 Calibration | in progress | — |
-| M2 Players | todo | — |
+| M1 Calibration | done (merged 2026-11-07) | **PASS** AC-1.1–1.5 (AC-1.4 interim on own1); open UI findings F-M1-1/2 |
+| M2 Players | in progress | — |
 | M3 Ball / 3-D / events | todo | — |
 | M4 Rallies / shots / rules / score | ScoreEngine merged early (82/82 test_score) | — |
 | M5 Metrics | todo | — |
@@ -17,7 +17,9 @@ Current milestone: **M1 — Calibration**
 D-OWN interim footage received 2026-11-07 (see `qc/fixtures/own/MANIFEST.md`): own1 = 6 m 20 s fixed phone camera 1.48 m high. Court model fails on it → manual point calibration added to M1 (AC-1.4 interim, AC-1.5). Proper footage (camera ≥ 2.5 m, 1080p) to follow later; [OWN] results on own1 are interim.
 
 ## Open QC findings (builder: fix these first)
-_none — F-M0-1..3 verified fixed on W (see QC log)_
+- **F-M1-1** `pba calibrate` interactive window is shown at native video size: on the owner's 1920×1080 laptop a 1276×718 frame plus the point list/trackbar overflows the screen and the near baseline is off-screen (not clickable). Scale the displayed frame to fit ≤ 90 % of the screen (query screen size; fall back to 1600×900), map clicks back to native pixels, support zoom-around-cursor (e.g. mouse wheel or `z` toggles a 3× loupe) for sub-pixel clicks.
+- **F-M1-2** Point list lacks ground points at the net-post bases (`post_base_left` (−0.3048, 6.7056, 0), `post_base_right` (6.4008, 6.7056, 0)), which QC needed on own1. Add them to `geometry.CALIB_POINTS_WORLD` (and the list), keep arbitrary XYZ support.
+- **W perf watch (AC-7.4)**: own1 full clip (1276×718, 11384 frames) ran at 8.78 fps = 3.4× real time (persons@960 766 s, objects@1280 530 s). Must reach ≤ 3× by M7 incl. pose. Ideas: crop object/person inference to the court ROI (+ margins) from the calibrated camera, persons every 2nd frame with tracker interpolation, TensorRT/ONNX later.
 
 ## QC log
 - 2026-11-07 QC: baseline review of upstream. Court model good (YOLO26m-pose 14 kps, val mAP50-95(P) 0.975). Object model YOLO26n recall 0.59 (2 of 4 players detected on test frame). Both checkpoints statically verified: pickle globals only torch/ultralytics/collections/builtins.set; `torch.load(weights_only=True)` with allowlist succeeds.
@@ -26,6 +28,9 @@ _none — F-M0-1..3 verified fixed on W (see QC log)_
 
 - 2026-11-07 QC: own1 court-model check — only centreline kps confident (9/10/11), others < 0.15 or wrong. QC hand calibration from line fits on a 60-frame median plate: focal 869 px (hFOV 72.5°), camera at (3.29, −3.59, 1.48) m, mean residual 2.50 px over 13 points incl. post bases/tops; overlay verified visually. Camera static (< 0.4 px drift over the clip).
 - 2026-11-07 QC: m4-score reviewed & merged — PBA_ALL_MILESTONES=1 test_score.py 82/82 + 28 unit tests.
+
+- 2026-11-07 QC verdict **M1 PASS** (m1 @ 6e82282). L: pytest 284 passed/174 skipped; test_m1 31 passed (1 OWN placeholder skipped); ruff clean; no QC-owned files touched; no sim special-casing found in calib/. Builder numbers AC-1.1 focal 0.11 %, 3-D reproj 0.26 px, ground 0.7 cm; AC-1.5 focal ≤ 0.87 %. AC-1.4 interim: builder camera vs QC camera mean 1.21 px, focal 866.2 vs 869 (0.3 %). W (GTX 1650): pytest 284 passed; D-BCAST 60 s locked at 3.3 s, 45.1 fps, qc all PASS; own1 full clip with `--calib` (court model off) qc all PASS, persons in 100 % of frames, ball in 49.7 %, 8.78 fps. Interactive `pba calibrate` opens on W but overflows the screen (F-M1-1). kps 12/13 confirmed ground points (builder test: 0.39 px vs 36.7 px).
+- 2026-11-07 QC: own1 GT v0 committed (17 rallies, provisional winners; events complete for 5 rallies). Will be extended with pipeline-assisted labelling in M3/M4.
 
 ## Builder log
 ### 2026-11-07 builder — M0 (branch `m0`)
