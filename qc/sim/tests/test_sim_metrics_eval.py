@@ -78,3 +78,34 @@ def test_ref_score_parity_invariant_random():
             e.rally("A" if rng.random() < 0.5 else "B")
         a, b = e.score["A"], e.score["B"]
         assert max(a, b) >= 11 and abs(a - b) >= 2 and e.winner == ("A" if a > b else "B")
+
+
+def _close_pass(n=60, swap_at=None):
+    """Two players cross paths 1 cm apart at frame n//2. Pred ids are correct (optionally exchanged from
+    ``swap_at`` on). At the crossing frame pred noise makes the CROSSED assignment cheaper than the
+    correct one, which a from-scratch per-frame Hungarian would count as two switches."""
+    rows_g, rows_p = [], []
+    mid = n // 2
+    for f in range(n):
+        s = f / (n - 1)
+        g = {"A1": (3.0 * s, 1.0), "A2": (3.0 * (1 - s), 1.01)}
+        if f == mid:
+            g = {"A1": (1.5, 1.00), "A2": (1.5, 1.01)}
+            p = {"A1": (1.5, 1.012), "A2": (1.5, 0.998)}
+        else:
+            p = dict(g)
+        for i in ("A1", "A2"):
+            rows_g.append({"frame": f, "player_id": i, "x": g[i][0], "y": g[i][1]})
+            pi = i if swap_at is None or f < swap_at else {"A1": "A2", "A2": "A1"}[i]
+            rows_p.append({"frame": f, "player_id": pi, "x": p[i][0], "y": p[i][1]})
+    return pd.DataFrame(rows_g), pd.DataFrame(rows_p)
+
+
+def test_id_switches_no_phantom_when_players_touch():
+    gt, pred = _close_pass()
+    assert me.id_switches(gt, pred) == 0
+
+
+def test_id_switches_real_swap_at_crossing_is_counted():
+    gt, pred = _close_pass(swap_at=31)  # ids exchanged right after they meet, then they separate
+    assert me.id_switches(gt, pred) == 2
