@@ -11,6 +11,7 @@ import numpy as np
 
 from ..config import Config
 from ..types import FrameDetections
+from ..track.appearance import frame_descriptors
 from .court import CourtDetector, CourtSchedule, court_usable
 from .device import resolve_device
 from .objects import ObjectDetector
@@ -24,6 +25,7 @@ class DetectorTimings:
     court_s: float = 0.0
     persons_s: float = 0.0
     objects_s: float = 0.0
+    appearance_s: float = 0.0
     frames: int = 0
     court_calls: int = 0
     frames_with_persons: int = 0
@@ -110,8 +112,13 @@ class DetectionRunner:
         else:
             persons = [o.persons for o in objs]
 
+        start = time.perf_counter()
+        max_occ = float(self.cfg.players.appearance_max_occlusion)
+        appear = [frame_descriptors(img, pers, max_occ) for img, pers in zip(images, persons, strict=True)]
+        self.timings.appearance_s += time.perf_counter() - start
+
         out: list[FrameDetections] = []
-        for (frame, t, _), is_due, obj, pers in zip(batch, due, objs, persons, strict=True):
+        for (frame, t, _), is_due, obj, pers, app in zip(batch, due, objs, persons, appear, strict=True):
             out.append(
                 FrameDetections(
                     frame=int(frame),
@@ -120,6 +127,7 @@ class DetectionRunner:
                     persons=pers,
                     balls=obj.balls,
                     paddles=obj.paddles,
+                    appearance=app,
                 )
             )
         self.timings.frames += len(batch)

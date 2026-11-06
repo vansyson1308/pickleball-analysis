@@ -51,6 +51,8 @@ class FrameDetections:
     balls: list[Box]
     paddles: list[Box]
     pose: dict[int, np.ndarray] | None = None
+    # optional appearance descriptors aligned with `persons` (track.appearance; None per occluded/tiny box)
+    appearance: list[np.ndarray | None] | None = None
 
 
 @dataclass

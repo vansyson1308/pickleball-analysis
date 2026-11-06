@@ -82,12 +82,36 @@ players:
   margin_side_m: 1.8    # candidate area beyond each sideline
   max_speed_mps: 8.0    # gating
   gate_noise_m: 0.35    # gating slack for foot-point noise
-  max_gap_frames: 15    # interpolate gaps up to this many source frames (linear, between known points only)
-  max_lost_s: 1.0       # a lost slot can be re-initialised after this
-  smooth_window: 7      # centred moving-average window (samples, odd)
+  max_gap_frames: 15    # an identity's segment is bridged (RTS prediction) across gaps up to this many frames
+  max_lost_s: 0.6       # a tracklet survives this long without a detection
   bottom_border_px: 2.0 # person boxes reaching the bottom image edge (feet cut off) are not candidates
   per_side_doubles: 2
   per_side_singles: 1
+  # constant-velocity Kalman / RTS (world metres)
+  kalman_q: 8.0                 # tracklet filter: white-acceleration spectral density (m^2/s^3)
+  smooth_q: 1.0                 # RTS smoother for the output (positions, speed, distance)
+  speed_debias: true            # speed = sqrt(max(|v|^2 - tr(P_v), 0)) from the smoother covariance
+  init_speed_sigma_mps: 2.0
+  meas_sigma_px: 2.5            # foot-point noise (px), mapped to the ground through the camera Jacobian
+  meas_sigma_min_m: 0.03
+  gate_chi2: 16.0               # Mahalanobis gate (2 dof)
+  tracklet_confirm_hits: 3      # a new tracklet is tentative until it has this many detections ...
+  tracklet_tentative_lost_s: 0.1  # ... and is dropped if it misses for longer than this meanwhile
+  tracklet_merge_dist_m: 0.3    # a coasting tracklet this close to an updated one ...
+  tracklet_merge_frames: 3      # ... for this many frames is a duplicate and ends
+  appearance_weight: 8.0        # tracklet cost: + weight * Hellinger distance (chi2 units)
+  appearance_max_occlusion: 0.25  # torso covered by a nearer box above this fraction -> no appearance descriptor
+  # identity linking (roster of 2 per side)
+  min_tracklet_obs: 3           # shorter tracklets are ignored (false positives)
+  create_min_s: 0.8             # a new identity needs a tracklet at least this long ...
+  create_min_inside_frac: 0.6   # ... with this fraction of samples inside the playing area
+  play_area_side_m: 0.6         # playing area = court + this beyond the sidelines (+ margin_back_m behind baselines)
+  link_walk_speed_mps: 2.5      # expected displacement per second of gap (normalises the motion cost)
+  link_max_cost: 2.0            # accept a tracklet -> identity link below this cost
+  link_short_gap_s: 1.5         # longer gaps: only player-like tracklets or matching appearance
+  link_app_max: 0.45            # Hellinger distance above which appearances are different people
+  link_app_weight: 1.0
+  link_batch_s: 0.3             # tracklets starting within this window are assigned jointly (Hungarian)
 
 ball:
   conf: 0.25

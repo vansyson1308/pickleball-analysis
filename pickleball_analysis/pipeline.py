@@ -21,7 +21,7 @@ from .events.rally import rallies_from_ball, rally_end_events
 from .io.tables import empty_table
 from .metrics import compute_metrics
 from .track.ball import track_ball_2d
-from .track.players import PlayerTracker, filter_candidates
+from .track.players import PlayerTracker, filter_candidates, ground_covariances
 from .types import FrameDetections, MatchData, MatchMeta
 
 log = logging.getLogger(__name__)
@@ -44,28 +44,14 @@ def analyze_detections(
     frames = sorted(stream, key=lambda fd: fd.frame)
     timeline = build_timeline(frames, image_size, cfg, manual=camera)
 
-    tracker = PlayerTracker(cfg, mode=meta.mode)
-    pc = cfg.players
-    bottom_limit = float(image_size[1]) - float(pc.bottom_border_px)
-    for fd in frames:
-        ground = timeline.at(fd.frame)  # Camera (or logged homography fallback): ground points only
-        cands = []
-        # a box touching the bottom image edge has no visible foot point -> not a ground observation
-        persons = [b for b in fd.persons if b.y2 < bottom_limit]
-        if ground is not None and persons:
-            uv = np.array([b.foot for b in persons], dtype=float)
-            cands = filter_candidates(
-                uv, ground.image_to_ground(uv), [b.conf for b in persons], pc.margin_side_m, pc.margin_back_m
-            )
-        tracker.update(fd.frame, fd.t, cands)
-    players = tracker.to_frame()
-
     ball = track_ball_2d(
         [fd.frame for fd in frames], [fd.t for fd in frames], [fd.balls for fd in frames], image_size, cfg
     )
     clip_end_t = frames[-1].t if frames else None
     rallies = rallies_from_ball(ball, cfg, clip_end_t=clip_end_t)
     events = rally_end_events(rallies, fps)
+
+    players = track_players(frames, timeline, image_size, cfg, meta, rallies, fps)
 
     t0 = frames[0].t if frames else 0.0
     match = MatchData(
@@ -90,6 +76,35 @@ def analyze_detections(
     )
     match.metrics = compute_metrics(match, cfg)
     return match
+
+
+def player_candidates(fd: FrameDetections, ground, image_size: tuple[int, int], cfg: Config) -> list:
+    """Player candidates of one frame (feet mapped through the camera; boxes cut by the bottom edge dropped)."""
+    pc = cfg.players
+    bottom_limit = float(image_size[1]) - float(pc.bottom_border_px)
+    # a box touching the bottom image edge has no visible foot point -> not a ground observation
+    idx = [i for i, b in enumerate(fd.persons) if b.y2 < bottom_limit]
+    if ground is None or not idx:
+        return []
+    persons = [fd.persons[i] for i in idx]
+    apps = None if fd.appearance is None else [fd.appearance[i] if i < len(fd.appearance) else None for i in idx]
+    uv = np.array([b.foot for b in persons], dtype=float)
+    covs = ground_covariances(ground, uv, float(pc.meas_sigma_px), float(pc.meas_sigma_min_m))
+    return filter_candidates(
+        uv, ground.image_to_ground(uv), [b.conf for b in persons], pc.margin_side_m, pc.margin_back_m, covs, apps
+    )
+
+
+def track_players(frames, timeline, image_size, cfg: Config, meta: MatchMeta, rallies, fps: float):
+    """M2 tracker over the whole stream; team reference = first provisional rally start (else first full frame)."""
+    tracker = PlayerTracker(cfg, mode=meta.mode)
+    for fd in frames:
+        tracker.update(fd.frame, fd.t, player_candidates(fd, timeline.at(fd.frame), image_size, cfg))
+    ref_frames: list[int] = []
+    if rallies is not None and len(rallies):
+        ref_frames = [int(round(t * fps)) for t in rallies["t_start"].to_numpy(dtype=float)]
+    tracker.finish(ref_frames)
+    return tracker.to_frame()
 
 
 def analyze_video(
@@ -157,6 +172,7 @@ def analyze_video(
             "court": timings.court_s,
             "persons": timings.persons_s,
             "objects": timings.objects_s,
+            "appearance": timings.appearance_s,
             "analyze": t_analyzed - t_detected,
             "write": t_written - t_analyzed,
             "total": t_written - t_start,

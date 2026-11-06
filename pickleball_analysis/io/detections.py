@@ -30,6 +30,9 @@ def _to_record(fd: FrameDetections) -> dict:
         "pose": None
         if fd.pose is None
         else {str(k): np.asarray(v, float).round(3).tolist() for k, v in fd.pose.items()},
+        "appearance": None
+        if fd.appearance is None
+        else [None if a is None else np.asarray(a, float).round(3).tolist() for a in fd.appearance],
     }
 
 
@@ -56,4 +59,7 @@ def load_detections(path: str | Path) -> Iterator[FrameDetections]:
                 balls=[Box(*b) for b in r["balls"]],
                 paddles=[Box(*b) for b in r["paddles"]],
                 pose=None if r.get("pose") is None else {int(k): np.asarray(v, float) for k, v in r["pose"].items()},
+                appearance=None
+                if r.get("appearance") is None
+                else [None if a is None else np.asarray(a, float) for a in r["appearance"]],
             )
