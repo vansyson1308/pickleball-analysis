@@ -119,3 +119,20 @@ def test_json_sanitizes_nan(tmp_path) -> None:
     assert sanitize_json(obj) == {"a": None, "b": [None, 3], "c": True}
     path = write_json(obj, tmp_path / "x.json")
     assert json.loads(path.read_text()) == {"a": None, "b": [None, 3], "c": True}
+
+
+def test_detections_roundtrip(tmp_path) -> None:
+    from pickleball_analysis.io.detections import load_detections, save_detections
+    from pickleball_analysis.types import Box, FrameDetections
+
+    kps = np.arange(42, dtype=float).reshape(14, 3)
+    stream = [
+        FrameDetections(0, 0.0, kps, [Box(1, 2, 3, 4, 0.9)], [], [Box(5, 6, 7, 8, 0.5)]),
+        FrameDetections(3, 0.1, None, [], [Box(9, 9, 10, 10, 0.3)], [], pose={0: np.zeros((17, 3))}),
+    ]
+    path = save_detections(stream, tmp_path / "d.jsonl.gz")
+    back = list(load_detections(path))
+    assert [fd.frame for fd in back] == [0, 3]
+    assert np.allclose(back[0].court_kps, kps) and back[1].court_kps is None
+    assert back[0].persons[0] == Box(1, 2, 3, 4, 0.9) and back[1].balls[0].conf == 0.3
+    assert back[1].pose is not None and back[1].pose[0].shape == (17, 3)

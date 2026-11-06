@@ -136,3 +136,36 @@ def test_smoothing_helpers() -> None:
     assert np.allclose(moving_average(xy, 3)[1:-1], xy[1:-1])
     assert np.isnan(smoothed_speed(t[:1], xy[:1], 5)).all()
     assert isinstance(pd.DataFrame(), pd.DataFrame)
+
+
+def test_split_implausible_breaks_tracks_at_impossible_steps() -> None:
+    from pickleball_analysis.track.players import Observation, split_implausible
+
+    obs = [Observation(f, f / FPS, "A1", 0, 0, 0, 1.0 + 0.05 * f, 2.0, 0.9) for f in range(10)]
+    obs += [Observation(15, 15 / FPS, "A1", 0, 0, 0, 3.5, 2.0, 0.9)]  # 3 m in 6 frames = 15 m/s
+    pieces = split_implausible(obs, 8.0)
+    assert [len(p) for p in pieces] == [10, 1]
+    assert split_implausible([], 8.0) == []
+
+
+def test_gap_with_implausible_jump_is_not_interpolated() -> None:
+    path = _static(1.0, 2.0, 40) + _static(2.9, 2.0, N - 40)  # 1.9 m in 0.2 s (9.5 m/s) across a dropout
+    trajs = {"p1": path, "p3": _static(1.5, 11.0), "p4": _static(4.5, 11.0)}
+    stream, _ = make_stream(trajs, N, FPS, shuffle_seed=None)
+    for fd in stream[35:40]:
+        fd.persons = fd.persons[1:]  # p1 missing for 5 frames; the gate (8 m/s * 6/30 s + 0.35 m) re-acquires it
+    players = _analyze(stream).players
+    near = players[players["team"] == "A"]
+    assert not near["frame"].between(35, 39).any()  # no invented motion during the gap
+    assert near["speed"].max() <= 8.0
+
+
+def test_box_cut_by_bottom_edge_is_not_a_candidate() -> None:
+    from pickleball_analysis.types import Box
+
+    stream, _ = make_stream(_four_players(30), 30, FPS)
+    h = float(IMAGE_SIZE[1])
+    for fd in stream:
+        fd.persons.append(Box(600.0, h - 150.0, 660.0, h, 0.99))  # feet below the image
+    players = _analyze(stream).players
+    assert players["v"].max() < h - 2

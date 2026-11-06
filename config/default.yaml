@@ -57,6 +57,7 @@ players:
   max_gap_frames: 15    # interpolate gaps up to this many source frames (linear, between known points only)
   max_lost_s: 1.0       # a lost slot can be re-initialised after this
   smooth_window: 7      # centred moving-average window (samples, odd)
+  bottom_border_px: 2.0 # person boxes reaching the bottom image edge (feet cut off) are not candidates
   per_side_doubles: 2
   per_side_singles: 1
 

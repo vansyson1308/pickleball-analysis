@@ -67,13 +67,16 @@ def analyze_detections(
 
     tracker = PlayerTracker(cfg, mode=meta.mode)
     pc = cfg.players
+    bottom_limit = float(image_size[1]) - float(pc.bottom_border_px)
     for fd in frames:
         gh = timeline.at(fd.frame)
         cands = []
-        if gh is not None and fd.persons:
-            uv = np.array([b.foot for b in fd.persons], dtype=float)
+        # a box touching the bottom image edge has no visible foot point -> not a ground observation
+        persons = [b for b in fd.persons if b.y2 < bottom_limit]
+        if gh is not None and persons:
+            uv = np.array([b.foot for b in persons], dtype=float)
             cands = filter_candidates(
-                uv, gh.image_to_ground(uv), [b.conf for b in fd.persons], pc.margin_side_m, pc.margin_back_m
+                uv, gh.image_to_ground(uv), [b.conf for b in persons], pc.margin_side_m, pc.margin_back_m
             )
         tracker.update(fd.frame, fd.t, cands)
     players = tracker.to_frame()
@@ -119,6 +122,7 @@ def analyze_video(
 ) -> MatchData:
     """Read video, run detectors, analyse, and write all tables + metrics.json (+ run.json) into `out_dir`."""
     from .detect.runner import DetectionRunner
+    from .io.detections import DETECTIONS_FILE, save_detections
     from .io.reader import iter_frames, probe
     from .io.writers import write_json, write_match
 
@@ -137,6 +141,7 @@ def analyze_video(
     t_analyzed = time.perf_counter()
     out = Path(out_dir)
     write_match(match, out)
+    save_detections(stream, out / DETECTIONS_FILE)
     t_written = time.perf_counter()
     detect_s = t_detected - t_loaded
     timings = runner.timings
@@ -166,4 +171,26 @@ def analyze_video(
     }
     match.info["run"] = run_info
     write_json(run_info, out / "run.json")
+    return match
+
+
+def reanalyze_dir(
+    out_dir: str | Path,
+    config: Config | Mapping[str, Any] | None = None,
+    match_meta: MatchMeta | None = None,
+) -> MatchData:
+    """Re-run `analyze_detections` from DIR/detections.jsonl.gz (+ run.json) and rewrite tables + metrics."""
+    import json
+
+    from .io.detections import DETECTIONS_FILE, load_detections
+    from .io.writers import write_match
+
+    out = Path(out_dir)
+    run = json.loads((out / "run.json").read_text(encoding="utf-8"))
+    cfg = ensure_config(config)
+    size = (int(run["image_size"][0]), int(run["image_size"][1]))
+    match = analyze_detections(load_detections(out / DETECTIONS_FILE), float(run["fps_source"]), size, cfg, match_meta)
+    match.info["video"] = run.get("video")
+    match.metrics["meta"]["video"] = run.get("video")
+    write_match(match, out)
     return match

@@ -180,8 +180,12 @@ def build_players_table(
     by_key: dict[tuple[str, int], list[Observation]] = {}
     for o in observations:
         by_key.setdefault((o.player_id, o.segment), []).append(o)
-    for (pid, _seg), obs in sorted(by_key.items(), key=lambda kv: (kv[0][0], kv[1][0].frame)):
+    max_speed = float(pc.max_speed_mps)
+    pieces: list[tuple[str, list[Observation]]] = []
+    for (pid, _seg), obs in by_key.items():
         obs.sort(key=lambda o: o.frame)
+        pieces.extend((pid, piece) for piece in split_implausible(obs, max_speed))
+    for pid, obs in sorted(pieces, key=lambda kv: (kv[0], kv[1][0].frame)):
         f = np.array([o.frame for o in obs], dtype=np.int64)
         vals = np.array([[o.u, o.v, o.x, o.y, o.conf] for o in obs], dtype=float)
         sel = (all_frames >= f[0]) & (all_frames <= f[-1])
@@ -194,6 +198,26 @@ def build_players_table(
     if len(df):
         df = df.sort_values(["frame", "player_id"], kind="stable")
     return conform(df, "players")
+
+
+def split_implausible(obs: list[Observation], max_speed_mps: float) -> list[list[Observation]]:
+    """Split a frame-sorted track wherever consecutive samples imply a speed above `max_speed_mps`.
+
+    The assignment gate allows `gate_noise_m` of slack for foot-point noise; over a detection gap that slack would
+    let interpolation invent physically impossible motion. Pieces are interpolated and smoothed independently, so no
+    reported speed is derived from an implausible step (the check stays: speed is never clipped).
+    """
+    if not obs:
+        return []
+    pieces: list[list[Observation]] = [[obs[0]]]
+    for prev, cur in zip(obs[:-1], obs[1:], strict=True):
+        dt = cur.t - prev.t
+        dist = float(np.hypot(cur.x - prev.x, cur.y - prev.y))
+        if dt <= 0 or dist > max_speed_mps * dt:
+            pieces.append([cur])
+        else:
+            pieces[-1].append(cur)
+    return pieces
 
 
 def moving_average(values: np.ndarray, window: int) -> np.ndarray:

@@ -58,6 +58,9 @@ def test_analyze_qc_report_on_2s_clip(clip_2s: Path, smoke_config: Path, tmp_pat
     run = json.loads((out / "run.json").read_text(encoding="utf-8"))
     assert run["frames_processed"] == 20 and run["persons_source"] == "object_model"
     assert main(["qc", str(out)]) == 0
+    assert (out / "detections.jsonl.gz").exists()
+    assert main(["reanalyze", str(out)]) == 0
+    assert main(["qc", str(out)]) == 0
     qc = json.loads((out / "qc.json").read_text(encoding="utf-8"))
     assert qc["passed"] and {c["name"] for c in qc["checks"]} >= {"table_schemas", "metrics_schema", "player_speed"}
     (out / "report.html").unlink()

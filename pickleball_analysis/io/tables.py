@@ -147,7 +147,7 @@ def _coerce(series: pd.Series, kind: str) -> pd.Series:
     if kind == "Int64":
         return pd.to_numeric(series, errors="coerce").astype("Int64")
     if kind == "bool":
-        return series.fillna(False).astype(bool)
+        return series.map(lambda v: False if pd.isna(v) else bool(v)).astype(bool)
     if kind == "boolean":
         return series.astype("boolean")
     if kind == "str":

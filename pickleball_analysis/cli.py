@@ -29,6 +29,11 @@ def _build_parser() -> argparse.ArgumentParser:
     a.add_argument("--no-video", action="store_true", help="do not write annotated.mp4 (not produced before M7)")
     a.add_argument("--no-report", action="store_true", help="do not write report.html")
 
+    ra = sub.add_parser("reanalyze", help="re-run analysis from DIR/detections.jsonl.gz without inference")
+    ra.add_argument("dir")
+    ra.add_argument("--config", default=None)
+    ra.add_argument("--singles", action="store_true")
+
     r = sub.add_parser("report", help="(re)build report.html from DIR tables")
     r.add_argument("dir")
 
@@ -65,6 +70,19 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
         f"done: {run.get('frames_processed')} frames on {run.get('device')} "
         f"at {run.get('processed_fps') or 0:.2f} processed fps -> {args.out}"
     )
+    return 0
+
+
+def _cmd_reanalyze(args: argparse.Namespace) -> int:
+    from .config import load_config
+    from .pipeline import reanalyze_dir
+    from .report import write_report
+    from .types import MatchMeta
+
+    meta = MatchMeta(mode="singles" if args.singles else "doubles")
+    match = reanalyze_dir(args.dir, load_config(args.config), meta)
+    write_report(args.dir)
+    print(f"re-analysed {match.info.get('n_frames')} frames -> {args.dir}")
     return 0
 
 
@@ -109,6 +127,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _cmd_analyze(args)
     if args.command == "report":
         return _cmd_report(args)
+    if args.command == "reanalyze":
+        return _cmd_reanalyze(args)
     if args.command == "qc":
         return _cmd_qc(args)
     if args.command == "gui":
