@@ -174,4 +174,5 @@ ALL = {
 
 
 def with_noise(sc: Scenario, **det_changes) -> Scenario:
-    return make(sc.name + "+noise", sc.sim, replace(sc.det, **det_changes))
+    tag = ",".join(f"{k}={v}" for k, v in sorted(det_changes.items()))
+    return make(f"{sc.name}+noise({tag})", sc.sim, replace(sc.det, **det_changes))

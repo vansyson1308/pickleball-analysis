@@ -34,6 +34,7 @@ Machines: L = Linux CPU (QC container). W = owner's Windows laptop (i5-11400H, G
 
 ## M2 — Players (doubles)
 - AC-2.1 D-SYN (≥ 30 rallies incl. crossings, stacking switch, poach, end change, 2 spectators, 1 referee): IDF1 ≥ 0.95; ID switches ≤ 1 per 10 rallies; spectators/referee never assigned a player_id.
+  Includes `tests/acceptance/test_m2_robustness.py` (added 2026-11-07): a bystander behind the near baseline whose box is cut by the image bottom, and a coach standing still just outside a sideline, never get a player_id and never cost a real player his slot; D-SYN at 2× default box noise meets AC-2.1/2.2 unchanged. ID switches are counted CLEAR-MOT style (previous correspondence kept while still within 0.5 m).
 - AC-2.2 D-SYN: median foot-position error ≤ 0.15 m; speed RMSE ≤ 0.4 m/s; distance error ≤ 5 %.
 - AC-2.3 D-BCAST: never more than 2 player_ids per side; no player speed > 8 m/s.
 - AC-2.4 [OWN] ≥ 95 % of in-rally frames have all 4 players; QC review of 50 random frames: correct identity ≥ 96 %.

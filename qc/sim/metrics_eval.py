@@ -87,13 +87,19 @@ def idf1(gt: pd.DataFrame, pred: pd.DataFrame, thr: float = 0.5, gt_id="player_i
 
 
 def id_switches(gt: pd.DataFrame, pred: pd.DataFrame, thr: float = 0.5, gt_id="player_id", pred_id="player_id"):
-    """MOT-style identity switches: per-frame Hungarian matching (distance <= thr); a switch is counted
-    when a GT identity is matched to a different predicted id than at its previous match."""
+    """CLEAR-MOT identity switches (Bernardin & Stiefelhagen 2008).
+
+    Per frame: a GT identity keeps its previous predicted id if that id is present and still within
+    ``thr``; the remaining GT/pred are matched by Hungarian (distance <= thr). A switch is counted when a
+    GT identity is matched to a different predicted id than at its previous match. (QC fix 2026-11-07:
+    the earlier version re-matched from scratch every frame and could count phantom switches when two
+    players pass within centimetres; raised by the M2 builder.)
+    """
     gt = gt.dropna(subset=["x", "y"])
     pred = pred.dropna(subset=["x", "y"])
     G = _per_frame(gt, gt_id)
     P = _per_frame(pred, pred_id)
-    last = {}
+    last: dict = {}
     switches = 0
     for f in sorted(G):
         if f not in P:
@@ -101,15 +107,26 @@ def id_switches(gt: pd.DataFrame, pred: pd.DataFrame, thr: float = 0.5, gt_id="p
         gid, gxy = G[f]
         pid, pxy = P[f]
         d = np.linalg.norm(gxy[:, None, :] - pxy[None, :, :], axis=2)
-        cost = np.where(d <= thr, d, BIG)
-        r, c = linear_sum_assignment(cost)
-        for a, b in zip(r, c, strict=False):
-            if cost[a, b] >= BIG:
-                continue
-            g, p = gid[a], pid[b]
-            if g in last and last[g] != p:
-                switches += 1
-            last[g] = p
+        pidx = {p: j for j, p in enumerate(pid)}
+        kept_g, kept_p = set(), set()
+        for i, g in enumerate(gid):
+            j = pidx.get(last.get(g))
+            if j is not None and j not in kept_p and d[i, j] <= thr:
+                kept_g.add(i)
+                kept_p.add(j)
+        rest_g = [i for i in range(len(gid)) if i not in kept_g]
+        rest_p = [j for j in range(len(pid)) if j not in kept_p]
+        if rest_g and rest_p:
+            sub = d[np.ix_(rest_g, rest_p)]
+            cost = np.where(sub <= thr, sub, BIG)
+            r, c = linear_sum_assignment(cost)
+            for a, b in zip(r, c, strict=False):
+                if cost[a, b] >= BIG:
+                    continue
+                g, p = gid[rest_g[a]], pid[rest_p[b]]
+                if g in last and last[g] != p:
+                    switches += 1
+                last[g] = p
     return switches
 
 

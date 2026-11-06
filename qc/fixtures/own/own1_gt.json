@@ -202,28 +202,28 @@
   {
    "id": 14,
    "start_frame": 8112,
-   "end_frame": 8573,
+   "end_frame": 8395,
    "serving_end": "near",
    "server": "black polo, black shorts, glasses (near-right, likely)",
    "winner_end": "near",
    "end_reason": "unknown",
    "confidence": "low",
    "events_complete": false,
-   "notes": "Long rally; ends ~8573 with ball moving right across the near court. Black serves next from the left -> near won.",
+   "notes": "Long rally; net exchange to ~8350, then a lob over black who chases it off to the right (~8380-8395); play over by 8410 (paddle taps at net). Black serves next from the left -> near won. [QC correction 2026-11-07: end was 8573, which was dead time.]",
    "start_frame_uncertainty": 4,
    "end_frame_uncertainty": 10
   },
   {
    "id": 15,
    "start_frame": 8764,
-   "end_frame": 9132,
+   "end_frame": 8945,
    "serving_end": "near",
    "server": "black polo, black shorts, glasses (near-left)",
    "winner_end": "near",
    "end_reason": "unknown",
    "confidence": "low",
    "events_complete": false,
-   "notes": "Long rally; ball tracking poor. Black serves next from the right -> near won.",
+   "notes": "Long rally; ball tracking poor. Ends ~8936-8950 with white chasing the ball off to the right; players walking from ~8968, white holds the ball ~9030. Black serves next from the right -> near won. [QC correction 2026-11-07: end was 9132, which was dead time.]",
    "start_frame_uncertainty": 4,
    "end_frame_uncertainty": 10
   },
@@ -651,5 +651,5 @@
   "6746-7709": "includes people walking in front of the camera (~7040-7560)",
   "9871-11383": "game over: players at net, handshakes, other players arriving"
  },
- "qc_status": "v0 provisional (2026-11-07): rally boundaries usable (17 rallies); winners mostly low confidence; hits/bounces complete for 5 rallies only; self-audit 6/8 within \u00b12 frames. To be extended with pipeline-assisted labelling in M3/M4 (near-side events first; far court is ~47 px tall behind the net mesh)."
+ "qc_status": "v0 provisional (2026-11-07): rally boundaries usable (17 rallies); winners mostly low confidence; hits/bounces complete for 5 rallies only; self-audit 6/8 within ±2 frames. To be extended with pipeline-assisted labelling in M3/M4 (near-side events first; far court is ~47 px tall behind the net mesh). | 2026-11-07: all 17 rally starts/ends re-audited on contact sheets; R14 end 8573->8395, R15 end 9132->8945 (dead time had been included)."
 }

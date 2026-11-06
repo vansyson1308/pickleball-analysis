@@ -29,13 +29,15 @@ _ANALYZED: dict = {}
 
 
 def analyzed(scenario):
-    """Run the builder's analyze_detections on a QC scenario (cached per scenario name)."""
+    """Run the builder's analyze_detections on a QC scenario (cached per scenario name + full config;
+    QC fix 2026-11-07: the key used to be the name only, so variants made by `with_noise` collided)."""
     pa = require("pickleball_analysis", "analyze_detections")
-    if scenario.name not in _ANALYZED:
-        _ANALYZED[scenario.name] = pa.analyze_detections(
+    key = (scenario.name, repr(scenario.sim), repr(scenario.det))
+    if key not in _ANALYZED:
+        _ANALYZED[key] = pa.analyze_detections(
             scenario.stream(), scenario.fps, scenario.image_size, None, scenario.match_meta()
         )
-    return _ANALYZED[scenario.name]
+    return _ANALYZED[key]
 
 
 def id_mapping(md, sc):

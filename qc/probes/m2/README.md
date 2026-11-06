@@ -1,0 +1,7 @@
+# M2 review probes (QC-owned)
+Run from the repo root of the checkout under test: `python qc/probes/m2/probe7.py`.
+- probe7: bystander 4.5 m behind the near baseline, box cut by the image bottom → becomes A1 (F-M2-1).
+- probe2 / probe1: static person just outside the sideline, coach on court before warm-up → takes a roster slot (F-M2-2).
+- probe6: 6 s gap, ends swapped, **no appearance** → identities stay on their side (F-M2-3; fail closed / flag).
+- probe_endchange_app: same with distinct appearance → correct (reference).
+- probe4: distance vs foot noise σ = 0.03/0.10/0.25 m (F-M2-4).
