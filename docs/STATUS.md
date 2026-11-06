@@ -1,11 +1,11 @@
 # STATUS
 
-Current milestone: **M0 — Foundation & upstream bug fixes**
+Current milestone: **M1 — Calibration**
 
 | Milestone | State | QC verdict |
 |---|---|---|
-| M0 Foundation | built, awaiting QC | — |
-| M1 Calibration | todo | — |
+| M0 Foundation | done (merged 2026-11-07) | **PASS** AC-0.1–0.7 |
+| M1 Calibration | in progress | — |
 | M2 Players | todo | — |
 | M3 Ball / 3-D / events | todo | — |
 | M4 Rallies / shots / rules / score | todo | — |
@@ -17,14 +17,12 @@ Current milestone: **M0 — Foundation & upstream bug fixes**
 Pending external inputs: **D-OWN** club fixed-camera footage (≥ 2 clips × ≥ 5 min doubles, 1080p) — requested from owner.
 
 ## Open QC findings (builder: fix these first)
-QC run 2026-11-07 on W (GTX 1650 Max-Q, branch m0 @ ec9b941): `pytest` 146 passed; `pba analyze data/test.mp4 --start 0 --end 60` finished at 8.61 fps but produced **0 persons, 0 balls, 0 paddles in all 1798 frames**; `pba qc` still reported PASS.
-- **F-M0-1 (blocker)** FP16 is broken on GTX 16xx (Turing TU116/TU117, no tensor cores): Ultralytics predict with `quantize=16` or `half=True` on `cuda:0` returns 0 boxes on frames where FP32 returns 5 persons (QC repro: yolo26s.pt, frame 6000 of data/test.mp4, batch of 2). Fix: FP16 must be opt-in only after a startup self-check (run warm-up frame(s) FP16 vs FP32; if box counts/scores disagree, use FP32 and log it); default FP32 on GPUs whose name matches `GTX 16`. Unit-test the decision logic with a fake predictor.
-- **F-M0-2 (blocker)** `pba qc` must FAIL (not pass) when a video run yields no persons at all, or when < 50 % of processed frames have ≥ 1 person / when the players table is empty while detections were expected. Add check `detections_present` (persons, ball) with thresholds in config. "no player rows" must not be PASS.
-- **F-M0-3 (AC-0.7)** Throughput after F-M0-1 (FP32) must still be ≥ 10 processed fps on W for D-BCAST. Hints: never upscale beyond source resolution (imgsz = min(cfg, source long side rounded up to 32) — objects currently run at 1280 on a 640×360 video), batch frames (e.g. 8), keep court model sampled. Report measured fps in run.json and STATUS.
-
+_none — F-M0-1..3 verified fixed on W (see QC log)_
 
 ## QC log
 - 2026-11-07 QC: baseline review of upstream. Court model good (YOLO26m-pose 14 kps, val mAP50-95(P) 0.975). Object model YOLO26n recall 0.59 (2 of 4 players detected on test frame). Both checkpoints statically verified: pickle globals only torch/ultralytics/collections/builtins.set; `torch.load(weights_only=True)` with allowlist succeeds.
+
+- 2026-11-07 QC verdict **M0 PASS** (m0 @ 1531c01 + main @ f0c691c). L: `pytest -q` 203 passed / 183 skipped (later milestones gated by qc/CURRENT_MILESTONE), test_m0 35/35 incl. 24 crafted malicious checkpoints rejected without execution; ruff clean. W (GTX 1650, py3.10): pytest 203 passed; `pba analyze data/test.mp4 --start 0 --end 60` **44.81 processed fps** (AC-0.7 ≥ 10), precision fp32 for all models via GTX-16 blocklist (F-M0-1), persons in 99.7 % of frames, ball 27.5 %, 5992 player rows, max player speed 7.72 m/s, `pba qc` all 7 checks PASS (F-M0-2 checks present). AC-0.6 player bound holds by construction — accuracy judged in M2. Watch item for M3: ball boxes in only 27.5 % of frames at native 640.
 
 ## Builder log
 ### 2026-11-07 builder — M0 (branch `m0`)
@@ -70,6 +68,7 @@ QC run 2026-11-07 on W (GTX 1650 Max-Q, branch m0 @ ec9b941): `pytest` 146 passe
 
 ## Questions
 _(builder → QC)_
+**QC answers 2026-11-07:** (1) metrics shapes accepted as proposed, BUT where `tests/acceptance/test_metrics.py` reads a different path/shape, the test wins — read it before M5. (2) `detections.jsonl.gz` + `pba reanalyze DIR`: accepted, added to SPEC §8. (3) Milestone gating: done by QC via `qc/CURRENT_MILESTONE` (now 1). (4) Env: QC now uses its own checkout `/home/claude/qcwt`; builder, run from your worktree and `pip install -e .` there.
 - metrics.json shapes I chose where SPEC §7 is not explicit (please confirm or correct before M5): K8 as two keys `K8_speedup_count` {count} + `K8_speedup_win_rate` {rate}; K24 as `K24_points_won_on_serve`, `K24_points_won_on_return`, `K24_side_outs` {count}; K6 extra `pct_at_opp_contact`; K18 extra `pct_time_2_4m`; K11 `{"counts": {net,out,two_bounce,nvz}}`; K14 `{"soft": dist, "drive": dist}`; K15/K16/K17 `{"value"}`; K22 `K22_technique: {check: {counts, pct}}`; per-player `heatmap`; `match.n_rallies`; `score.parity_violations`; extra `meta`/`calibration` fields.
 - `detections.jsonl.gz` is written to every analyze out dir (≈160 KB per minute at 640×360) and `pba reanalyze DIR` re-runs analysis from it — OK to keep as an addition to SPEC §8?
 - AC-0.1 says full `pytest -q` passes, but M2/M4/M5/metrics acceptance tests gate on "table non-empty" / "metrics has players", and M0 deliberately fills players (fixes #2/#5), provisional rallies (#4) and the metrics skeleton (SPEC §7 layout with nulls). So those 27 tests run and fail instead of skipping. I did not empty those tables or stub out `compute_metrics` to force skips, because that would hide working M0 code. Please choose: gate them by milestone (e.g. a `PBA_MILESTONE` env var or marker), xfail them until their milestone, or tell me to make `compute_metrics` raise NotImplementedError until M5 (that alone clears only the test_metrics part).

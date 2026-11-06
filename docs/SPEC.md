@@ -256,6 +256,7 @@ Score
 ## 8. CLI
 ```
 pba analyze VIDEO --out DIR [--config cfg.yaml] [--device auto|cpu|0] [--singles] [--start S --end S] [--no-video]
+pba reanalyze DIR               # re-run analysis from DIR/detections.jsonl.gz (no inference)
 pba report DIR                  # (re)build report.html from DIR tables
 pba trends DIR [DIR ...] --out DIR
 pba qc DIR                      # runs sanity checks, writes qc.json (see docs/ACCEPTANCE.md §QC)
