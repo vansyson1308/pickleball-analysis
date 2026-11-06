@@ -34,6 +34,10 @@ Camera.K (3x3), Camera.R (3x3), Camera.t (3,), Camera.focal (float, px)
 Camera.project(xyz: np.ndarray (N,3)) -> np.ndarray (N,2)
 Camera.image_to_ground(uv: np.ndarray (N,2)) -> np.ndarray (N,2)  # intersection with z=0
 Camera.reprojection_error(kps (14,3)) -> float                   # mean px over kps with conf >= threshold
+calibrate_from_points(points: list[dict], image_size) -> Camera   # dicts {"name","u","v"} or {"X","Y","Z","u","v"}
+#   names: the 14 SPEC §3 kps + net_top_left/right/center, post_top_left/right (world XYZ in geometry.py)
+Camera.reprojection_error_points(points: list[dict]) -> float     # mean px residual over the given points
+save_camera(camera, path, points=None) -> None ; load_camera(path) -> Camera   # calib.json format (SPEC §5.3)
 
 # score (pure rules, no CV)
 from pickleball_analysis.events.score import ScoreEngine

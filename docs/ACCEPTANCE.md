@@ -8,7 +8,7 @@ The builder may not edit this file, `tests/acceptance/`, `qc/sim/`, or `qc/fixtu
 |---|---|---|---|
 | D-SYN | Synthetic doubles rallies → `FrameDetections` stream + ground truth (players, ball 3-D, hits, bounces, shot types, rally outcomes, camera). Noise, dropouts, false positives, spectators, ID crossings, side switches, end change. Deterministic seeds. | `qc/sim/` (QC-owned) | algorithm accuracy |
 | D-BCAST | `data/test.mp4` — 640×360 PPA broadcast highlights (cuts, moving camera) | upstream repo | smoke + "must not crash / no absurd values" |
-| D-OWN | Club fixed-camera doubles footage, ≥ 2 clips × ≥ 5 min, 1080p ≥ 30 fps | owner (pending) | real-world accuracy |
+| D-OWN | Club fixed-camera doubles footage. Interim (2026-11-07): `own1` (6 m 20 s, 1276×718, camera 1.48 m high — below CAMERA_SETUP minimum), see `qc/fixtures/own/MANIFEST.md`. Proper footage (≥ 2 clips × ≥ 5 min, 1080p, camera ≥ 2.5 m) to follow | owner | real-world accuracy |
 | D-OWN-GT | QC/owner labels on D-OWN: rally boundaries, winner team, hits (frame, player), bounces (frame) for ≥ 15 rallies | `pba label` | real-world accuracy |
 
 Real-footage criteria are marked **[OWN]** and stay PENDING until D-OWN exists; they do not block starting later milestones,
@@ -29,7 +29,8 @@ Machines: L = Linux CPU (QC container). W = owner's Windows laptop (i5-11400H, G
 - AC-1.1 D-SYN: over ≥ 50 random fixed-camera poses (height 2.5–6 m, 0–8 m behind baseline, lateral offset ±2 m, hFOV 50–100°, 1920×1080), with kp noise σ = 1.5 px: median focal error ≤ 3 %, median reprojection error of 3-D test points (incl. z up to 3 m) ≤ 3 px, ground back-projection error at court points ≤ 0.10 m.
 - AC-1.2 Mirrored/flipped kp sets are detected and corrected (D-SYN cases).
 - AC-1.3 D-BCAST: on frames with court_ok, mean kp reprojection error ≤ 3 px (640×360).
-- AC-1.4 [OWN] mean reprojection error ≤ 4 px at 1080p; static lock engages within first 20 s; no false re-calibration over the clip.
+- AC-1.4 [OWN] interim own1 (court model fails on this low camera): `calibrate_from_points` on QC's hand-measured points (`qc/fixtures/own/own1_calib_gt.json`) agrees with QC's independent camera within mean 3 px over the court, focal within 5 %, point residual ≤ 4 px; `pba analyze own1.mp4 --calib` runs without the court model. On proper footage later: automatic mean reprojection error ≤ 4 px at 1080p; static lock within first 20 s; no false re-calibration.
+- AC-1.5 `calibrate_from_points` on 20 simulated LOW cameras (1.2–1.6 m, partial court, σ = 1 px): focal error ≤ 3 %, median ground error on the near half ≤ 0.10 m, median reprojection ≤ 3 px; calib.json save/load round-trip exact; `pba calibrate VIDEO --points points.json --out calib.json` works non-interactively.
 
 ## M2 — Players (doubles)
 - AC-2.1 D-SYN (≥ 30 rallies incl. crossings, stacking switch, poach, end change, 2 spectators, 1 referee): IDF1 ≥ 0.95; ID switches ≤ 1 per 10 rallies; spectators/referee never assigned a player_id.
