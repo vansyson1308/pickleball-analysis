@@ -38,10 +38,11 @@ def test_end_to_end_tables_and_metrics() -> None:
     assert match.metrics["calibration"]["reproj_err_px"] < 0.5
     d = match.metrics["players"]["A1"]["K15_distance_m"]["value"]
     assert d is not None and d >= 0
-    assert match.camera is None and match.meta == MatchMeta()
+    assert match.camera is not None and abs(match.camera.focal - 1000.0) < 1.0  # synth camera focal
+    assert match.metrics["calibration"]["locked"] is True and match.meta == MatchMeta()
 
 
-def test_foot_positions_recovered_through_ground_homography() -> None:
+def test_foot_positions_recovered_through_camera() -> None:
     stream, _ = make_stream(_players(60), 60, FPS)
     players = analyze_detections(stream, FPS, IMAGE_SIZE).players
     f0 = players[players["frame"] == 30]

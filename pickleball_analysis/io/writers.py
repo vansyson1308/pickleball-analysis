@@ -105,4 +105,7 @@ def write_match(match: MatchData, out_dir: str | Path) -> list[Path]:
     for name in TABLE_SCHEMAS:
         written.extend(write_table(getattr(match, name), name, out))
     written.append(write_json(match.metrics, out / "metrics.json"))
+    detail = match.info.get("calibration_detail")
+    if isinstance(detail, dict):  # per-sample reprojection diagnostics + cameras (SPEC 5.3)
+        written.append(write_json(detail, out / "calibration.json"))
     return written

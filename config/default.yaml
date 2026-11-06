@@ -34,6 +34,22 @@ court:
   lock_motion_px: 1.5
   drift_reproj_px: 4.0
 
+calib:
+  # pinhole calibration (SPEC 5.3): Zhang focal init -> IPPE PnP -> Huber LM over all frames
+  refine_k1: false          # single radial term; weakly observable from one planar view, off by default
+  max_iter: 100
+  huber_px: 2.0
+  frame_outlier_px: 3.0     # a frame is dropped from a joint fit if its mean error > max(this, factor x median)
+  frame_outlier_factor: 3.0
+  min_focal_frac: 0.2       # plausible focal range, fraction of the image long side
+  max_focal_frac: 10.0
+  max_abs_k1: 0.5
+  max_frame_err_px: 10.0    # per-sample fit worse than this -> calibration failed for that sample
+  # static-camera lock / drift (thresholds court.lock_motion_px, court.drift_reproj_px)
+  lock_min_samples: 3       # consecutive court samples within court.lock_motion_px of their median -> lock
+  drift_confirm_samples: 2  # consecutive samples with error > court.drift_reproj_px -> unlock + re-calibrate
+  fallback_homography: true # if pinhole calibration fails on a sample, use the M0 ground homography (logged)
+
 persons:
   source: coco          # coco | object_model (fallback: Person class of the upstream object model)
   weights: yolo26s.pt   # Ultralytics COCO detect weights

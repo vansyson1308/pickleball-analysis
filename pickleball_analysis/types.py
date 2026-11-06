@@ -85,7 +85,8 @@ class MatchData:
     rallies: pd.DataFrame = field(default_factory=_empty_df)
     pose: pd.DataFrame = field(default_factory=_empty_df)
     technique: pd.DataFrame = field(default_factory=_empty_df)
-    camera: Any = None  # calib.Camera once M1 lands
+    camera: Any = None  # calib.Camera (main static camera) or None
+    calib_timeline: Any = None  # calib.timeline.CalibrationTimeline: per-frame ground mapper `at(frame)`
     metrics: dict[str, Any] = field(default_factory=dict)
     meta: MatchMeta = field(default_factory=MatchMeta)
     info: dict[str, Any] = field(default_factory=dict)  # fps, image_size, n_frames, timings, ...

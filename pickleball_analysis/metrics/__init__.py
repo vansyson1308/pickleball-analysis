@@ -41,7 +41,7 @@ def _meta_block(match: MatchData) -> dict[str, Any]:
         "first_server_team": match.meta.first_server_team,
         "scoring": match.meta.scoring,
         "game_to": match.meta.game_to,
-        "milestone": "M0",
+        "milestone": "M1",
     }
 
 
