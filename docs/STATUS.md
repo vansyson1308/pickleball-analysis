@@ -8,13 +8,13 @@ Current milestone: **M1 — Calibration**
 | M1 Calibration | in progress | — |
 | M2 Players | todo | — |
 | M3 Ball / 3-D / events | todo | — |
-| M4 Rallies / shots / rules / score | todo | — |
+| M4 Rallies / shots / rules / score | ScoreEngine merged early (82/82 test_score) | — |
 | M5 Metrics | todo | — |
 | M6 Pose & technique | todo | — |
 | M7 Report / video / trends | todo | — |
 | M8 Broadcast/YouTube mode (low priority) | backlog | — |
 
-Pending external inputs: **D-OWN** club fixed-camera footage (≥ 2 clips × ≥ 5 min doubles, 1080p) — requested from owner.
+D-OWN interim footage received 2026-11-07 (see `qc/fixtures/own/MANIFEST.md`): own1 = 6 m 20 s fixed phone camera 1.48 m high. Court model fails on it → manual point calibration added to M1 (AC-1.4 interim, AC-1.5). Proper footage (camera ≥ 2.5 m, 1080p) to follow later; [OWN] results on own1 are interim.
 
 ## Open QC findings (builder: fix these first)
 _none — F-M0-1..3 verified fixed on W (see QC log)_
@@ -23,6 +23,9 @@ _none — F-M0-1..3 verified fixed on W (see QC log)_
 - 2026-11-07 QC: baseline review of upstream. Court model good (YOLO26m-pose 14 kps, val mAP50-95(P) 0.975). Object model YOLO26n recall 0.59 (2 of 4 players detected on test frame). Both checkpoints statically verified: pickle globals only torch/ultralytics/collections/builtins.set; `torch.load(weights_only=True)` with allowlist succeeds.
 
 - 2026-11-07 QC verdict **M0 PASS** (m0 @ 1531c01 + main @ f0c691c). L: `pytest -q` 203 passed / 183 skipped (later milestones gated by qc/CURRENT_MILESTONE), test_m0 35/35 incl. 24 crafted malicious checkpoints rejected without execution; ruff clean. W (GTX 1650, py3.10): pytest 203 passed; `pba analyze data/test.mp4 --start 0 --end 60` **44.81 processed fps** (AC-0.7 ≥ 10), precision fp32 for all models via GTX-16 blocklist (F-M0-1), persons in 99.7 % of frames, ball 27.5 %, 5992 player rows, max player speed 7.72 m/s, `pba qc` all 7 checks PASS (F-M0-2 checks present). AC-0.6 player bound holds by construction — accuracy judged in M2. Watch item for M3: ball boxes in only 27.5 % of frames at native 640.
+
+- 2026-11-07 QC: own1 court-model check — only centreline kps confident (9/10/11), others < 0.15 or wrong. QC hand calibration from line fits on a 60-frame median plate: focal 869 px (hFOV 72.5°), camera at (3.29, −3.59, 1.48) m, mean residual 2.50 px over 13 points incl. post bases/tops; overlay verified visually. Camera static (< 0.4 px drift over the clip).
+- 2026-11-07 QC: m4-score reviewed & merged — PBA_ALL_MILESTONES=1 test_score.py 82/82 + 28 unit tests.
 
 ## Builder log
 ### 2026-11-07 builder — M0 (branch `m0`)
