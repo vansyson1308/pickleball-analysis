@@ -17,9 +17,7 @@ if str(ROOT) not in sys.path:
 
 
 def pytest_configure(config):
-    config.addinivalue_line(
-        "markers", "own: needs the owner's club footage (PBA_OWN_DIR)"
-    )
+    config.addinivalue_line("markers", "own: needs the owner's club footage (PBA_OWN_DIR)")
     config.addinivalue_line("markers", "slow: long-running acceptance check")
 
 
@@ -54,11 +52,7 @@ def pytest_collection_modifyitems(config, items):
             it.add_marker(skip_own)
         m = _FILE_MILESTONE.get(Path(str(it.fspath)).name)
         if m is not None and m > cur and not run_all:
-            it.add_marker(
-                pytest.mark.skip(
-                    reason=f"milestone M{m} not current (qc/CURRENT_MILESTONE={cur})"
-                )
-            )
+            it.add_marker(pytest.mark.skip(reason=f"milestone M{m} not current (qc/CURRENT_MILESTONE={cur})"))
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -66,11 +60,7 @@ def pytest_runtest_makereport(item, call):
     """A builder stub raising NotImplementedError means "milestone not built yet": report as skipped."""
     outcome = yield
     rep = outcome.get_result()
-    if (
-        call.excinfo is not None
-        and call.excinfo.errisinstance(NotImplementedError)
-        and rep.outcome == "failed"
-    ):
+    if call.excinfo is not None and call.excinfo.errisinstance(NotImplementedError) and rep.outcome == "failed":
         rep.outcome = "skipped"
         rep.longrepr = (
             str(item.fspath),
