@@ -48,6 +48,7 @@ class L3Params:
     med_k: float
     max_side: int
     tie_per_bin: float = 1e-4
+    line_w: float = 0.05
     session_s: float = float("inf")
 
     @classmethod
@@ -66,6 +67,7 @@ class L3Params:
             float(pc.l3_median_sigma_factor),
             int(pc.l3_max_per_side),
             float(pc.l3_tie_per_bin),
+            float(pc.court_line_width_m),
             session_s,
         )
 
@@ -116,7 +118,7 @@ def emissions(t: np.ndarray, xy: np.ndarray, sig: np.ndarray, rallies, step: flo
     smed = np.maximum(smed, 1e-3)
     cover = np.minimum(1.0, (ends - start) * step / BIN_S)
     x, y = med[:, 0], med[:, 1]
-    s_in = np.minimum.reduce([x, COURT_WIDTH_M - x, y, COURT_LENGTH_M - y])
+    s_in = np.minimum.reduce([x, COURT_WIDTH_M - x, y, COURT_LENGTH_M - y]) + prm.line_w  # on a line = in
     p_in = _phi(s_in / smed)
     d_side = np.maximum.reduce([np.zeros_like(x), -x, x - COURT_WIDTH_M])
     d_back = np.maximum.reduce([np.zeros_like(y), -y, y - COURT_LENGTH_M])
