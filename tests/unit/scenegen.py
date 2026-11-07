@@ -808,7 +808,13 @@ def decidable(scene: Scene) -> tuple[bool, str]:
     - stay within 0.15 m of each other (one box or two) for > 0.5 s, or
     - one is out of view longer than l2_blind_gap_s (30 s) and comes back."""
     names = sorted(scene.persons)
-    vis = {k: np.isfinite(scene.persons[k].path).all(axis=1) for k in names}
+
+    def seen(path):  # inside the candidate area (court + 1.8 m beside / 3.5 m behind)
+        ok = np.isfinite(path).all(axis=1)
+        x, y = np.nan_to_num(path[:, 0]), np.nan_to_num(path[:, 1])
+        return ok & (x > -1.8) & (x < COURT_W + 1.8) & (y > -3.5) & (y < COURT_L + 3.5)
+
+    vis = {k: seen(scene.persons[k].path) for k in names}
     for i, a in enumerate(names):
         pa = scene.persons[a]
         v = vis[a]
@@ -824,6 +830,11 @@ def decidable(scene: Scene) -> tuple[bool, str]:
             if not same:
                 continue
             both = vis[a] & vis[b]
+            unseen = ~vis[a] & ~vis[b]
+            on = vis[a] | vis[b]
+            first, last = np.flatnonzero(on)[[0, -1]] if on.any() else (0, 0)
+            if unseen[first:last].sum() > 1.0 * FPS:
+                return False, f"{a} and {b} (no distinct shirts) out of view together > 1 s: who is who is unobservable"
             d = np.hypot(*(pa.path[both] - pb.path[both]).T) if both.any() else np.zeros(0)
             if (d < 0.15).sum() > 0.5 * FPS:
                 return False, f"{a} and {b} within 0.15 m for > 0.5 s without distinct shirts"

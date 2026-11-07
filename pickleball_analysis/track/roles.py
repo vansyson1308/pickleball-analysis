@@ -9,8 +9,9 @@ Per L2 person and 1 s bin, from his own samples only (the bin median, so noise a
 - a = activity: bin-to-bin displacement above its noise / `l3_active_mps`, clipped to [0, 1];
 - r = 1 inside a (provisional) rally: outside rallies only being in the court counts (the switching cost carries
   players through dead balls).
+Side of a bin: that of its median; beside the court within noise of the net (walking round a post) it counts on both.
 Roles are solved jointly: one Viterbi over the joint state "which of the persons present are players", at most
-`per_side` per side of the net (a person within noise of the net counts on neither side). A person keeps his place in
+`per_side` per side of the net. A person keeps his place in
 the state across gaps up to `l3_min_stint_s` (zero emission while unseen: a hidden player keeps his slot). Score =
 sum of the players' emissions - switch cost per role change (min(`l3_min_stint_s`, session / 2) * (1 - theta) / 2) -
 a tiny pid tie-break; entering as a player at a person's first bin is free (neutral start). Decoded in absolute
@@ -45,6 +46,7 @@ class L3Params:
     sigma_k: float
     med_k: float
     max_side: int
+    tie_per_bin: float = 1e-4
     session_s: float = float("inf")
 
     @classmethod
@@ -62,6 +64,7 @@ class L3Params:
             float(pc.gate_sigma_k),
             float(pc.l3_median_sigma_factor),
             int(pc.l3_max_per_side),
+            float(pc.l3_tie_per_bin),
             session_s,
         )
 
@@ -128,8 +131,10 @@ def emissions(t: np.ndarray, xy: np.ndarray, sig: np.ndarray, rallies, step: flo
     for t0, t1 in rallies:
         r[(mid >= t0) & (mid <= t1)] = 1.0
     e = (np.maximum(p_in, w * act * r) - prm.theta) * cover
+    # side of the bin median; beside the court within noise of the net (walking round a post): both sides (-2)
     tol = prm.noise + prm.sigma_k * smed
-    side = np.where(y < NET_Y_M - tol, 0, np.where(y > NET_Y_M + tol, 1, -1))
+    beside = (x < 0.0) | (x > COURT_WIDTH_M)
+    side = np.where(beside & (np.abs(y - NET_Y_M) <= tol), -2, (y >= NET_Y_M).astype(int))
     return Bins(ub, med, smed, e, side)
 
 
@@ -143,18 +148,19 @@ class Roles:
 
 
 def _states(present: list[tuple[int, int, float]], per_side: int, max_side: int) -> list[int]:
-    """Bitmasks (over the positions in `present`) of the allowed player sets: <= per_side per side; persons at the
-    net count on neither side; per side only the `max_side` best emissions may play."""
-    groups: dict[int, list[int]] = {0: [], 1: [], -1: []}
-    for k, (_, side, _) in enumerate(present):
-        groups[side].append(k)
-    opts = []
-    for side in (0, 1):
-        g = sorted(groups[side], key=lambda k: -present[k][2])[:max_side]
-        opts.append([sum(1 << k for k in c) for n in range(per_side + 1) for c in itertools.combinations(g, n)])
-    net = groups[-1][:max_side]
-    opts.append([sum(1 << k for k in c) for n in range(len(net) + 1) for c in itertools.combinations(net, n)])
-    return sorted({a | b | c for a in opts[0] for b in opts[1] for c in opts[2]})
+    """Bitmasks (over the positions in `present`) of the allowed player sets: <= per_side per side; a person at a
+    post (side -2) counts on both sides; per side only the `max_side` best emissions may play."""
+    near = [k for k, (_, s, _) in enumerate(present) if s in (0, -2)]
+    far = [k for k, (_, s, _) in enumerate(present) if s in (1, -2)]
+    near = sorted(near, key=lambda k: -present[k][2])[:max_side]
+    far = sorted(far, key=lambda k: -present[k][2])[:max_side]
+    pool = sorted(set(near) | set(far))
+    out = set()
+    for n in range(2 * per_side + 1):
+        for c in itertools.combinations(pool, n):
+            if sum(k in near for k in c) <= per_side and sum(k in far for k in c) <= per_side:
+                out.add(sum(1 << k for k in c))
+    return sorted(out)
 
 
 def _popcount(x: np.ndarray) -> np.ndarray:
@@ -182,7 +188,7 @@ def _decode(timeline: list[tuple[int, list[tuple[int, int, float]]]], init, firs
     for b, present in timeline:
         ids = [p for p, _, _ in present]
         states = np.array(_states(present, prm.per_side, prm.max_side), dtype=np.int64)
-        e = np.array([v for _, _, v in present]) - tie * np.array(ids, dtype=float)
+        e = np.array([v for _, _, v in present]) - np.array([tie.get(p, 0.0) for p in ids])
         bits = ((states[:, None] >> np.arange(len(ids))[None, :]) & 1).astype(float)
         gain = bits @ e
         new = np.array([1 << k for k, p in enumerate(ids) if p not in prev_ids and first_bin.get(p) != b] or [0])
@@ -230,7 +236,7 @@ def assign_roles(persons: list[Person], rallies, step: float, prm: L3Params) -> 
     player: dict[int, set[int]] = {}
     if not order:
         return Roles(all_bins, player)
-    tie = 1e-6 / max(1, len(persons))
+    eps = float(prm.tie_per_bin)
     step_b = int(round(prm.window / 2 / BIN_S))
     init: tuple[list[int], int] = ([], 0)
     for k in range(order[0] // step_b, order[-1] // step_b + 1):
@@ -238,6 +244,9 @@ def assign_roles(persons: list[Person], rallies, step: float, prm: L3Params) -> 
         tl = [(b, sorted(per_bin[b])) for b in order if lo <= b < hi]
         if not tl:
             continue
+        # tie-break (R6): the person seen latest within the window keeps a contested slot, then the smaller pid
+        last = {pid: b for b, present in tl for pid, _, e in present if e != 0.0}
+        tie = {pid: eps * (hi - last.get(pid, lo)) + 1e-9 * pid for _, present in tl for pid, _, _ in present}
         masks = _decode(tl, init, first_bin, prm, tie)
         for (b, present), m in zip(tl, masks, strict=True):
             if b >= freeze:
@@ -257,8 +266,9 @@ def _over_cap(player: dict[int, set[int]], per_bin, per_side: int) -> int:
     for b, present in per_bin.items():
         cnt = {0: 0, 1: 0}
         for pid, side, _ in present:
-            if side in cnt and b in player.get(pid, ()):
-                cnt[side] += 1
+            if b in player.get(pid, ()):
+                for sd in (0, 1) if side == -2 else (side,):
+                    cnt[sd] += 1
         n += int(max(cnt.values()) > per_side)
     return n
 

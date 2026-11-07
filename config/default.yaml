@@ -128,6 +128,7 @@ players:
   l1_confirm_s: 0.5             # a tracklet shorter than this is a loose detection (no L2 node; given afterwards to
                                 # the one person who explains it)
   l1_ambiguity_dist_m: 0.7      # swap ambiguity is tested only for tracklets this close (people crossing / passing)
+  l1_second_box_chi2: 9.0       # a box this close (Mahalanobis, both covariances) to one taken this frame: same person
   noise_min_track_s: 2.0        # foot noise is measured on tracklets at least this long
   tracklet_confirm_hits: 3      # a new tracklet is tentative until it has this many detections ...
   tracklet_tentative_lost_s: 0.1     # ... and is dropped if it misses for longer than this ...
@@ -157,6 +158,7 @@ players:
   l3_side_edge_m: 0.15          # "just beside" a sideline: up to this far
   l3_median_sigma_factor: 1.25  # sigma of a bin median = this x median sample sigma / sqrt(n)
   l3_max_per_side: 6            # joint role solve: at most this many candidates per side per bin (best emissions)
+  l3_tie_per_bin: 1.0e-4        # tie-break: per bin earlier last sighting in the window (who goes on playing keeps it)
   l3_active_mps: 0.5            # bin-to-bin displacement (above noise) that counts as full activity
   l3_threshold: 0.3             # emission threshold (standing in the court = +0.7)
   l3_min_stint_s: 10.0          # a stint in the court shorter than this is not worth entering and leaving

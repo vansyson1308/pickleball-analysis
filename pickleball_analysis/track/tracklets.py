@@ -133,7 +133,7 @@ class Tracklet:
 class TrackletBuilder:
     """Online multi-target tracker over all candidates (players, bystanders, false positives alike)."""
 
-    def __init__(self, cfg: Config) -> None:
+    def __init__(self, cfg: Config, noise_scale: float = 1.0) -> None:
         pc = cfg.players
         self.q = float(pc.kalman_q)
         self.speed_sigma = float(pc.init_speed_sigma_mps)
@@ -144,6 +144,8 @@ class TrackletBuilder:
         self.max_coast = float(pc.l1_max_coast_s)
         self.amb_chi2 = float(pc.l1_ambiguity_chi2)
         self.amb_near = float(pc.l1_ambiguity_dist_m)
+        self.second_chi2 = float(pc.l1_second_box_chi2)
+        self.px_sigma = float(pc.meas_sigma_px) * float(np.sqrt(noise_scale))  # adapted pixel noise
         self.confirm_s = float(pc.l1_confirm_s)
         self.dup_s = float(pc.l1_dup_min_s)
         self.noise_min_s = float(pc.noise_min_track_s)
@@ -227,7 +229,7 @@ class TrackletBuilder:
             self.active = [tr for i, tr in enumerate(self.active) if i not in ended]
         self._drop_duplicates(t, updated)
         self.amb = [tr for tr in self.amb if t - tr.last_t <= self.confirm_s]
-        taken = [(cands[j].x, cands[j].y) for j in matched]
+        taken = [(np.array([cands[j].x, cands[j].y]), rs[j], cands[j]) for j in matched]
         for j, c in enumerate(cands):
             if j in matched:
                 continue
@@ -236,13 +238,26 @@ class TrackletBuilder:
                 lt.add(frame, t, c, rs[j])
                 self.loose.append(lt)
                 continue
-            if not c.can_start or any(np.hypot(c.x - x, c.y - y) < self.gate_noise for x, y in taken):
+            z = np.array([c.x, c.y])
+            if not c.can_start or any(self._second_box(z, rs[j], c, zt, rt, ct) for zt, rt, ct in taken):
                 continue  # may only continue a tracklet (cut box, no 3-D camera) / second box on a tracked person
             s, p = kf.initial_state(np.array([c.x, c.y]), rs[j], self.speed_sigma)
             tr = Tracklet(next(self._ids), s, p, t)
             tr.add(frame, t, c, rs[j])
             self.active.append(tr)
-            taken.append((c.x, c.y))
+            taken.append((z, rs[j], c))
+
+    def _second_box(self, z, r, c: Candidate, zt, rt, ct: Candidate) -> bool:
+        """A second box of a person taken this frame starts nothing: foot points within `gate_noise_m`, or boxes that
+        overlap almost completely (foot pixels and widths within a quarter box width) with foot points within
+        `l1_second_box_chi2` (both covariances). People side by side keep apart boxes (F-M2-42)."""
+        d = z - zt
+        if np.hypot(*d) < self.gate_noise:
+            return True
+        w = max(min(c.width, ct.width), 1.0)
+        tol = 0.25 * w + 3.0 * np.sqrt(2.0) * self.px_sigma  # a quarter box width beyond the pixel noise
+        overlap = abs(c.u - ct.u) <= tol and abs(c.v - ct.v) <= tol and abs(c.width - ct.width) <= tol
+        return bool(overlap and float(d @ np.linalg.solve(r + rt, d)) <= self.second_chi2)
 
     def _ambiguous_box(self, t: float, c: Candidate, r: np.ndarray) -> bool:
         """A box that two tracklets ended at an ambiguity (within `l1_confirm_s`) both gate."""

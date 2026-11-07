@@ -160,7 +160,7 @@ class PlayerTracker:
         ratio = min((sigma / float(pc.meas_sigma_px)) ** 2, float(pc.noise_adapt_max))
         # quarter-octave steps: a few more or fewer samples (a stray box, a split) never rescale every covariance (I5)
         self.noise_scale = float(2.0 ** (np.round(4.0 * np.log2(ratio)) / 4.0))
-        self.builder = TrackletBuilder(self.cfg)
+        self.builder = TrackletBuilder(self.cfg, self.noise_scale)
         for frame, t, cands in self.inputs:
             for c in cands:
                 if c.cov is not None and c.cov_px is not None:
