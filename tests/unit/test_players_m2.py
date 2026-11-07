@@ -305,7 +305,7 @@ def test_no_net_crossing_link_without_a_break_and_a_close_match() -> None:
     tls, prm = _run_builder(tracks, n, apps=apps)
     idents = link_identities(tls, prm)
     far_id = [idn for idn in idents if idn.tracklets[0].xy[0][1] > NET_Y_M][0]
-    assert len(far_id.tracklets) == 1  # gap 2 s < link_side_change_gap_s: never crosses the net
+    assert len(far_id.tracklets) == 1  # 2 s is too short to walk round the post (8 m): never crosses the net
 
 
 def test_long_continuation_preempts_a_short_fragment() -> None:

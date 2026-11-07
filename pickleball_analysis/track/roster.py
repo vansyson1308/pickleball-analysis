@@ -6,7 +6,8 @@ start together). Identity follows the person, not the court half. Rules:
   margins, best window) link (bystanders by the posts or behind a baseline look alike);
 - after a gap >= `link_long_gap_s` appearance is required on both sides; without it a same-side link is kept but
   reported (`Identity.warnings` -> metrics.json `tracking.warnings`, "identity not verified");
-- crossing the net between tracklets (ends change only between games) needs a long gap and a close appearance match;
+- crossing the net between tracklets (ends change only between games) needs a gap long enough to walk round a post
+  (>= `link_side_change_gap_s`) and a close appearance match, or a handover between overlapping tracklets;
 - a long tracklet blocked by a short fragment just linked to an identity preempts it (the fragment is unlinked and
   any tail it trimmed is restored).
 New identities are created by evidence of play, not first come: a tracklet must rank among the free slots of its side
@@ -171,6 +172,7 @@ class LinkParams:
     max_cost: float
     short_gap_s: float
     long_gap_s: float
+    side_change_gap_s: float
     app_max: float
     app_soft_max: float
     app_weight: float
@@ -230,6 +232,7 @@ class LinkParams:
             max_cost=float(pc.link_max_cost),
             short_gap_s=float(pc.link_short_gap_s),
             long_gap_s=float(pc.link_long_gap_s),
+            side_change_gap_s=float(pc.link_side_change_gap_s),
             app_max=float(pc.link_app_max),
             app_soft_max=float(pc.link_app_soft_max),
             app_weight=float(pc.link_app_weight),
@@ -464,9 +467,15 @@ def link_cost(ident: Identity, tr: Tracklet, prm: LinkParams, inside: float) -> 
     if (
         not same_side
         and not _handover(ident.last, tr, prm)
-        and (not long_gap or app is None or tr.app_n < prm.gallery_min)
+        and (
+            gap < max(prm.side_change_gap_s, _round_post_m(ref[2], tr.xy[best_k], prm) / prm.walk_speed)
+            or app is None
+            or tr.app_n < prm.gallery_min
+        )
     ):
-        return BIG  # ends change only between games: across the net only after a break with appearance evidence
+        # ends change only between games: across the net only after a gap long enough to walk round the nearer post
+        # (at least `link_side_change_gap_s`) and with clear appearance evidence (`link_side_change_app_max`)
+        return BIG
     if app is not None:
         soft = same_side and not long_gap and inside >= prm.create_inside_frac and tr.duration >= prm.create_min_s
         limit = prm.side_change_app_max if not same_side else (prm.app_soft_max if soft else prm.app_max)
@@ -500,6 +509,16 @@ def _overlap_agreement(last: Tracklet, tr: Tracklet, prm: LinkParams) -> tuple[i
         d = float(np.hypot(*(np.asarray(tr.xy[i]) - np.asarray(last.xy[j]))))
         ok += d <= prm.gate_noise + prm.sigma_k * float(np.sqrt(np.trace(tr.cov[i]) + np.trace(last.cov[j])))
     return n, ok >= prm.duplicate_q * max(len(last) - k0, 1)
+
+
+def _round_post_m(a, b, prm: LinkParams) -> float:
+    """Shortest walk from `a` to `b` on the other side of the net round a post (posts `play_area_side_m` outside the
+    sidelines)."""
+    best = np.inf
+    for px in (-prm.play_side_m, COURT_WIDTH_M + prm.play_side_m):
+        post = np.array([px, NET_Y_M])
+        best = min(best, float(np.hypot(*(np.asarray(a) - post)) + np.hypot(*(np.asarray(b) - post))))
+    return best
 
 
 def _handover(last: Tracklet, tr: Tracklet, prm: LinkParams) -> bool:

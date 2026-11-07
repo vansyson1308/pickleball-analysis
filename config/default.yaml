@@ -174,7 +174,8 @@ players:
                                 # but reported in metrics.json tracking.warnings ("identity not verified")
   link_app_max: 0.35            # Hellinger distance above which appearances are different people
   link_app_soft_max: 0.5        # short-gap same-side link of a long player-like tracklet: limit relaxed to this
-  link_side_change_app_max: 0.25  # a link across the net (only after link_long_gap_s) needs this close a match ...
+  link_side_change_gap_s: 2.0   # a link across the net needs at least this gap (a walk round the post) ...
+  link_side_change_app_max: 0.25  # ... and this close an appearance match ...
   gallery_min_samples: 10         # ... from at least this many descriptors; also the size of a gallery entry
   gallery_max_entries: 20         # identity gallery = overall mean + the means of its most recent N tracklets
   link_short_penalty: 0.5       # batch assignment: tracklets shorter than create_min_s pay this (fragments)
