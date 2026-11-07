@@ -6,7 +6,7 @@ Current milestone: **M2 — Players (doubles)**
 |---|---|---|
 | M0 Foundation | done (merged 2026-11-07) | **PASS** AC-0.1–0.7 |
 | M1 Calibration | done (merged 2026-11-07) | **PASS** AC-1.1–1.5 (AC-1.4 interim on own1); F-M1-1/2 fixed |
-| M2 Players | **redesign Phase B returned** (m2-redesign @ 9cbc20c): open F-M2-35..44 + G1–G3, process rule P1 | AC-2.2 PASS, AC-2.3 PASS, AC-2.4 PASS (coverage 95.1 %; identity 197/197 in round 3); **AC-2.1 FAIL** (robustness round 6) |
+| M2 Players | **redesign round 7 returned** (m2-redesign @ 085e0d1): open F-M2-45..49 (+ still-open items listed), process rules P1–P3 | AC-2.2 PASS, AC-2.3 PASS, AC-2.4 PASS (coverage 95.1 %; identity 197/197 in round 3); **AC-2.1 FAIL** (robustness round 6) |
 | M3 Ball / 3-D / events | todo | — |
 | M4 Rallies / shots / rules / score | ScoreEngine merged early (82/82 test_score) | — |
 | M5 Metrics | todo | — |
@@ -17,7 +17,131 @@ Current milestone: **M2 — Players (doubles)**
 D-OWN interim footage received 2026-11-07 (see `qc/fixtures/own/MANIFEST.md`): own1 = 6 m 20 s fixed phone camera 1.48 m high. Court model fails on it → manual point calibration added to M1 (AC-1.4 interim, AC-1.5). Proper footage (camera ≥ 2.5 m, 1080p) to follow later; [OWN] results on own1 are interim.
 
 ## Open QC findings (builder: fix these first)
-**2026-11-07 — Phase B review (m2-redesign @ 9cbc20c): RETURN. Fix F-M2-35..40 and G1–G3 at the layer named, with the method given; follow the process rule P1 first.**
+**2026-11-07 — Round 7 review (m2-redesign @ 085e0d1): RETURN. Fix F-M2-45..49 with the method given. Process rules P2 and P3 apply from the first commit.**
+
+QC reproduced the builder's numbers:
+- pytest: 436 passed, 157 skipped, 4 failed (the same 4); ruff is clean.
+- crossings@8: IDF1 0.822, 3 switches. end_change_match@8: IDF1 0.682, 14 switches, and **maxside = 3 (AC-2.3 broken at 8 px)**.
+- own1_a: 7 ids; all 4 present in 0.663 of rally frames.
+- QC held-out battery: 65/69 pass (Phase B: 62/69).
+
+What is right and stays:
+- the four Phase-B mechanisms are gone;
+- positions are final in L1;
+- the joint L3 solve and per-session appearance calibration;
+- loose detections are not L2 nodes;
+- P1 attribution and the sweep layer table;
+- 2 px is perfect (crossings 1.000, end_change 0.998, singles 1.000).
+
+**Root cause of "fixed one place, broke another" (this round):** the deleted mechanisms were replaced by terms that are not proper evidence. Information they carried was lost without anyone measuring the loss:
+- (1) The motion cost is not a likelihood.
+- (2) The net-side prior vanishes after 5 s.
+- (3) Appearance is compared against a chain mean that absorbs every wrong link.
+- (4) Cut boxes lost their descriptors. QC's own F-M2-38 wording ("no descriptors from border-cut boxes") was too absolute; this is corrected below.
+- (5) L4 gives every unlinked fragment a new id.
+
+8 px and own1 were measured only at the end, and the sweep at an intermediate commit, so nothing showed the losses while they were made. P2 and P3 close both gaps.
+
+- **P2 (evidence terms).** Every cost or score term is a calibrated log-likelihood ratio against an explicit alternative. Bounds (max speed, max acceleration) live only in hard constraints, never as the scale of a cost. Each term gets a unit test on labelled simulator pairs at 2 px and 8 px, with short (< 1 s) and long (5–60 s) gaps:
+  - (i) the true continuation is cheaper than every alternative in ≥ 99 % of cases;
+  - (ii) calibration: per LR bin, the empirical same-person fraction is within ±0.1 of LR/(1+LR).
+- **P3 (ratchet).** Before every commit that touches `pickleball_analysis/track/`, run `python qc/probes/m2/panel.py --own runs/own1_a runs/own1_b` (QC-owned, on main). Paste its `PANEL` line into the commit message body. A commit that makes any panel number worse is not kept: fix it or revert it before the next change. The final sweep runs on the hand-back commit.
+
+- **F-M2-45 (blocker, L2 motion likelihood).**
+  - Evidence: crossings@8 wrong links at 42.9 s and 64.1 s.
+    - A 21.6 s gap gets meet = 0.07–0.28, while the true 0.53 s continuation gets 2.0–3.1 and loses.
+    - end_change@8 shows the same pattern: wrong 0.00–0.07, right 0.5–1.3.
+    - own1: a near player at Y −1.2 m is linked to a far player at Y 10 m across a 2.8 s gap, cost −0.42.
+  - Cause (`persons._meet` / `edge_cost`), three errors:
+    - the cost is ½ Mahalanobis² with no ½·log det(2πS) term, so a vaguer prediction is always cheaper;
+    - q = `l2_max_accel_mps2`² = 25 m²/s³ uses a bound as a spectral density, so S grows as ~25·g³;
+    - the crossing branch is normalised by `max_speed`·g, so any reachable crossing is almost free.
+  - How to fix:
+    - Motion cost = −log[p(b | a) / p_new(b)].
+      - p(b | a) = N(Δ; 0, S) with Δ and S as now at mid-gap.
+      - S's eigenvalues are capped at A/(2π): a link is never more likely than "anywhere in the play area" (A ≈ 70 m² per side).
+      - p_new = 1/A.
+    - Estimate q per session from confirmed tracklets ≥ 2 s: choose q so that their mean NIS = 2. Fallback 2 m²/s³, in config.
+    - The crossing branch uses the same formula on the walk path round the post (Δ = walk distance − predicted travel along it).
+    - C2 keeps the bounds unchanged.
+  - QC experiment (this patch only, persons._meet replaced):
+    - crossings@8: 0.822 / 3 sw → **0.9997 / 0 sw, coverage 1.000**, identical at q = 1, 2, 4;
+    - crossings at 2 px: 1.000; end_change_match at 2 px: 0.998 (no regression);
+    - end_change@8: 0.682 / 14 → 0.759 / 10, maxside 2;
+    - own1_a: 0.663 → 0.694.
+    - Patch: `/tmp/claude-0/-home-claude/97084937-0916-5f55-b742-fbc5acdf83ca/scratchpad/r8/lr_exp.py` (readable from your worktree; not in the repo).
+  - QC also tried velocity as a separate independent LR term: switches 10 → 6, but coverage 0.995 → 0.935. Not prescribed. If velocity goes in, use the joint 4-D Gaussian with cross-covariance and keep it only if the panel improves.
+- **F-M2-46 (blocker, L2 side-of-net prior).**
+  - Evidence: own1 has no end change, yet after the F-M2-45 patch there are still 12 cross-net links (gaps 5–65 s).
+  - Cause: `l2_net_cost` is added only when g < `l2_long_gap_s`, so crossing the net is free after 5 s.
+  - How to fix: a prior −log P(person changes side between two sightings), from the context of the dead ball between them.
+    - **End-change dead ball:** ≥ 2 confirmed tracklets cross the net inside it, or every person seen on both sides before it is gone from his side during it. P(cross) = 0.5.
+    - **Otherwise:** P(cross) = 1/200 (cost ≈ 5.3), in config with its derivation.
+  - QC experiment (F-M2-45 + a flat 3.0 for cross-net links with g ≥ 5 s + F-M2-47 local appearance): own1_a 0.694 → **0.870**. The end-change context is needed so that the end_change families stay at 100 %.
+- **F-M2-47 (blocker, L2 appearance).**
+  - Evidence on own1, distances on local 40-descriptor blocks for the session:
+    - same person: median 0.32, p90 0.46;
+    - different people across the net: median 0.75, p1 0.33.
+    - On the wrong cross-net links, the chain mean gives h = 0.23–0.31 where local blocks give 0.29–0.49 (e.g. 0.233 vs 0.461, 0.274 vs 0.494).
+    - Near players have no descriptor in 18–24 % of samples (border-cut boxes).
+  - Cause: `chain_app` is a running mean over the whole path. After one wrong link it is a blend that resembles everybody. And cut boxes have no descriptor at all.
+  - How to fix:
+    - Compare b's head block with the **nearest-in-time block on the path** (the predecessor's last `l2_head_descriptors`), never the chain mean.
+    - Calibrate same / different on local blocks:
+      - same = across short unambiguous gaps (< 1 s, motion LR strong) plus within-tracklet blocks;
+      - different = concurrent tracklets ≥ 1 m apart.
+    - QC correction to F-M2-38: give a cut box a descriptor of what is visible, as **body bands placed from the head row** (head + torso, legs). Compare only bands present in both boxes, and calibrate per band set.
+    - QC tested putting whole-box descriptors back on cut boxes: no gain (0.870 → 0.851). The band descriptor is therefore not proven yet. Keep it only if the panel shows it helps.
+- **F-M2-48 (L2 loose detections).**
+  - Evidence: wrong person's samples given out — 39 at crossings@8 and 131 at end_change@8. Switching the assignment off changes IDF1 by < 0.001. The cost is wrong rows, not identity.
+  - Cause: `_give_loose` only considers persons with samples ≤ 1 s on both sides; the person in the gap is not a candidate. Nothing stops a person taking a second box in a frame where he already has one.
+  - How to fix:
+    - Per frame, an assignment between loose boxes and every person alive, predicted from his path with covariance (including persons in a gap).
+    - ≤ 1 box per person per frame; a person who already has his own box in that frame is excluded.
+    - Accept only if the best hypothesis beats the second-best and "nobody" by LR ≥ 20; otherwise drop the box.
+- **F-M2-49 (blocker, L4: one person has two ids; SPEC §5.4).**
+  - Evidence: own1 after the F-M2-45/46/47 patch has 8 ids (A1–A4, B1–B4) for 4 people, and descriptors are present on 70–85 % of their samples.
+  - SPEC §5.4 says: "A player who leaves and comes back keeps his id … one person never has two." Owner decision (07/11): a substitute gets his own id and metrics.
+  - Cause: `assign_ids` gives every person beyond the main 4 the next number. There is no re-identification of a team's fragments.
+  - How to fix: L4 assigns each player-person fragment of a team to a roster slot, with the same min-cost path-cover solver at team level.
+    - A fragment may join slot s only while s is vacant (no time overlap).
+    - Cost = −LR(appearance: fragment's head block vs the slot's nearest block, F-M2-47), + motion LR when the gap is < `l2_long_gap_s`.
+    - A **new slot (substitute)** is made only when appearance says "different" (LR < 1/20) or both slots are occupied.
+    - Without appearance on either side: join the vacant slot if the gap ≤ `l2_blind_gap_s`; otherwise new id + "possible returning player" warning (C4 unchanged).
+    - The substitution acceptance tests (`test_rotation_substitute_gets_his_own_id_and_the_player_who_returns_keeps_his` and the substitute case at line 727) must keep passing.
+
+**Answers to the builder's questions:**
+- **AC-2.3 stays as written.** It counts output rows per side by their reported y, which is what the user sees, and it already fails at 8 px (maxside 3).
+  - Delete the "beside the court at the net counts on both sides" rule (side −2). It can take a slot away from a real player on the other side.
+  - Instead, split a person's 1 s bin into side-pure sub-bins at the frame where his reported y crosses the net. Each output row inherits its sub-bin's side, so the cap in the joint solve and the test use the same definition.
+- **Cut-box p90.** Single-frame p90 ≤ 0.4 m is not physically reachable on the low camera.
+  - The head ray of a 1.48 m camera is almost parallel to the ground, so the height prior carries almost no depth information. The width prior alone gives ~14 % relative depth error (0.10 / 0.7), about 0.45–0.55 m p90 at 3–4 m.
+  - New criteria for `test_cut_feet`:
+    - every camera: |bias| ≤ 0.15 m, and the reported σ is calibrated (85–95 % of |err| ≤ 1.645 σ);
+    - standard and high cameras: single-frame p90 ≤ 0.4 m;
+    - low camera: tracked rows p90 ≤ 0.4 m.
+  - Do not narrow the width prior to make it pass.
+
+**Still open after the fixes (attribute with P1 once F-M2-45..49 are in):**
+- I5 `handover-14`;
+- the low-camera "A1 still at baseline" probe (1440/1800 rows);
+- the 20 sweep failures. For the 10 "L4" ones, add the `plan_segments` row-drop check you proposed.
+- held-out: END −1.8/−0.5 seed 9 (nL 0 %); COACH leave 450 / 600 (worst id purity 82 % / 76 %); SAMELANE −1.75 seed 42 (= the failing Round-7 test).
+
+**Acceptance for the next hand-back:**
+- full pytest and ruff pass;
+- panel on the hand-back commit:
+  - 2 px: all IDF1 ≥ 0.998, 0 switches;
+  - crossings@8: IDF1 ≥ 0.99, 0 switches;
+  - end_change@8: ≤ 4 switches and IDF1 ≥ 0.891;
+  - maxside ≤ 2 everywhere;
+  - own1_a and own1_b: 4 ids each, all-4 coverage ≥ 0.942 / 0.972;
+- sweep (≥ 40 per family) at 100 % of decidable scenes, with the layer table, on the final commit;
+- low-camera probe 1800/1800 rows; probe_scaling ≤ 60 s;
+- the P2 unit tests for every evidence term;
+- the panel line of every commit in its message.
+
+(History) **2026-11-07 — Phase B review (m2-redesign @ 9cbc20c): RETURN. Fix F-M2-35..40 and G1–G3 at the layer named, with the method given; follow the process rule P1 first.**
 What is right and stays:
 - the L1–L4 split, the global path cover, hard C1/C2, per-person emission + Viterbi, ids by playing time, `tracking.invariants`;
 - the roster is deleted, there are 25 keys, the identity step takes 8.8 s at 108k frames;
@@ -180,6 +304,19 @@ None of the failures is the "rule tuned to one geometry" kind. Each has one caus
 - Closed in round 2: F-M2-1 (3-D camera path), F-M2-2 (original geometry), F-M2-3, F-M2-4, F-M2-5, F-M2-6, F-M2-7. F-M2-8 info.
 
 ## QC log
+### 2026-11-07 QC — M2 round 7 (m2-redesign @ 085e0d1): RETURN
+- QC-owned files unchanged vs main; ruff clean; pytest 436 passed / 157 skipped / 4 failed (same 4 as the builder).
+- Panel (`qc/probes/m2/panel.py`, new): crossings@8 0.8219 / 3 sw; end_change_match@8 0.6816 / 14 sw, maxside 3; own1_a 7 ids, all-4 0.663.
+- Held-out battery (r6 A/B, r5 SL/LATE/HID/DRK/ALL4, r4 A): 65/69 OK (Phase B 62/69). FAIL: END −1.8/−0.5 s9, COACH leave 450/600 (purity 82/76 %), SAMELANE −1.75 s42.
+- Layer attribution (QC scripts in the scratchpad r8/):
+  - crossings@8 L1 is pure (0 impure tracklets); the wrong links are L2 long-gap links chosen over 0.53 s continuations.
+  - own1: 12 cross-net L2 links; chain-mean vs local appearance measured.
+- QC experiments:
+  - LR motion cost: crossings@8 0.9997 / 0 sw; end_change@8 0.759 / 10; own1_a 0.694.
+  - + side prior + local appearance: own1_a 0.870 (8 ids → F-M2-49).
+  - Whole-box descriptors on cut boxes: 0.851. Velocity as an independent term: 6 sw but coverage 0.935.
+  - Loose attachment off: IDF1 unchanged.
+
 - 2026-11-07 QC — **Phase B review of m2-redesign @ 9cbc20c: RETURN.**
   - No QC-owned files touched. ruff clean; full pytest 413 passed / 157 skipped (container, 14 min).
   - Measured:
