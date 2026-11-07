@@ -163,6 +163,7 @@ players:
   select_bin_s: 1.0             # final roster selection: identities on one side in the same bin of this length crowd
   # linking
   link_walk_speed_mps: 2.5      # expected displacement per second of gap (normalises the motion cost)
+  link_max_accel_mps2: 5.0      # through a gap a person moves at most as fast as before/after it + this x gap
   link_sigma_k: 2.0             # motion cost normaliser: + this many foot-point sigmas
   link_extrapolate_s: 0.3       # the identity's last velocity is extrapolated at most this long
   link_max_cost: 2.0            # accept a tracklet -> identity link below this cost

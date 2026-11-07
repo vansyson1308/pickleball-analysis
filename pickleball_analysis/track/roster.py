@@ -162,6 +162,7 @@ class Identity:
 @dataclass
 class LinkParams:
     max_speed: float
+    max_accel: float
     gate_noise: float
     gate_k: float
     sigma_k: float
@@ -219,6 +220,7 @@ class LinkParams:
         per_side = int(pc.per_side_singles if mode == "singles" else pc.per_side_doubles)
         return cls(
             max_speed=float(pc.max_speed_mps),
+            max_accel=float(pc.link_max_accel_mps2),
             gate_noise=float(pc.gate_noise_m),
             gate_k=float(pc.gate_sigma_k),
             sigma_k=float(pc.link_sigma_k),
@@ -380,24 +382,49 @@ def _reference(ident: Identity, tr: Tracklet, prm: LinkParams):
     return k, last.times[k], xy, state
 
 
+def _speed(tr: Tracklet, k: int, prm: LinkParams, before: bool) -> float:
+    """Mean speed over `link_probe_s` ending (before=True) or starting at sample k (displacement / time)."""
+    t0 = tr.times[k]
+    if before:
+        j = int(np.searchsorted(tr.times, t0 - prm.probe_s, side="left"))
+        a, b = j, k
+    else:
+        j = int(np.searchsorted(tr.times, t0 + prm.probe_s, side="right")) - 1
+        a, b = k, j
+    if b <= a or tr.times[b] - tr.times[a] <= 0:
+        return 0.0
+    return float(np.hypot(*(np.asarray(tr.xy[b]) - np.asarray(tr.xy[a])))) / (tr.times[b] - tr.times[a])
+
+
 def _motion_cost(ident: Identity, tr: Tracklet, prm: LinkParams, ref) -> tuple[float, int]:
-    """Best normalised distance over the tracklet's first `link_probe_s` (one bad foot point at a tracklet start
+    """Best normalised distance over the tracklet's first `link_probe_s` (at least half of those samples must be
+    reachable at the speed the person had before/after the gap + `link_max_accel_mps2`: one bad foot point at a start
     does not break a link) and the index of that sample; BIG if physically unreachable."""
     k_ref, end_t, end_xy, end_s = ref
     sig_last = ident.last.sigma(k_ref)
+    # how fast the person can have moved through the gap: as fast as he moved before or after it, plus what he can
+    # gain by accelerating (`link_max_accel_mps2`), never more than `max_speed_mps` (someone who walks off and someone
+    # who walks on 2.5 m away are not one person sprinting through a 0.5 s gap)
+    v0 = max(_speed(ident.last, k_ref, prm, before=True), _speed(tr, 0, prm, before=False))
     best, best_k = BIG, 0
+    n = reachable = 0
     for k in range(len(tr)):
         if k and tr.times[k] - tr.start_t > prm.probe_s:
             break
+        n += 1
         gap = max(tr.times[k] - end_t, 1e-3)
         z = np.asarray(tr.xy[k])
         sig = max(tr.sigma(k), sig_last)
-        if float(np.hypot(*(z - end_xy))) > prm.max_speed * gap + prm.gate_noise + prm.gate_k * sig:
+        reach = min(v0 * gap + 0.5 * prm.max_accel * gap * gap, prm.max_speed * gap)
+        if float(np.hypot(*(z - end_xy))) > reach + prm.gate_noise + prm.gate_k * sig:
             continue
+        reachable += 1
         p_hat = end_s[:2] + end_s[2:] * min(gap, prm.extrapolate_s)
         c = float(np.hypot(*(z - p_hat))) / (prm.gate_noise + prm.sigma_k * sig + prm.walk_speed * gap)
         if c < best:
             best, best_k = c, k
+    if 2 * reachable < n:  # one bad foot point may be skipped, the tracklet's actual start may not
+        return BIG, 0
     return best, best_k
 
 
@@ -406,6 +433,8 @@ def link_cost(ident: Identity, tr: Tracklet, prm: LinkParams, inside: float) -> 
     ref = _reference(ident, tr, prm)
     if ref is None:
         return BIG
+    if not _overlap_agreement(ident.last, tr, prm)[1]:
+        return BIG  # it overlaps the identity's tail somewhere else: two people in view at once, not a continuation
     best, best_k = _motion_cost(ident, tr, prm, ref)
     if best >= BIG:
         return BIG
@@ -435,28 +464,34 @@ def link_cost(ident: Identity, tr: Tracklet, prm: LinkParams, inside: float) -> 
     return cost if cost <= prm.max_cost else BIG
 
 
-def _handover(last: Tracklet, tr: Tracklet, prm: LinkParams) -> bool:
-    """`tr` takes over from `last` while both follow the same person: it starts before `last` ends and, on the
-    common stretch (>= 2 samples of `last`), its nearest-in-time samples (within `link_probe_s`) lie within the
-    tracklets' own noise (`gate_noise_m` + `link_sigma_k` x combined sigma) on >= `duplicate_quantile` of them. A
-    walk round the post split between two tracklets at the net crosses it this way; someone who appears after the
-    player was lost never does."""
+def _overlap_agreement(last: Tracklet, tr: Tracklet, prm: LinkParams) -> tuple[int, bool]:
+    """(n, agree): on the stretch where `tr` overlaps `last` (samples of `last` from `tr`'s start on), how many samples
+    of `last` were compared (a sample of `tr` within `link_probe_s`) and whether they lie within the tracklets' own
+    noise (`gate_noise_m` + `link_sigma_k` x combined sigma) on >= `duplicate_quantile` of them, i.e. both followed
+    one person. (0, True) when they do not overlap."""
     if not tr.start_t < last.end_t:
-        return False
+        return 0, True
     k0 = int(np.searchsorted(last.times, tr.start_t, side="left"))
-    if len(last) - k0 < 2:
-        return False
     tb = np.asarray(tr.times)
-    ok = 0
+    ok = n = 0
     for j in range(k0, len(last)):
         i = int(np.clip(np.searchsorted(tb, last.times[j]), 1, len(tb) - 1)) if len(tb) > 1 else 0
         if len(tb) > 1 and abs(tb[i - 1] - last.times[j]) < abs(tb[i] - last.times[j]):
             i -= 1
         if abs(tb[i] - last.times[j]) > prm.probe_s:
             continue
+        n += 1
         d = float(np.hypot(*(np.asarray(tr.xy[i]) - np.asarray(last.xy[j]))))
         ok += d <= prm.gate_noise + prm.sigma_k * float(np.sqrt(np.trace(tr.cov[i]) + np.trace(last.cov[j])))
-    return ok >= prm.duplicate_q * (len(last) - k0)
+    return n, ok >= prm.duplicate_q * max(len(last) - k0, 1)
+
+
+def _handover(last: Tracklet, tr: Tracklet, prm: LinkParams) -> bool:
+    """`tr` takes over from `last` while both follow the same person (`_overlap_agreement` on >= 2 samples). A walk
+    round the post split between two tracklets at the net crosses it this way; someone who appears after the player
+    was lost never does."""
+    n, agree = _overlap_agreement(last, tr, prm)
+    return tr.start_t < last.end_t and n >= 2 and agree
 
 
 def unverified(ident: Identity, tr: Tracklet, prm: LinkParams) -> bool:
