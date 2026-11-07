@@ -29,6 +29,17 @@ def player_distance_m(track: pd.DataFrame, max_speed_mps: float, max_gap_frames:
     return float(step[ok].sum())
 
 
+def _teams(match: MatchData) -> dict[str, list[str]]:
+    """Team rosters: the configured ids plus every substitute id (A3, B3, ...) present in the players table."""
+    teams = {k: list(v) for k, v in match.meta.teams().items()}
+    players = match.players
+    if players is not None and len(players):
+        for pid in sorted(set(players["player_id"].astype(str)), key=lambda p: (p[0], int(p[1:]))):
+            if pid[0] in teams and pid not in teams[pid[0]]:
+                teams[pid[0]].append(pid)
+    return teams
+
+
 def _meta_block(match: MatchData) -> dict[str, Any]:
     info = match.info
     return {
@@ -36,7 +47,7 @@ def _meta_block(match: MatchData) -> dict[str, Any]:
         "fps": info.get("fps"),
         "duration_s": info.get("duration_s"),
         "mode": match.meta.mode,
-        "teams": match.meta.teams(),
+        "teams": _teams(match),
         "team_names": match.meta.team_names,
         "first_server_team": match.meta.first_server_team,
         "scoring": match.meta.scoring,
@@ -47,7 +58,7 @@ def _meta_block(match: MatchData) -> dict[str, Any]:
 
 def compute_metrics(match: MatchData, config: Config | None = None) -> dict[str, Any]:
     cfg = ensure_config(config)
-    out = empty_metrics(_meta_block(match), match.meta.teams())
+    out = empty_metrics(_meta_block(match), _teams(match))
     calib = match.info.get("calibration")
     if isinstance(calib, dict):
         out["calibration"].update(calib)

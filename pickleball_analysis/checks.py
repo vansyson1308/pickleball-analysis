@@ -129,13 +129,13 @@ def check_players_per_side(players: pd.DataFrame | None, limit: int) -> CheckRes
     df = players.assign(side=np.where(pd.to_numeric(players["y"], errors="coerce") < NET_Y_M, "near", "far"))
     per = df.groupby(["frame", "side"])["player_id"].nunique()
     vmax = int(per.max()) if len(per) else 0
-    ids = df.groupby("team")["player_id"].nunique()
+    ids = df.groupby(["frame", "team"])["player_id"].nunique()  # substitutes: ids per team per frame (SPEC §5.4)
     ids_max = int(ids.max()) if len(ids) else 0
     ok = vmax <= limit and ids_max <= limit
     return CheckResult(
         "players_per_side",
         ok,
-        f"max {vmax} players on one side in a frame, max {ids_max} ids per team (limit {limit})",
+        f"max {vmax} players on one side in a frame, max {ids_max} ids per team in a frame (limit {limit})",
         vmax,
     )
 
