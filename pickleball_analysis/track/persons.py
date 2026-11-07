@@ -200,13 +200,18 @@ def _meet(a: Node, b: Node, g: float, prm: L2Params, walk: float | None = None) 
     return -m.temp(g) * float(lr)
 
 
-def _meet_parts(a: Node, b: Node, g: float, prm: L2Params, walk, cont_q: float, move_sv: float) -> tuple[float, float]:
-    """(continue, new move) log-LRs against a new person (`_meet`)."""
+def _meet_parts(
+    a: Node, b: Node, g: float, prm: L2Params, walk, cont_q: float, move_sv: float, end_sigma: float | None = None
+) -> tuple[float, float]:
+    """(continue, new move) log-LRs against a new person (`_meet`); a's end and b's start positions each carry the
+    extra error `end_sigma` (`l2_end_pos_sigma_m`)."""
     m = prm.motion
+    e2 = 2.0 * (m.end_sigma if end_sigma is None else end_sigma) ** 2 * np.eye(2)
     cap = prm.area / (2 * np.pi)
     sa, pa = kf.predict(a.end[0], a.end[1], g / 2, cont_q)
     sb, pb = predict_back(b.start[0], b.start[1], g / 2, cont_q)
     s4 = pa + pb
+    s4[:2, :2] += e2
     spp, v = _capped(s4[:2, :2], cap)
     if walk is None:
         d = sa[:2] - sb[:2]
@@ -216,7 +221,7 @@ def _meet_parts(a: Node, b: Node, g: float, prm: L2Params, walk, cont_q: float, 
     log_c = -_nll(d, spp) + float(np.log(prm.area))
     if walk is None:
         log_c -= _velocity_cost(sa - sb, s4, sb[2:], pb[2:, 2:], m.sv)
-    sn, vn = _capped(a.end[1][:2, :2] + b.start[1][:2, :2] + (move_sv * g) ** 2 * np.eye(2), cap)
+    sn, vn = _capped(a.end[1][:2, :2] + b.start[1][:2, :2] + e2 + (move_sv * g) ** 2 * np.eye(2), cap)
     dn = b.p0 - a.p1 if walk is None else vn[:, -1] * walk
     log_n = -_nll(dn, sn) + float(np.log(prm.area))
     return log_c, log_n
@@ -386,7 +391,15 @@ def fit_gap_motion(nodes: list[Node], prm: L2Params, model: AppModel | None, unt
     lc = {q: np.array([_meet_parts(a, b, gg, prm, None, q, gs[0])[0] for a, b, gg, _ in pairs]) for q in gq}
     ln = {sv: np.array([_meet_parts(a, b, gg, prm, None, gq[0], sv)[1] for a, b, gg, _ in pairs]) for sv in gs}
     q, sv, mt = fit_mixture_pairs(lc, ln, g, 0.25 * 2.0 ** np.arange(0, 10.01, 0.25))
-    m = replace(m, cont_q=float(q), move_sv=float(sv), move_t=float(mt), temps=(1.0, 1.0, 1.0))
+    best = (-np.inf, m.end_sigma)  # then the end / start position error, the mixture held
+    for es in (0.0, 0.05, 0.1, 0.2, 0.35, 0.5, 0.75):
+        parts = [_meet_parts(a, b, gg, prm, None, q, sv, es) for a, b, gg, _ in pairs]
+        pi = -np.expm1(-g / mt)
+        ll = float(np.sum(np.logaddexp(np.log1p(-pi) + [x[0] for x in parts], np.log(pi) + [x[1] for x in parts])))
+        best = max(best, (ll, es))
+    m = replace(
+        m, cont_q=float(q), move_sv=float(sv), move_t=float(mt), end_sigma=float(best[1]), temps=(1.0, 1.0, 1.0)
+    )
     p2 = replace(prm, motion=m)
     d: dict[int, list[float]] = {0: [], 1: [], 2: []}
     for a, b, gg, neg in pairs:

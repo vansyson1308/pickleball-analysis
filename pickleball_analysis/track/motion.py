@@ -38,6 +38,7 @@ class MotionModel:
     iters: int  # IRLS passes
     speed_sigma: float  # initial velocity sigma of a fit
     temps: tuple[float, float, float] = (1.0, 1.0, 1.0)  # motion log-LR temperature per gap class (short/mid/long)
+    end_sigma: float = 0.0  # m: extra position error of a tracklet's end / start state (box jumps), per end
     class_edges: tuple[float, float] = (1.0, 5.0)  # s: short < 1 <= mid < 5 <= long
 
     def pi(self, g: float) -> float:
@@ -123,6 +124,7 @@ class MotionConfig:
     sv0: float  # fallbacks
     move_sv0: float
     move_t0: float
+    end_sigma0: float
     nu: float
     iters: int
     speed_sigma: float
@@ -145,6 +147,7 @@ class MotionConfig:
             float(pc.l2_sigma_v_fallback_mps),
             float(pc.l2_move_sigma_v_fallback_mps),
             float(pc.l2_move_t_fallback_s),
+            float(pc.l2_end_pos_sigma_m),
             float(pc.l2_robust_nu),
             int(pc.l2_robust_iters),
             float(pc.init_speed_sigma_mps),
@@ -161,7 +164,18 @@ class MotionConfig:
 
     def fallback(self, cont_q: float | None = None) -> MotionModel:
         q = self.cont_q0 if cont_q is None else cont_q
-        return MotionModel(self.fit_q, q, self.sv0, self.move_sv0, self.move_t0, self.nu, self.iters, self.speed_sigma)
+        return MotionModel(
+            self.fit_q,
+            q,
+            self.sv0,
+            self.move_sv0,
+            self.move_t0,
+            self.nu,
+            self.iters,
+            self.speed_sigma,
+            class_edges=self.class_edges,
+            end_sigma=self.end_sigma0,
+        )
 
 
 def estimate_motion(trs, mc: MotionConfig, until_t: float) -> MotionModel:

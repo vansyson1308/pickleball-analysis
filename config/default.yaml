@@ -140,14 +140,21 @@ players:
   appearance_weight: 8.0        # tracklet cost: + weight * Hellinger distance (chi2 units)
   # L2 persons: global min-cost path cover (hard constraints C1-C4)
   l2_max_accel_mps2: 5.0        # C2 reach: min(v g + a g^2 / 2, max_speed g) + noise
-  l2_q_fallback: 8.0            # fallback gap process noise (m^2/s^3) of "continue" (round 12: with move_t 8 s and
-                                # population sv this ordered >= 7752fa6 in every P2 class)
+  # S2 fallbacks (used when the first window has < l2_motion_min_pairs unambiguous cross-gap pairs); derivations:
+  l2_q_fallback: 8.0            # continue gap noise. Data: P2 edges of ec@8 / crossings@8 / ec. Method: grid {2, 8} x
+                                # move_t {2, 8} (round 12). Value: 8 = best short-gap motion ordering (0.887/0.962/0.981)
   # S2 (track/motion.py): two-regime gap motion (continue / new move), estimated per session (first window)
   l2_sigma_v_fallback_mps: 1.2  # population velocity sigma per axis (velocity of "a new person") ...
   l2_vel_lags_s: [0.4, 2.0]     # ... fitted to the velocity autocovariance over these lags
   l2_vel_diff_s: 0.3            # velocities as position differences over this span
-  l2_move_sigma_v_fallback_mps: 1.2  # new-move velocity sigma per axis (fallback = the sv fallback: population speed)
-  l2_move_t_fallback_s: 8.0     # pi(g) = 1 - exp(-g / move_t): new move within a gap (fallback, round 12 as above)
+  l2_move_sigma_v_fallback_mps: 1.2  # new-move velocity sigma. Data: round-12 fixed-meaning mixture. Method: the
+                                # population sigma_v fallback (a new move is at population speed). Value: 1.2 m/s
+  l2_move_t_fallback_s: 8.0     # pi(g) = 1 - exp(-g / move_t). Data / method as l2_q_fallback. Value: 8 s (move_t 2 s
+                                # lowered ec@8 short ordering 0.887 -> 0.825)
+  l2_end_pos_sigma_m: 0.35      # end / start position error per tracklet end (was gate_noise_m in S). Data: own1_a /
+                                # own1_b / ec@8 panel (round 13). Method: the 7752fa6 value, one factor reverted. Value:
+                                # 0.35 m (own1_a 7 -> 4 ids); fitted on S2 pairs when the session has >= the minimum
+  # S2 temperature fallback is 1 (no rescaling): with < l2_motion_min_pairs pairs the per-class fit is not identified
   l2_motion_max_tracklets: 20   # longest first-window tracklets used for sv
   l2_motion_min_samples: 100    # velocity samples needed to estimate sv
   l2_motion_min_pairs: 8        # unambiguous first-window cross-gap pairs needed to fit the gap mixture / a temperature
