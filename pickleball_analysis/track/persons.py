@@ -326,7 +326,7 @@ def calibrate_appearance(tracklets: list[Tracklet], prm: L2Params) -> AppModel |
         ]
         for i in range(len(bl)):
             for j in range(i + 1, len(bl)):
-                if bl[j][0] - bl[i][0] >= 10.0:
+                if j == i + 1 or bl[j][0] - bl[i][0] >= 10.0:  # adjacent blocks (local) and >= 10 s apart
                     same.append(hellinger(bl[i][1], bl[j][1]))
         if bl:
             blocks.append((tr, bl))
@@ -420,7 +420,7 @@ def associate(tracklets: list[Tracklet], prm: L2Params, loose: list[Tracklet] = 
             opts = []
             for a in cand[ok]:
                 a = int(a)
-                app = chain_app[a] if a in root else _own_app(nodes[a])
+                app = chain_app[a] if a in root else _tail(nodes[a], prm)
                 res = edge_cost(nodes[a], nb, app, prm, model, ctx)
                 if res is not None and res[0] < prm.reward:
                     opts.append((res[0], a, res[1], res[2]))
@@ -437,10 +437,11 @@ def associate(tracklets: list[Tracklet], prm: L2Params, loose: list[Tracklet] = 
                 has_succ[a] = True
                 warn[b] = info[(a, b)][0]
                 root[b] = root.setdefault(a, a)
-                chain_app[b] = _merge_app(chain_app.get(a, _own_app(nodes[a])), _own_app(nodes[b]))
+                own = _tail(nodes[b], prm)  # nearest-in-time block on the path (F-M2-47), never a chain mean
+                chain_app[b] = own if own[1] >= prm.app_min_n else chain_app.get(a, _tail(nodes[a], prm))
             else:
                 root[b] = b
-                chain_app[b] = _own_app(nodes[b])
+                chain_app[b] = _tail(nodes[b], prm)
     persons = _persons(nodes, pred, root, warn, unresolved)
     _give_loose(persons, list(loose), prm)
     return persons
@@ -485,7 +486,7 @@ def _path_conflicts(links, nodes, pred, chain_app, root, prm, info, model) -> li
             continue
         chain, k, back = [(a, b)], a, None
         while k is not None:
-            own = _own_app(nodes[k])
+            own = _tail(nodes[k], prm)
             if own[1] >= prm.app_min_n:
                 back = own
                 break
@@ -512,6 +513,12 @@ def _path_conflicts(links, nodes, pred, chain_app, root, prm, info, model) -> li
         elif back is not None and ahead is not None and hellinger(back[0], ahead) > reject:
             out.append(chain)
     return out
+
+
+def _tail(n: Node, prm: L2Params) -> tuple[np.ndarray | None, int]:
+    """Mean of a node's last `l2_head_descriptors` descriptors (the block nearest in time to its successor)."""
+    apps = [a for a in n.tr.apps if a is not None][-prm.head_n :]
+    return (np.mean(apps, axis=0), len(apps)) if apps else (None, 0)
 
 
 def _own_app(n: Node) -> tuple[np.ndarray | None, int]:
