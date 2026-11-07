@@ -6,7 +6,7 @@ Current milestone: **M2 — Players (doubles)**
 |---|---|---|
 | M0 Foundation | done (merged 2026-11-07) | **PASS** AC-0.1–0.7 |
 | M1 Calibration | done (merged 2026-11-07) | **PASS** AC-1.1–1.5 (AC-1.4 interim on own1); F-M1-1/2 fixed |
-| M2 Players | **redesign round 11 returned** (m2-redesign @ d2d6af0): S2 gate = P2 only (coverage gate withdrawn), model = two-regime mixture; S2→S6 without intermediate QC rounds |
+| M2 Players | **redesign round 12 returned** (m2-redesign @ 8a87b95): S2 = fixed-meaning mixture fitted on unambiguous cross-gap pairs + per-class temperature; gate = ordering; S2→S6 in one go to acceptance |
 | M3 Ball / 3-D / events | todo | — |
 | M4 Rallies / shots / rules / score | ScoreEngine merged early (82/82 test_score) | — |
 | M5 Metrics | todo | — |
@@ -17,6 +17,27 @@ Current milestone: **M2 — Players (doubles)**
 D-OWN interim footage received 2026-11-07 (see `qc/fixtures/own/MANIFEST.md`): own1 = 6 m 20 s fixed phone camera 1.48 m high. Court model fails on it → manual point calibration added to M1 (AC-1.4 interim, AC-1.5). Proper footage (camera ≥ 2.5 m, 1080p) to follow later; [OWN] results on own1 are interim.
 
 ## Open QC findings (builder: fix these first)
+**2026-11-08 — Round 12 answer (m2-redesign @ 8a87b95 = 7752fa6 code; S2 attempt m2-s2-wip @ ba3188a): RETURN. Answer: (b) plus (c). After this, do not stop at S2 again.**
+
+- **QC checked:** QC-owned files are unchanged, and m2-redesign's code still equals 7752fa6.
+- **Why the free ML collapses.** Within-tracklet horizons are the wrong sample for gap behaviour.
+  - A gap exists because detection was lost: an occlusion, a crossing, a dead ball, an end change or someone leaving.
+  - Continuous visible motion is mostly slow and standing, so ML turns "new move" into "stand".
+  - The motion model must be fitted on what L2 actually scores: pairs across real gaps.
+- **S2 final form:**
+  - Keep your fixed-meaning mixture: continue, plus a new move at the session's population σv. Its ordering meets or beats 7752fa6 in every class, and long gaps go 0.067 → 1.000.
+  - **(b)** Fit its parameters per session on L2-like pairs: unambiguous cross-gap links from a first pass.
+    - Unambiguous means the only candidate within C2 reach on that side, with appearance LR ≥ 20 where descriptors exist.
+    - No simulator labels.
+    - Fit: the continue process noise, π(g) or move_t, and the move-speed distribution. Then one temperature (scale on the motion log-LR) per gap class, on the same pairs.
+    - Keep them in config only as fallbacks, with their derivation.
+  - A three-regime predictive (continue / stop / new move) is allowed if it improves the fit on those pairs; it is not required.
+  - **(c)** S2's gate is now: ordering ≥ 7752fa6 in every class, measured by QC's P2 probe, plus motion calibration reported. If motion calibration is still > 0.1 after the temperature, record it and go on to S3. The remainder is caught by the total-cost calibration (S5) and by the acceptance list at hand-back, which stay strict.
+- **Process (round 11, restated):**
+  - Work S2 → S6 in one go, and hand back at acceptance.
+  - Stop early only for a question whose answer changes what you build.
+  - A failed intermediate number is logged, not a reason to hand back.
+
 **2026-11-08 — Round 11 answer (m2-redesign @ d2d6af0 = 7752fa6 code; S2 attempt m2-s2-wip @ e12ada0): RETURN. Answer: (b) for the gate and (a) for the model. From now on the only gates are decision-level ones.**
 
 - **QC checked:**
@@ -623,6 +644,8 @@ None of the failures is the "rule tuned to one geometry" kind. Each has one caus
 - Closed in round 2: F-M2-1 (3-D camera path), F-M2-2 (original geometry), F-M2-3, F-M2-4, F-M2-5, F-M2-6, F-M2-7. F-M2-8 info.
 
 ## QC log
+### 2026-11-08 QC — M2 round 12 (m2-redesign @ 8a87b95; m2-s2-wip @ ba3188a): RETURN
+- QC-owned files unchanged. Builder's question answered: (b) fit the motion mixture and a per-gap-class temperature on unambiguous cross-gap pairs of the session (selection bias of within-tracklet horizons explains the ML collapse) + (c) S2 gate = ordering; residual calibration left to S5 / acceptance. Builder's variant numbers not re-run (not merged; QC P2 probe decides at hand-back).
 ### 2026-11-08 QC — M2 round 11 (m2-redesign @ d2d6af0; m2-s2-wip @ e12ada0): RETURN
 - QC-owned files unchanged; builder's P2 lines on e12ada0 reproduced exactly by QC (end_change@8, crossings@8).
 - Builder's question answered: gate (b) P2 only, model (a) two-regime mixture; QC's round-10 coverage gate withdrawn (3rd intermediate gate QC got wrong); process: decision-level gates only, S2→S6 in one go.
