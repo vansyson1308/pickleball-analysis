@@ -11,7 +11,8 @@ from pickleball_analysis.track.motion import (
     MotionConfig,
     MotionModel,
     estimate_motion,
-    fit_mixture,
+    fit_mixture_pairs,
+    fit_temperature,
     predict_back,
     robust_fit,
 )
@@ -44,23 +45,28 @@ def test_robust_fit_resists_an_outlier() -> None:
     assert abs(s_rob[1] - s_clean[1]) < 0.5 * abs(s_plain[1] - s_clean[1])
 
 
-def test_fit_mixture_recovers_the_move_rate() -> None:
-    # pairs drawn from the model itself: continue (exact CV, tiny noise) or a new move at move_sv, pi(g) = 1 - e^-g/T
+def test_fit_mixture_pairs_recovers_the_move_rate() -> None:
+    # per-pair log-LRs from the model itself: continue fits only the pairs that did not move
     rng = np.random.default_rng(0)
-    n, true_t, true_sv = 4000, 2.0, 1.5
-    g = rng.choice([0.25, 0.5, 1.0, 2.0, 4.0], n)
-    s0 = np.c_[np.zeros((n, 2)), rng.normal(0, 1.0, (n, 2))]
-    p0 = np.repeat((np.eye(4) * 1e-4)[None], n, axis=0)
-    r = np.repeat((np.eye(2) * 0.02**2)[None], n, axis=0)
-    move = rng.random(n) < -np.expm1(-g / true_t)
-    z = s0[:, :2] + g[:, None] * s0[:, 2:] + rng.normal(0, 0.02, (n, 2))
-    z[move] = rng.normal(0, true_sv, (move.sum(), 2)) * g[move, None]
-    hp = {"dt": g, "s0": s0, "p0": p0, "z": z, "r": r}
-    q, msv, mt = fit_mixture(
-        hp, np.array([0.01, 0.1, 1.0]), 2.0 ** np.arange(-1, 2.01, 0.25), 2.0 ** np.arange(-1, 3.01, 0.25)
-    )
-    assert 1.4 < mt < 2.9, mt
-    assert 1.2 < msv < 1.9, msv
+    g = rng.choice([0.5, 2.0, 8.0, 30.0], 3000)
+    true_t = 4.0
+    move = rng.random(len(g)) < -np.expm1(-g / true_t)
+    base = np.where(move, -8.0, 2.0) + 0.1 * rng.normal(size=len(g))
+    lc = {1.0: base, 2.0: base - 0.5}  # q = 2 explains every pair worse
+    ln = {1.0: np.full(len(g), -1.0)}
+    q, sv, mt = fit_mixture_pairs(lc, ln, g, 2.0 ** np.arange(-1, 6.01, 0.25))
+    assert q == 1.0 and sv == 1.0
+    assert 2.8 < mt < 5.7, mt
+
+
+def test_fit_temperature_recovers_the_scale() -> None:
+    # claimed log-odds d are half the real scale (under-confident): the fitted temperature is about 2
+    rng = np.random.default_rng(1)
+    true = rng.normal(2.0, 2.0, 5000)
+    y = rng.random(5000) < 1 / (1 + np.exp(-true))
+    d = np.where(y, true, -true) / 2.0  # claimed log-odds for "true is the right one", half the real scale
+    t = fit_temperature(d)
+    assert 1.6 < t < 2.5, t
 
 
 def test_estimate_motion_falls_back_without_tracklets() -> None:
