@@ -859,3 +859,180 @@ def test_coach_walking_off_as_the_player_walks_on_never_hands_him_his_id(overlap
     mixed = {pid: f"{who} {s:.0%}" for pid, (who, s) in _purity(df, people).items() if s < 0.95}
     c, ids = _cover(df, nr, range(start + 120, n))
     assert not mixed and c >= 0.9, f"ids mixing two people: {mixed}; nR covered {c:.0%} {ids}"
+
+
+def _scene_run(paths, shirts=None, miss=None, balls=False, seed=7):
+    """paths: name -> (n, 2) (NaN = not in view); shirts: name -> _COLOURS key (None: no descriptors at all);
+    miss: name -> (n,) bool, frames where the detector misses that person. Standard 2.5 m camera."""
+    pa = require("pickleball_analysis", "analyze_detections")
+    types = require("pickleball_analysis.types", "FrameDetections", "Box")
+    app = require("pickleball_analysis.track.appearance", "person_descriptor")
+    cam = make_camera(height=2.5, back=6.0, lateral=0.0, hfov=70, image_size=(W, H))
+    rng = np.random.default_rng(seed)
+    desc = None
+    if shirts:
+        desc = {}
+        for c in sorted(set(shirts.values())):
+            shirt, shorts = _COLOURS[c]
+            vs = []
+            for _ in range(6):
+                img = np.full((500, 200, 3), (90, 120, 60), np.float64)
+                img[90:240, 50:150] = shirt
+                img[240:330, 50:150] = shorts
+                img = np.clip(img + rng.normal(0, 8, img.shape), 0, 255).astype(np.uint8)
+                vs.append(app.person_descriptor(img, types.Box(0, 0, 200, 500, 0.9)))
+            desc[c] = vs
+    n = len(next(iter(paths.values())))
+    stream = []
+    for f in range(n):
+        boxes, keys = [], []
+        for k, p in paths.items():
+            if not np.isfinite(p[f]).all():
+                continue
+            b = _box(cam, p[f, 0], p[f, 1], rng, types.Box)
+            if b is not None and not (miss and k in miss and miss[k][f]):
+                boxes.append(b)
+                keys.append(k)
+        kw = {}
+        if desc is not None:
+            kw["appearance"] = [
+                None if _overlap(b, boxes[:i] + boxes[i + 1 :]) > 0.25 else desc[shirts[k]][rng.integers(6)]
+                for i, (b, k) in enumerate(zip(boxes, keys, strict=True))
+            ]
+        bl = _ball_boxes(cam, f / FPS, types.Box) if balls else []
+        kps = court_kps_px(cam, rng=rng) if f % 30 == 0 else None
+        stream.append(types.FrameDetections(f, f / FPS, kps, boxes, bl, [], **kw))
+    return pa.analyze_detections(stream, FPS, (W, H)).players
+
+
+def _lin(a, b, k):
+    return np.linspace(np.asarray(a, float), np.asarray(b, float), k, endpoint=False)
+
+
+_DISTINCT = {"nL": "white", "nR": "black", "fL": "red", "fR": "blue"}
+
+
+def test_player_fetching_a_ball_while_the_coach_demonstrates_keeps_his_id():
+    """120 s game, distinct shirts; a coach (grey) stands 0.8 m outside the near right sideline. At 40 s nR walks to
+    the back fence (5, -3) and searches for a ball 14 s; meanwhile (45-53 s) the coach steps into the near right court
+    to shadow strokes for nL, then goes back to his spot; nR walks back and plays on. The detector also gives a
+    stray 0.2 s box behind the far baseline every 2 s (real detectors keep starting tracklets). nR keeps being
+    tracked after his return (>= 90 % of 60-120 s) and the coach may hold an id in <= 2 % of the frames."""
+    n = 3600
+    t = np.arange(n) / FPS
+    p = _player_paths(t)
+    nr = p["nR"].copy()
+    far = (5.0, -3.0)
+    nr[1200:1290] = _lin(p["nR"][1200], far, 90)
+    k = 1710 - 1290
+    nr[1290:1710] = (
+        np.asarray(far) + np.c_[0.5 * np.sin(2 * np.pi * t[:k] / 3.0), 0.3 * np.sin(2 * np.pi * t[:k] / 4.0)]
+    )
+    nr[1710:1800] = _lin(nr[1709], p["nR"][1800], 90)
+    p["nR"] = nr
+    coach = _pacing((6.9, 3.0), 1, 0.0, 6.0, n)
+    demo = np.c_[4.0 + 0.6 * np.sin(2 * np.pi * t[:300] / 2.5), 3.0 + 0.4 * np.sin(2 * np.pi * t[:300] / 3.5)]
+    coach[1290:1350] = _lin(coach[1289], demo[0], 60)
+    coach[1350:1590] = demo[:240]
+    coach[1590:1650] = _lin(demo[239], (6.9, 3.0), 60)
+    stray = np.full((n, 2), np.nan)
+    for s in range(15, n, 60):
+        stray[s : s + 6] = (-1.5, 16.0)
+    people = {**p, "coach": coach, "stray": stray}
+    df = _scene_run(people, {**_DISTINCT, "coach": "grey", "stray": "grey"})
+    c, ids = _cover(df, nr, range(1800, n))
+    c_c, ids_c = _cover(df, coach, range(n))
+    assert c >= 0.9 and c_c <= 0.02, f"nR after his return {c:.0%} ({ids}); coach holds {c_c:.1%} {ids_c}"
+
+
+@pytest.mark.parametrize("seed", [1, 7])
+def test_player_picking_balls_out_of_the_net_keeps_his_id(seed):
+    """90 s, no descriptors. Every 15 s nL walks to (2.0, 6.55), 0.16 m from the net, to pick a ball out of it, bends
+    there 2.5 s (the detector misses 40 % of his boxes while he bends) and walks back. Being close to the net is not
+    being across it: nL keeps one id (>= 90 % of all frames)."""
+    n = 2700
+    p = _player_paths(np.arange(n) / FPS)
+    nl = p["nL"].copy()
+    rng = np.random.default_rng(5)
+    miss = np.zeros(n, bool)
+    spot = (2.0, 6.55)
+    for s in range(300, n - 300, 450):
+        nl[s : s + 45] = _lin(p["nL"][s], spot, 45)
+        nl[s + 45 : s + 120] = spot
+        nl[s + 120 : s + 165] = _lin(spot, p["nL"][s + 165], 45)
+        miss[s + 45 : s + 120] = rng.random(75) < 0.4
+    p["nL"] = nl
+    df = _scene_run(p, None, miss={"nL": miss}, seed=seed)
+    cov = {k: _cover(df, v, range(n)) for k, v in p.items()}
+    bad = {k: f"{c:.0%} {ids}" for k, (c, ids) in cov.items() if c < 0.9}
+    assert not bad, f"players under 90 %: {bad}"
+
+
+@pytest.mark.parametrize("seed", [7, 17])
+def test_quick_end_change_without_a_break_keeps_every_identity(seed):
+    """Game 1 (60 s), then the teams walk round the left post on lanes -0.75 m (near team) and -1.75 m (far team)
+    straight to the other end (~11 s, no break, distinct shirts) and play game 2 (60 s). Every player is tracked in
+    both games (>= 90 %) under the same id."""
+    g = 1800
+    p1 = _player_paths(np.arange(g) / FPS)
+    end = {"nL": p1["fL"], "nR": p1["fR"], "fL": p1["nL"], "fR": p1["nR"]}
+    paths = {}
+    for k in p1:
+        lane = -0.75 if k.startswith("n") else -1.75
+        a = p1[k][-1]
+        legs = [a, (lane, a[1]), (lane, end[k][0][1]), end[k][0]]
+        walk = np.vstack(
+            [_lin(u, v, d) for (u, v), d in zip(zip(legs[:-1], legs[1:], strict=True), [90, 150, 90], strict=True)]
+        )
+        paths[k] = np.vstack([p1[k], walk, end[k]])
+    n = len(paths["nL"])
+    df = _scene_run(paths, _DISTINCT, seed=seed)
+    bad = {}
+    for k, v in paths.items():
+        c1, ids1 = _cover(df, v, range(0, g))
+        c2, ids2 = _cover(df, v, range(n - g, n))
+        top1 = max(ids1, key=ids1.get) if ids1 else None
+        if c1 < 0.9 or c2 < 0.9 or ids2.get(top1, 0) < 0.9 * g:
+            bad[k] = f"game 1 {c1:.0%} {ids1}, game 2 {c2:.0%} {ids2}"
+    assert not bad, f"not tracked under one id in both games: {bad}"
+
+
+def test_coach_pacing_behind_the_baseline_in_a_three_player_drill_is_not_a_player():
+    """90 s three-player drill with rallies (nL, nR, fL; nobody in the far right court). A coach walks 3 m back and
+    forth 1.5 m behind the far baseline watching, never stepping into the court — the round-4 non-player case, but
+    no 4th player ever arrives. Whether someone is a player in the first minute cannot depend on who arrives later:
+    the coach may hold an id in <= 2 % of the frames; the three players are tracked (>= 90 %)."""
+    n = 2700
+    p = _player_paths(np.arange(n) / FPS)
+    del p["fR"]
+    coach = _pacing((3.0, 13.41 + 1.5), 0, 1.5, 9.0, n)
+    df = _scene_run({**p, "coach": coach}, {"nL": "white", "nR": "black", "fL": "red", "coach": "grey"}, balls=True)
+    cov = {k: _cover(df, v, range(150, n)) for k, v in p.items()}
+    bad = {k: f"{c:.0%} {ids}" for k, (c, ids) in cov.items() if c < 0.9}
+    c_c, ids_c = _cover(df, coach, range(n))
+    assert not bad and c_c <= 0.02, f"players under 90 %: {bad}; coach holds {c_c:.1%} {ids_c}"
+
+
+def test_stacking_partners_in_the_same_team_shirt_keep_their_ids():
+    """90 s, rallies every 12 s (4 s dead time, 8 s rally); team shirts (near pair both white, far pair both red). In
+    every dead time the near pair stacks on the right: nR serves from (4.4, 0.3), nL waits 0.7 m behind-beside him at
+    (4.75, 0.9); at the serve nL runs to the left half and both play there. They never pass through each other:
+    every id follows one person (>= 95 % of its rows) and each player is tracked (>= 90 %)."""
+    n = 2700
+    t = np.arange(n) / FPS
+    base = _player_paths(t)
+    nl, nr = base["nL"].copy(), base["nR"].copy()
+    for c0 in range(0, n, 360):
+        k = min(120, n - c0)
+        sway = 0.05 * np.sin(2 * np.pi * t[:k] / 2.0)
+        nr[c0 : c0 + k] = np.c_[4.4 + sway, np.full(k, 0.3)]
+        nl[c0 : c0 + k] = np.c_[4.75 - sway, np.full(k, 0.9)]
+        if c0 + 165 <= n:
+            nl[c0 + 120 : c0 + 165] = _lin((4.75, 0.9), base["nL"][c0 + 165], 45)
+            nr[c0 + 120 : c0 + 165] = _lin((4.4, 0.3), base["nR"][c0 + 165], 45)
+    p = {**base, "nL": nl, "nR": nr}
+    df = _scene_run(p, {"nL": "white", "nR": "white", "fL": "red", "fR": "red"}, balls=True)
+    mixed = {pid: f"{who} {s:.0%}" for pid, (who, s) in _purity(df, p).items() if s < 0.95}
+    cov = {k: _cover(df, v, range(n))[0] for k, v in p.items()}
+    bad = {k: f"{c:.0%}" for k, c in cov.items() if c < 0.9}
+    assert not mixed and not bad, f"ids mixing two people: {mixed}; players under 90 %: {bad}"
