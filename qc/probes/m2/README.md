@@ -6,3 +6,4 @@ Run from the repo root of the checkout under test: `python qc/probes/m2/probe7.p
 - probe_endchange_app: same with distinct appearance → correct (reference).
 - probe4: distance vs foot noise σ = 0.03/0.10/0.25 m (F-M2-4).
 - probe_lowcam (round 2): own1-like camera 1.48 m; `python qc/probes/m2/probe_lowcam.py 2.0 .` (arg 1 = ground Y of the bottom image row: -0.3 own1, 1.0, 2.0). Cases: normal play, static sideline coach, player still at baseline, player who starts outside the sideline.
+- probe_scaling (round 4): `python qc/probes/m2/probe_scaling.py 21600` — roster time vs session length with fragmented tracklets, appearance and a flickering spectator (F-M2-17/F-M2-23). Must scale linearly.
