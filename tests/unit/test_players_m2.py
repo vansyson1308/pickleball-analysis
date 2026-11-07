@@ -88,7 +88,8 @@ def _run_builder(tracks: dict[str, list], n: int, apps: dict[str, np.ndarray] | 
                 )
             )
         b.update(f, f / FPS, cands)
-    return b.finish(), cfg
+    conf, loose = b.finish()
+    return conf, cfg
 
 
 def _link(tls, cfg):

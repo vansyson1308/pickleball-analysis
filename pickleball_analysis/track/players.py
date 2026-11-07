@@ -61,9 +61,9 @@ __all__ = [
 ]
 
 
-def link_identities(tracklets, cfg: Config, per_side: int, rallies=(), step: float = 1 / 30, session_s=None):
+def link_identities(tracklets, cfg: Config, per_side: int, rallies=(), step: float = 1 / 30, session_s=None, loose=()):
     """L2 + L3 + L4: (persons, roles, {pid: player_id}, {pid: player bins}, warnings). Pure."""
-    persons = associate(tracklets, L2Params.from_config(cfg))  # positions are final here (cut depth: L1, causal)
+    persons = associate(tracklets, L2Params.from_config(cfg), list(loose))  # positions are final (L1, causal)
     if session_s is None:
         ts = [t for tr in tracklets for t in (tr.start_t, tr.end_t)]
         session_s = max(ts) - min(ts) + step if ts else 0.0
@@ -99,6 +99,7 @@ class PlayerTracker:
     player_bins: dict[int, set[int]] = field(default_factory=dict)
     _warnings: list[dict] = field(default_factory=list)
     tracklets: list[Tracklet] = field(default_factory=list)
+    loose: list[Tracklet] = field(default_factory=list)
     boxes: dict[int, np.ndarray] = field(default_factory=dict)  # frame -> (n, 4) person boxes (occluders)
     inputs: list[tuple[int, float, list[Candidate]]] = field(default_factory=list)
     noise_scale: float = 1.0  # variance scale applied to the candidates' ground covariances (adaptive noise)
@@ -128,7 +129,7 @@ class PlayerTracker:
         self._finished = True
         self._adapt_noise()
         self.inputs = []  # the candidates are no longer needed (the tracklets keep what they use)
-        self.tracklets = self.builder.finish()
+        self.tracklets, self.loose = self.builder.finish()
         step = self.builder._step if self.builder._step > 0 else 1 / 30
         self.persons, self.roles, self.ids, self.player_bins, self._warnings = link_identities(
             self.tracklets,
@@ -137,6 +138,7 @@ class PlayerTracker:
             rallies,
             step,
             (self.times[-1] - self.times[0] + step) if self.times else 0.0,
+            self.loose,
         )
 
     def _adapt_noise(self) -> None:
@@ -147,7 +149,12 @@ class PlayerTracker:
         Never scaled down (the configured noise is a floor)."""
         pc = self.cfg.players
         t0 = self.times[0] if self.times else 0.0
-        sigma = foot_noise_px(self.builder.current(), int(pc.noise_adapt_min_samples), t0 + float(pc.l2_window_s))
+        sigma = foot_noise_px(
+            self.builder.current(),
+            int(pc.noise_adapt_min_samples),
+            t0 + float(pc.l2_window_s),
+            float(pc.noise_min_track_s),
+        )
         if sigma is None or sigma <= float(pc.noise_adapt_ratio) * float(pc.meas_sigma_px):
             return
         ratio = min((sigma / float(pc.meas_sigma_px)) ** 2, float(pc.noise_adapt_max))

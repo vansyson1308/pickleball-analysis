@@ -125,6 +125,10 @@ players:
   l1_max_coast_s: 0.2           # a tracklet ends after coasting longer than this (>= 2 processed frames at any stride)
   l1_ambiguity_chi2: 4.0        # ... or when swapping it with another confirmed one costs less than this more (crossing)
   l1_dup_min_s: 1.0             # one person's tracklets may overlap this long if every overlapping sample agrees
+  l1_confirm_s: 0.5             # a tracklet shorter than this is a loose detection (no L2 node; given afterwards to
+                                # the one person who explains it)
+  l1_ambiguity_dist_m: 0.7      # swap ambiguity is tested only for tracklets this close (people crossing / passing)
+  noise_min_track_s: 2.0        # foot noise is measured on tracklets at least this long
   tracklet_confirm_hits: 3      # a new tracklet is tentative until it has this many detections ...
   tracklet_tentative_lost_s: 0.1     # ... and is dropped if it misses for longer than this ...
   tracklet_tentative_lost_frames: 2.5  # ... or than this many processed-frame intervals (frame stride)
@@ -135,12 +139,15 @@ players:
   appearance_weight: 8.0        # tracklet cost: + weight * Hellinger distance (chi2 units)
   # L2 persons: global min-cost path cover (hard constraints C1-C4)
   l2_max_accel_mps2: 5.0        # C2 reach: min(v g + a g^2 / 2, max_speed g) + noise
-  l2_walk_mps: 1.5              # motion cost normaliser per second of gap
+  l2_state_s: 1.0               # end / start CV state of a tracklet fitted over its last / first this long
+  l2_head_descriptors: 40       # a successor is judged by its first this many descriptors (causal: I4)
+  l2_max_edges: 8               # cheapest predecessors kept per successor (sparse graph)
+  net_post_offset_m: 0.3        # net posts stand this far outside the sidelines (walking round them)
+  l2_app_reject_q: 0.999        # C3 rejects above this quantile of the session's same-person distance distribution
   l2_max_gap_s: 120.0           # C1: longest gap a link may bridge
   l2_blind_gap_s: 30.0          # C4: longest gap a link may bridge without appearance on both sides
   l2_long_gap_s: 5.0            # gap cost scale; links this long without appearance are reported (tracking.warnings)
-  l2_app_max: 0.5               # C3: Hellinger distance above which appearances are different people (own1: same
-                                # person's 40-descriptor means up to 0.45, different people 0.65-0.8)
+  l2_app_max: 0.35              # C3 fallback when the session has too few pairs to calibrate appearance
   l2_app_min_n: 10              # ... judged when both sides have at least this many descriptors
   l2_link_reward: 4.0           # a link is made when its cost is below this (and the global optimum takes it)
   l2_net_cost: 1.0              # + this for a link across the net that is neither beside the court nor after a break

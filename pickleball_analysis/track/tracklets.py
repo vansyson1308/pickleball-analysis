@@ -26,9 +26,6 @@ from .appearance import hellinger
 from .candidates import Candidate
 
 BIG = 1e9
-NOISE_MIN_TRACK_S = 2.0
-SUSPEND_S = 1.0  # boxes two ambiguity-ended tracklets both gate start nothing for at most this long (they may
-# resume the person for twice as long)  # foot noise is measured on tracklets at least this long
 _SAMPLE_FIELDS = ("frames", "times", "xy", "uv", "conf", "cov", "apps", "cuts", "widths", "depths", "rays", "covpx")
 
 
@@ -146,6 +143,10 @@ class TrackletBuilder:
         self.gate_chi2 = float(pc.gate_chi2)
         self.max_coast = float(pc.l1_max_coast_s)
         self.amb_chi2 = float(pc.l1_ambiguity_chi2)
+        self.amb_near = float(pc.l1_ambiguity_dist_m)
+        self.confirm_s = float(pc.l1_confirm_s)
+        self.dup_s = float(pc.l1_dup_min_s)
+        self.noise_min_s = float(pc.noise_min_track_s)
         self.max_cands = int(pc.max_candidates)
         self.app_w = float(pc.appearance_weight)
         self.confirm_hits = int(pc.tracklet_confirm_hits)
@@ -158,7 +159,8 @@ class TrackletBuilder:
         self.default_r = np.eye(2) * float(pc.default_meas_sigma_m) ** 2
         self.active: list[Tracklet] = []
         self.done: list[Tracklet] = []
-        self.suspended: list[Tracklet] = []  # ended at an ambiguity (see `_held`)
+        self.amb: list[Tracklet] = []  # ended at an ambiguity within l1_confirm_s
+        self.loose: list[Tracklet] = []  # ambiguity-time boxes (loose detections)
         self._ids = itertools.count()
         self._last_t: float | None = None
         self._step = 0.0  # time between processed frames (frame stride / fps)
@@ -221,15 +223,20 @@ class TrackletBuilder:
                 updated.add(id(tr))
         if cost.size and ended:
             self.done.extend(self.active[i] for i in sorted(ended))
-            self.suspended.extend(self.active[i] for i in sorted(ended))
+            self.amb.extend(self.active[i] for i in sorted(ended))
             self.active = [tr for i, tr in enumerate(self.active) if i not in ended]
         self._drop_duplicates(t, updated)
-        held, resume = self._held(t, cands, rs)
+        self.amb = [tr for tr in self.amb if t - tr.last_t <= self.confirm_s]
         taken = [(cands[j].x, cands[j].y) for j in matched]
         for j, c in enumerate(cands):
-            if j in matched or j in held:
+            if j in matched:
                 continue
-            if not (c.can_start or j in resume) or any(np.hypot(c.x - x, c.y - y) < self.gate_noise for x, y in taken):
+            if self._ambiguous_box(t, c, rs[j]):  # who this is can only be told afterwards: a loose detection
+                lt = Tracklet(next(self._ids), *kf.initial_state(np.array([c.x, c.y]), rs[j], self.speed_sigma), t)
+                lt.add(frame, t, c, rs[j])
+                self.loose.append(lt)
+                continue
+            if not c.can_start or any(np.hypot(c.x - x, c.y - y) < self.gate_noise for x, y in taken):
                 continue  # may only continue a tracklet (cut box, no 3-D camera) / second box on a tracked person
             s, p = kf.initial_state(np.array([c.x, c.y]), rs[j], self.speed_sigma)
             tr = Tracklet(next(self._ids), s, p, t)
@@ -237,24 +244,16 @@ class TrackletBuilder:
             self.active.append(tr)
             taken.append((c.x, c.y))
 
-    def _held(self, t: float, cands: list[Candidate], rs: list[np.ndarray]) -> tuple[set[int], set[int]]:
-        """(held, resume). Held: candidates that two tracklets ended at an ambiguity both still gate - nobody can say
-        who they are, so no tracklet starts from them until the people separate (at most `SUSPEND_S`); L2 then
-        links the clean tracklets on both sides by motion. Resume: candidates exactly one of them gates - a known
-        person continuing, who may start a tracklet even where a newcomer could not (outside the sure area)."""
-        self.suspended = [tr for tr in self.suspended if t - tr.last_t <= 2 * SUSPEND_S]
-        if not self.suspended:
-            return set(), set()
-        preds = [(kf.predict(tr.s, tr.p, t - tr.last_t, self.q), t - tr.last_t <= SUSPEND_S) for tr in self.suspended]
-        held, resume = set(), set()
-        for j, c in enumerate(cands):
-            z = np.array([c.x, c.y])
-            gated = [fresh for (sp, pp), fresh in preds if kf.mahalanobis2(sp, pp, z, rs[j]) <= self.gate_chi2]
-            if sum(gated) >= 2:
-                held.add(j)
-            elif gated:
-                resume.add(j)
-        return held, resume
+    def _ambiguous_box(self, t: float, c: Candidate, r: np.ndarray) -> bool:
+        """A box that two tracklets ended at an ambiguity (within `l1_confirm_s`) both gate."""
+        if len(self.amb) < 2:
+            return False
+        z = np.array([c.x, c.y])
+        n = 0
+        for tr in self.amb:
+            sp, pp = kf.predict(tr.s, tr.p, t - tr.last_t, self.q)
+            n += kf.mahalanobis2(sp, pp, z, r) <= self.gate_chi2
+        return n >= 2
 
     def _ambiguous(self, pairs: list[tuple[int, int]], cost: np.ndarray) -> set[int]:
         """Rows of confirmed tracklets within 2 x `gate_noise_m` of each other whose assignment could be swapped for
@@ -262,7 +261,7 @@ class TrackletBuilder:
         conf = [(i, j) for i, j in pairs if len(self.active[i]) >= self.confirm_hits]
         out: set[int] = set()
         for (i, j), (k, m) in itertools.combinations(conf, 2):
-            if np.hypot(*(self.active[i].s[:2] - self.active[k].s[:2])) > 2 * self.gate_noise:
+            if np.hypot(*(self.active[i].s[:2] - self.active[k].s[:2])) > self.amb_near:
                 continue  # only people who are actually close (crossing / passing), not noise alone
             swap = cost[i, m] + cost[k, j]
             if swap < BIG and swap - cost[i, j] - cost[k, m] < self.amb_chi2:
@@ -298,16 +297,61 @@ class TrackletBuilder:
         """All tracklets so far (finished and active), without finishing."""
         return self.done + self.active
 
-    def finish(self) -> list[Tracklet]:
+    def finish(self) -> tuple[list[Tracklet], list[Tracklet]]:
+        """(confirmed tracklets, loose detections). Pieces shorter than `l1_confirm_s` (ambiguity fragments, strays)
+        are loose detections: they are no L2 nodes; L2 gives them afterwards to the one person who explains them.
+        Concurrent confirmed tracklets of one person (box split, restart before expiry) are merged here
+        (`same_person`), nowhere else."""
         out = self.done + self.active
         self.done, self.active = [], []
         pieces = []
         for tr in out:
             pieces.extend(split_on_appearance_change(tr, self.change_window, self.change_max, self._ids))
-        return sorted(pieces, key=lambda tr: (tr.start_t, tr.tid))
+        pieces.sort(key=lambda tr: (tr.start_t, tr.tid))
+        conf = [tr for tr in pieces if tr.duration >= self.confirm_s]
+        loose = [tr for tr in pieces if tr.duration < self.confirm_s] + self.loose
+        self.loose = []
+        return self._merge_same_person(conf), loose
+
+    def _merge_same_person(self, trs: list[Tracklet]) -> list[Tracklet]:
+        """b starts while a runs (overlap <= `l1_dup_min_s`) and follows the same person: a takes b's samples after
+        its own end (the overlapping ones are the same person seen twice)."""
+        out: list[Tracklet] = []
+        for b in trs:
+            host = next((a for a in reversed(out) if same_person(a, b, self.dup_s, self.gate_noise, self.gate_k)), None)
+            if host is None:
+                out.append(b)
+                continue
+            k = int(np.searchsorted(b.times, host.end_t, side="right"))
+            if k < len(b):
+                host.restore(b.split_at(k, -1))
+        return out
 
 
-def foot_noise_px(tracklets: list[Tracklet], min_samples: int, until_t: float = float("inf")) -> float | None:
+def same_person(a: Tracklet, b: Tracklet, max_overlap: float, noise: float, k_sigma: float) -> bool:
+    """One person seen by two concurrent tracklets: b starts after a and before a ends, the overlap is <=
+    `max_overlap`, every overlapping sample of b is within noise + k sigma of a (interpolated), and the mean offset
+    is within 2 standard errors of zero (people side by side keep a consistent offset, F-M2-42)."""
+    if not (a.start_t < b.start_t <= a.end_t) or a.end_t - b.start_t > max_overlap:
+        return False
+    tb = np.asarray(b.times)
+    m = tb <= a.end_t
+    if m.sum() < 1:
+        return False
+    ta = np.asarray(a.times)
+    xa = np.asarray(a.xy, float)
+    xb = np.asarray(b.xy, float)[m]
+    d = xb - np.c_[np.interp(tb[m], ta, xa[:, 0]), np.interp(tb[m], ta, xa[:, 1])]
+    sig = np.hypot(a.sigma(len(a) - 1), b.sigma(0))
+    if np.any(np.hypot(d[:, 0], d[:, 1]) > noise + k_sigma * sig):
+        return False
+    se = sig / np.sqrt(len(d))
+    return bool(np.hypot(*d.mean(axis=0)) <= 2.0 * se)
+
+
+def foot_noise_px(
+    tracklets: list[Tracklet], min_samples: int, until_t: float = float("inf"), min_track_s: float = 2.0
+) -> float | None:
     """Robust estimate of the foot-point pixel noise (image rows) from second differences over consecutive frames:
     for smooth motion v[k+1] - 2 v[k] + v[k-1] is almost pure noise with variance 6 sigma² ->
     sigma = 1.4826 * MAD / sqrt(6). Samples from boxes cut by the image bottom are skipped. None with fewer than
@@ -315,7 +359,7 @@ def foot_noise_px(tracklets: list[Tracklet], min_samples: int, until_t: float = 
     frames never change it: I4)."""
     vals = []
     for tr in tracklets:
-        if tr.duration < NOISE_MIN_TRACK_S:
+        if tr.duration < min_track_s:
             continue  # short tracklets (stray boxes) never change the measured noise (I5)
         keep = int(np.searchsorted(tr.times, until_t, side="left"))
         f = np.asarray(tr.frames[:keep])

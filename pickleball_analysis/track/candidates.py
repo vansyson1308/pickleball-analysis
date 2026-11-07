@@ -297,6 +297,8 @@ def make_candidates(boxes, mapper, image_size: tuple[int, int], pc, apps=None) -
     fo = foot_observations(boxes, mapper, image_size, pc)
     keep = in_play_area(fo.xy, float(pc.margin_side_m), float(pc.margin_back_m)) & np.isfinite(fo.xy).all(axis=1)
     sure = inside_with_uncertainty(fo.xy, fo.cov, pc)
+    # no descriptor from a box cut by any image border: it shows part of a body (F-M2-38)
+    border = fo.cut | fo.side | np.array([b.y1 <= float(pc.cut_border_px) for b in boxes], dtype=bool)
     out = []
     for i in np.flatnonzero(keep):
         b = boxes[i]
@@ -308,7 +310,7 @@ def make_candidates(boxes, mapper, image_size: tuple[int, int], pc, apps=None) -
                 float(fo.uv[i, 1]),
                 float(b.conf),
                 fo.cov[i],
-                None if apps is None or i >= len(apps) else sanitize(apps[i]),
+                None if apps is None or i >= len(apps) or border[i] else sanitize(apps[i]),
                 bool(fo.cut[i]),
                 bool(fo.can_start[i] and sure[i]),
                 fo.cov_px[i],
