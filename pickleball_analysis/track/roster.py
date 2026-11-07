@@ -37,7 +37,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from ..config import Config
-from ..geometry import NET_Y_M, in_court_mask
+from ..geometry import COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, in_court_mask
 from .appearance import hellinger
 from .candidates import in_play_area
 from .tracklets import BIG, Tracklet
@@ -193,6 +193,7 @@ class LinkParams:
     lines_side_m: float
     lines_back_m: float
     court_tol: float
+    near_decay: float
     select_bin_s: float
     duration_ref_s: float
     motion_ref_m: float
@@ -251,6 +252,7 @@ class LinkParams:
             lines_side_m=float(pc.evidence_lines_side_m),
             lines_back_m=float(pc.evidence_lines_back_m),
             court_tol=float(pc.evidence_court_tol_m),
+            near_decay=float(pc.evidence_near_decay_m),
             select_bin_s=float(pc.select_bin_s),
             duration_ref_s=float(pc.evidence_duration_ref_s),
             motion_ref_m=float(pc.evidence_motion_ref_m),
@@ -307,6 +309,17 @@ def _motion(tr: Tracklet, win: slice, prm: LinkParams, xy: np.ndarray) -> float:
     return min(1.0, float(np.sqrt(max(var - noise, 0.0))) / prm.motion_ref_m)
 
 
+def _near_weight(xy: np.ndarray, prm: LinkParams) -> np.ndarray:
+    """Per sample: 1 inside the court (+ `evidence_court_tol_m`), fading linearly to 0 at `evidence_near_decay_m`
+    behind a baseline (x within the sidelines + `evidence_lines_side_m`), 0 anywhere else."""
+    x, y = xy[:, 0], xy[:, 1]
+    behind = np.maximum(-y, y - COURT_LENGTH_M) - prm.court_tol
+    in_x = (x >= -prm.lines_side_m) & (x <= COURT_WIDTH_M + prm.lines_side_m)
+    w = np.clip(1.0 - np.maximum(behind, 0.0) / max(prm.near_decay, 1e-6), 0.0, 1.0) * in_x
+    inc = in_court_mask(xy, prm.court_tol, prm.court_tol)
+    return np.where(inc, 1.0, w)
+
+
 def _window_parts(tr: Tracklet, win: slice, prm: LinkParams, rallies: Sequence[tuple[float, float]]) -> dict:
     xy = np.asarray(tr.xy, dtype=float)[win]
     inc = in_court_mask(xy, prm.court_tol, prm.court_tol)
@@ -316,13 +329,16 @@ def _window_parts(tr: Tracklet, win: slice, prm: LinkParams, rallies: Sequence[t
     in_rally = np.zeros(len(t), dtype=bool)
     for a, b in rallies:
         in_rally |= (t >= a) & (t <= b)
-    # second tier (`near`): playing close to the court — in the lines (+ `evidence_lines_side_m`) or up to
-    # `evidence_lines_back_m` behind a baseline, scaled by how active the person is there (a drill from behind the
-    # baseline); only decides when nobody with court evidence competes for the slot (`RosterBuilder._invalid`)
-    inl = in_court_mask(xy, prm.lines_side_m, prm.lines_back_m)
-    m_all = _motion(tr, win, prm, xy[inl]) if inl.sum() >= 2 else 0.0
+    # second tier (`near`): playing from just behind a baseline (a drive drill, deep returns). Each sample weighs 1 in
+    # the court and fades linearly to 0 at `evidence_near_decay_m` behind a baseline (between the sideline
+    # extensions + `evidence_lines_side_m`; beside the sidelines it weighs 0: that is where coaches stand and walk);
+    # mean weight + weighted rally time, times how active the person is there. Only decides when nobody with court
+    # evidence competes for the slot (`RosterBuilder._invalid`).
+    w = _near_weight(xy, prm)
+    used = w > 0
+    m_all = _motion(tr, win, prm, xy[used]) if used.sum() >= 2 else 0.0
     active = min(1.0, m_all / prm.static_motion) if prm.static_motion > 0 else 1.0
-    near = (float(np.mean(inl)) + float(np.mean(in_rally & inl))) * active
+    near = (float(np.mean(w)) + float(np.mean(w * in_rally))) * active
     return {"court": court, "motion": motion, "rally": float(np.mean(in_rally & inc)), "near": near}
 
 
