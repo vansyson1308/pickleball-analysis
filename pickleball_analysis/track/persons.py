@@ -21,7 +21,7 @@ to the one person whose trajectory explains it within noise (if exactly one does
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from scipy.sparse import csr_matrix
@@ -54,6 +54,8 @@ class L2Params:
     app_reject_q: float
     app_fallback: float
     speed_sigma: float
+    q_s: float = 2.0
+    area: float = 70.0
 
     @classmethod
     def from_config(cls, cfg: Config) -> L2Params:
@@ -77,11 +79,13 @@ class L2Params:
             app_reject_q=float(pc.l2_app_reject_q),
             app_fallback=float(pc.l2_app_max),
             speed_sigma=float(pc.init_speed_sigma_mps),
+            q_s=float(pc.l2_q_fallback),
+            area=float(pc.l2_side_area_m2),
         )
 
     @property
     def q(self) -> float:
-        return self.max_accel**2  # white-acceleration spectral density (m^2/s^3) for gap predictions
+        return self.q_s  # white-acceleration spectral density (m^2/s^3), estimated per session (`estimate_q`)
 
 
 @dataclass
@@ -134,7 +138,7 @@ def _fit(tr: Tracklet, prm: L2Params, at_end: bool) -> tuple[np.ndarray, np.ndar
     last = t[k0]
     for k in idx[1:]:
         dt = abs(t[k] - last)
-        s, p = kf.predict(s, p, dt, prm.q)
+        s, p = kf.predict(s, p, dt, prm.max_accel**2)  # state fit over the tracklet's own samples
         s, p = kf.update(s, p, np.asarray(tr.xy[k], float), tr.cov[k])
         last = t[k]
     if not at_end:
@@ -174,15 +178,52 @@ def walk_distance(a: np.ndarray, b: np.ndarray, sa: float, sb: float, prm: L2Par
     return best, True
 
 
-def _meet(a: Node, b: Node, g: float, prm: L2Params) -> float:
-    """Mahalanobis^2 between a's end state predicted forward and b's start state predicted backward, at mid-gap."""
+def _meet(a: Node, b: Node, g: float, prm: L2Params, walk: float | None = None) -> float:
+    """Motion cost = -log [p(b | a) / p_new(b)] (F-M2-45): a's end state predicted forward and b's start state
+    predicted backward to mid-gap, Delta ~ N(0, S) with S's eigenvalues capped at A / (2 pi) (a link is never more
+    likely than "anywhere on that side", p_new = 1 / A). `walk` (round a post): |Delta| = walk distance - predicted
+    travel along it."""
     sa, pa = kf.predict(a.end[0], a.end[1], g / 2, prm.q)
     sb_rev = b.start[0].copy()
     sb_rev[2:] = -sb_rev[2:]
     sb, pb = kf.predict(sb_rev, b.start[1], g / 2, prm.q)
-    d = sa[:2] - sb[:2]
     s = pa[:2, :2] + pb[:2, :2] + np.eye(2) * prm.noise**2
-    return float(d @ np.linalg.solve(s, d))
+    w, v = np.linalg.eigh(s)
+    w = np.minimum(w, prm.area / (2 * np.pi))
+    s = (v * w) @ v.T
+    if walk is None:
+        d = sa[:2] - sb[:2]
+    else:
+        travel = 0.5 * (np.hypot(*a.end[0][2:]) + np.hypot(*b.start[0][2:])) * g
+        d = v[:, -1] * max(walk - travel, 0.0)  # along the loosest axis
+    nll = 0.5 * float(d @ np.linalg.solve(s, d)) + 0.5 * float(np.log(np.linalg.det(2 * np.pi * s)))
+    return nll - float(np.log(prm.area))
+
+
+def estimate_q(tracklets: list[Tracklet], prm: L2Params, until_t: float) -> float:
+    """Process noise of this session: the q (grid x sqrt 2) whose mean normalised innovation squared over confirmed
+    tracklets >= 2 s that start before `until_t` (I4) is closest to 2 (2-D). Fallback `l2_q_fallback`."""
+    trs = [tr for tr in tracklets if tr.duration >= 2.0 and tr.start_t < until_t][:20]
+    if len(trs) < 2:
+        return prm.q_s
+    best, best_err = prm.q_s, np.inf
+    grid = 0.25 * np.sqrt(2.0) ** np.arange(13)
+    for q in grid:
+        nis, n = 0.0, 0
+        for tr in trs:
+            s, p = kf.initial_state(np.asarray(tr.xy[0], float), tr.cov[0], prm.speed_sigma)
+            for k in range(1, min(len(tr), 150)):
+                s, p = kf.predict(s, p, tr.times[k] - tr.times[k - 1], float(q))
+                z = np.asarray(tr.xy[k], float)
+                if k > 5:
+                    nis += kf.mahalanobis2(s, p, z, tr.cov[k])
+                    n += 1
+                s, p = kf.update(s, p, z, tr.cov[k])
+        err = abs(np.log(max(nis / max(n, 1), 1e-9) / 2.0))
+        if err < best_err:
+            best, best_err = float(q), err
+    # at the grid edge the NIS cannot reach 2 at any q: the foot covariances, not q, are off -> fallback
+    return prm.q_s if best in (float(grid[0]), float(grid[-1])) else best
 
 
 def edge_cost(
@@ -206,7 +247,7 @@ def edge_cost(
     v = min(max(float(np.hypot(*a.end[0][2:])), float(np.hypot(*b.start[0][2:]))), prm.max_speed)
     if dist > min(v * g + 0.5 * prm.max_accel * g * g, prm.max_speed * g) + tol:
         return None
-    cost = 0.5 * (_meet(a, b, g, prm) if not crosses else (dist / (tol + prm.max_speed * g)) ** 2)
+    cost = _meet(a, b, g, prm, dist if crosses else None)
     cost += float(np.log1p(g / prm.long_gap))
     if have_app and h is not None and model is not None:
         cost += model.cost(h)
@@ -288,6 +329,9 @@ def associate(tracklets: list[Tracklet], prm: L2Params, loose: list[Tracklet] = 
     """Persons from confirmed tracklets (each belongs to exactly one person) + loose detections given to the one
     person who explains them."""
     order = sorted(range(len(tracklets)), key=lambda k: (tracklets[k].start_t, *tracklets[k].xy[0], tracklets[k].tid))
+    if tracklets:
+        t_first = min(tr.start_t for tr in tracklets)
+        prm = replace(prm, q_s=estimate_q(tracklets, prm, t_first + prm.window))
     nodes = [make_node(i, tracklets[k], prm) for i, k in enumerate(order)]
     if not nodes:
         return []
