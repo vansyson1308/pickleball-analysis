@@ -91,9 +91,16 @@ players:
   meas_sigma_px: 4.0
   meas_sigma_min_m: 0.03       # isotropic floor added to every ground covariance
   default_meas_sigma_m: 0.05   # covariance used when a candidate carries none (hand-built candidates)
-  noise_adapt_ratio: 1.25      # measured foot-row noise (second differences of tracklets) above this x meas_sigma_px
-  noise_adapt_max: 16.0        # -> all candidate covariances scaled by the variance ratio (<= this) and stage 1
-  noise_adapt_min_samples: 200 # re-run; never scaled down
+  # S1 (track/footnoise.py): per session, sigma_u / sigma_v per speed bin + L1 kalman_q fitted by ML on the L1
+  # innovations of confirmed tracklets >= noise_min_track_s in the first l2_window_s; meas_sigma_px / kalman_q / the
+  # floor above are the starting point (and the model when nothing can be fitted)
+  l1_noise_speed_edges_mps: [0.2, 0.7, 1.5]   # filtered-speed bins of the pixel noise and q ...
+  l1_noise_speed_soft_mps: 0.1   # ... blended over this width (logistic): sigma and q are smooth in the speed
+  l1_noise_min_bin_samples: 200  # a bin with fewer fit samples shares its nearest populated bin's sigmas
+  l1_noise_floor_nats: 2.0       # meas_sigma_min_m is kept only if it adds >= this held-out log-likelihood
+  l1_noise_max_tracklets: 40     # fit budget: longest tracklets ...
+  l1_noise_max_samples: 150      # ... cut into segments of at most this many samples
+  l1_noise_fit_iters: 40         # L-BFGS-B iterations on the log parameters
   side_border_px: 3.0   # box touching the left/right edge: sigma_u = half the visible width
   # boxes cut by the bottom image edge (feet below the frame): the feet are searched along the ground ray of the box
   # column below the edge; only positions where a person of plausible height has the head at the box top and that

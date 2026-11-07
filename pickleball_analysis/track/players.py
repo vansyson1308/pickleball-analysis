@@ -35,11 +35,12 @@ from .candidates import (
     ground_covariances,
     in_play_area,
 )
+from .footnoise import FootNoise, fit_foot_noise
 from .ids import assign_ids
 from .interp import interpolate_gaps
 from .persons import L2Params, Person, associate, calibrate_appearance
 from .roles import BIN_S, L3Params, Roles, assign_roles
-from .tracklets import Tracklet, TrackletBuilder, foot_noise_px, split_on_appearance_change
+from .tracklets import Tracklet, TrackletBuilder, split_on_appearance_change
 
 I1_NOISE_M = 0.5  # I1 allowance on top of max_speed * dt between consecutive rows of an id
 
@@ -115,7 +116,7 @@ class PlayerTracker:
     loose: list[Tracklet] = field(default_factory=list)
     boxes: dict[int, np.ndarray] = field(default_factory=dict)  # frame -> (n, 4) person boxes (occluders)
     inputs: list[tuple[int, float, list[Candidate]]] = field(default_factory=list)
-    noise_scale: float = 1.0  # variance scale applied to the candidates' ground covariances (adaptive noise)
+    foot_noise: FootNoise | None = None  # S1: the session's fitted L1 measurement model
     _finished: bool = False
 
     def __post_init__(self) -> None:
@@ -155,32 +156,25 @@ class PlayerTracker:
         )
 
     def _adapt_noise(self) -> None:
-        """If the foot points are noisier than `meas_sigma_px` (`tracklets.foot_noise_px` larger by more than
-        `noise_adapt_ratio`), the pixel-noise part of every candidate covariance is rebuilt for the measured sigma
-        (variance ratio <= `noise_adapt_max`; floor and cut-ray terms unchanged) and stage 1 re-runs once: a noisier
-        detector / footage keeps its tracklets and gets correspondingly smoother output instead of breaking up.
-        Never scaled down (the configured noise is a floor)."""
+        """S1 (F-M2-50, `track.footnoise`): fit the session's L1 measurement model (sigma_u / sigma_v per speed bin,
+        floor, L1 q) on confirmed tracklets >= `noise_min_track_s` of the first `l2_window_s` (I4) and re-run stage
+        1 with it. Nothing in L2 changes here."""
         pc = self.cfg.players
         t0 = self.times[0] if self.times else 0.0
-        sigma = foot_noise_px(
-            self.builder.current(),
-            int(pc.noise_adapt_min_samples),
-            t0 + float(pc.l2_window_s),
-            float(pc.noise_min_track_s),
-        )
-        if sigma is None or sigma <= float(pc.noise_adapt_ratio) * float(pc.meas_sigma_px):
+        trs = [
+            tr
+            for tr in self.builder.current()
+            if len(tr) >= int(pc.tracklet_confirm_hits)
+            and tr.duration >= float(pc.noise_min_track_s)
+            and tr.start_t < t0 + float(pc.l2_window_s)
+        ]
+        step = self.builder._step if self.builder._step > 0 else 1 / 30
+        model = fit_foot_noise(trs, pc, step)
+        if model is None:
             return
-        ratio = min((sigma / float(pc.meas_sigma_px)) ** 2, float(pc.noise_adapt_max))
-        # quarter-octave steps: a few more or fewer samples (a stray box, a split) never rescale every covariance (I5)
-        self.noise_scale = float(2.0 ** (np.round(4.0 * np.log2(ratio)) / 4.0))
-        self.builder = TrackletBuilder(self.cfg, self.noise_scale)
+        self.foot_noise = model
+        self.builder = TrackletBuilder(self.cfg, model)
         for frame, t, cands in self.inputs:
-            for c in cands:
-                if c.cov is not None and c.cov_px is not None:
-                    c.cov = c.cov + (self.noise_scale - 1.0) * c.cov_px
-                    c.cov_px = self.noise_scale * c.cov_px
-                elif c.cov is not None:
-                    c.cov = c.cov * self.noise_scale
             self.builder.update(frame, t, cands)
 
     def sample_invariants(self) -> dict[str, int]:

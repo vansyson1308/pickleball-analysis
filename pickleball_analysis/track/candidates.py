@@ -64,6 +64,9 @@ class Candidate:
     width: float = float("nan")  # box width (px)
     depth: float = float("nan")  # camera depth (m) of the foot point (feet visible, 3-D camera)
     ray: CutRay | None = None  # cut boxes with a 3-D camera
+    jac: np.ndarray | None = None  # (2, 2) d(ground)/d(u, v) at the foot pixel (S1: R is rebuilt per speed)
+    half_w: float = 0.0  # box touching a side edge: half its visible width (sigma_u floor, px); 0 otherwise
+    cov_cut: np.ndarray | None = None  # cut box: the along-ray term of `cov` (its own model, S1 leaves it)
 
     @property
     def sigma(self) -> float:
@@ -226,6 +229,8 @@ class FootObs(NamedTuple):
     depth: np.ndarray  # (N,) camera depth of visible feet (NaN otherwise)
     rays: list  # CutRay | None per box
     side: np.ndarray  # (N,) bool: box touches the left/right image edge (its width is cut)
+    jac: np.ndarray | None = None  # (N, 2, 2) ground Jacobian at the foot pixels
+    cov_cut: np.ndarray | None = None  # (N, 2, 2) along-ray term of cut boxes (zero otherwise)
 
 
 def foot_observations(boxes, mapper, image_size: tuple[int, int], pc) -> FootObs:
@@ -244,6 +249,8 @@ def foot_observations(boxes, mapper, image_size: tuple[int, int], pc) -> FootObs
     xy = mapper.image_to_ground(uv)
     cov_px = ground_covariances(mapper, uv, su, 0.0, sig)
     cov = cov_px + float(pc.meas_sigma_min_m) ** 2 * np.eye(2)[None]
+    jac = ground_jacobian(mapper, uv)
+    cov_cut = np.zeros((n, 2, 2))
     is3d = hasattr(mapper, "project") and hasattr(mapper, "R")
     depth = np.full(n, np.nan)
     if is3d:
@@ -266,11 +273,12 @@ def foot_observations(boxes, mapper, image_size: tuple[int, int], pc) -> FootObs
                 rays[i].side_cut = bool(side[i])
                 rays[i].d_ml, rays[i].sd = ray_estimate(rays[i], pc)
                 xy[i] = ray_point(rays[i], rays[i].d_ml)
-                cov[i] = cov[i] + rays[i].sd ** 2 * np.outer(d, d)
+                cov_cut[i] = rays[i].sd ** 2 * np.outer(d, d)
             else:
                 xy[i] = xy[i] + float(pc.cut_offset_m) * d
-                cov[i] = cov[i] + float(pc.cut_sigma_m) ** 2 * np.outer(d, d)
-    return FootObs(uv, xy, cov, cut, cov_px, can_start, depth, rays, side)
+                cov_cut[i] = float(pc.cut_sigma_m) ** 2 * np.outer(d, d)
+            cov[i] = cov[i] + cov_cut[i]
+    return FootObs(uv, xy, cov, cut, cov_px, can_start, depth, rays, side, jac, cov_cut)
 
 
 def inside_with_uncertainty(xy: np.ndarray, cov: np.ndarray, pc) -> np.ndarray:
@@ -317,6 +325,9 @@ def make_candidates(boxes, mapper, image_size: tuple[int, int], pc, apps=None) -
                 float(b.x2 - b.x1),
                 float(fo.depth[i]),
                 fo.rays[i],
+                fo.jac[i] if np.isfinite(fo.jac[i]).all() else None,
+                float(0.5 * (b.x2 - b.x1)) if fo.side[i] else 0.0,
+                fo.cov_cut[i] if fo.cut[i] else None,
             )
         )
     return out

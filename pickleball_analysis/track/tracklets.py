@@ -24,9 +24,24 @@ from ..config import Config
 from . import kalman as kf
 from .appearance import hellinger
 from .candidates import Candidate
+from .footnoise import FootNoise
 
 BIG = 1e9
-_SAMPLE_FIELDS = ("frames", "times", "xy", "uv", "conf", "cov", "apps", "cuts", "widths", "depths", "rays", "covpx")
+_SAMPLE_FIELDS = (
+    "frames",
+    "times",
+    "xy",
+    "uv",
+    "conf",
+    "cov",
+    "apps",
+    "cuts",
+    "widths",
+    "depths",
+    "rays",
+    "covpx",
+    "meas",
+)
 
 
 @dataclass(eq=False)
@@ -47,6 +62,7 @@ class Tracklet:
     depths: list = field(default_factory=list)  # per-sample camera depth of visible feet (NaN otherwise)
     rays: list = field(default_factory=list)  # per-sample CutRay of cut boxes (3-D camera) or None
     covpx: list = field(default_factory=list)  # per-sample pixel-noise part of the covariance (or None)
+    meas: list = field(default_factory=list)  # per-sample (jac, half_w, cov_cut) of the candidate (S1 replay)
     app_sum: np.ndarray | None = None
     app_n: int = 0
     n_cut: int = 0
@@ -65,6 +81,7 @@ class Tracklet:
         self.depths.append(c.depth)
         self.rays.append(c.ray)
         self.covpx.append(c.cov_px)
+        self.meas.append((c.jac, c.half_w, c.cov_cut))
         self.apps.append(c.app)
         self.n_cut += int(c.cut)
         self.last_t = float(t)
@@ -133,9 +150,10 @@ class Tracklet:
 class TrackletBuilder:
     """Online multi-target tracker over all candidates (players, bystanders, false positives alike)."""
 
-    def __init__(self, cfg: Config, noise_scale: float = 1.0) -> None:
+    def __init__(self, cfg: Config, noise: FootNoise | None = None) -> None:
         pc = cfg.players
-        self.q = float(pc.kalman_q)
+        self.noise = FootNoise.from_config(pc) if noise is None else noise  # S1 measurement model
+        self.q = self.noise.q_of(None)  # (per tracklet: `_q`, the q at its filtered speed)
         self.speed_sigma = float(pc.init_speed_sigma_mps)
         self.max_speed = float(pc.max_speed_mps)
         self.gate_noise = float(pc.gate_noise_m)
@@ -145,7 +163,7 @@ class TrackletBuilder:
         self.amb_chi2 = float(pc.l1_ambiguity_chi2)
         self.amb_near = float(pc.l1_ambiguity_dist_m)
         self.second_chi2 = float(pc.l1_second_box_chi2)
-        self.px_sigma = float(pc.meas_sigma_px) * float(np.sqrt(noise_scale))  # adapted pixel noise
+        self.px_sigma = self.noise.px_sigma if self.noise.fitted else float(pc.meas_sigma_px)
         self.confirm_s = float(pc.l1_confirm_s)
         self.dup_s = float(pc.l1_dup_min_s)
         self.noise_min_s = float(pc.noise_min_track_s)
@@ -164,6 +182,7 @@ class TrackletBuilder:
         self.amb: list[Tracklet] = []  # ended at an ambiguity within l1_confirm_s
         self.loose: list[Tracklet] = []  # ambiguity-time boxes (loose detections)
         self._ids = itertools.count()
+        self._rcache: dict = {}
         self._last_t: float | None = None
         self._step = 0.0  # time between processed frames (frame stride / fps)
 
@@ -178,8 +197,40 @@ class TrackletBuilder:
             (keep if lost <= max(self.max_coast, 2.0 * self._step) else self.done).append(tr)
         self.active = keep
 
+    def _speed(self, tr: Tracklet) -> float | None:
+        """A tracklet's filtered (causal) speed; None while it has no speed yet."""
+        if len(tr) < self.confirm_hits:
+            return None
+        return float(np.hypot(tr.s[2], tr.s[3]))
+
+    def _q(self, tr: Tracklet) -> float:
+        return self.noise.q_of(self._speed(tr))
+
+    def _r(self, c: Candidate, tr: Tracklet | None) -> np.ndarray:
+        """R of candidate c for tracklet tr (None: no tracklet), per pair (S1)."""
+        key = (id(c), None if tr is None else id(tr))
+        r = self._rcache.get(key)
+        if r is None:
+            sp, pw = (None, float("nan")) if tr is None else (self._speed(tr), tr.widths[-1])
+            r = self._rcache[key] = self.noise.r(c, sp, self.default_r, pw)
+        return r
+
+    def _sig_bound(self, c: Candidate, r: np.ndarray) -> float:
+        """Largest ground sigma of c over all speeds (and a box-shape change of its whole width): pre-gate."""
+        s2 = float(np.max(np.linalg.eigvalsh(r)))
+        if not self.noise.fitted or c.jac is None:
+            return float(np.sqrt(s2))
+        n = self.noise
+        f = n.size(c.width)
+        ju, jv = float(np.sum(c.jac[:, 0] ** 2)), float(np.sum(c.jac[:, 1] ** 2))
+        dw = c.width if np.isfinite(c.width) else 0.0
+        su2 = max(max(n.su) ** 2 * f[0], c.half_w**2) + (n.ku * dw) ** 2
+        sv2 = max(n.sv) ** 2 * f[1] + (n.kv * dw) ** 2
+        extra = 0.0 if c.cov_cut is None else float(np.trace(c.cov_cut))
+        return float(np.sqrt(su2 * ju + sv2 * jv + n.floor**2 + extra))
+
     def _costs(self, t: float, cands: list[Candidate], rs: list[np.ndarray], preds) -> np.ndarray:
-        sig = [float(np.sqrt(np.max(np.linalg.eigvalsh(r)))) for r in rs]  # per candidate, once
+        sig = [self._sig_bound(c, r) for c, r in zip(cands, rs, strict=True)]  # per candidate, once
         zs = [np.array([c.x, c.y]) for c in cands]
         cost = np.full((len(self.active), len(cands)), BIG)
         for i, (tr, (sp, pp)) in enumerate(zip(self.active, preds, strict=True)):
@@ -188,7 +239,7 @@ class TrackletBuilder:
             for j, c in enumerate(cands):
                 if float(np.hypot(*(zs[j] - sp[:2]))) > reach + self.gate_k * sig[j]:
                     continue
-                d2 = kf.mahalanobis2(sp, pp, zs[j], rs[j])
+                d2 = kf.mahalanobis2(sp, pp, zs[j], self._r(c, tr))
                 if not d2 <= self.gate_chi2:
                     continue
                 cost[i, j] = d2
@@ -205,11 +256,13 @@ class TrackletBuilder:
         self._expire(t)
         cands = [c for c in cands if np.isfinite(c.x) and np.isfinite(c.y)]
         cands = sorted(cands, key=lambda c: (-c.conf, c.x, c.y))[: self.max_cands]
-        rs = [self.default_r if c.cov is None else c.cov for c in cands]
-        preds = [kf.predict(tr.s, tr.p, t - tr.last_t, self.q) for tr in self.active]
+        self._rcache: dict = {}
+        rs = [self._r(c, None) for c in cands]  # without a tracklet (start, loose, second box): the mixture
+        preds = [kf.predict(tr.s, tr.p, t - tr.last_t, self._q(tr)) for tr in self.active]
         cost = self._costs(t, cands, rs, preds)
         matched: set[int] = set()
         updated: set[int] = set()
+        taken_r: dict[int, np.ndarray] = {}
         if cost.size:
             ri, ci = linear_sum_assignment(cost)
             pairs = [(int(i), int(j)) for i, j in zip(ri, ci, strict=True) if cost[i, j] < BIG]
@@ -219,17 +272,19 @@ class TrackletBuilder:
                     continue
                 tr = self.active[i]
                 sp, pp = preds[i]
-                tr.s, tr.p = kf.update(sp, pp, np.array([cands[j].x, cands[j].y]), rs[j])
-                tr.add(frame, t, cands[j], rs[j])
+                r = self._r(cands[j], tr)  # the pair's own R (speed and box before this update)
+                tr.s, tr.p = kf.update(sp, pp, np.array([cands[j].x, cands[j].y]), r)
+                tr.add(frame, t, cands[j], r)
                 matched.add(j)
                 updated.add(id(tr))
+                taken_r[j] = r
         if cost.size and ended:
             self.done.extend(self.active[i] for i in sorted(ended))
             self.amb.extend(self.active[i] for i in sorted(ended))
             self.active = [tr for i, tr in enumerate(self.active) if i not in ended]
         self._drop_duplicates(t, updated)
         self.amb = [tr for tr in self.amb if t - tr.last_t <= self.confirm_s]
-        taken = [(np.array([cands[j].x, cands[j].y]), rs[j], cands[j]) for j in matched]
+        taken = [(np.array([cands[j].x, cands[j].y]), taken_r[j], cands[j]) for j in matched]
         for j, c in enumerate(cands):
             if j in matched:
                 continue
@@ -266,7 +321,7 @@ class TrackletBuilder:
         z = np.array([c.x, c.y])
         n = 0
         for tr in self.amb:
-            sp, pp = kf.predict(tr.s, tr.p, t - tr.last_t, self.q)
+            sp, pp = kf.predict(tr.s, tr.p, t - tr.last_t, self._q(tr))
             n += kf.mahalanobis2(sp, pp, z, r) <= self.gate_chi2
         return n >= 2
 
@@ -293,7 +348,7 @@ class TrackletBuilder:
                 tr.dup_count = 0
                 keep.append(tr)
                 continue
-            sp, pp = kf.predict(tr.s, tr.p, t - tr.last_t, self.q)
+            sp, pp = kf.predict(tr.s, tr.p, t - tr.last_t, self._q(tr))
             # noise-aware: within merge distance + k sigma (prediction and the other's last measurement)
             near = any(
                 np.hypot(*(sp[:2] - o.s[:2]))
