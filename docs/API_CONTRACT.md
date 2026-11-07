@@ -9,7 +9,8 @@ from pickleball_analysis import analyze_detections, analyze_video, load_config
 # types
 from pickleball_analysis.types import Box, FrameDetections, MatchData, MatchMeta
 #   Box(x1, y1, x2, y2, conf)                       — pixels
-#   FrameDetections(frame, t, court_kps, persons, balls, paddles, pose=None)   (SPEC §4.1)
+#   FrameDetections(frame, t, court_kps, persons, balls, paddles, pose=None, appearance=None)   (SPEC §4.1)
+#     appearance: list aligned with persons of np.ndarray | None (added 2026-11-07, M2 round 3)
 #   MatchMeta(mode="doubles"|"singles", first_server_team="A"|"B"|None, scoring="sideout"|"rally", game_to=11,
 #             team_names: dict[str,str] | None = None)
 #   MatchData: attributes players, ball, events, shots, rallies, pose, technique (pandas.DataFrame, columns per SPEC §4.2),
@@ -17,6 +18,8 @@ from pickleball_analysis.types import Box, FrameDetections, MatchData, MatchMeta
 
 analyze_detections(stream, fps: float, image_size: tuple[int, int], config=None, match_meta=None, camera=None) -> MatchData
 #   camera: a calibrated Camera (e.g. from calibrate_from_points); when given, court_kps are not needed (added 2026-11-07)
+from pickleball_analysis.track.appearance import person_descriptor   # added 2026-11-07 (M2 round 3)
+person_descriptor(image_bgr: np.ndarray, box: Box) -> np.ndarray | None   # appearance vector of one person box
 analyze_video(path, out_dir, config=None, match_meta=None, device="auto", start_s=None, end_s=None) -> MatchData
 load_config(path: str | None = None) -> Config        # Config supports attribute + dict access: cfg["players"]["max_speed_mps"]
 
