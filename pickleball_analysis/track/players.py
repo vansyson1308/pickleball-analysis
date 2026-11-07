@@ -73,7 +73,15 @@ def link_identities(tracklets, cfg: Config, per_side: int, rallies=(), step: flo
     model = calibrate_appearance(list(tracklets), prm2)
     app_lr = None if model is None else (lambda h: float(np.exp(-model.cost(h))))
     ids, bins, warnings = assign_ids(
-        persons, roles, per_side, starts, float(cfg.players.l2_blind_gap_s), app_lr, prm2.head_n, prm2.app_min_n
+        persons,
+        roles,
+        per_side,
+        starts,
+        float(cfg.players.l2_blind_gap_s),
+        app_lr,
+        prm2.head_n,
+        prm2.app_min_n,
+        (prm2.max_speed, prm2.noise, prm2.sigma_k, prm2.long_gap),
     )
     return persons, roles, ids, bins, warnings
 

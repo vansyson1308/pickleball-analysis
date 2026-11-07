@@ -28,45 +28,120 @@ def assign_ids(
     app_lr=None,
     head_n: int = 40,
     min_n: int = 10,
+    reach: tuple[float, float, float, float] = (8.0, 0.35, 3.0, 5.0),
 ) -> tuple[dict[int, str], dict[int, set[int]], list[dict]]:
     """({pid: player_id}, {pid: player bins}, warnings). `app_lr(h)` = appearance likelihood ratio same / different
-    for a Hellinger distance h (L2's session calibration), None without one."""
+    for a Hellinger distance h (L2's session calibration), None without one.
+
+    Slots first (F-M2-49, SPEC §5.4: one person never has two ids): in order of first play every player-person joins
+    the vacant slot (no member seen while he is) whose nearest earlier appearance block matches best (LR >= 1/20); without
+    appearance on either side the vacant slot seen last on the same side if the gap <= `l2_blind_gap_s`; else he
+    opens a new slot. Then the 2 x per_side slots with the most playing time are A1/A2/B1/B2 (SPEC rule), the
+    others substitutes of the team owning their side."""
     play = {pid: set(b) for pid, b in roles.player.items() if b}
     if not play:
         return {}, {}, []
-    order = sorted(play, key=lambda pid: (-len(play[pid]), pid))
-    main = order[: 2 * per_side]
+    by_pid = {p.pid: p for p in persons}
     side = {pid: dict(zip(roles.bins[pid].b.tolist(), roles.bins[pid].side.tolist(), strict=True)) for pid in play}
     xpos = {pid: dict(zip(roles.bins[pid].b.tolist(), roles.bins[pid].xy[:, 0].tolist(), strict=True)) for pid in play}
-    common = sorted(set.intersection(*(play[p] for p in main))) if main else []
+    slots: list[list[int]] = []
+    slot_of: dict[int, int] = {}
+    for p in sorted(play, key=lambda p: (min(play[p]), p)):
+        k = _join(p, slots, play, side, by_pid, app_lr, head_n, min_n, blind_gap, reach)
+        if k is None:
+            slots.append([p])
+            k = len(slots) - 1
+        else:
+            slots[k].append(p)
+        slot_of[p] = k
+    splay = {k: set().union(*(play[q] for q in mem)) for k, mem in enumerate(slots)}
+    sside = {k: {b: side[q][b] for q in mem for b in play[q]} for k, mem in enumerate(slots)}
+    sx = {k: {b: xpos[q][b] for q in mem for b in play[q]} for k, mem in enumerate(slots)}
+    order = sorted(splay, key=lambda k: (-len(splay[k]), k))
+    main = order[: 2 * per_side]
+    common = sorted(set.intersection(*(splay[k] for k in main))) if main else []
     starts = [int(np.floor(t / BIN_S)) for t in sorted(rally_starts)]
     ref = next((b for b in starts if b in set(common)), common[0] if common else None)
-    if ref is not None:
-        near = [p for p in main if side[p][ref] == 0]
-        far = [p for p in main if side[p][ref] == 1]
-        at = {p: ref for p in main}
-    else:
-        at = {p: min(play[p]) for p in main}
-        near = [p for p in main if side[p][at[p]] == 0]
-        far = [p for p in main if side[p][at[p]] == 1]
-    ids: dict[int, str] = {}
+    at = {k: ref for k in main} if ref is not None else {k: min(splay[k]) for k in main}
+    near = [k for k in main if sside[k][at[k]] in (0, -2)]
+    far = [k for k in main if k not in near]
+    name: dict[int, str] = {}
     for team, members, sign in (("A", near, -1.0), ("B", far, 1.0)):
-        for k, p in enumerate(sorted(members, key=lambda p: (sign * xpos[p][at[p]], p))):
-            ids[p] = f"{team}{k + 1}"
-    owner = _team_side(main, ids, side, play)
-    count = {"A": sum(v[0] == "A" for v in ids.values()), "B": sum(v[0] == "B" for v in ids.values())}
-    by_pid = {p.pid: p for p in persons}
-    warned: set[int] = set()
-    for p in sorted((p for p in play if p not in ids), key=lambda p: (min(play[p]), p)):
-        b0 = min(play[p])
-        team = "A" if side[p][b0] == owner(b0) else "B"
-        slot = _slot(p, team, ids, play, by_pid, app_lr, head_n, min_n, blind_gap)
-        if slot is None:
-            count[team] += 1
-            slot = f"{team}{count[team]}"
-            warned.add(p)
-        ids[p] = slot
-    return ids, play, _warnings(persons, ids, play, blind_gap, warned)
+        for i, k in enumerate(sorted(members, key=lambda k: (sign * sx[k][at[k]], k))):
+            name[k] = f"{team}{i + 1}"
+    owner = _team_side(main, name, sside, splay)
+    count = {"A": sum(v[0] == "A" for v in name.values()), "B": sum(v[0] == "B" for v in name.values())}
+    for k in sorted((k for k in splay if k not in name), key=lambda k: (min(splay[k]), k)):
+        b0 = min(splay[k])
+        team = "A" if sside[k][b0] == owner(b0) else "B"
+        count[team] += 1
+        name[k] = f"{team}{count[team]}"
+    ids = {pid: name[k] for pid, k in slot_of.items()}
+    new_ids = {slots[k][0] for k in name if k not in main}
+    return ids, play, _warnings(persons, ids, play, blind_gap, new_ids)
+
+
+def _join(p, slots, play, side, by_pid, app_lr, head_n, min_n, blind_gap, reach=(8.0, 0.35, 3.0, 5.0)) -> int | None:
+    from .appearance import hellinger
+
+    t0 = by_pid[p].tracklets[0].start_t
+    head, nh = _blocks(by_pid[p], head_n, first=True)
+    b_first = min(play[p])
+    best, blind = None, None
+    for k, members in enumerate(slots):
+        if any(_overlap(by_pid[q], by_pid[p]) for q in members):
+            continue  # a member is seen while p is: two people (one person is never in two places)
+        if not _reachable(members, p, by_pid, reach):
+            continue  # the slot's last sighting cannot reach p's first one (C2)
+        mean, n, last_t, last_b = None, 0, -np.inf, None
+        for q in members:
+            m_q, n_q = _blocks(by_pid[q], head_n, before=t0)
+            if n_q > n:
+                mean, n = m_q, n_q
+            ends = [tr.end_t for tr in by_pid[q].tracklets if tr.start_t < t0]
+            if ends and max(ends) > last_t:
+                last_t = max(ends)
+                prior = [b for b in play[q] if b < b_first]
+                last_b = (q, max(prior)) if prior else None
+        if app_lr is not None and head is not None and mean is not None and nh >= min_n and n >= min_n:
+            lr = app_lr(hellinger(head, mean))
+            if lr >= 1 / 20 and (best is None or lr > best[0]):
+                best = (lr, k)
+        elif t0 - last_t <= blind_gap and last_b is not None:
+            s_end, s_new = side[last_b[0]][last_b[1]], side[p][b_first]
+            if (s_end == s_new or -2 in (s_end, s_new)) and (blind is None or last_t > blind[0]):
+                blind = (last_t, k)
+    if best is not None:
+        return best[1]
+    return blind[1] if blind is not None else None
+
+
+def _reachable(members, p, by_pid, reach) -> bool:
+    """p's first sample is within max_speed x gap + noise + k sigma of the slot's last sample before it."""
+    vmax, noise, k, long_gap = reach
+    first = by_pid[p].tracklets[0]
+    prior = [tr for q in members for tr in by_pid[q].tracklets if tr.end_t < first.start_t]
+    if not prior:
+        return False
+    last = max(prior, key=lambda tr: tr.end_t)
+    g = first.start_t - last.end_t
+    if g >= long_gap:
+        return True  # over a long gap motion says nothing (F-M2-49: motion only below l2_long_gap_s)
+    d = float(np.hypot(*(np.subtract(first.xy[0], last.xy[-1]))))
+    return d <= vmax * g + noise + k * float(np.hypot(first.sigma(0), last.sigma(len(last) - 1)))
+
+
+def _overlap(a: Person, b: Person) -> bool:
+    """a and b are seen apart at the same time (mean distance > 1 m at their common frames): two people. Two
+    persons on the same spot at once are one person tracked twice (an L1 duplicate), which does not block."""
+    for x in a.tracklets:
+        for y in b.tracklets:
+            if x.start_t <= y.end_t and y.start_t <= x.end_t:
+                fx = {f: k for k, f in enumerate(x.frames)}
+                d = [np.hypot(*(np.subtract(x.xy[fx[f]], y.xy[k]))) for k, f in enumerate(y.frames) if f in fx]
+                if len(d) >= 9 and float(np.mean(d)) > 1.0:  # seen apart together >= 0.3 s (30 fps)
+                    return True
+    return False
 
 
 def _blocks(p: Person, head_n: int, before: float | None = None, first: bool = False):
@@ -77,43 +152,6 @@ def _blocks(p: Person, head_n: int, before: float | None = None, first: bool = F
     apps.sort(key=lambda x: x[0])
     sel = apps[:head_n] if first else apps[-head_n:]
     return (np.mean([a for _, a in sel], axis=0), len(sel)) if sel else (None, 0)
-
-
-def _slot(p, team, ids, play, by_pid, app_lr, head_n, min_n, blind_gap) -> str | None:
-    """L4 re-identification (F-M2-49, SPEC §5.4: one person never has two ids): the vacant slot of the team whose
-    nearest earlier appearance block matches best (LR >= 1/20); without appearance on either side the vacant slot
-    seen last, if the gap is <= `l2_blind_gap_s`. None -> a new id (substitute, or a possible returning player)."""
-    from .appearance import hellinger
-
-    t0 = by_pid[p].tracklets[0].start_t
-    head, nh = _blocks(by_pid[p], head_n, first=True)
-    best, blind = None, None
-    for slot in sorted({v for v in ids.values() if v[0] == team}):
-        members = [q for q, v in ids.items() if v == slot]
-        if any(play[q] & play[p] for q in members):
-            continue  # occupied while p plays
-        before = [q for q in members if min(play[q]) < min(play[p])]
-        if not before:
-            continue
-        last_t = (
-            max(tr.end_t for q in before for tr in by_pid[q].tracklets if tr.start_t < t0)
-            if any(tr.start_t < t0 for q in before for tr in by_pid[q].tracklets)
-            else -np.inf
-        )
-        mean, n = (None, 0)
-        for q in before:
-            m_q, n_q = _blocks(by_pid[q], head_n, before=t0)
-            if n_q > n:
-                mean, n = m_q, n_q
-        if app_lr is not None and head is not None and mean is not None and nh >= min_n and n >= min_n:
-            lr = app_lr(hellinger(head, mean))
-            if lr >= 1 / 20 and (best is None or lr > best[0]):
-                best = (lr, slot)
-        elif t0 - last_t <= blind_gap and (blind is None or last_t > blind[0]):
-            blind = (last_t, slot)
-    if best is not None:
-        return best[1]
-    return blind[1] if blind is not None else None
 
 
 def _team_side(main, ids, side, play):
