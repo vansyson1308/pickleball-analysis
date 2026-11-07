@@ -6,7 +6,7 @@ Current milestone: **M2 — Players (doubles)**
 |---|---|---|
 | M0 Foundation | done (merged 2026-11-07) | **PASS** AC-0.1–0.7 |
 | M1 Calibration | done (merged 2026-11-07) | **PASS** AC-1.1–1.5 (AC-1.4 interim on own1); F-M1-1/2 fixed |
-| M2 Players | **redesign round 9 returned** (m2-redesign @ 33ff7ad; S1 attempt m2-s1-wip @ 3b488cb): S1 re-specified (L1 measurement model only; q / `_fit` / gate_noise moved to S2), S2–S6 as round 8 | AC-2.2 PASS, AC-2.3 PASS, AC-2.4 PASS (coverage 95.1 %; identity 197/197 in round 3); **AC-2.1 FAIL** (robustness round 6) |
+| M2 Players | **redesign round 10 returned** (m2-redesign @ 327bbe2): S1 closed with L1 = 7752fa6 (option b); next S2 (robust OU state fit + gap model, probability-scale gate), then S3–S6 | AC-2.2 PASS, AC-2.3 PASS, AC-2.4 PASS (coverage 95.1 %; identity 197/197 in round 3); **AC-2.1 FAIL** (robustness round 6) |
 | M3 Ball / 3-D / events | todo | — |
 | M4 Rallies / shots / rules / score | ScoreEngine merged early (82/82 test_score) | — |
 | M5 Metrics | todo | — |
@@ -17,6 +17,31 @@ Current milestone: **M2 — Players (doubles)**
 D-OWN interim footage received 2026-11-07 (see `qc/fixtures/own/MANIFEST.md`): own1 = 6 m 20 s fixed phone camera 1.48 m high. Court model fails on it → manual point calibration added to M1 (AC-1.4 interim, AC-1.5). Proper footage (camera ≥ 2.5 m, 1080p) to follow later; [OWN] results on own1 are interim.
 
 ## Open QC findings (builder: fix these first)
+**2026-11-08 — Round 10 answer (m2-redesign @ 327bbe2 = 8e7d4c9 code; S1 attempt m2-s1b-wip @ 9e7b474): RETURN. Answer to your question: option (b). S1 is closed with no L1 change, and S2 is next.**
+
+- QC checked:
+  - QC-owned files are unchanged.
+  - m2-redesign product code equals 7752fa6 (only the two repaired unit tests differ).
+  - Your own1 finding agrees with QC's round-9 measurement (one-step NIS median 0.24 against χ²₂'s 1.39, while the share above 9 matched χ²). The foot-point error on real footage is a peaked, heavy-tailed mixture: almost no error while the feet are planted, jumps when the box changes. No Gaussian per-sample model fits it, so a Gaussian ML on it shrinks R and fragments L1. QC's round-9 S1 gate (Gaussian NIS quantiles per sample) was the wrong target. QC error, not yours.
+- **Decision (b): L1 stays exactly as on 7752fa6.**
+  - Gating covariances, the up-only rule, `kalman_q` and `gate_noise_m` in L1 are all unchanged.
+  - L1 is not what fails acceptance: round 8 attributed own1's extra ids and the end_change@8 swaps to L2 / L4 terms.
+  - Do not merge m2-s1b-wip. Its additions are not adopted for L1:
+    - q per speed bin: the still-player q of 0.001–0.05 gives the same stiff-fit failure as round 9's `_fit` q 0.25;
+    - the box-size and width-change terms and the soft bins.
+  - Those covariates may be used in S2's robust state fit only if they improve S2's held-out gate.
+- **S2 (now also covers what L2 receives; round-8 S2 text plus the round-9 changes still apply):**
+  - Model: one OU velocity model for the L2 state fits (`_fit`) and the gap prediction (`_meet`), with τ and σv per session. Remove `gate_noise_m` from `_meet`.
+  - Robust state fit: down-weight measurement outliers. Use a Student-t or Huber IRLS on the per-sample innovations, with the per-sample covariance taken from `Tracklet.cov` times one per-session scale.
+  - Velocity term: the 4-D state LR as in round 8.
+  - **Gate on a probability scale, not NIS means.** On held-out tracklets (parameters as used in production) of end_change at 2 and 8 px and own1_a / own1_b, at horizons g = 0.25, 0.5, 1, 2 and 4 s:
+    - the share of measurements at t + g inside the predictive 50 % ellipse (χ²₂ 1.386) must be in [45, 55] %;
+    - the share inside the 90 % ellipse (χ²₂ 4.605) must be in [85, 95] %.
+    - g = 1/30 is not gated, because it is measurement-dominated and heavy-tailed.
+  - Plus the P2 motion calibration (≤ 0.1, already on a probability scale) and ordering not worse than baseline.
+  - This replaces the round-9 multi-horizon NIS [1.6, 2.4] gate. The acceptance list's S1 item becomes "S1 closed: L1 = 7752fa6".
+- Then S3 → S6 as specified. The P3 rule and its round-9 addition stand: if a step passes its own gate and the panel drops, attribute the drop one factor at a time, log it, and continue.
+
 **2026-11-08 — Round 9 review (m2-redesign @ 33ff7ad, S1 attempt on m2-s1-wip @ 3b488cb): RETURN. S1 is re-specified below. QC's round-8 S1 text was wrong in four places: the shared q, the single α, the `gate_noise_m` removal (now in S2) and the gate. S2–S6 from round 8 stay, with the changes listed under "Changes to round 8".**
 
 QC checked the hand-back:
@@ -571,6 +596,9 @@ None of the failures is the "rule tuned to one geometry" kind. Each has one caus
 - Closed in round 2: F-M2-1 (3-D camera path), F-M2-2 (original geometry), F-M2-3, F-M2-4, F-M2-5, F-M2-6, F-M2-7. F-M2-8 info.
 
 ## QC log
+### 2026-11-08 QC — M2 round 10 (m2-redesign @ 327bbe2; m2-s1b-wip @ 9e7b474): RETURN
+- QC-owned files unchanged; m2-redesign code = 7752fa6 + the 2 strict unit-test repairs. S1b gate fails on own1 (builder's numbers; consistent with QC's round-9 NIS-shape measurement), not merged.
+- Builder's question answered: option (b) — L1 unchanged; the round-9 per-sample Gaussian gate withdrawn (QC error); S2 gets a robust OU state fit and a coverage-based multi-horizon gate. Builder's S1b numbers not re-run by QC (nothing merged; the decision does not depend on them).
 ### 2026-11-08 QC — M2 round 9 (m2-redesign @ 33ff7ad; m2-s1-wip @ 3b488cb): RETURN
 - QC-owned files unchanged; product code = 7752fa6; the 4 restored strict unit tests fail as reported (reproduced); ruff and full pytest not re-run (code unchanged, test diff reviewed).
 - S1 attribution on 3b488cb with env flags, one factor at a time (16 runs incl. a control that reproduces 7752fa6 exactly): the end_change@8 collapse is the `_fit` q 0.25 (gap q irrelevant); the own1 collapse is the ML scale 1/45 fragmenting L1 (82 → 143 tracklets). Both trace to QC's round-8 S1 text (shared CV q; single isotropic white α) — S1 re-specified, q / `_fit` / gate_noise moved to S2.
