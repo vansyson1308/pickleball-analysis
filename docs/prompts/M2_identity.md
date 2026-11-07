@@ -66,6 +66,8 @@ Keep what works: candidate filter, cut-box foot points, CV Kalman in metres, app
   - Competition only decides between two player-like people.
   - A free slot never makes a non-player a player (F-M2-33).
 - A warm-up hitter is a player while he drills and stops being one when he stops (F-M2-27).
+- When three player-like people share a side, the person who goes on playing takes the slot from the moment both play. Examples: a warm-up hitter still on court as the partner walks on, or a player walking off as the substitute walks on. The existing tests expect this: nR from 14 s in the warm-up coach test; nR's 0-60 s and the substitute from 66 s.
+- Persons who play after the match (the next group warming up at the end of own1) simply get further ids — accepted.
 
 **L4 Ids.**
 - Persons who are players at the reference frame → `A1 A2 B1 B2` (team convention as now).
