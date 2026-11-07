@@ -7,7 +7,8 @@ Nodes are L1 tracklets; an edge a -> b means "b continues a". Hard constraints (
   different sides beyond noise) is reachable: D <= min(v g + a_max g^2 / 2, v_max g) + noise + k sigma;
 - C3 appearance: when both sides have >= `l2_app_min_n` descriptors, Hellinger <= `l2_app_max`;
 - C4 blind gap: without that appearance evidence, g <= `l2_blind_gap_s`.
-Cost c = motion^2 (velocity-extrapolated, noise + walking scaled) + log(1 + g / long gap) + appearance + net prior.
+Cost c = motion^2 (velocity-extrapolated, noise + walking scaled) + velocity change^2 (noise + a_max (g + 0.5 s)
+scaled) + log(1 + g / long gap) + appearance + net prior.
 The objective sum(c - K) over chosen edges (K = `l2_link_reward`) is minimised exactly by a min-weight full bipartite
 matching (LAPJVsp) on the outs x ins graph with dummy nodes: every tracklet is on exactly one path = one person, paths
 are disjoint in time (I2) and every link is physically possible (I1). Windows are indexed by the successor's start
@@ -32,6 +33,7 @@ POST_OFFSET_M = 0.3  # net posts stand just outside the sidelines
 HEAD_DESCRIPTORS = 40  # a successor is judged by its first descriptors only (causal: I4)
 VEL_S = 0.5  # start/end velocities are measured over this long
 MAX_EDGES = 8  # cheapest predecessors kept per successor (sparse graph)
+MAX_RESOLVE = 20  # rounds of path-level C3 constraints per window
 
 
 @dataclass(frozen=True)
@@ -159,8 +161,10 @@ def _same_person_overlap(a: Node, b: Node, prm: L2Params) -> bool:
     return bool(np.all(np.hypot(d[:, 0], d[:, 1]) <= tol) and np.hypot(*d.mean(axis=0)) <= 0.5 * tol)
 
 
-def edge_cost(a: Node, b: Node, app: tuple[np.ndarray | None, int], prm: L2Params) -> tuple[float, bool] | None:
-    """(cost, unverified) of b continuing a, or None when a hard constraint fails. `app` = a's chain appearance."""
+def edge_cost(a: Node, b: Node, app: tuple[np.ndarray | None, int], prm: L2Params) -> tuple[float, bool, bool] | None:
+    """(cost, unverified, blind) of b continuing a, or None when a hard constraint fails. `app` = a's chain
+    appearance. A blind edge (gap > `l2_blind_gap_s` without evidence at its ends) is kept only if the solved path
+    has matching evidence on both sides of it (`_path_conflicts`)."""
     g = b.t0 - a.t1
     if g > prm.max_gap or b.t0 <= a.t0:
         return None
@@ -173,8 +177,7 @@ def edge_cost(a: Node, b: Node, app: tuple[np.ndarray | None, int], prm: L2Param
     h = hellinger(app_a, b.head) if app_a is not None and b.head is not None else None
     if have_app and h is not None and h > prm.app_max:
         return None
-    if not have_app and g > prm.blind_gap:
-        return None
+    blind = not have_app and g > prm.blind_gap  # admitted only if the path around it has matching evidence
     sig = float(np.hypot(a.s1, b.s0))
     tol = prm.noise + prm.sigma_k * sig
     dist, crosses = walk_distance(a.p1, b.p0, a.s1, b.s0, prm)
@@ -189,11 +192,14 @@ def edge_cost(a: Node, b: Node, app: tuple[np.ndarray | None, int], prm: L2Param
         back = np.hypot(*(a.p1 - (b.p0 - b.v0 * ext)))
         miss = 0.5 * float(fwd + back)
     cost = (miss / (tol + prm.walk * g)) ** 2 + float(np.log1p(g / prm.long_gap))
+    if not crosses and a.tr.duration >= VEL_S and b.tr.duration >= VEL_S:  # velocity continuity (crossings)
+        dv = float(np.hypot(*(b.v0 - a.v1)))
+        cost += (dv / (0.5 + np.sqrt(2.0) * sig / VEL_S + prm.max_accel * (g + VEL_S))) ** 2
     cost += 0.5 if h is None else h / prm.app_max
     beside = min(abs(a.p1[0] - COURT_WIDTH_M / 2), abs(b.p0[0] - COURT_WIDTH_M / 2)) > COURT_WIDTH_M / 2
     if crosses and not beside and g < prm.long_gap:
         cost += prm.net_cost
-    return cost, (g >= prm.long_gap and not have_app)
+    return cost, (g >= prm.long_gap and not have_app and not blind), blind
 
 
 def _solve(rows: list[int], cols: list[int], edges: dict[tuple[int, int], float]) -> dict[int, int]:
@@ -247,7 +253,7 @@ def associate(tracklets: list[Tracklet], prm: L2Params) -> list[Person]:
             continue
         cand = np.flatnonzero(~has_succ & (t1s >= t0s[cols[0]] - prm.max_gap) & (t0s < hi))
         edges: dict[tuple[int, int], float] = {}
-        info: dict[tuple[int, int], bool] = {}
+        info: dict[tuple[int, int], tuple[bool, bool]] = {}
         for b in cols:
             nb = nodes[b]
             g = nb.t0 - t1s[cand]
@@ -260,12 +266,20 @@ def associate(tracklets: list[Tracklet], prm: L2Params) -> list[Person]:
                 app = chain_app[a] if a in root else _own_app(nodes[a])
                 res = edge_cost(nodes[a], nb, app, prm)
                 if res is not None and res[0] < prm.reward:
-                    opts.append((res[0], a, res[1]))
-            for c, a, unv in sorted(opts)[:MAX_EDGES]:
+                    opts.append((res[0], a, res[1], res[2]))
+            for c, a, unv, blind in sorted(opts)[:MAX_EDGES]:
                 edges[(a, b)] = c - prm.reward
-                info[(a, b)] = unv
+                info[(a, b)] = (unv, blind)
         rows = sorted({a for a, _ in edges})
         links = _solve(rows, cols, edges) if edges else {}
+        for _ in range(MAX_RESOLVE):  # C3 along paths: lazy constraints, re-solve without the offending links
+            bad = _path_conflicts(links, nodes, pred, chain_app, root, prm, info)
+            if not bad:
+                break
+            for e in bad:
+                edges.pop(e, None)
+            rows = sorted({a for a, _ in edges})
+            links = _solve(rows, cols, edges) if edges else {}
         for b in cols:
             if t0s[b] >= freeze:
                 continue
@@ -273,7 +287,7 @@ def associate(tracklets: list[Tracklet], prm: L2Params) -> list[Person]:
             if a is not None:
                 pred[b] = a
                 has_succ[a] = True
-                warn[b] = info[(a, b)]
+                warn[b] = info[(a, b)][0]
                 r = root.setdefault(a, a)
                 root[b] = r
                 chain_app[b] = _merge_app(chain_app.get(a, _own_app(nodes[a])), _own_app(nodes[b]))
@@ -281,6 +295,52 @@ def associate(tracklets: list[Tracklet], prm: L2Params) -> list[Person]:
                 root[b] = b
                 chain_app[b] = _own_app(nodes[b])
     return _persons(nodes, pred, root, warn)
+
+
+def _evidence_back(k, nodes, links, pred, chain_app, root, prm: L2Params):
+    """Appearance of the nearest node at or before k on its solved path with >= `l2_app_min_n` descriptors (or the
+    accumulated appearance of a frozen chain); None if there is none."""
+    while k is not None:
+        own = _own_app(nodes[k])
+        if own[1] >= prm.app_min_n:
+            return own
+        if k in root:
+            app = chain_app.get(k)
+            return app if app and app[1] >= prm.app_min_n else None
+        k = links.get(k, pred.get(k))
+    return None
+
+
+def _evidence_fwd(k, nodes, fwd, prm: L2Params):
+    while k is not None:
+        n = nodes[k]
+        if n.head_n >= prm.app_min_n:
+            return n.head
+        k = fwd.get(k)
+    return None
+
+
+def _path_conflicts(links, nodes, pred, chain_app, root, prm: L2Params, info) -> list[tuple[int, int]]:
+    """C3/C4 along the whole solved path, not only on single edges (lazy constraints):
+    - a link (a, b) where b has evidence and the nearest earlier evidence on the path (across nodes without
+      descriptors) is someone else;
+    - a blind link (gap > `l2_blind_gap_s`) without matching evidence on both sides of it along the path."""
+    fwd = {a: b for b, a in links.items()}
+    bad = []
+    for b, a in links.items():
+        nb = nodes[b]
+        if info.get((a, b), (False, False))[1]:
+            back = _evidence_back(a, nodes, links, pred, chain_app, root, prm)
+            ahead = _evidence_fwd(b, nodes, fwd, prm)
+            if back is None or ahead is None or hellinger(back[0], ahead) > prm.app_max:
+                bad.append((a, b))
+            continue
+        if nb.head_n < prm.app_min_n or nodes[a].tr.app_n >= prm.app_min_n:
+            continue  # b has no evidence, or a has its own (the edge itself was checked)
+        prev = _evidence_back(a, nodes, links, pred, chain_app, root, prm)
+        if prev is not None and hellinger(prev[0], nb.head) > prm.app_max:
+            bad.append((a, b))
+    return bad
 
 
 def _own_app(n: Node) -> tuple[np.ndarray | None, int]:
