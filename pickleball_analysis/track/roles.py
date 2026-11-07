@@ -14,7 +14,8 @@ Roles are solved jointly: one Viterbi over the joint state "which of the persons
 `per_side` per side of the net. A person keeps his place in
 the state across gaps up to `l3_min_stint_s` (zero emission while unseen: a hidden player keeps his slot). Score =
 sum of the players' emissions - switch cost per role change (min(`l3_min_stint_s`, session / 2) * (1 - theta) / 2) -
-a tiny pid tie-break; entering as a player at a person's first bin is free (neutral start). Decoded in absolute
+a tiny tie-break; entering as a player at a person's first bin is free (neutral start) if he stays at least
+`l3_min_stint_s` (a passer-by or a stray box pays the entry cost). Decoded in absolute
 windows (W = `l2_window_s`, first half frozen: I4). Pure function of the persons and rallies.
 """
 
@@ -225,7 +226,8 @@ def assign_roles(persons: list[Person], rallies, step: float, prm: L3Params) -> 
             continue
         bins = emissions(t, xy, sig, rallies, step, prm)
         all_bins[p.pid] = bins
-        first_bin[p.pid] = int(bins.b[0])
+        if bins.b[-1] - bins.b[0] + 1 >= prm.min_stint / BIN_S:  # neutral start only for persons who stay
+            first_bin[p.pid] = int(bins.b[0])
         bl, sl, el = bins.b.tolist(), bins.side.tolist(), bins.e.tolist()
         for k, b in enumerate(bl):
             per_bin.setdefault(b, []).append((p.pid, sl[k], el[k]))

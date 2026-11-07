@@ -158,6 +158,7 @@ players:
   l3_side_edge_m: 0.15          # "just beside" a sideline: up to this far
   l3_median_sigma_factor: 1.25  # sigma of a bin median = this x median sample sigma / sqrt(n)
   l3_max_per_side: 6            # joint role solve: at most this many candidates per side per bin (best emissions)
+  i1_sigma_k: 5.0               # I1 self-check: allowance in combined sigmas of two raw samples (3 sigma trips by chance)
   l3_tie_per_bin: 1.0e-4        # tie-break: per bin earlier last sighting in the window (who goes on playing keeps it)
   l3_active_mps: 0.5            # bin-to-bin displacement (above noise) that counts as full activity
   l3_threshold: 0.3             # emission threshold (standing in the court = +0.7)

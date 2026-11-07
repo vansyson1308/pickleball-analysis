@@ -174,7 +174,7 @@ class PlayerTracker:
         """I1 on what L2 linked (F-M2-44): consecutive samples of an id never move faster than max_speed * dt +
         k sqrt(sigma_a^2 + sigma_b^2) (+ the gate noise); I3 counted on the L3 solution."""
         pc = self.cfg.players
-        vmax, k, noise = float(pc.max_speed_mps), float(pc.gate_sigma_k), float(pc.gate_noise_m)
+        vmax, k, noise = float(pc.max_speed_mps), float(pc.i1_sigma_k), float(pc.gate_noise_m)
         n = 0
         by: dict[str, list] = {}
         for o in self.observations():

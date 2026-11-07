@@ -472,7 +472,8 @@ def _give_loose(persons: list[Person], loose: list[Tracklet], prm: L2Params) -> 
                 continue
             px = np.interp(tl, t, xy[:, 0])
             py = np.interp(tl, t, xy[:, 1])
-            gap = np.minimum(tl - t[i0], t[i1] - tl)
+            j = np.clip(np.searchsorted(t, tl), 1, len(t) - 1)
+            gap = np.minimum(np.abs(tl - t[j - 1]), np.abs(t[j] - tl))  # time to his nearest own sample
             tol = prm.noise + prm.sigma_k * sig + 0.5 * prm.max_accel * gap**2  # off a straight walk
             if np.all(np.hypot(xl[:, 0] - px, xl[:, 1] - py) <= tol):
                 hits.append(p)
