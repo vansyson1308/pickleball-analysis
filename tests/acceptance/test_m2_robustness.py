@@ -492,3 +492,131 @@ def test_warm_up_coach_who_leaves_does_not_keep_the_slot_or_pass_his_id_on():
         top = max(set(who), key=lambda k: int((who == k).sum()))
         share = float(np.mean(who == top))
         assert share >= 0.95, f"{pid} follows {top} only {share:.0%}: { {k: int((who == k).sum()) for k in set(who)} }"
+
+
+# ---------------------------------------------------------------- round 4: held-out cases (2026-11-07)
+def _ids_per_game(paths, seed, g=1800, gap=540):
+    """Run the end-change scenario; return ({person: game-1 id}, {person: share of game-2 frames followed by it})."""
+    df = _end_change_run(paths, seed=seed)
+    ids = _identity_owner(df, paths, 2 * g + gap)
+    g1 = {}
+    for pid, v in ids.items():
+        fr = np.array(sorted(v["frames"]))
+        if (fr < g).sum() > 0.5 * g and v["share"] >= 0.9:
+            g1[v["owner"]] = pid
+    pl = df.dropna(subset=["x", "y"])
+    g2 = {}
+    for k, pid in g1.items():
+        rows = pl[(pl["player_id"] == pid) & (pl["frame"] >= g + gap)]
+        fr = rows["frame"].to_numpy(dtype=int)
+        d = np.linalg.norm(rows[["x", "y"]].to_numpy(dtype=float) - paths[k][fr], axis=1)
+        g2[k] = int((d < 0.5).sum()) / g
+    return g1, g2
+
+
+@pytest.mark.parametrize(
+    "lane,seed",
+    [(-0.75, 7), (-1.0, 21), (-1.3, 21), (-1.75, 21), (-1.75, 3)],
+    ids=["lane-0.75-s7", "lane-1.0-s21", "lane-1.3-s21", "lane-1.75-s21", "lane-1.75-s3"],
+)
+def test_end_change_with_both_teams_on_the_same_lane_keeps_every_identity(lane, seed):
+    """Both teams walk round the left post on the SAME lane and pass each other on it (boxes overlap; no appearance
+    while they do; distinct shirts otherwise). Every player must be tracked in game 1 (>= 50 % of the frames, one id
+    >= 90 % one person) and keep that id for >= 90 % of game 2. Several noise seeds: the result must not depend on
+    them."""
+    paths = _end_change_paths(lane, lane, None)
+    g1, g2 = _ids_per_game(paths, seed)
+    assert sorted(g1) == sorted(paths), f"game 1 not tracked cleanly: {g1}"
+    bad = {k: f"{v:.0%}" for k, v in g2.items() if v < 0.9}
+    assert not bad, f"game 2 followed by the game-1 id only in {bad}"
+
+
+def _pacing(spot, axis, amp, period, n):
+    t = np.arange(n) / FPS
+    p = np.tile([spot], (n, 1)) + np.random.default_rng(0).normal(0, 0.02, (n, 2))
+    p[:, axis] += amp * np.sin(2 * np.pi * t / period)
+    return p
+
+
+@pytest.mark.parametrize("balls", [False, True], ids=["no-ball", "with-rallies"])
+@pytest.mark.parametrize(
+    "who",
+    ["static-sideline-0.3m", "pacing-behind-baseline-1.5m"],
+)
+def test_non_player_close_to_the_court_never_beats_a_late_player_who_plays(who, balls):
+    """As the round-3 static-person test, with (a) someone standing still 0.3 m outside the right sideline and (b) a
+    coach / ball-picker walking 3 m back and forth 1.5 m behind the near baseline for all 3 minutes (never inside the
+    lines). The 4th player walks on at 60 s and plays in the court: he must be tracked (>= 90 % from 63 s) and the
+    non-player may hold an id in <= 2 % of the frames."""
+    n = 5400
+    p = _player_paths(np.arange(n) / FPS)
+    nr = p["nR"].copy()
+    nr[:1800] = np.nan
+    nr[1800:1860] = np.linspace((5.0, -2.0), p["nR"][1860], 60)
+    p["nR"] = nr
+    if who == "static-sideline-0.3m":
+        other = _pacing((6.4, 3.0), 1, 0.0, 6.0, n)
+    else:
+        other = _pacing((3.0, -1.5), 0, 1.5, 6.0, n)
+    df = _people_run({**p, "other": other}, balls)
+    c_o, ids_o = _cover(df, other, range(n))
+    c, ids = _cover(df, nr, range(1890, n))
+    assert c >= 0.9 and c_o <= 0.02, f"4th player covered {c:.0%} ({ids}); non-player holds {c_o:.1%} {ids_o}"
+
+
+def test_player_hidden_behind_a_static_bystander_gets_his_own_id_back():
+    """A coach stands still 0.5 m outside the near right sideline for 90 s. At 30 s nR chases a wide ball to 0.35 m
+    from him and is not detected while they overlap (~1 s), then runs back and plays on. nR must keep being tracked
+    after he is back (>= 90 % from 35 s) and the coach may hold an id in <= 2 % of the frames."""
+    n = 2700
+    p = _player_paths(np.arange(n) / FPS)
+    nr = p["nR"].copy()
+    nr[900:960] = np.linspace(nr[900], (6.25, 3.0), 60)
+    nr[960:975] = (6.25, 3.0)
+    nr[975:1035] = np.linspace((6.25, 3.0), p["nR"][1035], 60)
+    coach = _pacing((6.6, 3.0), 1, 0.0, 6.0, n)
+    seen = nr.copy()
+    seen[np.linalg.norm(nr - coach, axis=1) < 0.6] = np.nan  # hidden behind the coach
+    df = _people_run({**p, "nR": seen, "coach": coach}, balls=False)
+    c, ids = _cover(df, nr, range(1050, n))
+    c_c, ids_c = _cover(df, coach, range(n))
+    assert c >= 0.9 and c_c <= 0.02, f"nR after his return {c:.0%} ({ids}); coach holds {c_c:.1%} {ids_c}"
+
+
+def test_player_back_from_a_drink_break_is_not_replaced_by_a_pacing_coach():
+    """Rallies are played for 150 s. A coach walks up and down 0.5 m outside the near left sideline the whole time
+    (never in the court). nR walks off to the right at 60 s, is away 37 s and walks back at 100 s. nR must be tracked
+    before (>= 90 % of 0-60 s) and after his break (>= 90 % from 104 s); the coach may hold an id in <= 2 %."""
+    n = 4500
+    t = np.arange(n) / FPS
+    p = _player_paths(t)
+    nr = p["nR"].copy()
+    nr[1800:1890] = np.linspace(p["nR"][1800], (8.5, 3.0), 90)
+    nr[1890:3000] = np.nan
+    nr[3000:3090] = np.linspace((8.5, 3.0), p["nR"][3090], 90)
+    p["nR"] = nr
+    coach = np.c_[np.full(n, -0.5), 3.5 + 2.5 * np.sin(2 * np.pi * t / 20.0)]
+    df = _people_run({**p, "coach": coach}, balls=True)
+    c0, ids0 = _cover(df, nr, range(0, 1800))
+    c1, ids1 = _cover(df, nr, range(3120, n))
+    c_c, ids_c = _cover(df, coach, range(n))
+    assert c0 >= 0.9 and c1 >= 0.9 and c_c <= 0.02, (
+        f"nR before {c0:.0%} {ids0}, after {c1:.0%} {ids1}; coach holds {c_c:.1%} {ids_c}"
+    )
+
+
+@pytest.mark.parametrize("coach_first", [True, False], ids=["coach-box-first", "coach-box-last"])
+def test_moving_coach_behind_the_baseline_is_never_a_player_whatever_the_box_order(coach_first):
+    """All 4 players play 120 s with rallies; a coach walks around 1-1.5 m behind the near baseline the whole time and
+    never steps into the court. The detector's box order carries no meaning: in both orders every player is tracked
+    (>= 90 % from 5 s) and the coach may hold an id in <= 2 % of the frames."""
+    n = 3600
+    t = np.arange(n) / FPS
+    p = _player_paths(t)
+    coach = np.c_[3.0 + 2.0 * np.sin(2 * np.pi * t / 12.0), -1.2 + 0.3 * np.sin(2 * np.pi * t / 7.0)]
+    people = {"coach": coach, **p} if coach_first else {**p, "coach": coach}
+    df = _people_run(people, balls=True)
+    cov = {k: _cover(df, v, range(150, n)) for k, v in p.items()}
+    c_c, ids_c = _cover(df, coach, range(n))
+    bad = {k: f"{c:.0%} {ids}" for k, (c, ids) in cov.items() if c < 0.9}
+    assert not bad and c_c <= 0.02, f"players under 90 %: {bad}; coach holds {c_c:.1%} {ids_c}"
