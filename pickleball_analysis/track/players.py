@@ -3,14 +3,17 @@
 Pipeline (offline, the whole stream is known):
 1. Candidates (`track.candidates`): foot points inside the court + margins (never clipped), ground covariance from
    the camera Jacobian, appearance descriptor from video, bottom-cut boxes checked against a plausible person height.
-2. Tracklets (`track.tracklets`): CV Kalman in metres + Hungarian for every candidate; cut at appearance changes.
-3. Identities (`track.roster`): a fixed roster of 2 per side (1 in singles) created by evidence of play and linked by
-   motion + appearance; teams and A1/A2/B1/B2 naming; links made without appearance after a long gap are reported.
-4. Output (`build_players_table`): per identity, segments split at long un-bridged gaps or after `jump_frames`
+2. L1 tracklets (`track.tracklets`): CV Kalman in metres + Hungarian for every candidate; pure, short.
+3. L2 persons (`track.persons`): one global min-cost path cover with hard physical constraints - everyone is somebody.
+4. L3 roles (`track.roles`): per person and 1 s bin, player or not (Viterbi + side cap).
+5. L4 ids (`track.ids`): A1/A2/B1/B2 = main players, substitutes A3/B3...; one person, one id.
+6. Output (`build_players_table`): rows only in player bins; per id and stint, segments split at long un-bridged gaps
+   or after `jump_frames`
    consecutive observations fail the Kalman innovation gate (isolated failures are dropped as outliers); every frame
    of a segment is RTS-smoothed; `speed` = |v| of the smoothed state and is never above `max_speed_mps` (metrics
    compute distance from the smoothed position steps); `interpolated` = no detection that frame; rows observed only
-   through a bottom-cut box (feet below the image) carry `conf` x `cut_conf_scale`; ≤ 2 rows per side per frame.
+   through a bottom-cut box (feet below the image) carry `conf` x `cut_conf_scale`; <= `per_side` rows per side per
+   frame (the L3 side cap at frame resolution, same rank). `invariant_counts` = I1-I3 self-check (must be 0).
 """
 
 from __future__ import annotations
@@ -33,43 +36,45 @@ from .candidates import (
     in_play_area,
     refine_cut_depths,
 )
+from .ids import assign_ids
 from .interp import interpolate_gaps
-from .roster import (
-    Identity,
-    LinkParams,
-    assign_teams,
-    evidence,
-    evidence_parts,
-    inside_frac,
-    link_cost,
-    link_identities,
-    reference_frame,
-)
+from .persons import L2Params, Person, associate
+from .roles import BIN_S, L3Params, Roles, assign_roles
 from .tracklets import Tracklet, TrackletBuilder, foot_noise_px, split_on_appearance_change
+
+I1_NOISE_M = 0.5  # I1 allowance on top of max_speed * dt between consecutive rows of an id
 
 __all__ = [
     "Candidate",
-    "Identity",
-    "LinkParams",
     "Observation",
+    "Person",
     "PlayerTracker",
     "Tracklet",
     "TrackletBuilder",
-    "assign_teams",
     "build_players_table",
     "cap_per_side",
-    "evidence",
-    "evidence_parts",
     "filter_candidates",
     "foot_observations",
     "ground_covariances",
     "in_play_area",
-    "inside_frac",
-    "link_cost",
+    "invariant_counts",
     "link_identities",
-    "reference_frame",
     "split_on_appearance_change",
 ]
+
+
+def link_identities(tracklets, cfg: Config, per_side: int, rallies=(), step: float = 1 / 30, session_s=None):
+    """L2 + L3 + L4: (persons, roles, {pid: player_id}, {pid: player bins}, warnings). Pure."""
+    persons = associate(tracklets, L2Params.from_config(cfg))
+    for p in persons:
+        refine_cut_depths(p.tracklets, cfg.players)
+    if session_s is None:
+        ts = [t for tr in tracklets for t in (tr.start_t, tr.end_t)]
+        session_s = max(ts) - min(ts) + step if ts else 0.0
+    roles = assign_roles(persons, rallies, step, L3Params.from_config(cfg, per_side, session_s))
+    starts = [float(t0) for t0, _ in rallies]
+    ids, bins, warnings = assign_ids(persons, roles, per_side, starts, float(cfg.players.l2_blind_gap_s))
+    return persons, roles, ids, bins, warnings
 
 
 @dataclass
@@ -92,7 +97,11 @@ class PlayerTracker:
     mode: str = "doubles"
     frames: list[int] = field(default_factory=list)
     times: list[float] = field(default_factory=list)
-    identities: list[Identity] = field(default_factory=list)
+    persons: list[Person] = field(default_factory=list)
+    roles: Roles | None = None
+    ids: dict[int, str] = field(default_factory=dict)
+    player_bins: dict[int, set[int]] = field(default_factory=dict)
+    _warnings: list[dict] = field(default_factory=list)
     tracklets: list[Tracklet] = field(default_factory=list)
     boxes: dict[int, np.ndarray] = field(default_factory=dict)  # frame -> (n, 4) person boxes (occluders)
     inputs: list[tuple[int, float, list[Candidate]]] = field(default_factory=list)
@@ -116,19 +125,23 @@ class PlayerTracker:
             self.boxes[int(frame)] = np.array([[b.x1, b.y1, b.x2, b.y2] for b in persons], dtype=float)
 
     def finish(self, ref_frames: Sequence[int] = (), rallies: Sequence[tuple[float, float]] = ()) -> None:
-        """Link tracklets into named identities; `rallies` = (t_start, t_end) intervals (evidence of play).
-        Idempotent: a second call keeps the result of the first."""
+        """L2-L4 over the finished tracklets; `rallies` = (t_start, t_end) intervals. `ref_frames` is unused (the
+        team reference is the first rally start where the main players all play, SPEC §5.4). Idempotent."""
         if self._finished:
             return
         self._finished = True
         self._adapt_noise()
         self.inputs = []  # the candidates are no longer needed (the tracklets keep what they use)
         self.tracklets = self.builder.finish()
-        prm = LinkParams.from_config(self.cfg, self.mode)
-        self.identities = link_identities(self.tracklets, prm, rallies)
-        for idn in self.identities:
-            refine_cut_depths(idn.tracklets, self.cfg.players)
-        assign_teams(self.identities, prm.per_side, sorted(self.frames), ref_frames)
+        step = self.builder._step if self.builder._step > 0 else 1 / 30
+        self.persons, self.roles, self.ids, self.player_bins, self._warnings = link_identities(
+            self.tracklets,
+            self.cfg,
+            self.per_side,
+            rallies,
+            step,
+            (self.times[-1] - self.times[0] + step) if self.times else 0.0,
+        )
 
     def _adapt_noise(self) -> None:
         """If the foot points are noisier than `meas_sigma_px` (`tracklets.foot_noise_px` larger by more than
@@ -137,10 +150,13 @@ class PlayerTracker:
         detector / footage keeps its tracklets and gets correspondingly smoother output instead of breaking up.
         Never scaled down (the configured noise is a floor)."""
         pc = self.cfg.players
-        sigma = foot_noise_px(self.builder.current(), int(pc.noise_adapt_min_samples))
+        t0 = self.times[0] if self.times else 0.0
+        sigma = foot_noise_px(self.builder.current(), int(pc.noise_adapt_min_samples), t0 + float(pc.l2_window_s))
         if sigma is None or sigma <= float(pc.noise_adapt_ratio) * float(pc.meas_sigma_px):
             return
-        self.noise_scale = min((sigma / float(pc.meas_sigma_px)) ** 2, float(pc.noise_adapt_max))
+        ratio = min((sigma / float(pc.meas_sigma_px)) ** 2, float(pc.noise_adapt_max))
+        # quarter-octave steps: a few more or fewer samples (a stray box, a split) never rescale every covariance (I5)
+        self.noise_scale = float(2.0 ** (np.round(4.0 * np.log2(ratio)) / 4.0))
         self.builder = TrackletBuilder(self.cfg)
         for frame, t, cands in self.inputs:
             for c in cands:
@@ -152,40 +168,100 @@ class PlayerTracker:
             self.builder.update(frame, t, cands)
 
     def warnings(self) -> list[dict]:
-        """Links made after a gap >= `link_long_gap_s` without appearance evidence (identity not verified)."""
-        out = []
-        for idn in self.identities:
-            for w in idn.warnings:
-                if idn.player_id is not None:
-                    out.append(
-                        {
-                            "player_id": idn.player_id,
-                            "frame_start": w["frame_start"],
-                            "frame_end": w["frame_end"],
-                            "reason": "identity not verified: re-linked after a long gap without appearance",
-                        }
-                    )
-        return sorted(out, key=lambda w: (w["frame_end"], w["player_id"]))
+        """L2 links made without appearance after a long gap, and possible returning players (new ids)."""
+        return list(self._warnings)
+
+    def role_margins(self) -> dict[str, dict[str, float]]:
+        """Per player id: mean emission of his weakest stint and its standard error (how far above the threshold he
+        plays; R8 margin report)."""
+        out = {}
+        for pid, pl in self.ids.items():
+            if not self.roles or pid not in self.roles.bins:
+                continue
+            bins = self.roles.bins[pid]
+            play = self.player_bins.get(pid, set())
+            runs, cur = [], []
+            for b, e in zip(bins.b.tolist(), bins.e.tolist(), strict=True):
+                if b in play:
+                    cur.append(e)
+                elif cur:
+                    runs.append(cur)
+                    cur = []
+            if cur:
+                runs.append(cur)
+            if runs:
+                worst = min(runs, key=lambda r: float(np.mean(r)))
+                se = float(np.std(worst) / np.sqrt(len(worst))) if len(worst) > 1 else 0.0
+                out[pl] = {"stint_emission": float(np.mean(worst)), "stderr": se, "bins": len(worst)}
+        return out
+
+    def _rank(self, pid: str, t: float) -> tuple:
+        inv = {v: k for k, v in self.ids.items()}
+        keys = self.roles.player.get(inv[pid], {}) if self.roles else {}
+        b = int(np.floor(t / BIN_S))
+        if b in keys:
+            return keys[b]
+        earlier = [k for k in keys if k <= b]
+        return keys[max(earlier)] if earlier else (-np.inf, -np.inf, 0)
 
     def observations(self) -> list[Observation]:
+        """Samples of every player person in his player bins; `segment` numbers his stints (never interpolated
+        across a stretch where he is not a player)."""
         cut_scale = float(self.cfg.players.cut_conf_scale)
         out = []
-        for idn in self.identities:
-            if idn.player_id is None:
+        for p in self.persons:
+            pid = self.ids.get(p.pid)
+            if pid is None:
                 continue
-            for tr in idn.tracklets:
-                for k in range(len(tr)):
-                    u, v = tr.uv[k]
-                    x, y = tr.xy[k]
-                    conf = tr.conf[k] * (cut_scale if tr.cuts[k] else 1.0)
-                    out.append(Observation(tr.frames[k], tr.times[k], idn.player_id, 0, u, v, x, y, conf, tr.cov[k]))
+            play = self.player_bins.get(p.pid, set())
+            present = self.roles.bins[p.pid].b.tolist() if self.roles and p.pid in self.roles.bins else []
+            stint, seg, was = {}, 0, False
+            for b in present:
+                now = b in play
+                seg += int(now and not was)
+                stint[b] = seg
+                was = now
+            info = {}
+            for tr in p.tracklets:
+                for k, fr in enumerate(tr.frames):
+                    info.setdefault(fr, (tr, k))
+            for fr in sorted(info):
+                tr, k = info[fr]
+                b = int(np.floor(tr.times[k] / BIN_S))
+                if b not in play:
+                    continue
+                u, v = tr.uv[k]
+                x, y = tr.xy[k]
+                conf = tr.conf[k] * (cut_scale if tr.cuts[k] else 1.0)
+                out.append(Observation(fr, tr.times[k], pid, stint[b], u, v, x, y, conf, tr.cov[k]))
         return out
 
     def to_frame(self, ref_frames: Sequence[int] = ()) -> pd.DataFrame:
-        if not self.identities and self.frames:
+        if not self._finished and self.frames:
             self.finish(ref_frames)
         df = build_players_table(self.observations(), self.frames, self.times, self.cfg, self.boxes)
-        return cap_per_side(df, self.per_side)
+        return cap_per_side(df, self.per_side, self._rank)
+
+
+def invariant_counts(df: pd.DataFrame, max_speed: float, per_side: int) -> dict[str, int]:
+    """I1-I3 on a players table (SPEC §5.4): implied speed between consecutive rows of an id above max_speed * dt +
+    `I1_NOISE_M`; an id twice in one frame; more than `per_side` ids per side or per team in a frame."""
+    out = {"I1_speed": 0, "I2_two_places": 0, "I3_per_side": 0, "I3_per_team": 0}
+    if df is None or not len(df):
+        return out
+    pl = df.dropna(subset=["x", "y"])
+    out["I2_two_places"] = int(pl.duplicated(["frame", "player_id"]).sum())
+    for _, g in pl.sort_values("frame", kind="stable").groupby("player_id"):
+        t = g["t"].to_numpy(float)
+        xy = g[["x", "y"]].to_numpy(float)
+        if len(t) > 1:
+            d = np.hypot(*np.diff(xy, axis=0).T)
+            out["I1_speed"] += int((d > max_speed * np.diff(t) + I1_NOISE_M).sum())
+    side = (pl["y"].to_numpy(float) >= NET_Y_M).astype(int)
+    out["I3_per_side"] = int((pl.assign(_s=side).groupby(["frame", "_s"]).size() > per_side).sum())
+    team = pl["player_id"].astype(str).str[0]
+    out["I3_per_team"] = int((pl.assign(_t=team).groupby(["frame", "_t"]).size() > per_side).sum())
+    return out
 
 
 # ------------------------------------------------------------------------------------------------- output table
@@ -234,11 +310,11 @@ def build_players_table(
         if boxes
         else None
     )
-    by_pid: dict[str, list[Observation]] = {}
+    by_pid: dict[tuple[str, int], list[Observation]] = {}
     for o in observations:
-        by_pid.setdefault(o.player_id, []).append(o)
+        by_pid.setdefault((o.player_id, o.segment), []).append(o)
     parts: list[pd.DataFrame] = []  # column arrays per segment (no per-row Python objects: long sessions)
-    for pid, obs in sorted(by_pid.items()):
+    for (pid, _), obs in sorted(by_pid.items()):
         obs.sort(key=lambda o: o.frame)
         for piece in plan_segments(obs, sp, bridge):
             parts.append(_plausible_rows(pid, piece, all_frames, all_times, sp))
@@ -388,16 +464,29 @@ def _segment_rows(
     }
 
 
-def cap_per_side(df: pd.DataFrame, per_side: int) -> pd.DataFrame:
-    """At most `per_side` rows per frame and side of the net: while crossing the net (end change) a third player can
-    be momentarily on one side; the row(s) closest to the net are dropped."""
+def cap_per_side(df: pd.DataFrame, per_side: int, rank=None) -> pd.DataFrame:
+    """At most `per_side` rows per frame and side of the net (the L3 side cap at frame resolution: while walking round
+    a post at an end change a third player can be on one side for a moment). `rank(pid, t)` -> key, higher keeps;
+    without it, the rows farthest from the net keep."""
     if not len(df):
         return df
     side = np.where(df["y"].to_numpy(dtype=float) < NET_Y_M, 0, 1)
-    tmp = df.assign(_side=side, _dnet=np.abs(df["y"].to_numpy(dtype=float) - NET_Y_M))
-    tmp = tmp.sort_values(["frame", "_side", "_dnet"], ascending=[True, True, False], kind="stable")
-    rank = tmp.groupby(["frame", "_side"]).cumcount()
-    keep = tmp[rank < per_side].drop(columns=["_side", "_dnet"])
+    tmp = df.assign(_side=side)
+    over = (tmp.groupby(["frame", "_side"])["player_id"].transform("size") > per_side).to_numpy()
+    if not over.any():
+        return df.sort_values(["frame", "player_id"], kind="stable").reset_index(drop=True)
+    key = -np.abs(df["y"].to_numpy(dtype=float) - NET_Y_M)
+    if rank is not None:
+        sub = tmp.loc[over]
+        keys = [rank(p, t) for p, t in zip(sub["player_id"], sub["t"], strict=True)]
+        order = sorted(range(len(keys)), key=lambda i: keys[i])
+        val = np.empty(len(keys))
+        val[order] = np.arange(len(keys), dtype=float)
+        key = np.zeros(len(df))
+        key[over] = -val
+    tmp = tmp.assign(_k=key).sort_values(["frame", "_side", "_k"], kind="stable")
+    r = tmp.groupby(["frame", "_side"]).cumcount()
+    keep = tmp[r < per_side].drop(columns=["_side", "_k"])
     return keep.sort_values(["frame", "player_id"], kind="stable").reset_index(drop=True)
 
 

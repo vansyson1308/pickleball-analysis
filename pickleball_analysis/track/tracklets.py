@@ -1,9 +1,15 @@
-"""Stage 1 of player tracking: short, reliable tracklets for every candidate (SPEC §5.4).
+"""L1 of player tracking (SPEC §5.4, docs/design/M2_identity.md): short, pure tracklets for every candidate.
 
 Constant-velocity Kalman in world metres per target, Hungarian assignment on the Mahalanobis distance (+ appearance),
-gated by `max_speed_mps` and a chi² gate. New tracklets are tentative until `tracklet_confirm_hits` detections (false
-positives never compete with established tracks); a coasting tracklet sitting on an updated one is a duplicate and
-ends. After the pass, tracklets are cut where their appearance changes (they switched people).
+gated by `max_speed_mps` and a chi² gate, over candidates in a canonical order (-conf, x, y: box order never matters).
+New tracklets are tentative until `tracklet_confirm_hits` detections (false positives never compete with established
+tracks). A tracklet ends
+- after a coast longer than `l1_max_coast_s` (at least two processed frames, whatever the frame stride);
+- at an ambiguity: two confirmed tracklets whose swapped assignment costs less than `l1_ambiguity_chi2` more than the
+  chosen one (people crossing / passing without separating appearance) - L2 re-joins the pieces globally;
+- where its appearance changes (it switched people): split, no sample dropped.
+The only identity decision here is the duplicate merge: a second box near a tracked person never starts a tracklet,
+and a coasting tracklet sitting on an updated one is a duplicate and ends. No net, court or role rules.
 """
 
 from __future__ import annotations
@@ -15,12 +21,12 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from ..config import Config
-from ..geometry import NET_Y_M
 from . import kalman as kf
 from .appearance import hellinger
 from .candidates import Candidate
 
 BIG = 1e9
+NOISE_MIN_TRACK_S = 2.0  # foot noise is measured on tracklets at least this long
 _SAMPLE_FIELDS = ("frames", "times", "xy", "uv", "conf", "cov", "apps", "cuts", "widths", "depths", "rays", "covpx")
 
 
@@ -136,7 +142,8 @@ class TrackletBuilder:
         self.gate_noise = float(pc.gate_noise_m)
         self.gate_k = float(pc.gate_sigma_k)
         self.gate_chi2 = float(pc.gate_chi2)
-        self.max_lost = float(pc.max_lost_s)
+        self.max_coast = float(pc.l1_max_coast_s)
+        self.amb_chi2 = float(pc.l1_ambiguity_chi2)
         self.max_cands = int(pc.max_candidates)
         self.app_w = float(pc.appearance_weight)
         self.confirm_hits = int(pc.tracklet_confirm_hits)
@@ -146,7 +153,6 @@ class TrackletBuilder:
         self.merge_frames = int(pc.tracklet_merge_frames)
         self.change_window = int(pc.appearance_change_window)
         self.change_max = float(pc.appearance_change_max)
-        self.change_gap_s = float(pc.appearance_change_gap_s)
         self.default_r = np.eye(2) * float(pc.default_meas_sigma_m) ** 2
         self.active: list[Tracklet] = []
         self.done: list[Tracklet] = []
@@ -162,7 +168,7 @@ class TrackletBuilder:
             lost = t - tr.last_t
             if len(tr) < self.confirm_hits and lost > tentative_lost:
                 continue  # unconfirmed (false positive / noise): dropped
-            (keep if lost <= self.max_lost else self.done).append(tr)
+            (keep if lost <= max(self.max_coast, 2.0 * self._step) else self.done).append(tr)
         self.active = keep
 
     def _costs(self, t: float, cands: list[Candidate], rs: list[np.ndarray], preds) -> np.ndarray:
@@ -172,15 +178,8 @@ class TrackletBuilder:
         for i, (tr, (sp, pp)) in enumerate(zip(self.active, preds, strict=True)):
             reach = self.max_speed * max(t - tr.last_t, 1e-6) + self.gate_noise
             a = tr.appearance
-            # a coasting track (its person missed at least one processed frame) never resumes on the other side of the
-            # net: whoever is detected there is someone else (players cross the net only walking round the post while
-            # tracked, or between games; the roster links those)
-            coasting = t - tr.last_t > 1.5 * self._step if self._step > 0 else False
-            near = tr.xy[-1][1] < NET_Y_M
             for j, c in enumerate(cands):
                 if float(np.hypot(*(zs[j] - sp[:2]))) > reach + self.gate_k * sig[j]:
-                    continue
-                if coasting and (c.y < NET_Y_M) != near:
                     continue
                 d2 = kf.mahalanobis2(sp, pp, zs[j], rs[j])
                 if not d2 <= self.gate_chi2:
@@ -198,7 +197,7 @@ class TrackletBuilder:
         self._last_t = t
         self._expire(t)
         cands = [c for c in cands if np.isfinite(c.x) and np.isfinite(c.y)]
-        cands = sorted(cands, key=lambda c: c.conf, reverse=True)[: self.max_cands]
+        cands = sorted(cands, key=lambda c: (-c.conf, c.x, c.y))[: self.max_cands]
         rs = [self.default_r if c.cov is None else c.cov for c in cands]
         preds = [kf.predict(tr.s, tr.p, t - tr.last_t, self.q) for tr in self.active]
         cost = self._costs(t, cands, rs, preds)
@@ -206,8 +205,10 @@ class TrackletBuilder:
         updated: set[int] = set()
         if cost.size:
             ri, ci = linear_sum_assignment(cost)
-            for i, j in zip(ri, ci, strict=True):
-                if cost[i, j] >= BIG:
+            pairs = [(int(i), int(j)) for i, j in zip(ri, ci, strict=True) if cost[i, j] < BIG]
+            ended = self._ambiguous(pairs, cost)
+            for i, j in pairs:
+                if i in ended:
                     continue
                 tr = self.active[i]
                 sp, pp = preds[i]
@@ -215,6 +216,9 @@ class TrackletBuilder:
                 tr.add(frame, t, cands[j], rs[j])
                 matched.add(j)
                 updated.add(id(tr))
+        if cost.size and ended:
+            self.done.extend(self.active[i] for i in sorted(ended))
+            self.active = [tr for i, tr in enumerate(self.active) if i not in ended]
         self._drop_duplicates(t, updated)
         taken = [(cands[j].x, cands[j].y) for j in matched]
         for j, c in enumerate(cands):
@@ -227,6 +231,17 @@ class TrackletBuilder:
             tr.add(frame, t, c, rs[j])
             self.active.append(tr)
             taken.append((c.x, c.y))
+
+    def _ambiguous(self, pairs: list[tuple[int, int]], cost: np.ndarray) -> set[int]:
+        """Rows of confirmed tracklets whose assignment could be swapped with another confirmed one for less than
+        `l1_ambiguity_chi2` (cost includes the appearance term, so distinct shirts are not ambiguous)."""
+        conf = [(i, j) for i, j in pairs if len(self.active[i]) >= self.confirm_hits]
+        out: set[int] = set()
+        for (i, j), (k, m) in itertools.combinations(conf, 2):
+            swap = cost[i, m] + cost[k, j]
+            if swap < BIG and swap - cost[i, j] - cost[k, m] < self.amb_chi2:
+                out.update((i, k))
+        return out
 
     def _drop_duplicates(self, t: float, updated: set[int]) -> None:
         """End a coasting tracklet that sits on an updated one for `merge_frames` frames (two tracks, one person)."""
@@ -256,24 +271,26 @@ class TrackletBuilder:
         self.done, self.active = [], []
         pieces = []
         for tr in out:
-            pieces.extend(
-                split_on_appearance_change(tr, self.change_window, self.change_max, self._ids, self.change_gap_s)
-            )
+            pieces.extend(split_on_appearance_change(tr, self.change_window, self.change_max, self._ids))
         return sorted(pieces, key=lambda tr: (tr.start_t, tr.tid))
 
 
-def foot_noise_px(tracklets: list[Tracklet], min_samples: int) -> float | None:
+def foot_noise_px(tracklets: list[Tracklet], min_samples: int, until_t: float = float("inf")) -> float | None:
     """Robust estimate of the foot-point pixel noise (image rows) from second differences over consecutive frames:
     for smooth motion v[k+1] - 2 v[k] + v[k-1] is almost pure noise with variance 6 sigma² ->
     sigma = 1.4826 * MAD / sqrt(6). Samples from boxes cut by the image bottom are skipped. None with fewer than
-    `min_samples` triples."""
+    `min_samples` triples. Only samples before `until_t` count (the noise is measured on the session start, so later
+    frames never change it: I4)."""
     vals = []
     for tr in tracklets:
-        f = np.asarray(tr.frames)
+        if tr.duration < NOISE_MIN_TRACK_S:
+            continue  # short tracklets (stray boxes) never change the measured noise (I5)
+        keep = int(np.searchsorted(tr.times, until_t, side="left"))
+        f = np.asarray(tr.frames[:keep])
         if len(f) < 3:
             continue
-        v = np.asarray(tr.uv, dtype=float)[:, 1]
-        cut = np.asarray(tr.cuts, dtype=bool)
+        v = np.asarray(tr.uv[:keep], dtype=float)[:, 1]
+        cut = np.asarray(tr.cuts[:keep], dtype=bool)
         ok = (f[2:] - f[1:-1] == 1) & (f[1:-1] - f[:-2] == 1) & ~(cut[2:] | cut[1:-1] | cut[:-2])
         vals.append((v[2:] - 2.0 * v[1:-1] + v[:-2])[ok])
     d2 = np.concatenate(vals) if vals else np.zeros(0)
@@ -282,15 +299,11 @@ def foot_noise_px(tracklets: list[Tracklet], min_samples: int) -> float | None:
     return float(1.4826 * np.median(np.abs(d2 - np.median(d2))) / np.sqrt(6.0))
 
 
-def split_on_appearance_change(
-    tr: Tracklet, window: int, threshold: float, ids, gap_s: float = float("inf")
-) -> list[Tracklet]:
+def split_on_appearance_change(tr: Tracklet, window: int, threshold: float, ids) -> list[Tracklet]:
     """Split a tracklet where the mean appearance of the `window` descriptors before a sample and of the `window`
     after it differ by more than `threshold` (Hellinger): the tracklet switched people (e.g. partners crossing while
     one hid the other). Window means are compared, not single noisy descriptors; the strongest change points first,
-    at least `window` descriptors apart. When the two descriptors around a change point are more than `gap_s` apart
-    (people overlapping, e.g. passing each other on one lane, give no descriptors), the switch happened somewhere in
-    between and nobody can say who those samples are: that stretch is dropped (not returned)."""
+    at least `window` descriptors apart. Every sample is kept (L2 decides whom the pieces belong to)."""
     if window <= 0:
         return [tr]
     idx = [k for k, a in enumerate(tr.apps) if a is not None]
@@ -304,18 +317,14 @@ def split_on_appearance_change(
         after = (csum[j + window] - csum[j]) / window
         score[j] = hellinger(before, after)
     cuts: list[int] = []
-    for j in np.argsort(-score):
+    for j in np.argsort(-score, kind="stable"):
         if score[j] <= threshold:
             break
         if all(abs(j - c) >= window for c in cuts):
             cuts.append(int(j))
     pieces = [tr]
     for j in sorted(cuts, reverse=True):  # split from the end so earlier indices stay valid
-        k, p = idx[j], idx[j - 1]
-        if not 0 < k < len(pieces[0]):
-            continue
-        ambiguous = tr.times[k] - tr.times[p] > gap_s and p + 1 < k
-        pieces.insert(1, pieces[0].split_at(k, next(ids)))
-        if ambiguous:
-            pieces[0].split_at(p + 1, next(ids))  # the stretch without descriptors around the switch: dropped
+        k = idx[j]
+        if 0 < k < len(pieces[0]):
+            pieces.insert(1, pieces[0].split_at(k, next(ids)))
     return pieces

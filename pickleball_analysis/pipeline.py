@@ -20,7 +20,7 @@ from .io.tables import empty_table
 from .metrics import compute_metrics
 from .track.ball import track_ball_2d
 from .track.candidates import make_candidates
-from .track.players import PlayerTracker
+from .track.players import PlayerTracker, invariant_counts
 from .types import FrameDetections, MatchData, MatchMeta
 
 log = logging.getLogger(__name__)
@@ -50,7 +50,7 @@ def analyze_detections(
     rallies = rallies_from_ball(ball, cfg, clip_end_t=clip_end_t)
     events = rally_end_events(rallies, fps)
 
-    players, tracking_warnings = track_players(frames, timeline, image_size, cfg, meta, rallies, fps)
+    players, tracking_warnings, margins = track_players(frames, timeline, image_size, cfg, meta, rallies, fps)
 
     t0 = frames[0].t if frames else 0.0
     match = MatchData(
@@ -74,7 +74,12 @@ def analyze_detections(
         },
     )
     match.metrics = compute_metrics(match, cfg)
-    match.metrics["tracking"] = {"warnings": tracking_warnings}
+    per_side = int(cfg.players.per_side_singles if meta.mode == "singles" else cfg.players.per_side_doubles)
+    match.metrics["tracking"] = {
+        "warnings": tracking_warnings,
+        "invariants": invariant_counts(players, float(cfg.players.max_speed_mps), per_side),
+        "role_margins": margins,
+    }
     return match
 
 
@@ -95,7 +100,7 @@ def track_players(frames, timeline, image_size, cfg: Config, meta: MatchMeta, ra
         starts, ends = rallies["t_start"].to_numpy(dtype=float), rallies["t_end"].to_numpy(dtype=float)
         intervals = list(zip(starts, ends, strict=True))
     tracker.finish(ref_frames, intervals)
-    return tracker.to_frame(), tracker.warnings()
+    return tracker.to_frame(), tracker.warnings(), tracker.role_margins()
 
 
 def analyze_video(

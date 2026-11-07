@@ -115,71 +115,38 @@ players:
   smooth_q: 0.5                 # RTS smoother for the output (positions, speed, distance); lower = smoother
   init_speed_sigma_mps: 2.0
   gate_chi2: 16.0               # Mahalanobis gate (2 dof)
-  # stage 1: tracklets
-  max_lost_s: 0.6               # a tracklet survives this long without a detection
+  # identity / roles (docs/design/M2_identity.md). Shared with L1: max_speed_mps, gate_noise_m, gate_sigma_k, gate_chi2,
+  # appearance_change_window / appearance_change_max (25 identity/role keys in all)
+  # L1 tracklets: pure, short
+  l1_max_coast_s: 0.2           # a tracklet ends after coasting longer than this (>= 2 processed frames at any stride)
+  l1_ambiguity_chi2: 4.0        # ... or when swapping it with another confirmed one costs less than this more (crossing)
+  l1_dup_min_s: 0.5             # one person's tracklets may overlap this long if every overlapping sample agrees
   tracklet_confirm_hits: 3      # a new tracklet is tentative until it has this many detections ...
   tracklet_tentative_lost_s: 0.1     # ... and is dropped if it misses for longer than this ...
   tracklet_tentative_lost_frames: 2.5  # ... or than this many processed-frame intervals (frame stride)
   tracklet_merge_dist_m: 0.3    # a coasting tracklet this close to an updated one ...
   tracklet_merge_frames: 3      # ... for this many frames is a duplicate and ends
   appearance_change_window: 20  # a tracklet is split where the mean of 20 descriptors before and after ...
-  appearance_change_max: 0.45   # ... differ by more than this (it switched people); 0 window = off
-  appearance_change_gap_s: 0.5  # descriptors around the change further apart than this: the samples between are dropped
+  appearance_change_max: 0.45   # ... differ by more than this (it switched people); 0 window = off; no sample dropped
   appearance_weight: 8.0        # tracklet cost: + weight * Hellinger distance (chi2 units)
-  # stage 2: identity roster (2 per side)
-  min_tracklet_obs: 3           # shorter tracklets are ignored (false positives)
-  create_min_s: 0.8             # a new identity needs a tracklet at least this long ...
-  create_min_inside_frac: 0.6   # ... with this fraction of samples inside the playing area
-  play_area_side_m: 0.6         # playing area = court + this beyond the sidelines (+ margin_back_m behind baselines)
-  inside_window_s: 5.0          # tracklet eligibility / evidence: its best window of this length (most time inside)
-  duplicate_dist_m: 0.35        # a tracklet within this of an identity ...
-  duplicate_quantile: 0.9       # ... on this quantile of common frames is a second box on the same person
-  # roster ranking by evidence of play: inside the lines + motion + overlap with rallies + duration
-  roster_defer_s: 5.0           # a new identity is created only if its tracklet ranks among the free slots of its
-                                # side against all candidates starting within this window
-  evidence_lines_side_m: 0.3    # "inside the lines": court + this beyond the sidelines ...
-  evidence_lines_back_m: 2.0    # ... + this behind the baselines (servers/returners; spectators stand further back)
-  evidence_court_tol_m: 0.1     # evidence of play counts time inside the court proper (lines + this for foot noise)
-  evidence_motion_ref_m: 0.5    # positional spread (m) beyond the foot-point noise that counts as full motion
-  evidence_duration_ref_s: 30.0 # tracklet duration that counts as full duration evidence
-  evidence_min: 1.0             # an identity's leading episode (tracklets before a gap > revalidate_gap_s) is unlinked
-                                # below this evidence, or if it is shorter than roster_defer_s, static (motion part
-                                # < evidence_static_motion) and weaker than the next episode by revalidate_margin
-  evidence_static_motion: 0.3
-  revalidate_gap_s: 1.0
-  revalidate_margin: 0.5
-  identity_min_play: 0.5        # an identity whose best tracklet has lines + motion + rally below this is no player
-  identity_validate_rounds: 2   # ... it is dissolved and the roster rebuilt without it (at most this many times)
-  rank_cut_frac: 0.5            # roster ranking tie-break (equal evidence): more cut-box samples than this rank last
-  slot_hold_s: 30.0             # an identity holds its slot this long after it was last seen inside the playing area
-  slot_exit_hold_s: 2.0         # ... but only this long after it was last seen outside it (walked off); a rejected
-                                # candidate gets the slot if it frees up while he is there (a warm-up coach who leaves)
-  slot_idle_s: 10.0             # a slot-holder not inside the court this long gives the slot to a playing person waiting
-  takeover_dist_m: 1.0          # an identity whose tracklet breaks off is continued by a concurrent pending tracklet
-                                # that ran this close to it (duplicate_quantile of common frames, and at the end) ...
-  takeover_min_overlap_s: 1.0   # ... for at least this long (the same person tracked twice, not a bystander nearby)
-  takeover_offset_ratio: 2.0    # ... and their mean offset <= this x its spread (people side by side keep an offset)
-  select_bin_s: 1.0             # final roster selection: identities on one side in the same bin of this length crowd
-  # linking
-  link_walk_speed_mps: 2.5      # expected displacement per second of gap (normalises the motion cost)
-  link_sigma_k: 2.0             # motion cost normaliser: + this many foot-point sigmas
-  link_extrapolate_s: 0.3       # the identity's last velocity is extrapolated at most this long
-  link_max_cost: 2.0            # accept a tracklet -> identity link below this cost
-  link_gap_weight: 0.5          # + this x min(gap / link_long_gap_s, 1): of two plausible predecessors the more recent wins
-  link_short_gap_s: 1.5         # longer gaps: only tracklets inside the playing area
-  link_long_gap_s: 5.0          # gaps at least this long need appearance on both sides; without it the link is kept
-                                # but reported in metrics.json tracking.warnings ("identity not verified")
-  link_app_max: 0.35            # Hellinger distance above which appearances are different people
-  link_app_soft_max: 0.5        # short-gap same-side link of a long player-like tracklet: limit relaxed to this
-  link_side_change_app_max: 0.25  # a link across the net (only after link_long_gap_s) needs this close a match ...
-  gallery_min_samples: 10         # ... from at least this many descriptors; also the size of a gallery entry
-  gallery_max_entries: 20         # identity gallery = overall mean + the means of its most recent N tracklets
-  link_short_penalty: 0.5       # batch assignment: tracklets shorter than create_min_s pay this (fragments)
-  link_app_weight: 1.0
-  link_app_missing: 0.5         # cost (x weight) of a tracklet without appearance when the identity has one
-  link_overlap_s: 0.7           # a continuation may start this long before the identity's last tracklet ends
-  link_probe_s: 0.5             # a link is scored on the best of the tracklet's first samples within this time
-  link_batch_s: 0.3             # tracklets starting within this window are assigned jointly (Hungarian)
+  # L2 persons: global min-cost path cover (hard constraints C1-C4)
+  l2_max_accel_mps2: 5.0        # C2 reach: min(v g + a g^2 / 2, max_speed g) + noise
+  l2_walk_mps: 1.5              # motion cost normaliser per second of gap
+  l2_max_gap_s: 120.0           # C1: longest gap a link may bridge
+  l2_blind_gap_s: 30.0          # C4: longest gap a link may bridge without appearance on both sides
+  l2_long_gap_s: 5.0            # gap cost scale; links this long without appearance are reported (tracking.warnings)
+  l2_app_max: 0.35              # C3: Hellinger distance above which appearances are different people
+  l2_app_min_n: 10              # ... judged when both sides have at least this many descriptors
+  l2_link_reward: 4.0           # a link is made when its cost is below this (and the global optimum takes it)
+  l2_net_cost: 1.0              # + this for a link across the net that is neither beside the court nor after a break
+  l2_window_s: 60.0             # solver window (step W/2, aligned to absolute time); I4 horizon; also L3
+  # L3 roles: per person and 1 s bin, graded play score + Viterbi + side cap
+  l3_back_edge_m: 1.3           # play weight 1/2 this far behind a baseline (drill 0.3-1.1 m: player; coach 1.5 m: not)
+  l3_side_edge_m: 0.15          # ... this far beyond a sideline (coach 0.3-0.5 m beside: not a player)
+  l3_edge_scale_m: 0.05         # logistic scale of both edges
+  l3_active_mps: 0.5            # bin-to-bin displacement (above noise) that counts as full activity
+  l3_threshold: 0.3             # emission threshold (standing in the court = +0.7)
+  l3_min_stint_s: 10.0          # a stint in the court shorter than this is not worth entering and leaving
   # output segments
   max_gap_frames: 30            # an identity's segment is bridged (RTS) across gaps up to this many frames
   max_occluded_gap_s: 4.0       # longer gaps are bridged too if the player was hidden behind a nearer person ...
