@@ -627,8 +627,103 @@ total 502/560
   - 8 px on the low camera.
 - `l1_ambiguity_chi2` stays 4 with the hold. Without the hold, fragments cost IDF1 (0.77 on crossings).
 
+### 2026-11-07 builder — M2 redesign round 7 (QC return F-M2-35..44, G1–G3, P1; origin/main 60e139d merged)
+**Built** (each fix at the layer QC named; the four Phase-B mechanisms are deleted):
+- **P1.** `scenegen.attribute` prints the first wrong layer (M / L1 / L2 / L3 / L4) of every failing scene; the sweep table is below.
+- **M, F-M2-35/43.** A cut-box foot point is the maximum-likelihood point on the ray under a height prior (1.75 / 0.08 m, plus head-row pixel noise) fused with a box-width prior (0.7 / 0.10 m); the along-ray σ is the posterior's. `refine_cut_depths`, which ran after L2, is deleted: positions are final in L1. New `tests/unit/test_cut_feet.py`.
+- **L1, F-M2-36/42.**
+  - Hold/resume deleted.
+  - Pieces shorter than `l1_confirm_s`, and boxes that two ambiguity-ended tracklets both gate, are loose detections, not L2 nodes.
+  - One same-person test, in L1: overlap ≤ `l1_dup_min_s`, every pair within noise, mean offset within 2 SE of zero.
+  - A second box starts nothing if the boxes overlap almost completely (foot pixels and widths within a quarter box width plus pixel noise) and the foot points are within `l1_second_box_chi2`, or if they are within `gate_noise_m`.
+- **L2, F-M2-36/37/38.**
+  - Confirmed tracklets only; strict C1 (the overlap path is deleted).
+  - Edge cost: the Kalman-meet Mahalanobis distance (forward and backward CV states over `l2_state_s`, process noise from `l2_max_accel_mps2`) + log1p(gap) + an appearance log-likelihood ratio calibrated on the session. C3 rejects above the 99.9 % same-person quantile; the fallback is 0.35 (the 0.5 hand-tuning is removed).
+  - Velocity term and drop-the-last-link deleted. A path conflict is re-solved once per link on its X…Y chain; any conflict still left is reported in `tracking.warnings`.
+  - Loose detections go to the single person who explains them.
+  - No descriptor from a box cut by any image border.
+- **L3/L4, F-M2-39/40/41.**
+  - One joint Viterbi over "which present persons are players": ≤ `per_side` per side; a person beside the court at the net counts on both sides; carry across gaps ≤ `l3_min_stint_s`.
+  - Emission e = max(p_in, w·a·r) − θ, with w = Φ((1.2 − d_back)/σ)·Φ((0.15 − d_side)/σ), and a line counts as in the court.
+  - Neutral start for persons who stay ≥ `l3_min_stint_s`.
+  - Tie-break: the person seen latest in the window keeps the slot.
+  - L4 counts the solved roles. `_team_cap` and the output `cap_per_side` are deleted (with its test).
+- **Tests, F-M2-44.**
+  - I1 on the linked raw samples, allowance `i1_sigma_k` 5 × √(σa² + σb²); 3σ trips by chance on noisy raw pairs.
+  - I3 counted on the L3 solution.
+  - I4: the cut is swept through each event (+0 / 5 / 30 / 59 s).
+  - I5: strays rendered before the descriptor nulling, 2–5 s strays in the court 1–1.5 m from players, and frames filled up to `max_candidates`.
+  - Constants moved to config.
+- **Generator, G1–G3.** G1: shirts follow the mode for everyone. G2: decidability per scene, undecidable scenes listed. G3: ranges kept clear of the boundaries. New families `cut_behind` and `no_rallies`, plus a server still on the baseline from t = 0, partners passing 0.4–0.7 m, and a player 0.2–0.5 m beside a coach.
+
+**Measured (L, CPU)**
+- Full `pytest -q`: 436 passed, 157 skipped, **4 failed**. ruff clean.
+  - `test_end_change_keeps_every_identity_whatever_the_noise_seed[same-lane-1.75-s42]`;
+  - `test_cut_feet[low]`: p90 0.47 m, bias 0.03 m; the width prior limits it, see Questions;
+  - I5 `handover-14`: a 2 s in-court stray 1–1.5 m from A1 nulls his descriptor through box overlap, and A1 loses 21 rows;
+  - unit `test_identity_follows_players_through_an_end_change`.
+- All other M2 acceptance cases pass, including AC-2.1/2.2/2.3 and 8 of the 9 Round-7 tests.
+- Sim 2 px: crossings IDF1 1.000, 0 switches, coverage 1.000; end_change_match 0.998, 0 switches; singles 1.000.
+- **8 px, not at round-5 level:** crossings@8 IDF1 0.822, 3 switches; end_change_match@8 0.682, 14 switches.
+- Low camera p90 (near A1 / A2): Y −0.3: 0.05 / 0.06 m; Y 1.0: 0.06 / 0.11 m (round 5: 0.41 / 0.43). **"A1 still at the baseline 12 s" probe: rows 1440/1800, not fixed** (the Round-7 acceptance version passes).
+- probe_scaling, identity step: 10.8k 2.0 s; 21.6k 4.1 s; 108k 26.3 s (≤ 60 s).
+- **own1, saved detections, regression:** 7 ids, all 4 present 0.663 (0–200 s); 6 ids, 0.821 (200–330 s). Target: 4 ids, ≥ 0.942 / 0.972.
+- Sweep, 40 per family at commit 221516e (later commits change the I1 self-check, loose assignment, neutral start and line width): **596/616 decidable (96.8 %)**, 24 undecidable listed for QC.
+```
+family         pass/decidable  undecidable    M  L1  L2  L3  L4  min stint emission
+bystander       40/40           0        0   0   0   0   0  +0.493 (se 0.122)
+cut_behind      34/40           0        0   4   0   0   2  +0.100 (se 0.047)
+drill_behind    37/40           0        0   1   0   0   2  +0.077 (se 0.043)
+drink_break     40/40           0        0   0   0   0   0  +0.596 (se 0.050)
+dup_overlap     37/40           0        0   0   0   0   3  +0.687 (se 0.009)
+end_change      25/28          12        0   1   2   0   0  +0.616 (se 0.027)
+fetch_break     40/40           0        0   0   0   0   0  +0.461 (se 0.044)
+handover        40/40           0        0   0   0   0   0  +0.621 (se 0.053)
+hidden          38/40           0        0   2   0   0   0  +0.623 (se 0.028)
+match           40/40           0        0   0   0   0   0  +0.592 (se 0.030)
+net_pick        38/40           0        0   0   0   0   2  +0.644 (se 0.013)
+no_rallies      40/40           0        0   0   0   0   0  +0.570 (se 0.034)
+singles         40/40           0        0   0   0   0   0  +0.690 (se 0.010)
+stacking        39/40           0        0   0   0   0   1  +0.675 (se 0.009)
+substitution    31/31           9        0   0   0   0   0  +0.578 (se 0.057)
+warmup_coach    37/37           3        0   0   0   0   0  +0.591 (se 0.074)
+total 596/616 decidable scenes
+undecidable (QC judges):
+```
+Failing decidable scenes (first wrong layer):
+```
+    seed 1004 [L1] {'depth': 0.5361528209978768, 'coach_y': -2.3051258183552314}: nL has 2 ids ['A2', 'A3']; nL covered 80%
+    seed 1012 [L1] {'depth': 0.45827933947426014, 'coach_y': -1.8702623207776354}: nL has 2 ids ['A2', 'A3']; nL covered 82%
+    seed 1013 [L4] {'depth': 0.5484333300842841, 'coach_y': -1.539117109256138}: nL covered 82%
+    seed 1033 [L4] {'depth': 0.49561003843595747, 'coach_y': -1.8048466127416125}: nL covered 88%
+    seed 1035 [L1] {'depth': 0.5805554939344573, 'coach_y': -2.46538271046274}: coach holds an id in 160 frames where he is not a player; A2 follows nL only 89%
+    seed 1036 [L1] {'depth': 0.37147530759843767, 'coach_y': -2.142093497307438}: nL has 2 ids ['A2', 'A3']; nL covered 89%
+    seed 1013 [L1] {'depth': 0.35968179798697986, 'far': False}: nL covered 60%
+    seed 1028 [L4] {'depth': 0.48259909041580495, 'far': False}: nL covered 90%
+    seed 1032 [L4] {'depth': 0.5224295723593564, 'far': False}: nL covered 80%
+    seed 1013 [L4] {}: fL covered 81%; fR covered 90%
+    seed 1029 [L4] {}: fL covered 67%; fR covered 62%
+    seed 1039 [L4] {}: fL covered 66%; fR covered 71%
+    seed 1008 [L2] {'lanes': (-0.6332845977676422, -0.6332845977676422), 'handshake': 3, 'event': 1789}: A1 follows nR only 54%; A2 follows nL only 54%
+    seed 1010 [L1] {'lanes': (-0.7665497717584073, -1.001060739566327), 'handshake': 24, 'event': 1709}: A1 follows nR only 50%; A2 follows nL only 53%
+    seed 1029 [L2] {'lanes': (-0.8549736831449204, -0.8549736831449204), 'handshake': 67, 'event': 1421}: A1 follows nR only 55%; A2 follows nL only 55%
+    seed 1002 [L1] {'dist': 0.24546115611609, 'talk': 122, 'hide': 19}: coach holds an id in 121 frames where he is not a player
+    seed 1023 [L1] {'dist': 0.3935771739002313, 'talk': 38, 'hide': 83}: nR has 2 ids ['A1', 'A3']
+    seed 1023 [L4] {'gap': 0.19452870879609593}: I3_per_side=4
+    seed 1030 [L4] {'gap': 0.16819243901978276}: I3_per_side=10
+    seed 1023 [L4] {'team': 'f', 'gap': 0.47840564929696183}: I1_speed=1
+```
+
+**Known gaps / for QC**
+- 8 px and own1 are not at target. own1 dropped after the border-cut descriptor rule and the confirmed/loose split; not yet attributed layer by layer.
+- The attribution's "L4" also catches coverage losses where positions are right but rows are missing. It needs one more test: rows dropped by `plan_segments` (F-M2-44 asks that it never drop silently).
+- cut_behind / drill_behind with cut boxes on the low camera: cut boxes carry no descriptors now, so a fragmented near player can be chained to the pacing coach (L1/L2).
+- A per-person width constant (learned causally in L1) was tried and removed: it made the low-camera near players worse (p90 1.6 m), defect not found.
+
 ## Questions
 _(builder → QC)_
+- (M2 round 7) **AC-2.3 vs F-M2-39.** F-M2-39 orders deleting the output per-side cap. AC-2.3 counts rows per side by y against the net with no noise allowance. A player walking round the post 5 mm past the net line then makes 3 on that side. I count a person beside the court within noise of the net on both sides in the L3 cap (AC-2.3 passes now), but a crossing in the middle of a bin can still put 3 rows on a side in a single frame. Should AC-2.3 use the noise-aware side?
+- (M2 round 7) **Cut-box p90 on the low camera.** With the height prior (σ 0.08 m) the head ray of the 1.48 m camera is nearly flat, so depth comes mainly from the box width. Measured single-frame p90 is 0.47 m with σ_width 0.10 m (0.40 m only at 0.08 m) and bias ≤ 0.03 m. Is p90 ≤ 0.4 m meant for single frames on the low camera, or for tracked rows (0.05–0.11 m)?
 - (M2 redesign, Phase B base) origin/main has no `FrameDetections.appearance`, `track/appearance.py`, cut-box feet or the M2 Kalman/smoothing. Plan: start Phase B on `m2-redesign` (from main) and port only those reusable pieces from `m2-wip-r6` (types field, `person_descriptor`, candidates / cut-box feet, CV Kalman, RTS smoothing, team convention, kinematic reach, net-noise test). Do not merge `m2`, which would bring back `roster.py` and its ~90 keys. OK? **Answered by QC (R1): merge origin/m2.**
 - (M2) `id_switches` coin-flip → **fixed by QC** (CLEAR-MOT), see QC log. SPEC additions proposed in M2 (`FrameDetections.appearance`, team/number convention, cut-box foot points, occlusion bridging, new `players.*` keys, removal of `bottom_border_px`/`smooth_window`): **accepted in principle**; QC writes them into SPEC when M2 merges. Cut-box foot points stay only with the F-M2-1 restriction.
 - M1 additions not yet in SPEC (please add to §5.3/§8 if accepted): `pba calibrate` + `pba analyze --calib`, `calib.json` format (above), `calibration.json` per-run diagnostics, new `calib:` config section, extra `metrics.calibration` fields (incl. `warnings` list), `MatchData.calib_timeline`, `analyze_detections(..., camera=)`/`analyze_video(..., camera=)` kwargs.
