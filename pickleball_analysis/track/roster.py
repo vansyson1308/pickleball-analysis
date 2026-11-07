@@ -202,6 +202,7 @@ class LinkParams:
     slot_exit_hold_s: float
     takeover_dist: float
     takeover_min_overlap_s: float
+    takeover_offset_ratio: float
     gallery_max: int
     gap_weight: float
     per_side: int
@@ -257,6 +258,7 @@ class LinkParams:
             slot_exit_hold_s=float(pc.slot_exit_hold_s),
             takeover_dist=float(pc.takeover_dist_m),
             takeover_min_overlap_s=float(pc.takeover_min_overlap_s),
+            takeover_offset_ratio=float(pc.takeover_offset_ratio),
             gallery_max=int(pc.gallery_max_entries),
             gap_weight=float(pc.link_gap_weight),
             per_side=per_side,
@@ -306,7 +308,14 @@ def _window_parts(tr: Tracklet, win: slice, prm: LinkParams, rallies: Sequence[t
     in_rally = np.zeros(len(t), dtype=bool)
     for a, b in rallies:
         in_rally |= (t >= a) & (t <= b)
-    return {"court": court, "motion": motion, "rally": float(np.mean(in_rally & inc))}
+    # second tier (`near`): playing close to the court — in the lines (+ `evidence_lines_side_m`) or up to
+    # `evidence_lines_back_m` behind a baseline, scaled by how active the person is there (a drill from behind the
+    # baseline); only decides when nobody with court evidence competes for the slot (`RosterBuilder._invalid`)
+    inl = in_court_mask(xy, prm.lines_side_m, prm.lines_back_m)
+    m_all = _motion(tr, win, prm, xy[inl]) if inl.sum() >= 2 else 0.0
+    active = min(1.0, m_all / prm.static_motion) if prm.static_motion > 0 else 1.0
+    near = (float(np.mean(inl)) + float(np.mean(in_rally & inl))) * active
+    return {"court": court, "motion": motion, "rally": float(np.mean(in_rally & inc)), "near": near}
 
 
 def _windows(tr: Tracklet, prm: LinkParams) -> list[slice]:
@@ -401,7 +410,11 @@ def link_cost(ident: Identity, tr: Tracklet, prm: LinkParams, inside: float) -> 
     # the motion term is normalised by the distance reachable in the gap, so on its own an identity that left long ago
     # is as cheap as the person who was just here: a longer gap costs more (capped at `link_long_gap_s`)
     cost = best + prm.gap_weight * min(gap / prm.long_gap_s, 1.0) if prm.long_gap_s > 0 else best
-    if not same_side and (not long_gap or app is None or tr.app_n < prm.gallery_min):
+    if (
+        not same_side
+        and not _handover(ident.last, tr, prm)
+        and (not long_gap or app is None or tr.app_n < prm.gallery_min)
+    ):
         return BIG  # ends change only between games: across the net only after a break with appearance evidence
     if app is not None:
         soft = same_side and not long_gap and inside >= prm.create_inside_frac and tr.duration >= prm.create_min_s
@@ -414,6 +427,30 @@ def link_cost(ident: Identity, tr: Tracklet, prm: LinkParams, inside: float) -> 
     if gap > prm.short_gap_s and inside < prm.create_inside_frac:
         return BIG  # long gap: only a tracklet inside the playing area / lines (dark-clothed bystanders look alike)
     return cost if cost <= prm.max_cost else BIG
+
+
+def _handover(last: Tracklet, tr: Tracklet, prm: LinkParams) -> bool:
+    """`tr` takes over from `last` while both follow the same person: it starts before `last` ends and, on the
+    common stretch (>= 2 samples of `last`), its nearest-in-time samples (within `link_probe_s`) lie within the
+    tracklets' own noise (`gate_noise_m` + `link_sigma_k` x combined sigma) on >= `duplicate_quantile` of them. A
+    walk round the post split between two tracklets at the net crosses it this way; someone who appears after the
+    player was lost never does."""
+    if not tr.start_t < last.end_t:
+        return False
+    k0 = int(np.searchsorted(last.times, tr.start_t, side="left"))
+    if len(last) - k0 < 2:
+        return False
+    tb = np.asarray(tr.times)
+    ok = 0
+    for j in range(k0, len(last)):
+        i = int(np.clip(np.searchsorted(tb, last.times[j]), 1, len(tb) - 1)) if len(tb) > 1 else 0
+        if len(tb) > 1 and abs(tb[i - 1] - last.times[j]) < abs(tb[i] - last.times[j]):
+            i -= 1
+        if abs(tb[i] - last.times[j]) > prm.probe_s:
+            continue
+        d = float(np.hypot(*(np.asarray(tr.xy[i]) - np.asarray(last.xy[j]))))
+        ok += d <= prm.gate_noise + prm.sigma_k * float(np.sqrt(np.trace(tr.cov[i]) + np.trace(last.cov[j])))
+    return ok >= prm.duplicate_q * (len(last) - k0)
 
 
 def unverified(ident: Identity, tr: Tracklet, prm: LinkParams) -> bool:
@@ -457,7 +494,13 @@ class _Pool:
         self.linkable = self.linkable or dict(self.inside)
 
     def ev(self, tid: int) -> float:
-        return float(sum(self.parts[tid].values())) if tid in self.parts else 0.0
+        """Evidence of play in the court (court + motion + rally + duration; the `near` tier is separate)."""
+        p = self.parts.get(tid)
+        return float(sum(v for k, v in p.items() if k != "near")) if p else 0.0
+
+    def near(self, tid: int) -> float:
+        p = self.parts.get(tid)
+        return float(p.get("near", 0.0)) if p else 0.0
 
 
 class RosterBuilder:
@@ -493,11 +536,11 @@ class RosterBuilder:
             if bad_tids:
                 excluded.update(source.get(tid, tid) for tid in bad_tids)
             pool = self._build(items, excluded)
-            bad = [idn for idn in self.idents if self._play(idn, pool) < prm.identity_min_play]
+            bad = [idn for idn in self.idents if self._invalid(idn, pool)]
             if not bad:
                 break
             bad_tids = {tr.tid for idn in bad for tr in idn.tracklets}
-        self.idents = [idn for idn in self.idents if self._play(idn, pool) >= prm.identity_min_play]
+        self.idents = [idn for idn in self.idents if not self._invalid(idn, pool)]
         self._select()
         for k, idn in enumerate(self.idents):
             idn.idx = k
@@ -549,11 +592,15 @@ class RosterBuilder:
         prm = self.prm
         for idn in self.idents:
             end = idn.last
-            if end.end_t >= t_now:
+            # only once the player's own continuation had its chance (`link_long_gap_s`); the split point is where
+            # he ended, so waiting loses nothing
+            if end.end_t + prm.long_gap_s >= t_now:
                 continue
             best = None
             for p in self.pending:
-                tr = p.last
+                tr = next((o for o in reversed(p.tracklets) if o.start_t < end.end_t), None)
+                if tr is None:
+                    continue
                 k = int(np.searchsorted(tr.times, end.end_t, side="right"))
                 if not (tr.start_t < end.end_t and len(tr) - k >= prm.min_obs and k > 0):
                     continue
@@ -589,15 +636,23 @@ class RosterBuilder:
         if b.start_t > t0 or len(b) - kb < 2:
             return False
         ta = np.asarray(a.times)
-        ok = 0
+        ok, offsets = 0, []
         for j in range(kb, len(b)):
             i = int(np.clip(np.searchsorted(ta, b.times[j]), 1, len(ta) - 1))
             i = i if abs(ta[i] - b.times[j]) < abs(ta[i - 1] - b.times[j]) else i - 1
             if abs(ta[i] - b.times[j]) > prm.probe_s:
                 continue
-            d = float(np.hypot(*(np.asarray(a.xy[i]) - np.asarray(b.xy[j]))))
-            ok += d <= prm.gate_noise + prm.sigma_k * float(np.sqrt(np.trace(a.cov[i]) + np.trace(b.cov[j])))
-        return ok >= prm.duplicate_q * (len(b) - kb)
+            dv = np.asarray(a.xy[i], dtype=float) - np.asarray(b.xy[j], dtype=float)
+            offsets.append(dv)
+            ok += float(np.hypot(*dv)) <= prm.gate_noise + prm.sigma_k * float(
+                np.sqrt(np.trace(a.cov[i]) + np.trace(b.cov[j]))
+            )
+        if ok < prm.duplicate_q * (len(b) - kb) or len(offsets) < 2:
+            return False
+        # two people standing side by side keep a consistent offset; two copies of one person scatter around each other
+        off = np.asarray(offsets)
+        spread = float(np.linalg.norm(np.std(off, axis=0)))
+        return float(np.linalg.norm(off.mean(axis=0))) <= prm.takeover_offset_ratio * spread
 
     def _walked_off(self, idn: Identity) -> bool:
         """The identity was last seen outside the playing area (left it, e.g. a coach walking off)."""
@@ -685,6 +740,28 @@ class RosterBuilder:
             p.play_cache = (len(p.tracklets), best)
         return best
 
+    def _invalid(self, idn: Identity, pool: _Pool) -> bool:
+        """No player: evidence of play in the court below `identity_min_play`, and either no play close to the court
+        either (`near` tier below it: a coach standing beside the court) or someone not placed in the roster, on the
+        same side while this identity is there, has evidence of play in the court (he needs the slot). With no such
+        competitor, people who play close to the court (a drill from behind the baseline) are the players."""
+        prm = self.prm
+        if self._play(idn, pool) >= prm.identity_min_play:
+            return False
+        if max(pool.near(tr.tid) for tr in idn.tracklets) < prm.identity_min_play:
+            return True
+        placed = {tr.tid for i in self.idents for tr in i.tracklets}
+        t0, t1 = idn.tracklets[0].start_t, idn.last.end_t
+        side = _side(float(np.median([xy[1] for tr in idn.tracklets for xy in tr.xy])))
+        for tr in pool.items:  # sorted by start; O(n) per weak identity (rare)
+            if tr.start_t > t1:
+                break
+            if tr.tid in placed or tr.end_t < t0 or not self._eligible(tr, pool):
+                continue
+            if _side(tr.xy[len(tr) // 2][1]) == side and self._play_of([tr], pool) >= prm.identity_min_play:
+                return True
+        return False
+
     def _play(self, idn: Identity, pool: _Pool) -> float:
         """Evidence of play of an identity: the best (court + motion + rally) over its tracklets. In a session shorter
         than `roster_defer_s` (a clip of a few seconds) nobody can be judged by where he plays: standing in the lines
@@ -763,7 +840,13 @@ class RosterBuilder:
     def _rank_key(self, tr: Tracklet, pool: _Pool) -> tuple:
         """Evidence of play first; at equal evidence visible feet beat a mostly cut-box tracklet, then duration."""
         cut_frac = tr.n_cut / max(len(tr), 1)
-        return (-round(pool.ev(tr.tid), 6), cut_frac > self.prm.rank_cut_frac, -tr.duration, tr.tid)
+        return (
+            -round(pool.ev(tr.tid), 6),
+            -round(pool.near(tr.tid), 6),
+            cut_frac > self.prm.rank_cut_frac,
+            -tr.duration,
+            tr.tid,
+        )
 
     def _create(self, batch: list[Tracklet], assigned: set[int], pool: _Pool, next_index: int) -> None:
         prm = self.prm

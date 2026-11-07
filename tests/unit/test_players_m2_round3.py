@@ -135,7 +135,7 @@ def test_f_m2_15_late_partner_who_drops_out_briefly_does_not_inherit_the_coachs_
 
 
 def test_identity_whose_tracklet_breaks_off_is_continued_by_the_concurrent_copy() -> None:
-    """fL is tracked twice from 30 s (a second tracklet 0.1 m off, rejected: both far slots are held); the first copy
+    """fL is tracked twice from 30 s (a noisy second tracklet, rejected: both far slots are held); the first copy
     ends at 40 s: the identity continues with the rest of the second one (split at 40 s), nothing is lost."""
     fl = _moving(1.5, 10.9, 0.0, 60.0, 0.9)
     trs = [
@@ -143,7 +143,7 @@ def test_identity_whose_tracklet_breaks_off_is_continued_by_the_concurrent_copy(
         _tracklet(2, 0.0, _moving(4.5, 2.5, 0.0, 60.0, 1.3)),
         _tracklet(3, 0.0, _moving(4.5, 10.9, 0.0, 60.0, 1.1)),
         _tracklet(4, 0.0, fl[: 40 * 30]),
-        _tracklet(5, 30.0, fl[30 * 30 :] + 0.1),
+        _tracklet(5, 30.0, fl[30 * 30 :] + np.random.default_rng(2).normal(0, 0.08, (900, 2))),  # a noisy copy
     ]
     idents = RosterBuilder(_prm()).run(trs)
     far_l = next(idn for idn in idents if idn.tracklets[0].tid == 4)
