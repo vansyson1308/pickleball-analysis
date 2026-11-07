@@ -1261,6 +1261,56 @@ Failing decidable scenes:
     seed 1023 [L4] {'team': 'f', 'gap': 0.47840564929696183}: I1_speed=1
 ```
 
+### 2026-11-08 builder — M2 round 11 (S2), gate not met; origin/main 7081e43 merged
+**State.**
+- S1 is closed as answered: L1 is 7752fa6, and m2-s1b-wip is not merged.
+- S2 is built on the side branch `m2-s2-wip` (e12ada0), **not** on `m2-redesign`. It fails its gate, and the panel and short-gap P2 get worse.
+- S3–S6 are not started.
+- `m2-redesign` is round 10 + the merge (docs only), so its code is still 7752fa6.
+
+**What m2-s2-wip has.**
+- `track/motion.py` and `tests/unit/test_motion.py` (6 tests: OU limits, OU against simulation, time reversal, outlier resistance, τ / σv recovery, fallback).
+  - The OU velocity serves `_fit` and `_meet`.
+  - τ and σv come per session from the velocity autocovariance at 0.4–2 s (finite differences over 0.3 s), first window.
+  - The state fit is Student-t IRLS (ν 4, 2 passes) on `Tracklet.cov` × scale.
+  - The backward fit is an exact time reversal (the covariance's cross terms flipped too).
+- `_meet`: the capped position LR, plus the conditional 4-D velocity LR capped at H0 = N(v_b; 0, σv² I + P_b,vv). `gate_noise_m` is removed and `estimate_q` deleted. The signatures are unchanged.
+- The session scale is 1. The one-step Student-t ML scale was 0.003 on own1 and 0.11 on end_change 2 px; with it, in90 at 0.25 s was 0.41 on own1_a and the panel fell to 0.48.
+
+**S2 gate** (share inside the 50 % / 90 % ellipse at g = 0.25 / 0.5 / 1 / 2 / 4 s; target 45–55 / 85–95):
+
+| scene | τ, σv | 0.25 | 0.5 | 1 | 2 | 4 |
+|---|---|---|---|---|---|---|
+| end_change 2 px | 0.59, 0.64 | .82/.93 | .75/.90 | .69/.85 | .66/.78 | .53/.70 |
+| end_change@8 | 0.55, 0.65 | .66/.91 | .65/.90 | .66/.85 | .65/.79 | .54/.72 |
+| own1_a | 1.42, 0.50 | .56/.81 | .52/.80 | .46/.78 | .49/.77 | .56/.79 |
+| own1_b | 1.24, 0.63 | .77/.94 | .70/.93 | .65/.88 | .56/.87 | .49/.82 |
+
+**Why it fails: the prediction error is a regime mixture (standing or keeping on, versus starting a new move), not Gaussian.**
+- end_change 2 px, g = 1 s: the misses outside the 90 % ellipse moved 1.43 m (median) from a fitted speed of 0.33 m/s. The hits moved 0.22 m from 0.11 m/s, at the same predictive sd (0.47 m).
+- In the 50 % ellipse the shares are too high and in the 90 % ellipse too low, so one covariance cannot place both.
+- Feasibility on held-out data (an upper bound, tuned on the test set):
+  - Gaussian grid over σv 0.2–0.7, κ (speed-dependent diffusion) 0–0.65, scale 0.01–1 and τ: best max error 0.11 on own1_a and 0.17 on end_change 2 px. κ does not help on own1.
+  - Even a Student-t predictive with ν 3 and a separate scale per horizon gives in90 0.75–0.89 on end_change 2 px.
+
+**P2** (p2_terms; motion calibration error / total-cost ordering; 7752fa6 in brackets):
+- end_change@8 long gaps: 0.208 (0.804) / 0.750 (0.467). The true continuation is cheaper in 92 % of pairs (45 %).
+- end_change@8 mid: 0.053 (0.274).
+- But short gaps get worse:
+  - end_change@8: 0.236 (0.255) / **0.633 (0.875)**;
+  - crossings@8: **0.310 (0.200) / 0.808 (0.885)**;
+  - end_change 2 px: 0.154 (0.409) / **0.846 (0.981)**.
+
+**Panel on m2-s2-wip:**
+- crossings 0.975, 3 switches;
+- end_change 2 px 0.876, 2 switches;
+- singles 1.000;
+- crossings@8 0.813, 4 switches;
+- end_change@8 0.540, 13 switches, 6 ids;
+- own1_a 6 ids, 0.740; own1_b 7 ids, 0.782.
+
+I have not attributed these drops factor by factor. The likely causes are the short-gap ordering loss (the OU fit's velocity at the ends is softer than the old CV fit with q 25) and the velocity LR on short gaps.
+
 ### 2026-11-08 builder — M2 round 10 (re-specified S1), gate not met; origin/main 0e263a3 merged
 **State.**
 - The re-specified S1 is built on the side branch `m2-s1b-wip` (9e7b474), **not** on `m2-redesign`. It passes neither its own gate on own1 nor the L1 no-regression check.
@@ -1364,6 +1414,11 @@ Their likely cause is the near-zero still-q (stiff L1 for people who start movin
 
 ## Questions
 _(builder → QC)_
+- (M2 round 11) **S2 gate: a Gaussian (or Student-t) predictive cannot meet the 50 % and 90 % bands together**, because the multi-second prediction error is a regime mixture: keep going / stand, versus start a new move. Measured above, including an upper-bound feasibility search tuned on the test set. Options:
+  - (a) a two-regime predictive: continue with probability 1 − π(g), or a new move with probability π(g), the new move at a typical speed from the start point; π and its speeds per session. The motion LR would use the mixture density, and the gate would use the mixture's own probability regions (nested ellipses when both components share a shape).
+  - (b) gate the motion term only through the P2 pairwise calibration, which is already on a probability scale.
+
+  Which should S2 be? Also: on long and mid gaps the OU 4-D LR fixes the direction (true cheaper 45 % → 92 %; calibration error 0.80 → 0.21), but it worsens short-gap ordering. Should the short-gap state fit stay a CV fit?
 - (M2 round 10) **S1 on own1: the gate assumes a Gaussian NIS shape, and own1's foot-point innovations are a heavy-tailed scale mixture.** Neither a per-axis, per-speed, size and shape-aware white model nor AR(2) reaches median ≥ 1.1 with P(>9) ≤ 0.03, even in-sample. Fitting to the bulk shrinks R and q and fragments L1. Options:
   - (a) a heavy-tailed L1 measurement model (two-component scale mixture or Student-t, with posterior-weighted updates), gated on a probability scale (PIT of the predictive), not Gaussian NIS quantiles;
   - (b) keep the L1 gating covariance robust and calibrate only what L2 receives (`Tracklet.cov`);
