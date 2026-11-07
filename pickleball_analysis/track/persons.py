@@ -67,6 +67,10 @@ class L2Params:
     app_fallback: float
     speed_sigma: float
     area: float = 70.0
+    ec_half: float = 5.0  # S4: half-length of an end-change interval (s)
+    ec_max_hyp: int = 6  # S4: end-change hypotheses tested per window
+    game_s: float = 900.0  # S4: mean length of a game (s): the end-change prior
+    rally_max: float = 60.0  # S4: a provisional rally longer than this is a detector merge, not a rally
     mcfg: MotionConfig | None = None  # S2: how the session motion model is estimated
     motion: MotionModel | None = None  # S2: the session's two-regime motion model (`estimate_motion`)
 
@@ -94,6 +98,10 @@ class L2Params:
             app_fallback=float(pc.l2_app_max),
             speed_sigma=float(pc.init_speed_sigma_mps),
             area=float(pc.l2_side_area_m2),
+            ec_half=float(pc.l2_end_change_half_s),
+            ec_max_hyp=int(pc.l2_end_change_max_hyp),
+            game_s=float(pc.l2_game_s),
+            rally_max=float(pc.l2_rally_max_s),
             mcfg=MotionConfig.from_config(pc),
             motion=MotionConfig.from_config(pc).fallback(),
         )
@@ -251,57 +259,65 @@ def _velocity_cost(delta: np.ndarray, s4: np.ndarray, vb: np.ndarray, pbvv: np.n
     return _nll(delta[2:] - mu, sc) - _nll(vb, h0)
 
 
+@dataclass(frozen=True)
 class SideContext:
-    """Dead-ball context for the side-of-net prior (F-M2-46): where confirmed tracklets cross the net, and when each
-    side of the net is occupied by somebody."""
+    """Side-of-net prior under one end-change hypothesis (S4, F-M2-53). `ec` = the end-change intervals E of the
+    hypothesis: a link whose gap meets an E changes side with P = `l2_cross_p_end_change` (everybody present changes
+    side), any other link with P = `l2_cross_p`. `cross` = (tracklet index, time) where a confirmed tracklet is
+    first seen surely on the other side of the net (noise-aware, as `walk_distance`)."""
 
-    def __init__(self, tracklets: list[Tracklet], prm: L2Params) -> None:
-        self.cross: list[tuple[float, float]] = []
-        occ: dict[int, list[tuple[float, float]]] = {0: [], 1: []}
-        for tr in tracklets:
-            y = np.asarray(tr.xy, float)[:, 1]
-            t = np.asarray(tr.times)
-            sig = np.array([tr.sigma(k) for k in range(len(tr))])
-            sure = np.abs(y - NET_Y_M) > prm.noise + prm.sigma_k * sig
-            side = (y >= NET_Y_M).astype(int)
-            if sure.any() and len(set(side[sure].tolist())) == 2:
-                self.cross.append((tr.start_t, tr.end_t))
-            k = 0
-            while k < len(t):
-                j = k
-                while j + 1 < len(t) and side[j + 1] == side[k]:
-                    j += 1
-                occ[int(side[k])].append((t[k], t[j]))
-                k = j + 1
-        self.occ = {sd: _merge(iv) for sd, iv in occ.items()}
+    ec: tuple[tuple[float, float], ...] = ()
+    cross: tuple[tuple[int, float], ...] = ()
+
+    @classmethod
+    def build(cls, nodes: list[Node], prm: L2Params) -> SideContext:
+        """A tracklet crosses when its robust start and end states (`l2_state_s` fits) lie on different sides of the
+        net, each by more than `gate_sigma_k` of its own y sigma; the crossing time is where its 1-s moving average of
+        y last leaves the start side."""
+        cross = []
+        for n in nodes:
+            (s0, p0), (s1, p1) = n.start, n.end
+            d0, d1 = s0[1] - NET_Y_M, s1[1] - NET_Y_M
+            if d0 * d1 >= 0 or abs(d0) <= prm.sigma_k * np.sqrt(p0[1, 1]) or abs(d1) <= prm.sigma_k * np.sqrt(p1[1, 1]):
+                continue
+            t = np.asarray(n.tr.times, float)
+            y = np.asarray(n.tr.xy, float)[:, 1]
+            k = max(int(round(1.0 / max(float(np.median(np.diff(t))), 1e-3))), 1) if len(t) > 1 else 1
+            ma = np.convolve(y, np.ones(k) / k, mode="valid") if len(y) >= k else y
+            j = np.flatnonzero(np.sign(ma - NET_Y_M) == np.sign(d0))  # last moment on the start side
+            tc = float(t[min(int(j[-1]) + 1 + k // 2, len(t) - 1)]) if len(j) else 0.5 * (n.t0 + n.t1)
+            cross.append((n.i, tc))
+        return cls((), tuple(cross))
+
+    def with_ec(self, ec) -> SideContext:
+        return replace(self, ec=tuple(sorted(ec)))
+
+    def in_ec(self, t1: float, t0: float) -> bool:
+        return any(e0 <= t0 and t1 <= e1 for e0, e1 in self.ec)
 
     def p_cross(self, a: Node, b: Node, prm: L2Params) -> float:
-        """P(a person changes side between a's end and b's start): end-change dead ball (>= 2 confirmed tracklets
-        cross the net inside it, or a's side is emptied during it) -> `l2_cross_p_end_change`, else `l2_cross_p`."""
-        t1, t0 = a.t1, b.t0
-        n = sum(1 for s0, s1 in self.cross if s1 >= t1 and s0 <= t0)
-        if n >= 2:
-            return prm.cross_p_end
-        side = int(a.p1[1] >= NET_Y_M)
-        covered = t1
-        for s0, s1 in self.occ[side]:
-            if s1 < covered:
-                continue
-            if s0 > covered + 0.5:
-                break
-            covered = max(covered, s1)
-            if covered >= t0:
-                break
-        return prm.cross_p_end if covered < t0 else prm.cross_p
+        """P(a person changes side between a's end and b's start) under this hypothesis."""
+        return prm.cross_p_end if self.in_ec(a.t1, b.t0) else prm.cross_p
+
+    def side_cost(self, a: Node, b: Node, crosses: bool, prm: L2Params) -> float:
+        """-log P(the side change a -> b shows) for a link across the net. A link that stays on its side costs nothing
+        under either hypothesis: in an end change a person makes several links and only one of them crosses, so
+        "this link does not cross" is no evidence against it; a person seen on one side all through E is
+        (`end_change_terms`). Outside an end change -log(1 - cross_p) ~ 0.005 is left out."""
+        return -float(np.log(self.p_cross(a, b, prm))) if crosses else 0.0
 
 
-def _merge(iv: list[tuple[float, float]]) -> list[tuple[float, float]]:
-    out: list[tuple[float, float]] = []
-    for s0, s1 in sorted(iv):
-        if out and s0 <= out[-1][1] + 0.5:
-            out[-1] = (out[-1][0], max(out[-1][1], s1))
-        else:
-            out.append((s0, s1))
+def end_change_terms(nodes: list[Node], ctx: SideContext, e: tuple[float, float], prm: L2Params) -> float:
+    """Tracklet part of the cost of an end change in E = e, relative to none (S4): a tracklet first seen surely across
+    the net inside E changes side as the hypothesis says (-log P_ec + log cross_p); one seen on one side all through E
+    does not (-log(1 - P_ec) + log(1 - cross_p))."""
+    e0, e1 = e
+    crossed = {i for i, t in ctx.cross if e0 <= t <= e1}
+    out = len(crossed) * float(np.log(prm.cross_p) - np.log(prm.cross_p_end))
+    lone = float(np.log1p(-prm.cross_p) - np.log1p(-prm.cross_p_end))
+    for n in nodes:
+        if n.i not in crossed and n.t0 <= e0 and n.t1 >= e1:
+            out += lone
     return out
 
 
@@ -327,9 +343,19 @@ def edge_cost(
     cost += float(np.log1p(g / prm.long_gap))
     if have_app and h is not None and model is not None:
         cost += model.cost(h)
-    if crosses:  # side-of-net prior from the dead ball between the sightings (F-M2-46)
-        cost += -float(np.log(ctx.p_cross(a, b, prm) if ctx is not None else prm.cross_p))
+    # side-of-net prior under the end-change hypothesis (S4)
+    side = crosses or changes_side(a, b, prm)
+    cost += ctx.side_cost(a, b, side, prm) if ctx is not None else (-float(np.log(prm.cross_p)) if side else 0.0)
     return cost, (g >= prm.long_gap and not have_app and not blind), blind
+
+
+def changes_side(a: Node, b: Node, prm: L2Params) -> bool:
+    """a's robust end state and b's robust start state lie on different sides of the net, each by more than
+    `gate_sigma_k` of its own y sigma (S4): the person changed side even when the raw end samples are near the net."""
+    (sa, pa), (sb, pb) = a.end, b.start
+    da, db = sa[1] - NET_Y_M, sb[1] - NET_Y_M
+    k = prm.sigma_k
+    return bool(da * db < 0 and abs(da) > k * np.sqrt(pa[1, 1]) and abs(db) > k * np.sqrt(pb[1, 1]))
 
 
 def reach_ok(a: Node, b: Node, g: float, prm: L2Params) -> tuple[bool, float, bool]:
@@ -535,9 +561,12 @@ def _solve(rows: list[int], cols: list[int], edges: dict[tuple[int, int], float]
     return out, float(sum(edges[(a, b)] for b, a in out.items()))
 
 
-def associate(tracklets: list[Tracklet], prm: L2Params, loose: list[Tracklet] = ()) -> list[Person]:
+def associate(
+    tracklets: list[Tracklet], prm: L2Params, loose: list[Tracklet] = (), rallies=(), report: dict | None = None
+) -> list[Person]:
     """Persons from confirmed tracklets (each belongs to exactly one person) + loose detections given to the one
-    person who explains them."""
+    person who explains them. `rallies` = (t_start, t_end) intervals (end changes happen in dead balls); `report`
+    receives "end_changes": the end-change intervals taken (S4)."""
     order = sorted(range(len(tracklets)), key=lambda k: (tracklets[k].start_t, *tracklets[k].xy[0], tracklets[k].tid))
     if tracklets:
         t_first = min(tr.start_t for tr in tracklets)
@@ -549,7 +578,9 @@ def associate(tracklets: list[Tracklet], prm: L2Params, loose: list[Tracklet] = 
     model = calibrate_appearance([n.tr for n in nodes], prm)
     if prm.mcfg is not None:  # S2: gap mixture + temperatures from the first window's unambiguous cross-gap pairs
         prm = replace(prm, motion=fit_gap_motion(nodes, prm, model, t_first + prm.window))
-    ctx = SideContext([n.tr for n in nodes], prm)
+    ctx0 = SideContext.build(nodes, prm)
+    decided: list[tuple[float, float]] = []  # end-change intervals taken (S4)
+    rl = sorted((float(a), float(b)) for a, b in rallies if float(b) - float(a) <= prm.rally_max)  # else a merge
     t0s = np.array([n.t0 for n in nodes])
     t1s = np.array([n.t1 for n in nodes])
     p1s = np.array([n.p1 for n in nodes])
@@ -567,25 +598,42 @@ def associate(tracklets: list[Tracklet], prm: L2Params, loose: list[Tracklet] = 
         if not cols:
             continue
         cand = np.flatnonzero(~has_succ & (t1s >= t0s[cols[0]] - prm.max_gap) & (t0s < hi))
-        edges: dict[tuple[int, int], float] = {}
-        info: dict[tuple[int, int], tuple[bool, bool]] = {}
+        ctx = ctx0.with_ec(decided)
+        slack = float(np.log(prm.cross_p_end / prm.cross_p))  # how much cheaper a crossing can get under an end change
+        opts: list[tuple[float, int, int, bool, bool, bool]] = []  # (cost under ctx, a, b, unverified, blind, crosses)
         for b in cols:
             nb = nodes[b]
             g = nb.t0 - t1s[cand]
             reach = prm.max_speed * np.maximum(g, 0.0) + prm.noise + prm.sigma_k * np.hypot(s1s[cand], nb.s0)
             near = np.hypot(p1s[cand, 0] - nb.p0[0], p1s[cand, 1] - nb.p0[1]) <= reach
             ok = (g > 0) & (g <= prm.max_gap) & near
-            opts = []
             for a in cand[ok]:
                 a = int(a)
                 app = chain_app[a] if a in root else _tail(nodes[a], prm)
                 res = edge_cost(nodes[a], nb, app, prm, model, ctx)
-                if res is not None and res[0] < prm.reward:
-                    opts.append((res[0], a, res[1], res[2]))
-            for c, a, unv, blind in sorted(opts)[: prm.max_edges]:
-                edges[(a, b)] = c - prm.reward
-                info[(a, b)] = (unv, blind)
-        links = _resolve(cols, edges, info, nodes, pred, chain_app, root, prm, model, unresolved)
+                if res is None:
+                    continue
+                crosses = walk_distance(nodes[a].p1, nb.p0, nodes[a].s1, nb.s0, prm)[1]
+                crosses = crosses or changes_side(nodes[a], nb, prm)  # the side term's notion (edge_cost)
+                if res[0] < prm.reward + (slack if crosses else 0.0):
+                    opts.append((res[0], a, b, res[1], res[2], crosses))
+        sides = {(a, b): cr for _, a, b, _, _, cr in opts}
+        best = None
+        for hyp in [None, *_ec_candidates(opts, nodes, ctx0, decided, lo, hi, rl, prm)]:
+            ctx_h = ctx if hyp is None else ctx0.with_ec([*decided, hyp])
+            edges, info = _hyp_edges(opts, nodes, ctx, ctx_h, prm)
+            unres: list[tuple[int, int]] = []
+            links = _resolve(cols, edges, info, nodes, pred, chain_app, root, prm, model, unres)
+            obj = sum(edges[(a, b)] for b, a in links.items())
+            obj += _chain_side_cost(links, nodes, pred, ctx_h, sides, prm)
+            if hyp is not None:
+                obj += end_change_terms(nodes, ctx0, hyp, prm) + _ec_prior_cost(hyp, lo, hi, rl, prm)
+            if best is None or obj < best[0] - 1e-9:
+                best = (obj, hyp, links, info, unres)
+        _, hyp, links, info, unres = best
+        unresolved += unres
+        if hyp is not None:  # decided on this window's data (I4: nothing later changes it)
+            decided.append(hyp)
         for b in cols:
             if t0s[b] >= freeze:
                 continue
@@ -602,7 +650,126 @@ def associate(tracklets: list[Tracklet], prm: L2Params, loose: list[Tracklet] = 
                 chain_app[b] = _tail(nodes[b], prm)
     persons = _persons(nodes, pred, root, warn, unresolved)
     _give_loose(persons, list(loose), prm)
+    if report is not None:
+        report["end_changes"] = [{"t_start": round(e0, 2), "t_end": round(e1, 2)} for e0, e1 in decided]
     return persons
+
+
+def _hyp_edges(opts, nodes, ctx, ctx_h, prm: L2Params):
+    """The window's edges {(a, b): cost - reward} under hypothesis ctx_h (costs were evaluated under ctx): the side
+    term swapped, cost < reward, the `l2_max_edges` cheapest per successor."""
+    per_b: dict[int, list] = {}
+    for c, a, b, unv, blind, crosses in opts:
+        if ctx_h is not ctx:
+            na, nb = nodes[a], nodes[b]
+            c += ctx_h.side_cost(na, nb, crosses, prm) - ctx.side_cost(na, nb, crosses, prm)
+        if c < prm.reward:
+            per_b.setdefault(b, []).append((c, a, unv, blind))
+    edges: dict[tuple[int, int], float] = {}
+    info: dict[tuple[int, int], tuple[bool, bool]] = {}
+    for b, lst in per_b.items():
+        for c, a, unv, blind in sorted(lst)[: prm.max_edges]:
+            edges[(a, b)] = c - prm.reward
+            info[(a, b)] = (unv, blind)
+    return edges, info
+
+
+def _sure_side(s: np.ndarray, p: np.ndarray, prm: L2Params) -> int | None:
+    d = s[1] - NET_Y_M
+    return None if abs(d) <= prm.sigma_k * np.sqrt(p[1, 1]) else int(d > 0)
+
+
+def _chain_side_cost(links, nodes, pred, ctx: SideContext, sides, prm: L2Params) -> float:
+    """Side changes the window's links make without any single link (or tracklet) showing it surely (S4): along each
+    solved path, the last sure side before a link and the first sure side after it differ although no link or
+    tracklet on that stretch crosses surely. Each costs -log P(cross) of the hypothesis (the stretch meets an end
+    change or not). Used to compare hypotheses; the per-link side term already charges the sure crossings."""
+    fwd = {a: b for b, a in links.items()}
+    crossing = {i for i, _ in ctx.cross}
+    seen, out = set(), 0.0
+    for b, a in links.items():
+        if sides.get((a, b)):
+            continue
+        k, back = a, None  # last sure side at or before a's end
+        while k is not None:
+            n = nodes[k]
+            if k in crossing:
+                break
+            sd = _sure_side(*n.end, prm)
+            if sd is None:
+                sd = _sure_side(*n.start, prm)
+            if sd is not None:
+                back = (sd, n.t1, k)
+                break
+            p = links.get(k, pred.get(k))
+            if p is not None and sides.get((p, k)):
+                break
+            k = p
+        k, ahead = b, None
+        while k is not None:
+            n = nodes[k]
+            if k in crossing:
+                break
+            sd = _sure_side(*n.start, prm)
+            if sd is None:
+                sd = _sure_side(*n.end, prm)
+            if sd is not None:
+                ahead = (sd, n.t0, k)
+                break
+            q = fwd.get(k)
+            if q is not None and sides.get((k, q)):
+                break
+            k = q
+        if back is None or ahead is None or back[0] == ahead[0] or (back[2], ahead[2]) in seen:
+            continue
+        seen.add((back[2], ahead[2]))
+        p_c = prm.cross_p_end if ctx.in_ec(back[1], ahead[1]) else prm.cross_p
+        out -= float(np.log(p_c))
+    return out
+
+
+def _ec_candidates(opts, nodes, ctx0: SideContext, decided, lo: float, hi: float, rallies, prm: L2Params) -> list:
+    """End-change intervals E = [tau - d, tau + d] (d = `l2_end_change_half_s`) to test in this window (S4). Evidence
+    elements: candidate links across the net with a gap <= 4 d, and confirmed tracklets first seen across the net.
+    tau = an element's midpoint in [lo, hi), in a dead ball (not inside a rally), >= 2 d from a decided end change,
+    met by elements of >= 2 different successors / tracklets (an end change moves everybody); at most
+    `l2_end_change_max_hyp` per window, most supported first, >= d apart."""
+    d = prm.ec_half
+    els = [
+        ((nodes[a].t1, nodes[b].t0), ("b", b))
+        for _, a, b, _, _, cr in opts
+        if cr and nodes[b].t0 - nodes[a].t1 <= 4 * d
+    ]
+    els += [((t, t), ("t", i)) for i, t in ctx0.cross if lo - d <= t < hi + d]
+    out = []
+    for (t1, t0), _ in els:
+        tau = 0.5 * (t1 + t0)
+        if not lo <= tau < hi or any(abs(tau - 0.5 * (e0 + e1)) < 2 * d for e0, e1 in decided):
+            continue
+        if any(r0 < tau < r1 for r0, r1 in rallies):
+            continue
+        who = {k for (s1, s0), k in els if s1 <= tau + d and s0 >= tau - d}
+        if len(who) >= 2:
+            out.append((-len(who), tau))
+    keep: list[float] = []
+    for _, tau in sorted(out):
+        if all(abs(tau - k) >= d for k in keep):
+            keep.append(tau)
+        if len(keep) >= prm.ec_max_hyp:
+            break
+    return [(tau - d, tau + d) for tau in keep]
+
+
+def _ec_prior_cost(e, lo: float, hi: float, rallies, prm: L2Params) -> float:
+    """-log [p / (1 - p)] of an end change in E, p = expected games in the window / end-change slots in it: the dead
+    balls in the window when rallies are known, else windows of the end-change length 2 d (local: I4)."""
+    games = (hi - lo) / prm.game_s
+    if rallies:
+        slots = 1 + sum(1 for r0, r1 in rallies if lo <= r1 < hi)
+    else:
+        slots = max((hi - lo) / (2 * prm.ec_half), 1.0)
+    p = min(games / slots, 0.5)
+    return -float(np.log(p) - np.log1p(-p))
 
 
 def _resolve(cols, edges, info, nodes, pred, chain_app, root, prm, model, unresolved) -> dict[int, int]:

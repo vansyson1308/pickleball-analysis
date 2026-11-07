@@ -178,8 +178,18 @@ players:
   l2_link_reward: 4.0           # a link is made when its cost is below this (and the global optimum takes it)
   l2_cross_p: 0.005             # P(a person changes side between two sightings) outside an end change: about one
                                 # side change per 200 dead balls of a doubles session (cost -log = 5.3)
-  l2_cross_p_end_change: 0.5    # ... in an end-change dead ball (>= 2 confirmed tracklets cross the net in it, or
-                                # the person's side is emptied during it)
+  l2_cross_p_end_change: 0.95   # S4: ... for a link whose gap meets an end change (latent hypothesis per dead ball).
+                                # Data: SPEC game rules. Method: at an end change all four players change side; 0.05
+                                # left for a non-player present. Value 0.95 (not changing side then costs 3.0)
+  l2_end_change_half_s: 5.0     # S4: an end change E = [tau - 5 s, tau + 5 s]. Data: walk round a post (13.4 m + 2 x
+                                # 0.5-2.5 m lane at ~1.5 m/s = 10-12 s). Method: half the walk. Value 5 s
+  l2_end_change_max_hyp: 6      # S4: end-change hypotheses solved per window (most supported first); compute bound
+  l2_game_s: 900.0              # S4: prior of an end change = (window / game length) / end-change slots in the window
+                                # (dead balls, else 2 x l2_end_change_half_s pieces). Data: side-out doubles game to 11,
+                                # 12-18 min. Method: mid value. Value 900 s
+  l2_rally_max_s: 60.0          # S4: a provisional rally (ball tracker, M3 not built) longer than this is taken as a
+                                # merge, not a rally: no dead balls are known there. Data: own1 GT rallies <= 20 s, sim
+                                # rallies <= 30 s; the provisional detector returns 40-645 s. Value 60 s
   l2_window_s: 60.0             # solver window (step W/2, aligned to absolute time); I4 horizon; also L3
   # L3 roles: per person and 1 s bin, graded play score + Viterbi + side cap
   l3_back_edge_m: 1.2           # "just behind" a baseline: up to this far, judged with the bin's noise (SPEC §5.4)

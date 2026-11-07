@@ -61,9 +61,12 @@ __all__ = [
 ]
 
 
-def link_identities(tracklets, cfg: Config, per_side: int, rallies=(), step: float = 1 / 30, session_s=None, loose=()):
-    """L2 + L3 + L4: (persons, roles, {pid: player_id}, {pid: player bins}, warnings). Pure."""
-    persons = associate(tracklets, L2Params.from_config(cfg), list(loose))  # positions are final (L1, causal)
+def link_identities(
+    tracklets, cfg: Config, per_side: int, rallies=(), step: float = 1 / 30, session_s=None, loose=(), report=None
+):
+    """L2 + L3 + L4: (persons, roles, {pid: player_id}, {pid: player bins}, warnings). Pure. `report` (a dict)
+    receives L2's "end_changes"."""
+    persons = associate(tracklets, L2Params.from_config(cfg), list(loose), rallies, report)  # positions are final
     if session_s is None:
         ts = [t for tr in tracklets for t in (tr.start_t, tr.end_t)]
         session_s = max(ts) - min(ts) + step if ts else 0.0
@@ -111,6 +114,7 @@ class PlayerTracker:
     ids: dict[int, str] = field(default_factory=dict)
     player_bins: dict[int, set[int]] = field(default_factory=dict)
     _warnings: list[dict] = field(default_factory=list)
+    l2_report: dict = field(default_factory=dict)
     tracklets: list[Tracklet] = field(default_factory=list)
     loose: list[Tracklet] = field(default_factory=list)
     boxes: dict[int, np.ndarray] = field(default_factory=dict)  # frame -> (n, 4) person boxes (occluders)
@@ -152,6 +156,7 @@ class PlayerTracker:
             step,
             (self.times[-1] - self.times[0] + step) if self.times else 0.0,
             self.loose,
+            self.l2_report,
         )
 
     def _adapt_noise(self) -> None:
@@ -200,6 +205,10 @@ class PlayerTracker:
                 if np.hypot(b.x - a.x, b.y - a.y) > vmax * (b.t - a.t) + noise + k * np.hypot(sa, sb):
                     n += 1
         return {"I1_speed": n, "I3_roles": int(self.roles.over_cap) if self.roles else 0}
+
+    def end_changes(self) -> list[dict]:
+        """End changes L2 took (S4): [{"t_start", "t_end"}]."""
+        return list(self.l2_report.get("end_changes", []))
 
     def warnings(self) -> list[dict]:
         """L2 links made without appearance after a long gap, and possible returning players (new ids)."""
