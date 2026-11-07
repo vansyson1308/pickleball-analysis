@@ -587,14 +587,26 @@ class RosterBuilder:
             self._add(idn, tail)
 
     def _alongside(self, a: Tracklet, b: Tracklet) -> bool:
-        """`a` and `b` follow the same person: >= `takeover_min_overlap_s` of common frames, within `takeover_dist_m`
-        on `duplicate_quantile` of them."""
+        """`a` followed the same person as `b` right before `b` ended: over the last `takeover_min_overlap_s` of `b`,
+        every sample of `b` has a sample of `a` within `link_probe_s` (two copies of one person often take his
+        detection in turns, so they rarely share a frame) and they agree within their own noise (`gate_noise_m` +
+        `link_sigma_k` x the combined foot-point sigma) for >= `duplicate_quantile` of `b`'s samples. A bystander the
+        player ran up to does not (the player is hidden before his box meets the bystander's)."""
         prm = self.prm
-        common, ia, ib = np.intersect1d(np.asarray(a.frames), np.asarray(b.frames), return_indices=True)
-        if len(common) < 2 or a.times[ia[-1]] - a.times[ia[0]] < prm.takeover_min_overlap_s:
+        t0 = b.end_t - prm.takeover_min_overlap_s
+        kb = int(np.searchsorted(b.times, t0, side="left"))
+        if b.start_t > t0 or len(b) - kb < 2:
             return False
-        d = np.linalg.norm(np.asarray(a.xy)[ia] - np.asarray(b.xy)[ib], axis=1)
-        return float(np.quantile(d, prm.duplicate_q)) <= prm.takeover_dist
+        ta = np.asarray(a.times)
+        ok = 0
+        for j in range(kb, len(b)):
+            i = int(np.clip(np.searchsorted(ta, b.times[j]), 1, len(ta) - 1))
+            i = i if abs(ta[i] - b.times[j]) < abs(ta[i - 1] - b.times[j]) else i - 1
+            if abs(ta[i] - b.times[j]) > prm.probe_s:
+                continue
+            d = float(np.hypot(*(np.asarray(a.xy[i]) - np.asarray(b.xy[j]))))
+            ok += d <= prm.gate_noise + prm.sigma_k * float(np.sqrt(np.trace(a.cov[i]) + np.trace(b.cov[j])))
+        return ok >= prm.duplicate_q * (len(b) - kb)
 
     def _walked_off(self, idn: Identity) -> bool:
         """The identity was last seen outside the playing area (left it, e.g. a coach walking off)."""
