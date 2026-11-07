@@ -620,3 +620,210 @@ def test_moving_coach_behind_the_baseline_is_never_a_player_whatever_the_box_ord
     c_c, ids_c = _cover(df, coach, range(n))
     bad = {k: f"{c:.0%} {ids}" for k, (c, ids) in cov.items() if c < 0.9}
     assert not bad and c_c <= 0.02, f"players under 90 %: {bad}; coach holds {c_c:.1%} {ids_c}"
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Round 5 (2026-11-07): held-out cases from the round-5 QC review of the round-4 fixes.
+
+_COLOURS = {  # BGR (shirt, shorts)
+    "white": ((235, 235, 235), (25, 25, 25)),
+    "black": ((25, 25, 25), (25, 25, 25)),
+    "red": ((40, 40, 210), (25, 25, 25)),
+    "blue": ((200, 90, 30), (235, 235, 235)),
+    "grey": ((128, 128, 128), (60, 60, 60)),
+}
+
+
+def _shirt_run(paths, shirts, seed=7):
+    """paths: name -> (n, 2) (NaN = not in view); shirts: name -> _COLOURS key. Standard 2.5 m camera; descriptors
+    made with the product's own person_descriptor (none while a box overlaps another)."""
+    pa = require("pickleball_analysis", "analyze_detections")
+    types = require("pickleball_analysis.types", "FrameDetections", "Box")
+    app = require("pickleball_analysis.track.appearance", "person_descriptor")
+    cam = make_camera(height=2.5, back=6.0, lateral=0.0, hfov=70, image_size=(W, H))
+    rng = np.random.default_rng(seed)
+    desc = {}
+    for c in set(shirts.values()):
+        shirt, shorts = _COLOURS[c]
+        vs = []
+        for _ in range(6):
+            img = np.full((500, 200, 3), (90, 120, 60), np.float64)
+            img[90:240, 50:150] = shirt
+            img[240:330, 50:150] = shorts
+            img = np.clip(img + rng.normal(0, 8, img.shape), 0, 255).astype(np.uint8)
+            vs.append(app.person_descriptor(img, types.Box(0, 0, 200, 500, 0.9)))
+        desc[c] = vs
+    n = len(next(iter(paths.values())))
+    stream = []
+    for f in range(n):
+        boxes, keys = [], []
+        for k, p in paths.items():
+            if np.isfinite(p[f]).all():
+                b = _box(cam, p[f, 0], p[f, 1], rng, types.Box)
+                if b is not None:
+                    boxes.append(b)
+                    keys.append(k)
+        apps = []
+        for i, (b, k) in enumerate(zip(boxes, keys, strict=True)):
+            d = desc[shirts[k]]
+            apps.append(None if _overlap(b, boxes[:i] + boxes[i + 1 :]) > 0.25 else d[rng.integers(len(d))])
+        kps = court_kps_px(cam, rng=rng) if f % 30 == 0 else None
+        stream.append(types.FrameDetections(f, f / FPS, kps, boxes, [], [], appearance=apps))
+    return pa.analyze_detections(stream, FPS, (W, H)).players
+
+
+def _purity(df, people):
+    """{player_id: (person it follows most, share of its rows)}; a row belongs to the nearest person in view."""
+    pl = df.dropna(subset=["x", "y"])
+    out = {}
+    names = np.array(list(people))
+    for pid, g in pl.groupby("player_id"):
+        fr = g["frame"].to_numpy(dtype=int)
+        xy = g[["x", "y"]].to_numpy(dtype=float)
+        d = np.stack(
+            [
+                np.where(np.isfinite(v[fr]).all(axis=1), np.linalg.norm(xy - v[fr], axis=1), np.inf)
+                for v in people.values()
+            ]
+        )
+        who = names[np.argmin(d, axis=0)]
+        top = max(set(who), key=lambda k: int((who == k).sum()))
+        out[pid] = (str(top), float(np.mean(who == top)))
+    return out
+
+
+@pytest.mark.parametrize("far_y", [14.0, 13.8], ids=["0.6m-behind", "0.4m-behind"])
+def test_drill_from_behind_the_far_baseline_tracks_all_four(far_y):
+    """A 60 s drive/volley drill with rallies and only these 4 people on and around the court: the near pair volleys
+    at the kitchen line, the far pair hits drives from just behind their baseline (moving 1 m sideways, +-0.3 m in
+    depth, never more than 0.9 m behind it). Nobody else competes for a slot: all 4 are players and every one must be
+    tracked (>= 90 % from 5 s). Telling a player from a coach must not rest on a hard position threshold alone."""
+    n = 1800
+    t = np.arange(n) / FPS
+    p = {
+        "nL": np.c_[1.5 + 0.8 * np.sin(2 * np.pi * t / 4.0), 4.0 + 0.3 * np.sin(2 * np.pi * t / 5.0 + 1)],
+        "nR": np.c_[4.5 + 0.8 * np.sin(2 * np.pi * t / 4.5 + 2), 4.0 + 0.3 * np.sin(2 * np.pi * t / 5.5)],
+        "fL": np.c_[1.5 + 1.0 * np.sin(2 * np.pi * t / 4.2 + 3), far_y + 0.3 * np.sin(2 * np.pi * t / 5.2)],
+        "fR": np.c_[4.5 + 1.0 * np.sin(2 * np.pi * t / 4.8 + 1), far_y + 0.3 * np.sin(2 * np.pi * t / 5.8 + 2)],
+    }
+    df = _people_run(p, balls=True)
+    cov = {k: _cover(df, v, range(150, n)) for k, v in p.items()}
+    bad = {k: f"{c:.0%} {ids}" for k, (c, ids) in cov.items() if c < 0.9}
+    assert not bad, f"players under 90 %: {bad}"
+
+
+@pytest.mark.parametrize("case", ["coach-leaves-as-player-arrives", "substitute"])
+def test_two_people_seen_apart_at_the_same_time_never_share_an_id(case):
+    """Same shirt colour, two different people, both in view at the same moment for >= 1 s in different places:
+    (a) a warm-up coach (black) drills 0-20 s and walks off past the right sideline 20-24 s while nR (black) walks on
+    from 22.5 s; (b) nR (black) walks off at 60-64 s while a substitute (black) walks on from 62.5 s and plays on.
+    One person cannot be in two places at once: every id must follow one person (>= 95 % of its rows), and the
+    player who plays on is tracked (>= 90 %)."""
+    t = np.arange(2700 if case.startswith("coach") else 3600) / FPS
+    n = len(t)
+    p = _player_paths(t)
+    shirts = {"nL": "white", "nR": "black", "fL": "red", "fR": "blue"}
+    if case.startswith("coach"):
+        nr = p["nR"].copy()
+        nr[:675] = np.nan
+        nr[675:735] = np.linspace((7.5, 3.0), p["nR"][735], 60)
+        p["nR"] = nr
+        other = np.full((n, 2), np.nan)
+        other[:600] = np.c_[
+            4.5 + 0.8 * np.sin(2 * np.pi * t[:600] / 4.5), 2.5 + 0.6 * np.sin(2 * np.pi * t[:600] / 5.0)
+        ]
+        other[600:720] = np.linspace(other[599], (8.5, 1.5), 120)
+        plays, frames = nr, range(780, n)
+    else:
+        nr = p["nR"].copy()
+        nr[1800:1920] = np.linspace(p["nR"][1800], (8.5, 1.5), 120)
+        nr[1920:] = np.nan
+        p["nR"] = nr
+        other = np.full((n, 2), np.nan)
+        ph = _player_paths(t + 3.0)["nR"]
+        other[1875:1935] = np.linspace((7.5, 2.0), ph[1935], 60)
+        other[1935:] = ph[1935:]
+        plays, frames = other, range(1980, n)
+    people = {**p, "other": other}
+    df = _shirt_run(people, {**shirts, "other": "black"})
+    mixed = {pid: f"{who} {s:.0%}" for pid, (who, s) in _purity(df, people).items() if s < 0.95}
+    c, ids = _cover(df, plays, frames)
+    assert not mixed and c >= 0.9, f"ids mixing two people: {mixed}; the player who plays on covered {c:.0%} {ids}"
+
+
+@pytest.mark.parametrize("dist", [0.4, 0.6], ids=["0.4m", "0.6m"])
+def test_player_who_talks_to_a_coach_and_is_briefly_hidden_keeps_his_id(dist):
+    """A coach stands still 0.5 m outside the near right sideline for 90 s. At 30 s nR walks over, stands beside him
+    (`dist` m, both visible) talking for 3 s, steps behind him (not detected for 1.5 s), then walks back and plays on.
+    While nR is hidden the detector fires once for 0.2 s behind the far baseline (a false box / ball-picker). Two
+    people seen side by side are not one person: nR must be tracked after his return (>= 90 % from 41 s) and the coach
+    may hold an id in <= 2 % of the frames after it."""
+    n = 2700
+    p = _player_paths(np.arange(n) / FPS)
+    nr = p["nR"].copy()
+    coach = _pacing((6.6, 3.0), 1, 0.0, 6.0, n)
+    side, behind = (6.6, 3.0 + dist), (6.6, 3.45)
+    nr[900:960] = np.linspace(p["nR"][900], side, 60)
+    nr[960:1050] = side
+    nr[1050:1095] = np.linspace(side, behind, 45)
+    nr[1095:1140] = behind
+    nr[1140:1200] = np.linspace(behind, p["nR"][1200], 60)
+    seen = nr.copy()
+    seen[1050:1140] = np.nan
+    flicker = np.full((n, 2), np.nan)
+    flicker[1100:1106] = (3.0, 15.5)
+    df = _people_run({**p, "nR": seen, "coach": coach, "flicker": flicker}, balls=False)
+    c, ids = _cover(df, nr, range(1230, n))
+    c_c, ids_c = _cover(df, coach, range(1230, n))
+    assert c >= 0.9 and c_c <= 0.02, f"nR after his return {c:.0%} ({ids}); coach holds {c_c:.1%} {ids_c}"
+
+
+@pytest.mark.parametrize("spot", [(6.5, 3.0), (1.0, -1.5)], ids=["beside-sideline", "behind-baseline"])
+def test_warm_up_coach_who_stays_to_watch_does_not_keep_the_slot(spot):
+    """As the warm-up coach test, but after drilling with nL (0-20 s) the coach walks to `spot` next to the court and
+    stands watching for the rest of the 120 s instead of leaving; nR walks on at 10 s and plays to the end. From 40 s
+    (16 s after the coach stopped playing) nR must be tracked (>= 90 %) and the coach may hold an id in <= 2 %."""
+    n = 3600
+    t = np.arange(n) / FPS
+    p = _player_paths(t)
+    nr = p["nR"].copy()
+    nr[:300] = np.nan
+    nr[300:360] = np.linspace((7.5, 3.0), p["nR"][360], 60)
+    p["nR"] = nr
+    coach = np.full((n, 2), np.nan)
+    coach[:600] = np.c_[4.5 + 0.8 * np.sin(2 * np.pi * t[:600] / 4.5), 2.5 + 0.6 * np.sin(2 * np.pi * t[:600] / 5.0)]
+    coach[600:720] = np.linspace(coach[599], spot, 120)
+    coach[720:] = (
+        np.asarray(spot) + np.c_[0.05 * np.sin(2 * np.pi * t[720:] / 7.0), 0.1 * np.sin(2 * np.pi * t[720:] / 9.0)]
+    )
+    df = _people_run({**p, "coach": coach}, balls=False)
+    c, ids = _cover(df, nr, range(1200, n))
+    c_c, ids_c = _cover(df, coach, range(1200, n))
+    assert c >= 0.9 and c_c <= 0.02, f"nR from 40 s {c:.0%} ({ids}); coach holds {c_c:.1%} {ids_c}"
+
+
+def test_track_does_not_jump_across_the_net_to_someone_who_appears_at_the_post():
+    """At 30 s nL walks out beside the left post for a ball and is not detected for 1 s while he bends down; meanwhile
+    a ball-picker walks in from between the courts on the OTHER side of the net to (-1.0, 7.3), waits 3 s and walks
+    back out. nL keeps his id for the whole session (>= 90 % of 0-30 s and from 36 s); the ball-picker never gets
+    one (<= 2 %)."""
+    n = 2700
+    p = _player_paths(np.arange(n) / FPS)
+    nl = p["nL"].copy()
+    spot = (-0.6, 6.3)
+    nl[900:960] = np.linspace(p["nL"][900], spot, 60)
+    nl[960:1000] = spot
+    nl[1000:1060] = np.linspace(spot, p["nL"][1060], 60)
+    seen = nl.copy()
+    seen[960:990] = np.nan
+    w = np.full((n, 2), np.nan)
+    w[930:990] = np.linspace((-3.0, 7.3), (-1.0, 7.3), 60)
+    w[990:1080] = (-1.0, 7.3)
+    w[1080:1140] = np.linspace((-1.0, 7.3), (-3.0, 7.3), 60)
+    df = _people_run({**p, "nL": seen, "walker": w}, balls=False)
+    c0, ids0 = _cover(df, nl, range(0, 900))
+    c1, ids1 = _cover(df, nl, range(1080, n))
+    c_w, ids_w = _cover(df, w, range(n))
+    assert c0 >= 0.9 and c1 >= 0.9 and c_w <= 0.02, (
+        f"nL 0-30 s {c0:.0%} {ids0}, from 36 s {c1:.0%} {ids1}; ball-picker holds {c_w:.1%} {ids_w}"
+    )
