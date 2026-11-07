@@ -45,7 +45,8 @@ def test_motion_lr_orders_the_true_continuation_first(sigma: float) -> None:
         a = make_node(0, _tracklet(next(ids), 0.0, path[:60], sigma, rng), prm)
         b = make_node(1, _tracklet(next(ids), (60 + gap) / FPS, path[60 + gap :], sigma, rng), prm)
         ang, r = rng.uniform(0, 2 * np.pi), rng.uniform(1.0, 3.0)
-        other = _person(rng, 60) - _person(rng, 60)[0] + path[60 + gap] + r * np.array([np.cos(ang), np.sin(ang)])
+        o = _person(rng, 60)  # one other person, starting 1-3 m from the true continuation's start
+        other = o - o[0] + path[60 + gap] + r * np.array([np.cos(ang), np.sin(ang)])
         c = make_node(2, _tracklet(next(ids), (60 + gap) / FPS, other, sigma, rng), prm)
         g = (60 + gap) / FPS - a.t1
         wins += _meet(a, b, g, prm) < _meet(a, c, g, prm)

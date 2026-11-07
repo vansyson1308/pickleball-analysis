@@ -52,8 +52,8 @@ def test_cut_box_foot_point_is_unbiased_on_every_camera(cam_name: str) -> None:
     err, sig = np.asarray(err), np.asarray(sig)
     assert len(err) >= 40, f"too few cut boxes on the {cam_name} camera ({len(err)})"
     assert abs(np.mean(err)) <= 0.15, f"bias {np.mean(err):+.2f} m on the {cam_name} camera"
-    inside = float(np.mean(sig <= 1.645 * np.sqrt(2.0)))  # 2-D: |d|_M <= 1.645 per axis ~ chi2(2) 85-95 %
-    assert 0.80 <= inside <= 0.99, f"sigma not calibrated on the {cam_name} camera: {inside:.0%} within 1.645 sigma"
+    inside = float(np.mean(sig <= 2.146))  # 2-D: Mahalanobis <= sqrt(chi2_2(0.90)) = 2.146 in 85-95 %
+    assert 0.85 <= inside <= 0.95, f"sigma not calibrated on the {cam_name} camera: {inside:.0%} within 2.146"
     if cam_name != "low":
         assert np.quantile(np.abs(err), 0.9) <= 0.4, f"p90 {np.quantile(np.abs(err), 0.9):.2f} m"
 
