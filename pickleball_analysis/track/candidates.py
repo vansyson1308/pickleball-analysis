@@ -167,6 +167,7 @@ class FootObs(NamedTuple):
     can_start: np.ndarray  # (N,) bool
     depth: np.ndarray  # (N,) camera depth of visible feet (NaN otherwise)
     rays: list  # CutRay | None per box
+    side: np.ndarray  # (N,) bool: box touches the left/right image edge (its width is cut)
 
 
 def foot_observations(boxes, mapper, image_size: tuple[int, int], pc) -> FootObs:
@@ -208,7 +209,7 @@ def foot_observations(boxes, mapper, image_size: tuple[int, int], pc) -> FootObs
             else:
                 xy[i] = xy[i] + float(pc.cut_offset_m) * d
             cov[i] = cov[i] + float(pc.cut_sigma_m) ** 2 * np.outer(d, d)
-    return FootObs(uv, xy, cov, cut, cov_px, can_start, depth, rays)
+    return FootObs(uv, xy, cov, cut, cov_px, can_start, depth, rays, side)
 
 
 def inside_with_uncertainty(xy: np.ndarray, cov: np.ndarray, pc) -> np.ndarray:
@@ -226,11 +227,16 @@ def inside_with_uncertainty(xy: np.ndarray, cov: np.ndarray, pc) -> np.ndarray:
 
 
 def make_candidates(boxes, mapper, image_size: tuple[int, int], pc, apps=None) -> list[Candidate]:
-    """Player candidates of one frame: `foot_observations` + the candidate-area filter (`inside_with_uncertainty`)."""
+    """Player candidates of one frame: `foot_observations` inside the candidate area (court + margins). A point that
+    is inside only because of its own uncertainty (outside the area shrunk by `candidate_sigma_k` sigma,
+    `inside_with_uncertainty`) may continue a tracklet but never start one: a bystander just outside the area does
+    not enter it on foot-point noise, and a player walking along the edge of the area keeps his tracklet. A box cut at
+    the left/right image edge has no usable width (NaN)."""
     if mapper is None or not boxes:
         return []
     fo = foot_observations(boxes, mapper, image_size, pc)
-    keep = inside_with_uncertainty(fo.xy, fo.cov, pc)
+    keep = in_play_area(fo.xy, float(pc.margin_side_m), float(pc.margin_back_m)) & np.isfinite(fo.xy).all(axis=1)
+    sure = inside_with_uncertainty(fo.xy, fo.cov, pc)
     out = []
     for i in np.flatnonzero(keep):
         b = boxes[i]
@@ -244,9 +250,9 @@ def make_candidates(boxes, mapper, image_size: tuple[int, int], pc, apps=None) -
                 fo.cov[i],
                 None if apps is None or i >= len(apps) else sanitize(apps[i]),
                 bool(fo.cut[i]),
-                bool(fo.can_start[i]),
+                bool(fo.can_start[i] and sure[i]),
                 fo.cov_px[i],
-                float(b.x2 - b.x1),
+                float("nan") if fo.side[i] else float(b.x2 - b.x1),
                 float(fo.depth[i]),
                 fo.rays[i],
             )

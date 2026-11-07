@@ -122,6 +122,7 @@ class PlayerTracker:
             return
         self._finished = True
         self._adapt_noise()
+        self.inputs = []  # the candidates are no longer needed (the tracklets keep what they use)
         self.tracklets = self.builder.finish()
         prm = LinkParams.from_config(self.cfg, self.mode)
         self.identities = link_identities(self.tracklets, prm, rallies)

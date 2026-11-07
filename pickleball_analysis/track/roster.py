@@ -10,9 +10,13 @@ start together). Identity follows the person, not the court half. Rules:
   any tail it trimmed is restored).
 New identities are created by evidence of play, not first come: a tracklet must rank among the free slots of its side
 against the concurrent candidates starting within `roster_defer_s` (inside the lines, motion, overlap with rallies,
-duration). Afterwards an identity's leading episode with weak evidence that is separated from the rest by a gap is
-unlinked (a coach on court before warm-up). Tracklets never linked (referee, spectators, adjacent courts, false
-positives) never get a player_id.
+duration). A slot is held only while its identity is present (seen within `slot_hold_s`); a rejected eligible
+tracklet is reconsidered when a slot on its side frees up during its lifetime (a warm-up coach who leaves). Rally
+overlap and the zone behind the baselines count as evidence only for a person who moves (or stands in the court).
+Afterwards an identity's leading episode with weak evidence that is separated from the rest by a gap is unlinked (a
+coach on court before warm-up), identities without evidence of play are dissolved and the roster rebuilt, and if more
+identities than slots remain, the weakest of those that crowd a side (else the weakest) are dropped. Tracklets never
+linked (referee, spectators, adjacent courts, false positives) never get a player_id.
 
 Teams: partners = the pair on the same side at the reference frame (first rally start with all players present,
 else the first such frame, else the pairing that shares a side most often). Team A = the pair on the near end there;
@@ -21,6 +25,7 @@ A1/B1 = the player in the right-hand court from that team's view facing the net 
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import combinations
@@ -30,7 +35,6 @@ from scipy.optimize import linear_sum_assignment
 
 from ..config import Config
 from ..geometry import NET_Y_M, in_court_mask
-from .appearance import hellinger
 from .candidates import in_play_area
 from .tracklets import BIG, Tracklet
 
@@ -47,9 +51,16 @@ class Identity:
     team: str | None = None
     player_id: str | None = None
     warnings: list[dict] = field(default_factory=list)
+    gallery_max: int = 20
     _trims: list[tuple[Tracklet, Tracklet] | None] = field(default_factory=list)  # per add: (trimmed, its tail)
+    _cache: tuple | None = None  # (overall appearance, sqrt of the gallery matrix); None = stale
+
+    def changed(self) -> None:
+        """Call after the tracklet list (or a tracklet's samples) changed: drops the cached appearance/gallery."""
+        self._cache = None
 
     def add(self, tr: Tracklet, unverified: bool = False) -> None:
+        self._cache = None
         trim = None
         if self.tracklets and tr.start_t <= self.last.end_t:
             tail = self.last.trim_from(tr.start_t)
@@ -63,6 +74,7 @@ class Identity:
 
     def pop(self) -> Tracklet:
         """Unlink the last tracklet (preempted by a better continuation); restores a tail it trimmed."""
+        self._cache = None
         tr = self.tracklets.pop()
         trim = self._trims.pop()
         if trim is not None:
@@ -78,31 +90,58 @@ class Identity:
     def last(self) -> Tracklet:
         return self.tracklets[-1]
 
+    def _appearance_cache(self) -> tuple:
+        if self._cache is None:
+            sums = [tr.app_sum for tr in self.tracklets if tr.app_sum is not None]
+            n = sum(tr.app_n for tr in self.tracklets)
+            overall = np.sum(sums, axis=0) / n if sums and n else None
+            gallery = []
+            for tr in reversed(self.tracklets):  # the means of the most recent `gallery_max` tracklets
+                if len(gallery) >= self.gallery_max:
+                    break
+                if tr.app_n >= self.gallery_min and tr.app_sum is not None:
+                    gallery.append(tr.app_sum / tr.app_n)
+            if overall is not None:
+                gallery.append(overall)
+            g = np.sqrt(np.maximum(np.vstack(gallery), 0.0)) if gallery else None
+            self._cache = (overall, g)
+        return self._cache
+
     @property
     def appearance(self) -> np.ndarray | None:
-        sums = [tr.app_sum for tr in self.tracklets if tr.app_sum is not None]
-        n = sum(tr.app_n for tr in self.tracklets)
-        return np.sum(sums, axis=0) / n if sums and n else None
+        return self._appearance_cache()[0]
 
     def appearance_distance(self, desc: np.ndarray) -> float | None:
-        """Nearest-neighbour Hellinger distance to the identity's gallery (overall mean + every linked tracklet's
-        mean with >= `gallery_min` descriptors): front/back views and lighting changes each get an entry."""
-        gallery = [tr.appearance for tr in self.tracklets if tr.app_n >= self.gallery_min]
-        overall = self.appearance
-        if overall is not None:
-            gallery.append(overall)
-        gallery = [g for g in gallery if g is not None]
-        return min(hellinger(g, desc) for g in gallery) if gallery else None
+        """Nearest-neighbour Hellinger distance to the identity's gallery (overall mean + the means of its most recent
+        `gallery_max` tracklets with >= `gallery_min` descriptors): front/back views and lighting changes each get an
+        entry. Cached until the identity changes, so the cost does not grow with the session length."""
+        g = self._appearance_cache()[1]
+        if g is None:
+            return None
+        bc = g @ np.sqrt(np.maximum(np.asarray(desc, dtype=float), 0.0))
+        return float(np.sqrt(max(0.0, 1.0 - float(np.max(bc)))))
+
+    def _at(self, t: float) -> Tracklet | None:
+        """The last tracklet starting at or before t (tracklets are in time order; searched from the end)."""
+        for tr in reversed(self.tracklets):
+            if tr.start_t <= t:
+                return tr
+        return None
 
     def position_at(self, t: float) -> tuple[float, float]:
         """Last known position at or before t (or the first known one)."""
-        best = self.tracklets[0].xy[0]
-        for tr in self.tracklets:
-            if tr.start_t > t:
-                break
-            k = int(np.searchsorted(tr.times, t, side="right")) - 1
-            best = tr.xy[max(0, min(k, len(tr) - 1))]
-        return best
+        tr = self._at(t)
+        if tr is None:
+            return self.tracklets[0].xy[0]
+        k = int(np.searchsorted(tr.times, t, side="right")) - 1
+        return tr.xy[max(0, min(k, len(tr) - 1))]
+
+    def present_side(self, t: float, hold_s: float) -> str | None:
+        """Side of the net on which the identity holds a slot at t (seen at most `hold_s` before t), else None."""
+        tr = self._at(t)
+        if tr is None or t > tr.end_t + hold_s:
+            return None
+        return _side(self.position_at(t)[1])
 
 
 @dataclass
@@ -146,6 +185,9 @@ class LinkParams:
     identity_min_play: float
     validate_rounds: int
     rank_cut_frac: float
+    slot_hold_s: float
+    gallery_max: int
+    gap_weight: float
     per_side: int
     n_ids: int
 
@@ -193,6 +235,9 @@ class LinkParams:
             identity_min_play=float(pc.identity_min_play),
             validate_rounds=int(pc.identity_validate_rounds),
             rank_cut_frac=float(pc.rank_cut_frac),
+            slot_hold_s=float(pc.slot_hold_s),
+            gallery_max=int(pc.gallery_max_entries),
+            gap_weight=float(pc.link_gap_weight),
             per_side=per_side,
             n_ids=2 * per_side,
         )
@@ -219,26 +264,56 @@ def inside_frac(tr: Tracklet, prm: LinkParams) -> float:
     return float(np.mean(in_play_area(xy, prm.play_side_m, prm.play_back_m)))
 
 
-def evidence_parts(tr: Tracklet, prm: LinkParams, rallies: Sequence[tuple[float, float]] = ()) -> dict[str, float]:
-    """Evidence of play over the tracklet's best window (`_window`), each part in [0, 1]: `lines` = fraction inside
-    the lines (court + `evidence_lines_side_m` sideways, + `evidence_lines_back_m` behind the baselines), `motion` =
-    positional spread in excess of the foot-point noise / `evidence_motion_ref_m` (capped), `rally` = fraction of
-    time inside rallies, `duration` = whole tracklet duration / `evidence_duration_ref_s` (capped; noise fragments and
-    passers-by are short, players stay)."""
-    win = _window(tr, prm)
+def _motion(tr: Tracklet, win: slice, prm: LinkParams, xy: np.ndarray) -> float:
+    """Positional spread beyond what the foot-point pixel noise alone produces / `evidence_motion_ref_m` (capped at 1).
+    Only the pixel part of the covariance is subtracted: the cut-ray term of a cut box is a bias along its ray, not
+    frame-to-frame jitter, and subtracting it would make every mostly-cut near player look static."""
+    if len(xy) < 2 or prm.motion_ref_m <= 0:
+        return 0.0
+    var = float(np.var(xy[:, 0]) + np.var(xy[:, 1]))
+    px = [cp if cp is not None else c for cp, c in zip(tr.covpx[win], tr.cov[win], strict=True)]
+    noise = float(np.mean([np.trace(c) for c in px]))
+    return min(1.0, float(np.sqrt(max(var - noise, 0.0))) / prm.motion_ref_m)
+
+
+def _window_parts(tr: Tracklet, win: slice, prm: LinkParams, rallies: Sequence[tuple[float, float]]) -> dict:
     xy = np.asarray(tr.xy, dtype=float)[win]
-    lines = float(np.mean(in_court_mask(xy, prm.lines_side_m, prm.lines_back_m)))
-    # positional spread beyond what the foot-point noise alone produces (a static person far away "moves" on noise)
-    var = float(np.var(xy[:, 0]) + np.var(xy[:, 1])) if len(xy) > 1 else 0.0
-    noise = float(np.mean([np.trace(c) for c in tr.cov[win]])) if len(xy) > 1 else 0.0
-    spread = float(np.sqrt(max(var - noise, 0.0)))
-    motion = min(1.0, spread / prm.motion_ref_m) if prm.motion_ref_m > 0 else 0.0
+    court = float(np.mean(in_court_mask(xy, prm.lines_side_m, 0.0)))
+    behind = float(np.mean(in_court_mask(xy, prm.lines_side_m, prm.lines_back_m))) - court
+    motion = _motion(tr, win, prm, xy)
+    active = min(1.0, motion / prm.static_motion) if prm.static_motion > 0 else 1.0
     t = np.asarray(tr.times)[win]
     in_rally = np.zeros(len(t), dtype=bool)
     for a, b in rallies:
         in_rally |= (t >= a) & (t <= b)
+    rally = float(in_rally.mean()) * max(court, active)
+    return {"lines": court + behind * active, "motion": motion, "rally": rally}
+
+
+def _windows(tr: Tracklet, prm: LinkParams) -> list[slice]:
+    """The best-inside window (`_window`) and consecutive `inside_window_s` windows covering the whole tracklet."""
+    t = np.asarray(tr.times)
+    out = [_window(tr, prm)]
+    if prm.inside_window_s <= 0:
+        return out
+    edges = np.searchsorted(t, np.arange(t[0], t[-1] + prm.inside_window_s, prm.inside_window_s), side="left")
+    out += [slice(int(a), int(b)) for a, b in zip(edges[:-1], edges[1:], strict=True) if b - a >= 2]
+    return out
+
+
+def evidence_parts(tr: Tracklet, prm: LinkParams, rallies: Sequence[tuple[float, float]] = ()) -> dict[str, float]:
+    """Evidence of play of a tracklet, each part in [0, 1], from its window of `inside_window_s` with the most play
+    evidence (lines + motion + rally; `_windows`): a player who stands still a while is judged where he plays.
+
+    `motion` = positional spread beyond the foot-point noise / `evidence_motion_ref_m` (capped); a = min(1, motion /
+    `evidence_static_motion`) = how active the person is. `lines` = fraction inside the court (+ `evidence_lines_side_m`
+    sideways) + the fraction in the zone up to `evidence_lines_back_m` behind a baseline times a (servers and
+    returners move; a static ball-picker or next-game player standing there is no evidence). `rally` = fraction of time
+    inside rallies times max(court fraction, a): overlapping a rally in time is evidence only for someone in the court
+    or moving. `duration` = whole tracklet duration / `evidence_duration_ref_s` (capped)."""
+    best = max((_window_parts(tr, w, prm, rallies) for w in _windows(tr, prm)), key=lambda p: sum(p.values()))
     dur = min(tr.duration, prm.duration_ref_s) / prm.duration_ref_s if prm.duration_ref_s > 0 else 1.0
-    return {"lines": lines, "motion": motion, "rally": float(in_rally.mean()), "duration": dur}
+    return {**best, "duration": dur}
 
 
 def evidence(tr: Tracklet, prm: LinkParams, rallies: Sequence[tuple[float, float]] = ()) -> float:
@@ -297,7 +372,9 @@ def link_cost(ident: Identity, tr: Tracklet, prm: LinkParams, inside: float) -> 
     same_side = _side(ref[2][1]) == _side(tr.xy[best_k][1])
     long_gap = gap >= prm.long_gap_s
     app = None if tr.appearance is None else ident.appearance_distance(tr.appearance)
-    cost = best
+    # the motion term is normalised by the distance reachable in the gap, so on its own an identity that left long ago
+    # is as cheap as the person who was just here: a longer gap costs more (capped at `link_long_gap_s`)
+    cost = best + prm.gap_weight * min(gap / prm.long_gap_s, 1.0) if prm.long_gap_s > 0 else best
     if not same_side and (not long_gap or app is None or tr.app_n < prm.gallery_min):
         return BIG  # ends change only between games: across the net only after a break with appearance evidence
     if app is not None:
@@ -324,8 +401,10 @@ def _is_duplicate(tr: Tracklet, idents: list[Identity], prm: LinkParams) -> bool
     fr = np.asarray(tr.frames)
     xy = np.asarray(tr.xy)
     for ident in idents:
-        for other in ident.tracklets:
-            if other.end_t < tr.start_t or other.start_t > tr.end_t:
+        for other in reversed(ident.tracklets):  # time-ordered: stop at the first one that ended before tr
+            if other.end_t < tr.start_t:
+                break
+            if other.start_t > tr.end_t:
                 continue
             common, ia, ib = np.intersect1d(fr, np.asarray(other.frames), return_indices=True)
             if not len(common):
@@ -344,6 +423,10 @@ class _Pool:
     inside: dict[int, float]
     parts: dict[int, dict[str, float]]
     decided: set[int] = field(default_factory=set)
+    starts: list[float] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.starts = [tr.start_t for tr in self.items]
 
     def ev(self, tid: int) -> float:
         return float(sum(self.parts[tid].values())) if tid in self.parts else 0.0
@@ -354,11 +437,15 @@ class RosterBuilder:
         self.prm = prm
         self.rallies = list(rallies)
         self.idents: list[Identity] = []
+        # people without a slot yet: chains started by an eligible tracklet rejected for lack of a free slot; they take
+        # part in linking (their own continuations join them, not an identity that left) and get a slot if one frees
+        self.pending: list[Identity] = []
 
     # -------------------------------------------------------------- main loop
     def run(self, tracklets: list[Tracklet]) -> list[Identity]:
         """Link, then re-validate: identities without evidence of play are dissolved and the roster is rebuilt
-        without their tracklets (their slots go to the players), at most `validate_rounds` times."""
+        without their tracklets (their slots go to the players), at most `validate_rounds` times. Finally at most
+        `n_ids` identities are kept (`_select`)."""
         prm = self.prm
         items = sorted((tr for tr in tracklets if len(tr) >= prm.min_obs), key=lambda tr: (tr.start_t, tr.tid))
         excluded: set[int] = set()
@@ -373,6 +460,7 @@ class RosterBuilder:
             for idn in bad:
                 excluded.update(tr.tid for tr in idn.tracklets)
         self.idents = [idn for idn in self.idents if self._play(idn, pool) >= prm.identity_min_play]
+        self._select()
         for k, idn in enumerate(self.idents):
             idn.idx = k
         return self.idents
@@ -385,18 +473,89 @@ class RosterBuilder:
             {tr.tid: inside_frac(tr, prm) for tr in use},
             {tr.tid: evidence_parts(tr, prm, self.rallies) for tr in use},
         )
+        self.pending = []
         i = 0
         while i < len(use):
             j = i
             while j < len(use) and use[j].start_t <= use[i].start_t + prm.batch_s:
                 j += 1
             batch = use[i:j]
-            assigned = self._link_batch(batch, pool) if self.idents else set()
+            self._reconsider(use[i].start_t, pool)
+            assigned = self._link_batch(batch, pool) if self.idents or self.pending else set()
             self._create(batch, assigned, pool, j)
             pool.decided.update(tr.tid for tr in batch)
             i = j
+        self._reconsider(float("inf"), pool)  # promotes what it can, forgets (and unlinks) the rest
         self._revalidate(pool)
         return pool
+
+    # -------------------------------------------------------------- slots
+    def _person(self, tr: Tracklet) -> Identity:
+        idn = Identity(len(self.idents), self.prm.gallery_min, gallery_max=self.prm.gallery_max)
+        idn.add(tr)
+        return idn
+
+    def _free_slots(self, side: str, t: float) -> int:
+        """Slots of `side` not held at t: an identity holds its slot while seen within `slot_hold_s` (a player who
+        left, e.g. a warm-up coach, frees it; a player who comes back re-links to his identity before any creation)."""
+        return self.prm.per_side - sum(idn.present_side(t, self.prm.slot_hold_s) == side for idn in self.idents)
+
+    def _reconsider(self, t_now: float, pool: _Pool) -> None:
+        """Promote a pending person to an identity if a slot on his side was free at some time of his life up to
+        `t_now` (best-ranked first). A pending person not seen for `slot_hold_s` is forgotten."""
+        if not self.pending:
+            return
+        keep = []
+        for p in sorted(self.pending, key=lambda p: min(self._rank_key(tr, pool) for tr in p.tracklets)):
+            main = max(p.tracklets, key=lambda tr: tr.duration)
+            if self._free_time(p, t_now) is not None and not _is_duplicate(main, self.idents, self.prm):
+                p.idx = len(self.idents)
+                self.idents.append(p)
+            elif p.last.end_t + self.prm.slot_hold_s >= t_now:
+                keep.append(p)
+            else:
+                p.unlink_all()  # restore any tail it trimmed (tracklets are reused by the next validation round)
+        self.pending = keep
+
+    def _free_time(self, p: Identity, t_now: float) -> float | None:
+        """First time in [p's start, min(p's end, t_now)] at which a slot on p's side (there) is free, or None."""
+        hold = self.prm.slot_hold_s
+        t0, t_end = p.tracklets[0].start_t, min(p.last.end_t, t_now)
+        times = {t0}
+        for idn in self.idents:
+            for o in reversed(idn.tracklets):
+                if o.end_t + hold < t0:
+                    break
+                if o.end_t + hold < t_end:
+                    times.add(o.end_t + hold + 1e-6)
+        for t in sorted(times):
+            if self._free_slots(_side(p.position_at(t)[1]), t) > 0:
+                return t
+        return None
+
+    def _select(self) -> None:
+        """Keep at most `n_ids` identities: while there are more, drop the weakest (fewest samples in the playing area)
+        of those that crowd a side (more than `per_side` present together), else the weakest overall."""
+        prm = self.prm
+
+        def strength(idn: Identity) -> int:
+            return sum(
+                int(np.sum(in_play_area(np.asarray(t.xy, dtype=float), prm.play_side_m, prm.play_back_m)))
+                for t in idn.tracklets
+            )
+
+        while len(self.idents) > prm.n_ids:
+            occ: dict[tuple[int, str], list[Identity]] = {}
+            for idn in self.idents:
+                for sec, side in {
+                    (int(t), _side(y)) for tr in idn.tracklets for t, (_, y) in zip(tr.times, tr.xy, strict=True)
+                }:
+                    occ.setdefault((sec, side), []).append(idn)
+            crowd = {id(i): i for group in occ.values() if len(group) > prm.per_side for i in group}
+            pool = list(crowd.values()) or self.idents
+            weakest = min(pool, key=strength)
+            weakest.unlink_all()
+            self.idents.remove(weakest)
 
     def _play(self, idn: Identity, pool: _Pool) -> float:
         """Evidence of play of an identity: the best (lines + motion + rally) over its tracklets."""
@@ -411,14 +570,16 @@ class RosterBuilder:
         ident.add(tr, unverified=unverified(ident, tr, self.prm))
 
     def _link_batch(self, batch: list[Tracklet], pool: _Pool) -> set[int]:
+        """Continue identities and pending people with the tracklets of this batch (Hungarian on `link_cost`)."""
         prm = self.prm
+        live = self.idents + self.pending
         short = np.array([prm.short_penalty if tr.duration < prm.create_min_s else 0.0 for tr in batch])
-        cost = np.array([[link_cost(idn, tr, prm, pool.inside[tr.tid]) for idn in self.idents] for tr in batch])
+        cost = np.array([[link_cost(idn, tr, prm, pool.inside[tr.tid]) for idn in live] for tr in batch])
         assigned: set[int] = set()
         ri, ci = linear_sum_assignment(cost + short[:, None])
         for a, b in zip(ri, ci, strict=True):
             if cost[a, b] < BIG:
-                self._add(self.idents[b], batch[a])
+                self._add(live[b], batch[a])
                 assigned.add(a)
         # second chance (longest first): continue an identity just given a tracklet of this window, overlapping it
         # briefly (the overlapped tail is trimmed), or preempt a short fragment
@@ -426,10 +587,10 @@ class RosterBuilder:
             tr = batch[k]
             if tr.duration < prm.create_min_s:
                 continue
-            c2 = [link_cost(idn, tr, prm, pool.inside[tr.tid]) for idn in self.idents]
+            c2 = [link_cost(idn, tr, prm, pool.inside[tr.tid]) for idn in live]
             b = int(np.argmin(c2))
             if c2[b] < BIG:
-                self._add(self.idents[b], tr)
+                self._add(live[b], tr)
                 assigned.add(k)
             elif self._preempt(tr, pool):
                 assigned.add(k)
@@ -458,9 +619,6 @@ class RosterBuilder:
         cut_frac = tr.n_cut / max(len(tr), 1)
         return (-round(pool.ev(tr.tid), 6), cut_frac > self.prm.rank_cut_frac, -tr.duration, tr.tid)
 
-    def _free_slots(self, side: str, t: float) -> int:
-        return self.prm.per_side - sum(_side(idn.position_at(t)[1]) == side for idn in self.idents)
-
     def _create(self, batch: list[Tracklet], assigned: set[int], pool: _Pool, next_index: int) -> None:
         prm = self.prm
         rest = [batch[k] for k in range(len(batch)) if k not in assigned and self._eligible(batch[k], pool)]
@@ -468,15 +626,14 @@ class RosterBuilder:
         for tr in sorted(rest, key=lambda tr: self._rank_key(tr, pool)):
             side = _side(tr.xy[0][1])
             free = self._free_slots(side, tr.start_t)
-            if len(self.idents) >= prm.n_ids or free <= 0 or _is_duplicate(tr, self.idents, prm):
+            if _is_duplicate(tr, self.idents, prm):
                 rejected.add(tr.tid)
                 continue
-            if self._rivals_ahead(tr, pool, side, rejected) >= free:
-                rejected.add(tr.tid)
-                continue  # better-evidenced concurrent candidates (now or soon) need the free slots
-            idn = Identity(len(self.idents), prm.gallery_min)
-            idn.add(tr)
-            self.idents.append(idn)
+            if free <= 0 or self._rivals_ahead(tr, pool, side, rejected) >= free:
+                rejected.add(tr.tid)  # no free slot now (or better-evidenced concurrent candidates need them) ...
+                self.pending.append(self._person(tr))  # ... but one may free up while he is here
+                continue
+            self.idents.append(self._person(tr))
 
     def _rivals_ahead(self, tr: Tracklet, pool: _Pool, side: str, rejected: set[int]) -> int:
         """Undecided candidates on the same side that are concurrent with `tr`, start within `roster_defer_s` of it,
@@ -485,7 +642,8 @@ class RosterBuilder:
         key = self._rank_key(tr, pool)
         linked = {t.tid for idn in self.idents for t in idn.tracklets}
         n = 0
-        for o in pool.items:
+        # earlier tracklets were decided (only the current batch, within `link_batch_s`, is not)
+        for o in pool.items[bisect_left(pool.starts, tr.start_t - self.prm.batch_s) :]:
             if o.start_t > tr.start_t + self.prm.defer_s:
                 break
             if o is tr or o.tid in linked or o.tid in pool.decided or o.tid in rejected:
@@ -520,12 +678,13 @@ class RosterBuilder:
                 weak = ev_head < prm.evidence_min or weaker
                 if not weak:
                     break
-                trim = idn._trims[k + 1]
-                if trim is not None:  # the head is unlinked: give it back the tail the next episode trimmed
-                    trim[0].restore(trim[1])
+                for trim in reversed(idn._trims[1 : k + 2]):  # the head is unlinked: give back every tail trimmed
+                    if trim is not None:  # within it and by the next episode (latest first)
+                        trim[0].restore(trim[1])
                 idn.tracklets = rest
                 idn._trims = idn._trims[k + 1 :]
                 idn._trims[0] = None
+                idn.changed()
                 dropped = {t.tid for t in head} | {rest[0].tid}
                 idn.warnings = [w for w in idn.warnings if w["tid"] not in dropped]
 
@@ -555,14 +714,29 @@ def _positions_at(idents: list[Identity], frame: int) -> dict[int, tuple[float, 
     return out
 
 
+def _near_at(idn: Identity, frames: np.ndarray) -> np.ndarray:
+    """Per frame: 1 = on the near side, 0 = far, -1 = not present (outside every tracklet span). Vectorised."""
+    starts = np.array([tr.frames[0] for tr in idn.tracklets])
+    ends = np.array([tr.frames[-1] for tr in idn.tracklets])
+    fr = np.concatenate([np.asarray(tr.frames) for tr in idn.tracklets])
+    ys = np.concatenate([np.asarray(tr.xy, dtype=float)[:, 1] for tr in idn.tracklets])
+    order = np.argsort(fr, kind="stable")
+    fr, ys = fr[order], ys[order]
+    k = np.searchsorted(starts, frames, side="right") - 1
+    present = (k >= 0) & (frames <= ends[np.maximum(k, 0)])
+    j = np.clip(np.searchsorted(fr, frames, side="left"), 0, len(fr) - 1)
+    return np.where(present, (ys[j] < NET_Y_M).astype(int), -1)
+
+
 def reference_frame(idents: list[Identity], per_side: int, candidates: Sequence[int]) -> int | None:
     """First frame among `candidates` where every identity is present and the sides split per_side / per_side."""
-    n = len(idents)
-    for f in candidates:
-        pos = _positions_at(idents, f)
-        if len(pos) == n and sum(_side(y) == "near" for _, y in pos.values()) == per_side:
-            return int(f)
-    return None
+    frames = np.asarray(list(candidates), dtype=int)
+    if not idents or not len(frames):
+        return None
+    near = np.stack([_near_at(idn, frames) for idn in idents])
+    ok = (near >= 0).all(axis=0) & ((near == 1).sum(axis=0) == per_side)
+    hit = np.flatnonzero(ok)
+    return int(frames[hit[0]]) if len(hit) else None
 
 
 def _side_series(idn: Identity) -> dict[int, str]:

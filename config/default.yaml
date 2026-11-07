@@ -148,11 +148,14 @@ players:
   identity_min_play: 0.5        # an identity whose best tracklet has lines + motion + rally below this is no player
   identity_validate_rounds: 2   # ... it is dissolved and the roster rebuilt without it (at most this many times)
   rank_cut_frac: 0.5            # roster ranking tie-break (equal evidence): more cut-box samples than this rank last
+  slot_hold_s: 10.0             # an identity holds its slot this long after it was last seen; a rejected tracklet
+                                # gets the slot if it frees up while the tracklet lasts (a warm-up coach who leaves)
   # linking
   link_walk_speed_mps: 2.5      # expected displacement per second of gap (normalises the motion cost)
   link_sigma_k: 2.0             # motion cost normaliser: + this many foot-point sigmas
   link_extrapolate_s: 0.3       # the identity's last velocity is extrapolated at most this long
   link_max_cost: 2.0            # accept a tracklet -> identity link below this cost
+  link_gap_weight: 0.5          # + this x min(gap / link_long_gap_s, 1): of two plausible predecessors the more recent wins
   link_short_gap_s: 1.5         # longer gaps: only tracklets inside the playing area
   link_long_gap_s: 5.0          # gaps at least this long need appearance on both sides; without it the link is kept
                                 # but reported in metrics.json tracking.warnings ("identity not verified")
@@ -160,6 +163,7 @@ players:
   link_app_soft_max: 0.5        # short-gap same-side link of a long player-like tracklet: limit relaxed to this
   link_side_change_app_max: 0.25  # a link across the net (only after link_long_gap_s) needs this close a match ...
   gallery_min_samples: 10         # ... from at least this many descriptors; also the size of a gallery entry
+  gallery_max_entries: 20         # identity gallery = overall mean + the means of its most recent N tracklets
   link_short_penalty: 0.5       # batch assignment: tracklets shorter than create_min_s pay this (fragments)
   link_app_weight: 1.0
   link_app_missing: 0.5         # cost (x weight) of a tracklet without appearance when the identity has one
