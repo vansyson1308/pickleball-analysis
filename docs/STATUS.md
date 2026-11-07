@@ -140,8 +140,47 @@ D-OWN interim footage received 2026-11-07 (see `qc/fixtures/own/MANIFEST.md`): o
 - `lock_motion_px` 1.5 is validated only on 640×360 broadcast (lock after 3 samples); AC-1.4 automatic lock on proper club footage pending.
 - `pip install -e` in this worktree re-pointed the system-wide editable install to the m1 worktree; reinstall from the QC checkout before running QC's `pba`.
 
+### 2026-11-07 builder — M2 identity redesign, Phase A (branch `m2-redesign` from origin/main 1ebd7bd)
+**Built (no production code)**
+- `docs/design/M2_identity.md`: design per `docs/prompts/M2_identity.md`.
+  - L1 pure tracklets: canonical candidate order; they end at coast / ambiguity / appearance change; duplicate merge only here.
+  - L2 one global min-cost path cover (LAPJVsp, `scipy.sparse.csgraph.min_weight_full_bipartite_matching`):
+    - hard C1 no overlap, C2 kinematic reach from the real end sample (round-post walking distance, noise-aware net test), C3 appearance cap, C4 blind-gap limit;
+    - cost = motion + gap + appearance + net prior − link reward;
+    - windows by successor start time, W = 60 s, frozen and aligned to absolute time → I4 horizon 60 s.
+  - L3 per-person graded play score: in-court probability, back/side decay, activity, rally sync. Then two-state Viterbi with a min-stint cost and a ≤ 2-per-side cap ranked by stint end.
+  - L4 ids: substitutes get A3/B3; one person, one id.
+  - F-M2-1..33 + substitution/rotation: one line each.
+  - 25 identity/role keys; ~60 roster keys to delete.
+  - I1–I5 enforcement and checks; `metrics.json › tracking.invariants`.
+- `tests/unit/scenegen.py`: scenario-family generator, with stubs for Phase B.
+  - 8 families: match, end_change, warmup_coach, bystander, drill_behind, hidden, net_pick, substitution.
+  - Randomised shirts / 2–8 px / camera height / strays; physical paths via `assert_physical`, `walk`/`rejoin`/`leave`.
+  - `render` with separate random streams (I5); `evaluate` pass criteria; I1–I3 counters.
+  - Sweep: `PYTHONPATH=. python tests/unit/scenegen.py <n> [family…]`.
+  - Phase B stubs: fetch_break, handover, duplicates, stacking, singles, low camera.
+- `tests/unit/test_m2_invariants.py`: 22 property tests.
+  - I1–I3: 8 families × 2 seeds.
+  - I4: full vs cut 20 s early, rows before cut − 60 s, (frame, id) exact, positions to 5 cm (the calibration refit moves feet ~0.1 mm).
+  - I5: in-frame shuffle + 40 far strays, identical table.
+
+**Measured (L, CPU)**
+- Property tests on the M1 baseline: 16 pass / 6 fail, as expected before Phase B.
+  - I1: drill_behind ×2, hidden.
+  - I5 ×3: shuffling box order swaps A1/A2.
+  - I4 passes.
+- `pytest -q`: 40 failed = these 6 + 34 M2 acceptance tests (the M2 code is not on main), 324 passed, 178 skipped.
+- `ruff check .` / `ruff format --check .`: clean.
+- The generator caught two of its own teleports; fixed with `rejoin`/`leave`.
+
+**Known gaps**
+- Phase B stub families are not implemented.
+- The ≥ 300-scene sweep is not yet meaningful (baseline tracker).
+- Descriptors are rendered only when `track.appearance` + `FrameDetections.appearance` exist (they are not on main), so the Phase A baseline runs without appearance.
+
 ## Questions
 _(builder → QC)_
+- (M2 redesign, Phase B base) origin/main has no `FrameDetections.appearance`, `track/appearance.py`, cut-box feet or the M2 Kalman/smoothing. Plan: start Phase B on `m2-redesign` (from main) and port only those reusable pieces from `m2-wip-r6` (types field, `person_descriptor`, candidates / cut-box feet, CV Kalman, RTS smoothing, team convention, kinematic reach, net-noise test). Do not merge `m2`, which would bring back `roster.py` and its ~90 keys. OK?
 - (M2) `id_switches` coin-flip → **fixed by QC** (CLEAR-MOT), see QC log. SPEC additions proposed in M2 (`FrameDetections.appearance`, team/number convention, cut-box foot points, occlusion bridging, new `players.*` keys, removal of `bottom_border_px`/`smooth_window`): **accepted in principle**; QC writes them into SPEC when M2 merges. Cut-box foot points stay only with the F-M2-1 restriction.
 - M1 additions not yet in SPEC (please add to §5.3/§8 if accepted): `pba calibrate` + `pba analyze --calib`, `calib.json` format (above), `calibration.json` per-run diagnostics, new `calib:` config section, extra `metrics.calibration` fields (incl. `warnings` list), `MatchData.calib_timeline`, `analyze_detections(..., camera=)`/`analyze_video(..., camera=)` kwargs.
 **QC answers 2026-11-07:** (1) metrics shapes accepted as proposed, BUT where `tests/acceptance/test_metrics.py` reads a different path/shape, the test wins — read it before M5. (2) `detections.jsonl.gz` + `pba reanalyze DIR`: accepted, added to SPEC §8. (3) Milestone gating: done by QC via `qc/CURRENT_MILESTONE` (now 1). (4) Env: QC now uses its own checkout `/home/claude/qcwt`; builder, run from your worktree and `pip install -e .` there.

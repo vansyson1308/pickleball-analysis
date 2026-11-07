@@ -295,7 +295,7 @@ People, strays, box order and descriptors use separate random streams, so `shuff
 - I4: full run vs a run cut 20 s before the end, rows before the cut − 60 s;
 - I5: in-frame box shuffle and 40 single strays ≥ 4 m from everybody, table identical.
 
-Phase A baseline (origin/main 1ebd7bd, M1 tracker): 13 pass / 9 fail.
+Phase A baseline (origin/main 1ebd7bd, M1 tracker): 16 pass / 6 fail.
 - I1 fails: drill_behind ×2, hidden.
 - I5 fails ×3: box order swaps A1/A2.
 - I4 passes: M1 has no global decisions.
