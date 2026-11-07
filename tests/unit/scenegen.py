@@ -190,6 +190,11 @@ def fam_match(rng, seed: int) -> Scene:
     c = _common(rng)
     n = int(rng.uniform(60, 120) * FPS)
     ps = four_players(rng, n, c["shirts"])
+    if rng.random() < 0.3:  # server standing still on the baseline from t = 0 (F-M2-41)
+        still = int(rng.uniform(5, 15) * FPS)
+        nr = ps["nR"].path.copy()
+        nr[:still] = (4.5, 0.0)
+        ps["nR"].path = rejoin(nr, still, (4.5, 0.0))
     return _scene("match", rng, ps, seed, c, rallies=bool(rng.random() < 0.6))
 
 
@@ -259,7 +264,7 @@ def fam_drill_behind(rng, seed: int) -> Scene:
     c = _common(rng)
     n = int(60 * FPS)
     ps = four_players(rng, n, c["shirts"])
-    depth = rng.uniform(0.3, 0.9)
+    depth = rng.uniform(0.3, 0.6)  # + 0.3 m amplitude: <= 0.9 m behind (G3)
     far = rng.random() < 0.5
     y = COURT_L + depth if far else -depth
     for k in ["fL", "fR"] if far else ["nL", "nR"]:
@@ -272,7 +277,7 @@ def fam_drill_behind(rng, seed: int) -> Scene:
     if rng.random() < 0.5:  # 3-player drill + pacing coach
         drop = "fR" if far else "nR"
         del ps[drop]
-        cy = COURT_L + rng.uniform(1.2, 2.0) if far else -rng.uniform(1.2, 2.0)
+        cy = COURT_L + rng.uniform(1.5, 2.0) if far else -rng.uniform(1.5, 2.0)  # coach >= 1.5 m (G3)
         ps["coach"] = Person(
             pace(rng, n, (3.0, cy), 0, 1.5, 9.0), "grey" if c["shirts"] != "none" else None, np.zeros(n, bool)
         )
@@ -286,7 +291,7 @@ def fam_hidden(rng, seed: int) -> Scene:
     ps = four_players(rng, n, c["shirts"])
     cx = COURT_W + 0.5
     coach = pace(rng, n, (cx, 3.0), 1, 0.0, 6.0)
-    d = rng.uniform(0.4, 0.8)  # < 0.35 m is inside the duplicate radius: one box or two people, undecidable
+    d = rng.uniform(0.2, 0.8)  # 0.2-0.5 m beside the coach included (F-M2-42)
     s0 = int(30 * FPS)
     talk, hide = int(rng.uniform(0, 5) * FPS), int(rng.uniform(0.5, 3.0) * FPS)
     nr = ps["nR"].path.copy()
@@ -326,7 +331,7 @@ def fam_substitution(rng, seed: int) -> Scene:
     """nR plays, walks off; S walks on (0-2 s overlap) and plays; optionally nR rotates back in later."""
     c = _common(rng)
     n = int(rng.uniform(120, 160) * FPS)
-    ps = four_players(rng, n, "distinct" if c["shirts"] == "none" and rng.random() < 0.5 else c["shirts"])
+    ps = four_players(rng, n, c["shirts"])
     off = int(rng.uniform(40, 60) * FPS)
     back = off + int(rng.uniform(30, 60) * FPS) if rng.random() < 0.6 else n
     nr = ps["nR"].path.copy()
@@ -402,7 +407,7 @@ def fam_stacking(rng, seed: int) -> Scene:
     n = int(rng.uniform(60, 120) * FPS)
     ps = four_players(rng, n, c["shirts"])
     team = "n" if rng.random() < 0.5 else "f"
-    gap = rng.uniform(0.65, 1.0)
+    gap = rng.uniform(0.4, 1.0)  # partners passing 0.4-0.7 m apart included (F-M2-36)
     t = np.arange(n) / FPS
     k = np.floor((t - 4.0) / 12.0)
     ph = np.clip(((t - 4.0) - 12.0 * k) / 1.2, 0, 1) * (t >= 4.0)
@@ -440,7 +445,7 @@ def fam_fetch_break(rng, seed: int) -> Scene:
     demo = rng.random() < 0.6
     if demo:
         d0 = s0 + int(rng.uniform(2, 5) * FPS)
-        dd = int(rng.uniform(5, 10) * FPS)
+        dd = int(rng.uniform(2, 4) * FPS)  # demo + walk-in <= 0.7 x l3_min_stint_s (G3)
         w1 = walk(coach[d0], (4.0, 4.0))
         seg = np.vstack([w1, rejoin(pace(rng, dd, (4.0, 4.0), 0, 0.8, 4.0), 0, (4.0, 4.0))])
         coach = splice(coach, d0, seg)
@@ -520,6 +525,50 @@ def fam_singles(rng, seed: int) -> Scene:
     return _scene("singles", rng, ps, seed, c, rallies=True, mode="singles")
 
 
+def fam_cut_behind(rng, seed: int) -> Scene:
+    """F-M2-35: near drill pair 0.3-0.6 m (+0.3 m amplitude) behind the near baseline with rallies, a coach pacing
+    1.5-2.5 m behind it; on every camera (feet often below the frame)."""
+    c = _common(rng)
+    c["camera_height"], c["low_bottom"] = [(2.5, None), (4.5, None), (2.5, float(rng.uniform(-0.3, 2.0)))][
+        int(rng.integers(3))
+    ]
+    if c["low_bottom"] is not None:
+        c["box_sigma_px"] = 2.0
+    n = int(60 * FPS)
+    ps = four_players(rng, n, c["shirts"])
+    depth = rng.uniform(0.3, 0.6)
+    t = np.arange(n) / FPS
+    for k in ("nL", "nR"):
+        ps[k].path = np.c_[
+            CENTRES[k][0] + 1.0 * np.sin(2 * np.pi * t / rng.uniform(4, 5) + rng.uniform(0, 6)),
+            -depth + 0.3 * np.sin(2 * np.pi * t / rng.uniform(5, 6)),
+        ]
+    cy = -rng.uniform(1.5, 2.5)
+    ps["coach"] = Person(
+        pace(rng, n, (3.0, cy), 0, 1.5, 9.0), "grey" if c["shirts"] != "none" else None, np.zeros(n, bool)
+    )
+    return _scene("cut_behind", rng, ps, seed, c, rallies=True, depth=depth, coach_y=cy)
+
+
+def fam_no_rallies(rng, seed: int) -> Scene:
+    """Sessions without rallies (SPEC: only being in the court counts): four players in the court, a person pacing
+    0.3-1.0 m behind a baseline (not a player), optionally a server standing still on the baseline from t = 0."""
+    c = _common(rng)
+    n = int(rng.uniform(60, 90) * FPS)
+    ps = four_players(rng, n, c["shirts"])
+    if rng.random() < 0.5:  # server still on his baseline (in the court, on the line) for 5-15 s from t = 0
+        still = int(rng.uniform(5, 15) * FPS)
+        nr = ps["nR"].path.copy()
+        nr[:still] = (4.5, 0.0)
+        ps["nR"].path = rejoin(nr, still, (4.5, 0.0))
+    far = rng.random() < 0.5
+    y = COURT_L + rng.uniform(0.3, 1.0) if far else -rng.uniform(0.3, 1.0)
+    ps["other"] = Person(
+        pace(rng, n, (3.0, y), 0, 1.5, 9.0), "grey" if c["shirts"] != "none" else None, np.zeros(n, bool)
+    )
+    return _scene("no_rallies", rng, ps, seed, c, rallies=False, other_y=y)
+
+
 FAMILIES: dict[str, Callable] = {
     "match": fam_match,
     "warmup_coach": fam_warmup_coach,
@@ -535,6 +584,8 @@ FAMILIES: dict[str, Callable] = {
     "drink_break": fam_drink_break,
     "handover": fam_handover,
     "singles": fam_singles,
+    "cut_behind": fam_cut_behind,
+    "no_rallies": fam_no_rallies,
 }
 
 
@@ -699,9 +750,11 @@ def render(scene: Scene, shuffle: bool = False, extra_strays=()) -> list[FrameDe
     return out
 
 
-def run_match(scene: Scene, shuffle: bool = False, extra_strays=(), n_frames: int | None = None):
-    """MatchData of the scene through `analyze_detections`, always with the same fixed camera (R4)."""
+def run_match(scene: Scene, shuffle: bool = False, extra_strays=(), n_frames: int | None = None, capture=None):
+    """MatchData of the scene through `analyze_detections`, always with the same fixed camera (R4). `capture`: a
+    dict that receives the L2-L4 result (persons, roles, ids, bins, warnings) for attribution."""
     from pickleball_analysis import analyze_detections
+    from pickleball_analysis.track import players as PL
     from pickleball_analysis.types import MatchMeta
 
     cam, size = scene_camera(scene)
@@ -709,7 +762,18 @@ def run_match(scene: Scene, shuffle: bool = False, extra_strays=(), n_frames: in
     if n_frames is not None:
         stream = stream[:n_frames]
     meta = MatchMeta(mode=scene.mode)
-    return analyze_detections(stream, FPS, size, match_meta=meta, camera=builder_camera(cam, size))
+    orig = PL.link_identities
+    if capture is not None:
+
+        def wrap(*a, **k):
+            capture["r"] = orig(*a, **k)
+            return capture["r"]
+
+        PL.link_identities = wrap
+    try:
+        return analyze_detections(stream, FPS, size, match_meta=meta, camera=builder_camera(cam, size))
+    finally:
+        PL.link_identities = orig
 
 
 def run(scene: Scene, shuffle: bool = False, extra_strays=(), n_frames: int | None = None):
@@ -736,6 +800,107 @@ def invariant_violations(df, max_speed: float = VMAX, noise_m: float = 0.5, per_
     out["I3_per_side"] = int((pl.assign(_s=side).groupby(["frame", "_s"])["player_id"].nunique() > per_side).sum())
     out["I3_per_team"] = int((pl.groupby(["frame", "team"])["player_id"].nunique() > per_side).sum())
     return out
+
+
+def decidable(scene: Scene) -> tuple[bool, str]:
+    """G2: is the scene decidable from what the detector sees? Not when two people without distinct shirts
+    - are seen together < 0.5 s while one hands over to the other within 1.5 m, or
+    - stay within 0.15 m of each other (one box or two) for > 0.5 s, or
+    - one is out of view longer than l2_blind_gap_s (30 s) and comes back."""
+    names = sorted(scene.persons)
+    vis = {k: np.isfinite(scene.persons[k].path).all(axis=1) for k in names}
+    for i, a in enumerate(names):
+        pa = scene.persons[a]
+        v = vis[a]
+        gaps = np.flatnonzero(np.diff(v.astype(int)) == 1)
+        offs = np.flatnonzero(np.diff(v.astype(int)) == -1)
+        for g in gaps:
+            prev = offs[offs < g]
+            if len(prev) and (g - prev[-1]) / FPS > 30.0 and pa.shirt is None:
+                return False, f"{a} returns after a blind gap > 30 s without a shirt"
+        for b in names[i + 1 :]:
+            pb = scene.persons[b]
+            same = pa.shirt is None or pb.shirt is None or pa.shirt == pb.shirt
+            if not same:
+                continue
+            both = vis[a] & vis[b]
+            d = np.hypot(*(pa.path[both] - pb.path[both]).T) if both.any() else np.zeros(0)
+            if (d < 0.15).sum() > 0.5 * FPS:
+                return False, f"{a} and {b} within 0.15 m for > 0.5 s without distinct shirts"
+            for x, y in ((a, b), (b, a)):
+                px, py = scene.persons[x].path, scene.persons[y].path
+                end = np.flatnonzero(vis[x])
+                start = np.flatnonzero(vis[y])
+                if not len(end) or not len(start):
+                    continue
+                e, s0 = end[-1], start[0]
+                if 0 <= s0 - e <= 1.5 * FPS or (s0 < e and both.sum() < 0.5 * FPS):
+                    if s0 < len(px) and np.isfinite(px[min(e, len(px) - 1)]).all() and np.isfinite(py[s0]).all():
+                        if np.hypot(*(px[e] - py[s0])) < 1.5 and both.sum() < 0.5 * FPS:
+                            return False, f"{x} hands over to {y} with < 0.5 s seen together, no distinct shirts"
+    return True, ""
+
+
+def attribute(scene: Scene, persons, roles, ids, bins) -> str:
+    """P1: the first wrong layer of a failing scene - M (foot points off the true path by > 3 sigma on > 10 % of a
+    bin), L1 (a tracklet follows two people), L2 (a person holds two people / a player is split), L3 (a pure person
+    gets the wrong role), else L4."""
+    names = sorted(scene.persons)
+    paths = np.stack([scene.persons[k].path for k in names])
+    owner_of: dict[int, list[str]] = {}
+    for p in persons:
+        own = []
+        for tr in p.tracklets:
+            f = np.asarray(tr.frames)
+            f = f[f < paths.shape[1]]
+            if not len(f):
+                continue
+            xy = np.asarray(tr.xy, float)[: len(f)]
+            d = np.hypot(paths[:, f, 0] - xy[:, 0], paths[:, f, 1] - xy[:, 1])
+            d = np.where(np.isfinite(d), d, np.inf)
+            who = np.argmin(d, axis=0)
+            err = d[who, np.arange(len(f))]
+            sig = np.array([tr.sigma(k) for k in range(len(f))])
+            bad = err > 3 * sig + 0.05
+            b = np.floor(f / FPS).astype(int)
+            for ub in np.unique(b):
+                m = b == ub
+                if (
+                    m.sum() >= 10
+                    and bad[m].mean() > 0.1
+                    and scene.persons[names[int(np.bincount(who[m]).argmax())]].player is not None
+                    and scene.persons[names[int(np.bincount(who[m]).argmax())]].player.any()
+                ):
+                    return "M"
+            cnt = np.bincount(who, minlength=len(names))
+            if len(f) >= 3 and np.sort(cnt)[-2] >= 0.1 * len(f):
+                return "L1"
+            own.extend([names[int(w)] for w in who])
+        owner_of[p.pid] = own
+    for pid, own in owner_of.items():
+        if pid in ids and own:
+            u, c = np.unique(own, return_counts=True)
+            if len(u) > 1 and np.sort(c)[-2] >= 0.1 * len(own):
+                return "L2"
+    major = {pid: max(set(o), key=o.count) for pid, o in owner_of.items() if o}
+    for k in names:
+        p = scene.persons[k]
+        if p.player is None or not p.player.any():
+            continue
+        holders = [pid for pid, m in major.items() if m == k and pid in ids]
+        if len(holders) > 1:
+            return "L2"
+    for pid, k in major.items():
+        p = scene.persons[k]
+        gt_bins = set(np.flatnonzero(p.player).astype(int) // int(FPS)) if p.player is not None else set()
+        may = set(np.flatnonzero(p.allowed()).astype(int) // int(FPS))
+        got = set(bins.get(pid, set()))
+        present = set(roles.bins[pid].b.tolist()) if pid in roles.bins else set()
+        if gt_bins and len((gt_bins & present) - got) > 0.1 * max(len(gt_bins & present), 1):
+            return "L3"
+        if len(got - may) > 0.02 * scene.n / FPS + 1:
+            return "L3"
+    return "L4"
 
 
 def evaluate(scene: Scene, df, edge_s: float = 1.0) -> dict:
@@ -808,13 +973,17 @@ def evaluate(scene: Scene, df, edge_s: float = 1.0) -> dict:
 
 # ------------------------------------------------------------------------------------------------------------- sweep
 def sweep(n_per_family: int, seed0: int = 1000, families=None) -> dict[str, list[dict]]:
-    """Run `n_per_family` random scenes per family; evaluate() reports + the weakest stint emission (R8 margin)."""
+    """Run `n_per_family` random scenes per family; evaluate() reports + decidability (G2) + the first wrong layer
+    of every failing scene (P1) + the weakest stint emission (R8 margin)."""
     out: dict[str, list[dict]] = {}
     for fam in families or sorted(FAMILIES):
         for i in range(n_per_family):
             scene = generate(fam, seed0 + i)
-            m = run_match(scene)
+            cap: dict = {}
+            m = run_match(scene, capture=cap)
             rep = evaluate(scene, m.players)
+            rep["decidable"], rep["why"] = decidable(scene)
+            rep["layer"] = attribute(scene, *cap["r"][:4]) if not rep["passed"] and "r" in cap else ""
             margins = [v for v in m.metrics["tracking"].get("role_margins", {}).values() if v["bins"] >= 3]
             worst = min(margins, key=lambda v: v["stint_emission"]) if margins else None
             rep["margin"] = (worst["stint_emission"], worst["stderr"]) if worst else None
@@ -828,13 +997,28 @@ if __name__ == "__main__":  # PYTHONPATH=. python tests/unit/scenegen.py [scenes
     k = int(sys.argv[1]) if len(sys.argv) > 1 else 40
     res = sweep(k, families=sys.argv[2:] or None)
     total = ok_all = 0
+    layers = ["M", "L1", "L2", "L3", "L4"]
+    undec = []
+    print(
+        f"{'family':14s} pass/decidable  undecidable  " + " ".join(f"{x:>3s}" for x in layers) + "  min stint emission"
+    )
     for fam, reps in res.items():
-        ok = sum(r["passed"] for r in reps)
-        total, ok_all = total + len(reps), ok_all + ok
+        dec = [r for r in reps if r["decidable"]]
+        ok = sum(r["passed"] for r in dec)
+        total, ok_all = total + len(dec), ok_all + ok
+        cnt = {x: sum(r["layer"] == x for r in dec if not r["passed"]) for x in layers}
         mg = [r["margin"] for r in reps if r["margin"]]
         low = min(mg) if mg else (float("nan"), float("nan"))
-        print(f"{fam:14s} {ok:3d}/{len(reps)}  min stint emission {low[0]:+.3f} (stderr {low[1]:.3f})")
+        print(
+            f"{fam:14s} {ok:3d}/{len(dec):<3d}        {len(reps) - len(dec):3d}      "
+            + " ".join(f"{cnt[x]:3d}" for x in layers)
+            + f"  {low[0]:+.3f} (se {low[1]:.3f})"
+        )
         for r in reps:
-            if not r["passed"]:
-                print(f"    seed {r['seed']} {r['params']}: {'; '.join(r['failures'][:4])}")
-    print(f"total {ok_all}/{total}")
+            if r["decidable"] and not r["passed"]:
+                print(f"    seed {r['seed']} [{r['layer']}] {r['params']}: {'; '.join(r['failures'][:3])}")
+            if not r["decidable"]:
+                undec.append(f"    {fam} seed {r['seed']}: {r['why']} (passed: {r['passed']})")
+    print(f"total {ok_all}/{total} decidable scenes")
+    print("undecidable (QC judges):")
+    print("\n".join(undec) if undec else "    none")
