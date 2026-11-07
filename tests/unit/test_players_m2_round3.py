@@ -160,25 +160,26 @@ def test_long_gap_link_needs_the_lines_not_just_the_candidate_area() -> None:
     spec = _tracklet(2, 16.0, np.tile([[2.0, 16.4]], (60, 1)))
     rb = RosterBuilder(prm)
     rb.idents = [idn]
-    pool = _Pool([spec], {2: 1.0}, {2: {"lines": 0.0}})
+    pool = _Pool([spec], {2: 1.0}, {2: {"court": 0.0}})
     pool.linkable[2] = 0.0  # what `_build` computes for him: outside the lines
     assert rb._link_batch([spec], pool) == set()
 
 
-def test_f_m2_16_static_person_gets_no_rally_or_behind_baseline_credit() -> None:
+def test_f_m2_16_22_only_time_in_the_court_proper_is_evidence() -> None:
+    """Standing still or walking beside the court (margin, zone behind the baseline) earns nothing, with or without
+    rallies; standing still in the court is full evidence."""
     prm = _prm()
     rallies = [(0.0, 300.0)]
     still = np.tile([[1.0, -1.5]], (900, 1))  # 1.5 m behind the near baseline, 30 s
     side = np.tile([[6.6, 3.0]], (900, 1))  # 0.5 m outside the sideline
-    for xy in (still, side):
+    margin = np.tile([[6.4, 3.0]], (900, 1))  # 0.3 m outside the sideline (inside the playing-area margin)
+    pacing = _moving(3.0, -1.2, 0.0, 30.0)  # walking about behind the baseline
+    for xy in (still, side, margin, pacing):
         p = evidence_parts(_tracklet(1, 0.0, xy), prm, rallies)
-        assert p["lines"] == 0.0 and p["rally"] == 0.0 and p["motion"] == 0.0
-    server = _moving(1.0, -1.0, 0.0, 30.0)  # moving behind the baseline: a server / returner
-    p = evidence_parts(_tracklet(2, 0.0, server), prm, rallies)
-    assert p["lines"] > 0.9 and p["rally"] > 0.9
+        assert p["court"] == 0.0 and p["rally"] == 0.0 and p["motion"] == 0.0
     receiver = np.tile([[1.5, 2.0]], (900, 1))  # standing still in the court
     p = evidence_parts(_tracklet(3, 0.0, receiver), prm, rallies)
-    assert p["lines"] == 1.0 and p["rally"] == 1.0
+    assert p["court"] == 1.0 and p["rally"] == 1.0
 
 
 def test_short_clip_server_waiting_behind_the_baseline_is_a_player() -> None:
@@ -211,8 +212,8 @@ def test_f_m2_17_gallery_is_capped_and_cached() -> None:
 
 def test_revalidate_restores_every_tail_trimmed_inside_the_dropped_head() -> None:
     prm = _prm()
-    a = _tracklet(1, 0.0, np.tile([[2.0, 2.0]], (51, 1)))
-    b = _tracklet(2, 1.5, np.tile([[2.0, 2.0]], (15, 1)))  # starts at frame 45: trims a's tail
+    a = _tracklet(1, 0.0, np.tile([[-2.5, 2.0]], (51, 1)))  # outside the lines: weak head
+    b = _tracklet(2, 1.5, np.tile([[-2.5, 2.0]], (15, 1)))  # starts at frame 45: trims a's tail
     c = _tracklet(3, 10.0, _moving(2.0, 2.0, 10.0, 60.0))  # after a gap: the real player
     idn = Identity(0)
     for tr in (a, b, c):
@@ -220,7 +221,7 @@ def test_revalidate_restores_every_tail_trimmed_inside_the_dropped_head() -> Non
     assert a.frames[-1] == 44
     rb = RosterBuilder(prm)
     rb.idents = [idn]
-    pool = _Pool([a, b, c], {1: 1.0, 2: 1.0, 3: 1.0}, {1: {"lines": 0.1}, 2: {"lines": 0.1}, 3: {"lines": 3.0}})
+    pool = _Pool([a, b, c], {1: 1.0, 2: 1.0, 3: 1.0}, {1: {"court": 0.1}, 2: {"court": 0.1}, 3: {"court": 3.0}})
     rb._revalidate(pool)
     assert idn.tracklets == [c]
     assert a.frames[-1] == 50 and len(a) == 51
