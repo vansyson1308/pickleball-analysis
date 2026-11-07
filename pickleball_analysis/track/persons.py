@@ -8,9 +8,9 @@ Hard constraints (an edge exists only if all hold):
 - C3 appearance: rejected only above `l2_app_reject_q` of this session's same-person distance distribution;
 - C4 blind gap: without appearance on both sides, g <= `l2_blind_gap_s` (admitted beyond only with matching evidence
   on both sides of the solved path).
-Cost = one gap-aware likelihood: a CV Kalman state fitted on a's last `l2_state_s` and one fitted backwards on b's
-first `l2_state_s` are predicted to the middle of the gap (process noise from `l2_max_accel_mps2`); cost = half the
-Mahalanobis distance of their positions there + log(1 + g / `l2_long_gap_s`) + the appearance log-likelihood ratio
+Cost = one gap-aware likelihood: a robust OU state (`track.motion`, S2) fitted on a's last `l2_state_s` and one
+fitted backwards on b's first `l2_state_s` are predicted to the middle of the gap with the same OU model; cost = the
+4-D state log-LR there against "a new person" (`_meet`) + log(1 + g / `l2_long_gap_s`) + the appearance log-LR
 (different / same person, calibrated on this session without labels) + the net prior. The objective sum(c - K) is
 minimised exactly by a min-weight full bipartite matching (LAPJVsp). Windows by the successor's start time (W =
 `l2_window_s`, step W/2, absolute time), links into the first half frozen (I4). A C3 conflict along a solved path
@@ -29,8 +29,8 @@ from scipy.sparse.csgraph import min_weight_full_bipartite_matching
 
 from ..config import Config
 from ..geometry import COURT_WIDTH_M, NET_Y_M
-from . import kalman as kf
 from .appearance import hellinger
+from .motion import FLIP, MotionConfig, MotionModel, estimate_motion, ou_predict, predict_back, robust_fit
 from .tracklets import Tracklet
 
 
@@ -55,8 +55,9 @@ class L2Params:
     app_reject_q: float
     app_fallback: float
     speed_sigma: float
-    q_s: float = 2.0
     area: float = 70.0
+    mcfg: MotionConfig | None = None  # S2: how the session motion model is estimated
+    motion: MotionModel | None = None  # S2: the session's OU motion model (`estimate_motion`; fallback until then)
 
     @classmethod
     def from_config(cls, cfg: Config) -> L2Params:
@@ -81,13 +82,10 @@ class L2Params:
             app_reject_q=float(pc.l2_app_reject_q),
             app_fallback=float(pc.l2_app_max),
             speed_sigma=float(pc.init_speed_sigma_mps),
-            q_s=float(pc.l2_q_fallback),
             area=float(pc.l2_side_area_m2),
+            mcfg=MotionConfig.from_config(pc),
+            motion=MotionConfig.from_config(pc).fallback,
         )
-
-    @property
-    def q(self) -> float:
-        return self.q_s  # white-acceleration spectral density (m^2/s^3), estimated per session (`estimate_q`)
 
 
 @dataclass
@@ -100,8 +98,8 @@ class Node:
     p1: np.ndarray
     s0: float
     s1: float
-    end: tuple[np.ndarray, np.ndarray]  # CV state + covariance at t1 (forward fit over the last state_s)
-    start: tuple[np.ndarray, np.ndarray]  # CV state + covariance at t0 (backward fit over the first state_s)
+    end: tuple[np.ndarray, np.ndarray]  # OU state + covariance at t1 (robust forward fit over the last state_s)
+    start: tuple[np.ndarray, np.ndarray]  # OU state + covariance at t0 (robust backward fit, forward-time velocity)
     head: np.ndarray | None
     head_n: int
 
@@ -135,17 +133,11 @@ def _fit(tr: Tracklet, prm: L2Params, at_end: bool) -> tuple[np.ndarray, np.ndar
         idx = np.flatnonzero(t >= t[-1] - prm.state_s)
     else:
         idx = np.flatnonzero(t <= t[0] + prm.state_s)[::-1]
-    k0 = int(idx[0])
-    s, p = kf.initial_state(np.asarray(tr.xy[k0], float), tr.cov[k0], prm.speed_sigma)
-    last = t[k0]
-    for k in idx[1:]:
-        dt = abs(t[k] - last)
-        s, p = kf.predict(s, p, dt, prm.max_accel**2)  # state fit over the tracklet's own samples
-        s, p = kf.update(s, p, np.asarray(tr.xy[k], float), tr.cov[k])
-        last = t[k]
+    xy = np.asarray(tr.xy, float)[idx]
+    cov = np.asarray(tr.cov, float)[idx]
+    s, p = robust_fit(t[idx], xy, cov, prm.motion)  # S2: OU model, Tracklet.cov x session scale, Student-t IRLS
     if not at_end:
-        s = s.copy()
-        s[2:] = -s[2:]  # backward fit: velocity reversed back to forward time
+        s, p = FLIP @ s, FLIP @ p @ FLIP  # backward fit: velocity back to forward time
     return s, p
 
 
@@ -181,51 +173,52 @@ def walk_distance(a: np.ndarray, b: np.ndarray, sa: float, sb: float, prm: L2Par
 
 
 def _meet(a: Node, b: Node, g: float, prm: L2Params, walk: float | None = None) -> float:
-    """Motion cost = -log [p(b | a) / p_new(b)] (F-M2-45): a's end state predicted forward and b's start state
-    predicted backward to mid-gap, Delta ~ N(0, S) with S's eigenvalues capped at A / (2 pi) (a link is never more
-    likely than "anywhere on that side", p_new = 1 / A). `walk` (round a post): |Delta| = walk distance - predicted
-    travel along it."""
-    sa, pa = kf.predict(a.end[0], a.end[1], g / 2, prm.q)
-    sb_rev = b.start[0].copy()
-    sb_rev[2:] = -sb_rev[2:]
-    sb, pb = kf.predict(sb_rev, b.start[1], g / 2, prm.q)
-    s = pa[:2, :2] + pb[:2, :2] + np.eye(2) * prm.noise**2
-    w, v = np.linalg.eigh(s)
+    """Motion cost = -log [p(b | a) / p_new(b)] of the 4-D state (S2, F-M2-51): a's end state predicted forward and
+    b's start state backward to mid-gap with the session OU model, Delta = their difference, S = the sum of their
+    covariances (no extra gate noise).
+    - Position: Delta_p ~ N(0, S_pp) with S_pp's eigenvalues capped at A / (2 pi), against p_new = 1 / A (a link is
+      never more likely than "anywhere on that side"). `walk` (round a post): |Delta_p| = walk distance - predicted
+      travel along it.
+    - Velocity (straight paths only): Delta_v | Delta_p ~ N(S_vp S_pp^-1 Delta_p, S_vv - S_vp S_pp^-1 S_pv) against
+      "a new person" N(v_b; 0, sv^2 I + P_b,vv); the conditional covariance is capped at that H0 covariance, so over
+      long gaps (both velocities reverted) the velocity LR goes to 1."""
+    m = prm.motion
+    sa, pa = predict_forward(a.end, g / 2, m)
+    sb, pb = predict_back(b.start[0], b.start[1], g / 2, m)
+    s4 = pa + pb
+    w, v = np.linalg.eigh(s4[:2, :2])
     w = np.minimum(w, prm.area / (2 * np.pi))
-    s = (v * w) @ v.T
+    spp = (v * w) @ v.T
     if walk is None:
         d = sa[:2] - sb[:2]
     else:
         travel = 0.5 * (np.hypot(*a.end[0][2:]) + np.hypot(*b.start[0][2:])) * g
         d = v[:, -1] * max(walk - travel, 0.0)  # along the loosest axis
-    nll = 0.5 * float(d @ np.linalg.solve(s, d)) + 0.5 * float(np.log(np.linalg.det(2 * np.pi * s)))
-    return nll - float(np.log(prm.area))
+    cost = _nll(d, spp) - float(np.log(prm.area))
+    if walk is None:
+        cost += _velocity_cost(sa - sb, s4, sb[2:], pb[2:, 2:], m.sv_stationary)
+    return cost
 
 
-def estimate_q(tracklets: list[Tracklet], prm: L2Params, until_t: float) -> float:
-    """Process noise of this session: the q (grid x sqrt 2) whose mean normalised innovation squared over confirmed
-    tracklets >= 2 s that start before `until_t` (I4) is closest to 2 (2-D). Fallback `l2_q_fallback`."""
-    trs = [tr for tr in tracklets if tr.duration >= 2.0 and tr.start_t < until_t][:20]
-    if len(trs) < 2:
-        return prm.q_s
-    best, best_err = prm.q_s, np.inf
-    grid = 0.25 * np.sqrt(2.0) ** np.arange(13)
-    for q in grid:
-        nis, n = 0.0, 0
-        for tr in trs:
-            s, p = kf.initial_state(np.asarray(tr.xy[0], float), tr.cov[0], prm.speed_sigma)
-            for k in range(1, min(len(tr), 150)):
-                s, p = kf.predict(s, p, tr.times[k] - tr.times[k - 1], float(q))
-                z = np.asarray(tr.xy[k], float)
-                if k > 5:
-                    nis += kf.mahalanobis2(s, p, z, tr.cov[k])
-                    n += 1
-                s, p = kf.update(s, p, z, tr.cov[k])
-        err = abs(np.log(max(nis / max(n, 1), 1e-9) / 2.0))
-        if err < best_err:
-            best, best_err = float(q), err
-    # at the grid edge the NIS cannot reach 2 at any q: the foot covariances, not q, are off -> fallback
-    return prm.q_s if best in (float(grid[0]), float(grid[-1])) else best
+def predict_forward(state: tuple[np.ndarray, np.ndarray], dt: float, m: MotionModel) -> tuple[np.ndarray, np.ndarray]:
+    return ou_predict(state[0], state[1], dt, m)
+
+
+def _nll(d: np.ndarray, s: np.ndarray) -> float:
+    return 0.5 * float(d @ np.linalg.solve(s, d)) + 0.5 * float(np.log(np.linalg.det(2 * np.pi * s)))
+
+
+def _velocity_cost(delta: np.ndarray, s4: np.ndarray, vb: np.ndarray, pbvv: np.ndarray, sv: float) -> float:
+    """-log [N(Delta_v; conditional) / N(v_b; 0, sv^2 I + P_b,vv)] with the conditional covariance capped at H0's."""
+    k = s4[2:, :2] @ np.linalg.inv(s4[:2, :2])
+    mu = k @ delta[:2]
+    sc = s4[2:, 2:] - k @ s4[:2, 2:]
+    h0 = sv * sv * np.eye(2) + pbvv
+    lo = np.linalg.cholesky(h0)
+    li = np.linalg.inv(lo)
+    w, v = np.linalg.eigh(li @ sc @ li.T)
+    sc = lo @ ((v * np.clip(w, 1e-9, 1.0)) @ v.T) @ lo.T
+    return _nll(delta[2:] - mu, sc) - _nll(vb, h0)
 
 
 class SideContext:
@@ -386,7 +379,8 @@ def associate(tracklets: list[Tracklet], prm: L2Params, loose: list[Tracklet] = 
     order = sorted(range(len(tracklets)), key=lambda k: (tracklets[k].start_t, *tracklets[k].xy[0], tracklets[k].tid))
     if tracklets:
         t_first = min(tr.start_t for tr in tracklets)
-        prm = replace(prm, q_s=estimate_q(tracklets, prm, t_first + prm.window))
+        if prm.mcfg is not None:  # S2: the session's OU motion model (I4: first window)
+            prm = replace(prm, motion=estimate_motion(tracklets, prm.mcfg, t_first + prm.window))
     nodes = [make_node(i, tracklets[k], prm) for i, k in enumerate(order)]
     if not nodes:
         return []

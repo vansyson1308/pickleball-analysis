@@ -140,7 +140,15 @@ players:
   appearance_weight: 8.0        # tracklet cost: + weight * Hellinger distance (chi2 units)
   # L2 persons: global min-cost path cover (hard constraints C1-C4)
   l2_max_accel_mps2: 5.0        # C2 reach: min(v g + a g^2 / 2, max_speed g) + noise
-  l2_q_fallback: 2.0            # process noise (m^2/s^3) when the session gives too few tracklets to estimate it
+  # S2 (track/motion.py): one OU velocity model for the L2 state fits and the gap prediction, per session
+  l2_ou_tau_fallback_s: 1.0     # velocity correlation time / ...
+  l2_ou_sigma_v_fallback_mps: 1.2  # ... stationary velocity sigma per axis when the session cannot estimate them
+  l2_ou_lags_s: [0.4, 2.0]      # velocity autocovariance fitted over these lags (beyond the foot-noise correlation)
+  l2_ou_diff_s: 0.3             # velocities as position differences over this span
+  l2_motion_max_tracklets: 20   # longest first-window tracklets used
+  l2_motion_min_samples: 300    # velocity samples needed to estimate tau / sigma_v
+  l2_robust_nu: 4.0             # Student-t dof of the robust state fit (IRLS on the innovations)
+  l2_robust_iters: 2            # IRLS passes
   l2_side_area_m2: 70.0         # play area per side (p_new = 1 / A; a link is never more likely than anywhere)
   l2_state_s: 1.0               # end / start CV state of a tracklet fitted over its last / first this long
   l2_head_descriptors: 40       # a successor is judged by its first this many descriptors (causal: I4)
