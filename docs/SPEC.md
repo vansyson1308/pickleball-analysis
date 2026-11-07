@@ -91,17 +91,24 @@ class FrameDetections:
     balls: list[Box]
     paddles: list[Box]
     pose: dict[int, np.ndarray] | None = None  # optional: person index -> (17,3) COCO keypoints
+    appearance: list[np.ndarray | None] | None = None  # optional, aligned with persons: re-ID descriptor per box
 ```
+`appearance[i]` is what `pickleball_analysis.track.appearance.person_descriptor(image_bgr, box)` returns for `persons[i]`
+(HSV colour histograms of torso / legs crops, compared with the Hellinger distance); `None` where the box overlaps another
+person too much to be trusted, or when the caller has no image.
 Public entry for everything downstream of detection:
 ```python
 def analyze_detections(stream: Iterable[FrameDetections], fps: float, image_size: tuple[int, int],
-                       config: Config | None = None, match_meta: MatchMeta | None = None) -> MatchData
+                       config: Config | dict | None = None, match_meta: MatchMeta | None = None,
+                       camera: Camera | None = None) -> MatchData
 ```
-`MatchData` holds the tables below as pandas DataFrames plus `camera`, `metrics: dict`, `meta`.
+`MatchData` holds the tables below as pandas DataFrames plus `camera`, `metrics: dict`, `meta`. `config` may be a partial
+dict override of `config/default.yaml`; `camera` = a known calibration (manual `calib.json`), else calibrated from `court_kps`.
 `analyze_video(path, out_dir, config)` = reader + detectors + `analyze_detections` + writers.
 
 ### 4.2 Output tables (written as Parquet + CSV into `out_dir/`)
-`players` — frame, t, player_id (`A1`,`A2`,`B1`,`B2`), team (`A`/`B`), u, v (foot px), x, y (m), speed (m/s, smoothed), conf, interpolated(bool)
+`players` — frame, t, player_id (`A1`,`A2`,`B1`,`B2`; substitutes `A3`, `A4`, … / `B3`, … — §5.4), team (`A`/`B`), u, v
+  (foot px), x, y (m), speed (m/s, smoothed), conf, interpolated(bool)
 `ball` — frame, t, u, v, conf, source (`det`/`interp`/`fit`), x, y, z (m, NaN when no 3-D estimate), segment_id
 `events` — event_id, type (`hit`,`bounce`,`net_cross`,`serve`,`rally_end`), frame, t, player_id (hits), x, y, z, conf, attrs(json)
 `shots` — shot_id, rally_id, idx (1 = serve, 2 = return, 3 = third …), player_id, team, frame, t, contact_x, contact_y,
@@ -146,13 +153,30 @@ Event semantics:
 ### 5.4 Player tracking (doubles)
 - Candidate filter: a person is a player candidate only if its foot point (bottom-centre of box) maps inside the court expanded by
   `players.margin_back_m` (3.5) behind baselines and `players.margin_side_m` (1.8) beyond sidelines. Never clip outside points onto
-  the court (upstream bug #2).
-- Exactly up to 2 players per side of the net. Team = side at the first serve of the game; identity persists across side switches
-  within the game (stacking, poaching, switches), and across end changes between games (re-ID by appearance: colour histogram /
-  embedding of torso crop).
+  the court (upstream bug #2). A box cut by the image border gets a foot point only where its depth is constrained (head height /
+  3-D camera); otherwise it may continue a track but never start one.
+- **Persons and players.** Every tracked person has a continuous identity for as long as he is followed (across occlusions, breaks
+  and end changes, by motion and appearance). A person is a *player* while he plays: judged from his own behaviour — time in the
+  court, movement in the court and just behind/beside it during rallies — never because a slot happens to be free. Coaches,
+  ball-pickers, spectators, the referee, people on adjacent courts are persons, not players, and never get a player_id while they
+  do not play. A warm-up hitter who drills in the court is a player while he drills.
+- **At most 2 players per side of the net in any frame** (1 in singles). Team = side at the reference frame (first rally start with
+  all four present, else the first such frame); identity persists across side switches within a game (stacking, poaching,
+  switches) and across end changes between games (re-ID by appearance + continuity).
+- **Player ids.** The four players at the reference frame are `A1`/`A2` (team A = near end there; `X1` = the right-hand court from
+  that team's view facing the net) and `B1`/`B2`. Anyone else who plays at some time — a warm-up hitter before the match, a
+  substitute, a player rotating in — gets the next free number of the team on whose side he plays (`A3`, `A4`, …, in order of
+  first play; by the team convention of that moment, i.e. after an end change the near side is team B's). A player who leaves and comes back (drink break, ball fetch, rotation)
+  keeps his id. Two people never share an id; one person never has two. At most 2 player ids per team in any frame.
+- **Physical consistency (hard):** an id's consecutive rows never imply a speed above `players.max_speed_mps` (beyond foot-point
+  noise); an id is never in two places at once; no later event deletes or reassigns rows already explained by continuous tracking
+  of that person.
+- Uncertain identity decisions (a re-link after a long gap without appearance on both sides) are kept and reported in
+  `metrics.json › tracking.warnings` (`player_id`, `frame_start`, `frame_end`, `reason`).
 - Motion model: constant-velocity Kalman in world metres, Hungarian assignment, gating by max speed `players.max_speed_mps` (8.0).
 - Output smoothed positions (RTS smoother or Savitzky–Golay) for speed/distance; distance = sum of smoothed step lengths.
 - Singles mode: 1 per side.
+- Implementation design: `docs/prompts/M2_identity.md`.
 
 ### 5.5 Ball tracking & 3-D
 - 2-D tracker over detections: candidate gating by plausible pixel speed, track scoring, short-gap interpolation (`ball.max_gap_frames`).
@@ -217,7 +241,7 @@ Key layout (fixed — acceptance tests read these paths):
 ```json
 {
   "schema_version": "1.0",
-  "meta": {"video": "...", "fps": 30.0, "duration_s": 0.0, "mode": "doubles", "teams": {"A": ["A1","A2"], "B": ["B1","B2"]}},
+  "meta": {"video": "...", "fps": 30.0, "duration_s": 0.0, "mode": "doubles", "teams": {"A": ["A1","A2"], "B": ["B1","B2"]}},  // + substitutes, e.g. "A": ["A1","A2","A3"]
   "calibration": {"focal_px": 0.0, "reproj_err_px": 0.0, "locked": true},
   "match":   {"K7_dinks_per_rally": {"mean": 0.0, "n": 0}, "...": {}},
   "teams":   {"A": {"K4_line_first_rate": {"value": 0.0, "num": 0, "den": 0}, "...": {}}, "B": {}},
@@ -230,6 +254,8 @@ Key layout (fixed — acceptance tests read these paths):
 - Rates: `{"value", "num", "den"}` with value = num/den (null when den = 0).
 - Counts: `{"count": int}`; categorical mixes: `{"counts": {type: n}, "pct": {type: x}}`.
 - Missing data → null values, never omitted keys.
+- `players` has one entry per player_id that appears in the players table (substitutes included); `meta.teams` lists them in id
+  order. Team KPIs are computed over all of a team's players.
 
 Rally structure
 - K1 serve_depth_m (P): distance from landing point to the far baseline for serves that land in; mean, median, % within 1.5 m.

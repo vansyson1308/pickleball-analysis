@@ -23,6 +23,15 @@ W, H = 1920, 1080
 NET_Y = 6.7056
 
 
+def _assert_physical(paths, vmax=8.0):
+    """QC self-check: every ground-truth path fed to a scenario is physically possible (no teleport between frames)."""
+    for k, v in paths.items():
+        v = np.asarray(v, dtype=float)
+        step = np.linalg.norm(np.diff(v, axis=0), axis=1) * FPS
+        step = step[np.isfinite(step)]
+        assert not len(step) or step.max() <= vmax, f"QC scenario error: path {k} moves {step.max():.1f} m/s"
+
+
 def _player_paths(t):
     """Four players moving inside their halves (~1-1.5 m/s)."""
     return {
@@ -341,6 +350,7 @@ def _end_change_paths(lane_a, lane_b, bench, g=1800, gap=540):
 
 
 def _end_change_run(paths, seed=7):
+    _assert_physical(paths)
     pa = require("pickleball_analysis", "analyze_detections")
     types = require("pickleball_analysis.types", "FrameDetections", "Box")
     cam = make_camera(height=2.5, back=6.0, lateral=0.0, hfov=70, image_size=(W, H))
@@ -408,6 +418,7 @@ def _ball_boxes(cam, t, Box, rally=(8.0, 4.0)):
 
 def _people_run(paths, balls: bool, seed=3):
     """paths: name -> (n, 2), NaN rows = not in view. Standard 2.5 m camera, court kps every 30 frames."""
+    _assert_physical(paths)
     pa = require("pickleball_analysis", "analyze_detections")
     types = require("pickleball_analysis.types", "FrameDetections", "Box")
     cam = make_camera(height=2.5, back=6.0, lateral=0.0, hfov=70, image_size=(W, H))
@@ -637,6 +648,7 @@ _COLOURS = {  # BGR (shirt, shorts)
 def _shirt_run(paths, shirts, seed=7):
     """paths: name -> (n, 2) (NaN = not in view); shirts: name -> _COLOURS key. Standard 2.5 m camera; descriptors
     made with the product's own person_descriptor (none while a box overlaps another)."""
+    _assert_physical(paths)
     pa = require("pickleball_analysis", "analyze_detections")
     types = require("pickleball_analysis.types", "FrameDetections", "Box")
     app = require("pickleball_analysis.track.appearance", "person_descriptor")
@@ -749,6 +761,9 @@ def test_two_people_seen_apart_at_the_same_time_never_share_an_id(case):
     mixed = {pid: f"{who} {s:.0%}" for pid, (who, s) in _purity(df, people).items() if s < 0.95}
     c, ids = _cover(df, plays, frames)
     assert not mixed and c >= 0.9, f"ids mixing two people: {mixed}; the player who plays on covered {c:.0%} {ids}"
+    if not case.startswith("coach"):  # SPEC §5.4: a substitute gets his own id; the substituted player keeps his rows
+        c0, ids0 = _cover(df, nr, range(0, 1800))
+        assert c0 >= 0.9 and set(ids0).isdisjoint(ids), f"nR 0-60 s {c0:.0%} {ids0}; substitute {ids}"
 
 
 @pytest.mark.parametrize("dist", [0.4, 0.6], ids=["0.4m", "0.6m"])
@@ -864,6 +879,7 @@ def test_coach_walking_off_as_the_player_walks_on_never_hands_him_his_id(overlap
 def _scene_run(paths, shirts=None, miss=None, balls=False, seed=7):
     """paths: name -> (n, 2) (NaN = not in view); shirts: name -> _COLOURS key (None: no descriptors at all);
     miss: name -> (n,) bool, frames where the detector misses that person. Standard 2.5 m camera."""
+    _assert_physical(paths)
     pa = require("pickleball_analysis", "analyze_detections")
     types = require("pickleball_analysis.types", "FrameDetections", "Box")
     app = require("pickleball_analysis.track.appearance", "person_descriptor")
@@ -1015,24 +1031,68 @@ def test_coach_pacing_behind_the_baseline_in_a_three_player_drill_is_not_a_playe
 
 def test_stacking_partners_in_the_same_team_shirt_keep_their_ids():
     """90 s, rallies every 12 s (4 s dead time, 8 s rally); team shirts (near pair both white, far pair both red). In
-    every dead time the near pair stacks on the right: nR serves from (4.4, 0.3), nL waits 0.7 m behind-beside him at
-    (4.75, 0.9); at the serve nL runs to the left half and both play there. They never pass through each other:
-    every id follows one person (>= 95 % of its rows) and each player is tracked (>= 90 %)."""
+    every dead time the near pair walks into a stack on the right: nR walks (1 s) to serve from (4.4, 0.3), nL follows
+    (from 0.5 s, 1 s walk) and waits 0.7 m in front of and beside him at (4.75, 0.9); at the serve nL runs (1.5 s) to
+    the left half, nR moves off 0.33 s later, and both play on. All movement is continuous (<= 4 m/s) and the two are
+    never closer than 0.65 m: every id follows one person (>= 95 % of its rows) and each player is tracked (>= 90 %)."""
     n = 2700
     t = np.arange(n) / FPS
     base = _player_paths(t)
     nl, nr = base["nL"].copy(), base["nR"].copy()
-    for c0 in range(0, n, 360):
-        k = min(120, n - c0)
-        sway = 0.05 * np.sin(2 * np.pi * t[:k] / 2.0)
-        nr[c0 : c0 + k] = np.c_[4.4 + sway, np.full(k, 0.3)]
-        nl[c0 : c0 + k] = np.c_[4.75 - sway, np.full(k, 0.9)]
-        if c0 + 165 <= n:
-            nl[c0 + 120 : c0 + 165] = _lin((4.75, 0.9), base["nL"][c0 + 165], 45)
-            nr[c0 + 120 : c0 + 165] = _lin((4.4, 0.3), base["nR"][c0 + 165], 45)
+    sway = 0.05 * np.sin(2 * np.pi * t[:75] / 2.0)
+    for c0 in range(0, n - 165, 360):
+        nr[c0 : c0 + 30] = _lin(base["nR"][c0], (4.4, 0.3), 30)
+        nr[c0 + 30 : c0 + 45] = (4.4, 0.3)
+        nl[c0 : c0 + 15] = base["nL"][c0]
+        nl[c0 + 15 : c0 + 45] = _lin(base["nL"][c0], (4.75, 0.9), 30)
+        nr[c0 + 45 : c0 + 120] = np.c_[4.4 + sway, np.full(75, 0.3)]
+        nl[c0 + 45 : c0 + 120] = np.c_[4.75 - sway, np.full(75, 0.9)]
+        nl[c0 + 120 : c0 + 165] = _lin(nl[c0 + 119], base["nL"][c0 + 165], 45)
+        nr[c0 + 120 : c0 + 130] = nr[c0 + 119]
+        nr[c0 + 130 : c0 + 165] = _lin(nr[c0 + 119], base["nR"][c0 + 165], 35)
     p = {**base, "nL": nl, "nR": nr}
     df = _scene_run(p, {"nL": "white", "nR": "white", "fL": "red", "fR": "red"}, balls=True)
     mixed = {pid: f"{who} {s:.0%}" for pid, (who, s) in _purity(df, p).items() if s < 0.95}
     cov = {k: _cover(df, v, range(n))[0] for k, v in p.items()}
     bad = {k: f"{c:.0%}" for k, c in cov.items() if c < 0.9}
     assert not mixed and not bad, f"ids mixing two people: {mixed}; players under 90 %: {bad}"
+
+
+def _top(d):
+    return max(d, key=d.get) if d else None
+
+
+def test_rotation_substitute_gets_his_own_id_and_the_player_who_returns_keeps_his():
+    """150 s, distinct shirts. nR (black) plays 0-50 s and walks off past the right sideline (3 s); a substitute S
+    (grey) walks on from 51.5 s and plays for team A to 100 s, walks off the same way; nR walks back on from 101.5 s and
+    plays to the end. SPEC §5.4: S gets his own team-A id (A3), nR keeps his id for both stints (>= 90 % each), every
+    id follows one person (>= 95 %), and no team ever has more than 2 player ids in a frame."""
+    n = 4500
+    t = np.arange(n) / FPS
+    p = _player_paths(t)
+    nr = p["nR"].copy()
+    nr[1500:1590] = _lin(p["nR"][1500], (8.5, 1.5), 90)
+    nr[1590:3045] = np.nan
+    nr[3045:3105] = _lin((7.5, 2.0), p["nR"][3105], 60)
+    p["nR"] = nr
+    ph = _player_paths(t + 5.0)["nR"]
+    sub = np.full((n, 2), np.nan)
+    sub[1545:1605] = _lin((7.5, 2.0), ph[1605], 60)
+    sub[1605:3000] = ph[1605:3000]
+    sub[3000:3090] = _lin(ph[2999], (8.5, 1.5), 90)
+    people = {**p, "S": sub}
+    df = _shirt_run(people, {**_DISTINCT, "S": "grey"})
+    mixed = {pid: f"{who} {s:.0%}" for pid, (who, s) in _purity(df, people).items() if s < 0.95}
+    c1, ids1 = _cover(df, nr, range(0, 1500))
+    c2, ids2 = _cover(df, nr, range(3150, n))
+    cs, ids_s = _cover(df, sub, range(1650, 2950))
+    assert not mixed, f"ids mixing two people: {mixed}"
+    assert c1 >= 0.9 and c2 >= 0.9 and _top(ids1) == _top(ids2), (
+        f"nR first stint {c1:.0%} {ids1}, second {c2:.0%} {ids2}"
+    )
+    assert cs >= 0.9 and _top(ids_s) not in (None, _top(ids1)) and str(_top(ids_s)).startswith("A"), (
+        f"substitute {cs:.0%} {ids_s} (nR is {_top(ids1)})"
+    )
+    pl = df.dropna(subset=["x", "y"])
+    per = pl.groupby(["frame", "team"])["player_id"].nunique()
+    assert int(per.max()) <= 2, f"{int(per.max())} player ids of one team in a frame"
