@@ -150,9 +150,9 @@ class Identity:
         tr = self._at(t)
         if tr is None:
             return None
+        if self.released:  # stopped playing and gave up the slot (`RosterBuilder._release_idle`)
+            return None
         if t > tr.end_t:
-            if self.released:  # stopped playing and gave up the slot (`RosterBuilder._release_idle`)
-                return None
             left = not bool(in_play_area(np.asarray([tr.xy[-1]], dtype=float), side_m, back_m)[0])
             if t > tr.end_t + (exit_hold_s if left else hold_s):
                 return None
@@ -717,6 +717,7 @@ class RosterBuilder:
         free now (at `t_now`, or when he was last seen if that is earlier; checked at every batch). A pending person
         not seen for `link_long_gap_s` is forgotten (he left, or reappears as a new candidate), so a pending chain
         only takes continuations after short gaps. Constant work per pending person and batch."""
+        self._unrelease(t_now)
         if not self.pending:
             return
         keep = []
@@ -751,8 +752,9 @@ class RosterBuilder:
     def _release_idle(self, p: Identity, side: str, t: float) -> bool:
         """A pending person who plays (and is in the court within the last `slot_idle_s`) waits for a slot on `side`:
         an identity holding a slot there that has not been inside the court for `slot_idle_s` stopped playing (a
-        warm-up coach who stays to watch). Its current tracklet is cut after its last sample in the court (the rest
-        belongs to nobody), it gives up the slot, and True is returned. Bounded work per call (`slot_idle_s` of
+        warm-up coach who stays to watch). It gives up the slot (nothing is cut: all its rows stay) and True is
+        returned; it takes the slot back as soon as it is in the court again (`_unrelease`, a player back from
+        fetching a ball), and `_select` settles who keeps which slot. Bounded work per call (`slot_idle_s` of
         samples per identity on the side)."""
         prm = self.prm
         if self._last_court_index(p.last, t - prm.slot_idle_s, t) is None:
@@ -768,16 +770,18 @@ class RosterBuilder:
                 continue
             if self._last_court_index(tr, t - prm.slot_idle_s, t) is not None:
                 continue  # played in the last `slot_idle_s`
-            c = self._last_court_index(tr, tr.start_t, t)
-            if c is None or c + 1 >= len(tr):
-                continue
-            tail = tr.split_at(c + 1, self._next_tid)
-            self._next_tid += 1
-            self._splits.append((tr, tail))
-            idn.changed()
             idn.released = True
             return True
         return False
+
+    def _unrelease(self, t: float) -> None:
+        """A released identity seen inside the court again (within the last `slot_idle_s`) holds its slot again."""
+        for idn in self.idents:
+            if not idn.released:
+                continue
+            tr = idn._at(t)
+            if tr is not None and self._last_court_index(tr, t - self.prm.slot_idle_s, t) is not None:
+                idn.released = False
 
     def _select(self) -> None:
         """Keep at most `n_ids` identities. While there are more: in the earliest `select_bin_s` bin where more than
