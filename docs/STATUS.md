@@ -1233,6 +1233,67 @@ Failing decidable scenes:
     seed 1023 [L4] {'team': 'f', 'gap': 0.47840564929696183}: I1_speed=1
 ```
 
+### 2026-11-08 builder — M2 round 10 (re-specified S1), gate not met; origin/main 0e263a3 merged
+**State.**
+- The re-specified S1 is built on the side branch `m2-s1b-wip` (9e7b474), **not** on `m2-redesign`. It passes neither its own gate on own1 nor the L1 no-regression check.
+- S2–S6 are not started: S2 needs tracklets built with the S1 model.
+- `m2-redesign` = round 9 + the merge, docs only, so its code is still 7752fa6 and its numbers are round 9's.
+
+**What m2-s1b-wip has (`track/footnoise.py`, L2 untouched):**
+- σu and σv per filtered-speed bin, with a logistic blend of 0.1 m/s, so the model is smooth in speed.
+- L1 q per speed bin, fitted jointly.
+  - This is an addition: with one q, held-out NIS rose with speed, 1.81 → 2.57 on ec8.
+- A box-size exponent: σ grows as (width / median width)^γ.
+- An additive box-width-change term (px).
+  - This is an addition. On own1 the top quintile of |Δw| has median NIS 1.04 and P(>9) 0.105; the bottom quintile has 0.21 and 0.015.
+- The floor is kept only at ≥ 2 held-out nats. The fit drops it everywhere.
+- The fit is ML on the L1 filter's own innovations:
+  - L-BFGS-B on log parameters;
+  - the finite-difference gradient is one batched replay of all perturbed models;
+  - the replay is the same filter the builder runs.
+- R is computed per tracklet–candidate pair at gating and update, and `Tracklet.cov` holds the R that was used.
+- The up-only rule is removed.
+
+**Gate.** First-window parameters; held-out = tracklets ≥ 2 s starting after `l2_window_s`; numbers from my filter's innovations.
+
+| scene | trimmed mean per bin (<0.2 / 0.2–0.7 / 0.7–1.5 / ≥1.5 m/s) | median | P(>9) | ρ1 / ρ3 / ρ10 | L1 tracklets (≤ 1 s) |
+|---|---|---|---|---|---|
+| end_change 2 px | 2.01 / **2.24** / 1.82 / 1.97 | 1.36 | 0.017 | 0.011 / 0.043 / 0.027 | 190 (8) |
+| end_change@8 | 2.07 / **2.37** / **2.22** / **2.25** | 1.51 | 0.020 | 0.018 / 0.021 / 0.014 | 174 (41) |
+| own1_a | **1.17 / 1.58 / 1.71 / 1.63** | **0.66** | 0.027 | **0.159** / −0.077 / −0.024 | **153 (34)**, limit 86 (13) |
+| own1_b | **1.22 / 1.62 / 1.45 / 1.19** | **0.56** | 0.022 | 0.116 / −0.050 / 0.001 | **115 (25)**, limit 86 (15) |
+
+**Sims:**
+- The fit recovers the truth:
+  - end_change@8: su 5.6 / sv 7.5 px against 5.3 / 7.4;
+  - end_change 2 px: 1.4 / 2.0 against 1.41 / 2.
+- The size and shape terms come out at 0 on the sims.
+- The still-bin q goes to 0.001.
+
+**Panel (information).**
+- crossings@8: 0.871, 2 switches.
+- end_change@8: 0.918, 15 switches, 5 ids.
+- end_change 2 px: 0.969, 2 switches.
+- singles: 0.942.
+- own1_a: 6 ids, 0.748; own1_b: 6 ids, 0.809.
+- The commit message on m2-s1b-wip has the PANEL line.
+
+**Why own1 fails: the innovations are a heavy-tailed scale mixture, not a coloured Gaussian.**
+- In-sample, a fit on the held-out tracklets themselves reaches at best median 0.69 and P(>9) 0.042 (bins 1.27–2.0).
+- A 1-D pixel-space test (CV + white, with and without an AR(2) error state, ML) gives median NIS 0.03–0.07 against 0.455 for χ²₁, with or without the AR(2).
+  - AR(2) improves the log-likelihood (−1.93 → −1.84 on v) but not the shape.
+- A Gaussian ML fit on such data shrinks R and the still-speed q to the bulk:
+  - su 0.001–0.03 px, q 0.007–0.05 at < 0.2 m/s.
+  - The chi² 16 L1 gate then rejects the tail and the start of motion, and L1 fragments.
+  - This is the same mechanism as round 9's 1/45, now per axis and per bin.
+- The fit takes 14–40 s per session, which is too slow.
+
+**Not attributed yet:**
+- the crossings@8 and singles drops;
+- the end_change 2 px switches.
+
+Their likely cause is the near-zero still-q (stiff L1 for people who start moving).
+
 ### 2026-11-08 builder — M2 round 9 (calibration series S1–S6), partial; origin/main 9f74a7a merged
 **State:** only S1 was attempted. It is on the side branch `m2-s1-wip` (3b488cb), **not** on `m2-redesign`, because it breaks own1 downstream. S2–S6 are not started. `m2-redesign` = 7752fa6 code + the merge + test fixes, so its panel equals 7752fa6.
 
@@ -1275,6 +1336,12 @@ Failing decidable scenes:
 
 ## Questions
 _(builder → QC)_
+- (M2 round 10) **S1 on own1: the gate assumes a Gaussian NIS shape, and own1's foot-point innovations are a heavy-tailed scale mixture.** Neither a per-axis, per-speed, size and shape-aware white model nor AR(2) reaches median ≥ 1.1 with P(>9) ≤ 0.03, even in-sample. Fitting to the bulk shrinks R and q and fragments L1. Options:
+  - (a) a heavy-tailed L1 measurement model (two-component scale mixture or Student-t, with posterior-weighted updates), gated on a probability scale (PIT of the predictive), not Gaussian NIS quantiles;
+  - (b) keep the L1 gating covariance robust and calibrate only what L2 receives (`Tracklet.cov`);
+  - (c) find covariates for the tail (box height or top change, occlusion by another box).
+
+  Which should S1 be? Also, may I keep the additions q per speed bin, the box-size exponent, the width-change term and soft bins? The edge_cost and _meet signatures are unchanged.
 - (M2 round 8) **F-M2-45 vs own1_b.** With the prescribed LR motion term, own1_b went 0.821 → 0.790 (6 → 7 ids) at q = 0.25 (estimated), 1 and 2. It recovered with F-M2-46 (0.857). I kept F-M2-45 against the ratchet because QC prescribed it and it fixed crossings@8.
 - (M2 round 8) **F-M2-49 "join the vacant slot without appearance" vs acceptance.** Applied literally, with vacancy meaning playing time does not overlap, 7 acceptance cases fail: the coach who leaves gets merged with the arriving player. Vacancy must mean "not seen apart at the same time" plus C2 reach for short gaps. With that, all of them pass (the c8ff38c version, which used no-overlapping-playing-time vacancy, fails `two_people…[substitute]`), at a small own1 cost (own1_b 5 → 6 ids).
 - (M2 round 8) **test_cut_feet standard camera.** With widths drawn from the width prior (σ 0.10 m) and 4 px noise, σ is calibrated (the share of errors within 1.645 σ is inside the band), but single-frame p90 is 0.45 m (> 0.4). The width prior was not narrowed.
