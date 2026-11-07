@@ -1,16 +1,20 @@
-"""M0 player tracker: court-gated candidates, up to N slots per side, speed-gated assignment.
+"""M2 doubles player tracking with persistent identity (SPEC §5.4) — orchestration and the `players` table.
 
-Fixes upstream defects:
-- #2: foot points outside the court + margins are rejected, never clipped onto the court.
-- #3 (partially): up to 2 players per side (doubles) instead of top-most/bottom-most.
-- #5: own tracker (no `supervision`); identities follow positions via assignment, never list order.
-- #9: gaps are interpolated only between known samples (track.interp).
-Full doubles identity handling (side switches, re-ID, Kalman/RTS) is milestone M2.
+Pipeline (offline, the whole stream is known):
+1. Candidates (`track.candidates`): foot points inside the court + margins (never clipped), ground covariance from
+   the camera Jacobian, appearance descriptor from video, bottom-cut boxes checked against a plausible person height.
+2. Tracklets (`track.tracklets`): CV Kalman in metres + Hungarian for every candidate; cut at appearance changes.
+3. Identities (`track.roster`): a fixed roster of 2 per side (1 in singles) created by evidence of play and linked by
+   motion + appearance; teams and A1/A2/B1/B2 naming; links made without appearance after a long gap are reported.
+4. Output (`build_players_table`): per identity, segments split at long un-bridged gaps or after `jump_frames`
+   consecutive observations fail the Kalman innovation gate (isolated failures are dropped as outliers); every frame
+   of a segment is RTS-smoothed; `speed` = |v| of the smoothed state and is never above `max_speed_mps` (metrics
+   compute distance from the smoothed position steps); `interpolated` = no detection that frame; rows observed only
+   through a bottom-cut box (feet below the image) carry `conf` x `cut_conf_scale`; ≤ 2 rows per side per frame.
 """
 
 from __future__ import annotations
 
-import itertools
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -18,28 +22,54 @@ import numpy as np
 import pandas as pd
 
 from ..config import Config
-from ..geometry import NET_Y_M, in_court_mask
+from ..geometry import NET_Y_M
 from ..io.tables import conform
-from .interp import contiguous_runs, interpolate_gaps
+from . import kalman as kf
+from .candidates import (
+    Candidate,
+    filter_candidates,
+    foot_observations,
+    ground_covariances,
+    in_play_area,
+    refine_cut_depths,
+)
+from .interp import interpolate_gaps
+from .roster import (
+    Identity,
+    LinkParams,
+    assign_teams,
+    evidence,
+    evidence_parts,
+    inside_frac,
+    link_cost,
+    link_identities,
+    reference_frame,
+)
+from .tracklets import Tracklet, TrackletBuilder, foot_noise_px, split_on_appearance_change
 
-MAX_CANDIDATES_PER_SIDE = 6
-
-
-@dataclass
-class Candidate:
-    x: float
-    y: float
-    u: float
-    v: float
-    conf: float
-
-
-@dataclass(eq=False)
-class _Slot:
-    player_id: str
-    last_xy: np.ndarray | None = None
-    last_t: float = -np.inf
-    segment: int = -1
+__all__ = [
+    "Candidate",
+    "Identity",
+    "LinkParams",
+    "Observation",
+    "PlayerTracker",
+    "Tracklet",
+    "TrackletBuilder",
+    "assign_teams",
+    "build_players_table",
+    "cap_per_side",
+    "evidence",
+    "evidence_parts",
+    "filter_candidates",
+    "foot_observations",
+    "ground_covariances",
+    "in_play_area",
+    "inside_frac",
+    "link_cost",
+    "link_identities",
+    "reference_frame",
+    "split_on_appearance_change",
+]
 
 
 @dataclass
@@ -53,160 +83,327 @@ class Observation:
     x: float
     y: float
     conf: float
-
-
-def filter_candidates(
-    foot_uv: np.ndarray, foot_xy: np.ndarray, confs: Sequence[float], margin_side_m: float, margin_back_m: float
-) -> list[Candidate]:
-    """Keep persons whose foot point maps inside the court expanded by the margins (no clipping)."""
-    foot_xy = np.asarray(foot_xy, dtype=float).reshape(-1, 2)
-    keep = in_court_mask(foot_xy, margin_side_m, margin_back_m)
-    return [
-        Candidate(
-            float(foot_xy[i, 0]), float(foot_xy[i, 1]), float(foot_uv[i][0]), float(foot_uv[i][1]), float(confs[i])
-        )
-        for i in np.flatnonzero(keep)
-    ]
-
-
-class SideTracker:
-    """Tracks up to len(player_ids) players on one side of the net."""
-
-    def __init__(self, player_ids: Sequence[str], max_speed_mps: float, gate_noise_m: float, max_lost_s: float) -> None:
-        self.slots = [_Slot(pid) for pid in player_ids]
-        self.max_speed = float(max_speed_mps)
-        self.gate_noise = float(gate_noise_m)
-        self.max_lost = float(max_lost_s)
-        self._segments = itertools.count()
-
-    def _active(self, slot: _Slot, t: float) -> bool:
-        return slot.last_xy is not None and (t - slot.last_t) <= self.max_lost
-
-    def update(self, frame: int, t: float, cands: list[Candidate]) -> list[Observation]:
-        cands = sorted(cands, key=lambda c: c.conf, reverse=True)[:MAX_CANDIDATES_PER_SIDE]
-        pts = np.array([[c.x, c.y] for c in cands], dtype=float).reshape(-1, 2)
-        active = [s for s in self.slots if self._active(s, t)]
-        assignment = self._assign(active, pts, t)
-        used = set(assignment.values())
-        out: list[Observation] = []
-        for slot, ci in assignment.items():
-            out.append(self._commit(slot, cands[ci], frame, t, new_segment=False))
-        free = [s for s in self.slots if not self._active(s, t)]
-        for ci, cand in enumerate(cands):
-            if ci in used or not free:
-                continue
-            if any(np.hypot(cand.x - o.x, cand.y - o.y) < self.gate_noise for o in out):
-                continue  # duplicate box of an already tracked player
-            out.append(self._commit(free.pop(0), cand, frame, t, new_segment=True))
-        return out
-
-    def _assign(self, active: list[_Slot], pts: np.ndarray, t: float) -> dict[_Slot, int]:
-        """Brute-force optimal assignment: maximise matches, then minimise total distance; speed-gated."""
-        if not active or len(pts) == 0:
-            return {}
-        options: list[list[int | None]] = []
-        for slot in active:
-            assert slot.last_xy is not None
-            dt = max(t - slot.last_t, 1e-6)
-            gate = self.max_speed * dt + self.gate_noise
-            d = np.linalg.norm(pts - slot.last_xy, axis=1)
-            options.append([None] + [int(i) for i in np.flatnonzero(d <= gate)])
-        best: tuple[int, float] | None = None
-        best_combo: tuple[int | None, ...] = ()
-        for combo in itertools.product(*options):
-            chosen = [c for c in combo if c is not None]
-            if len(chosen) != len(set(chosen)):
-                continue
-            cost = sum(
-                float(np.linalg.norm(pts[c] - s.last_xy))
-                for s, c in zip(active, combo, strict=True)
-                if c is not None  # type: ignore[operator]
-            )
-            key = (-len(chosen), cost)
-            if best is None or key < best:
-                best, best_combo = key, combo
-        return {s: c for s, c in zip(active, best_combo, strict=True) if c is not None}
-
-    def _commit(self, slot: _Slot, c: Candidate, frame: int, t: float, new_segment: bool) -> Observation:
-        if new_segment or slot.segment < 0:
-            slot.segment = next(self._segments)
-        slot.last_xy = np.array([c.x, c.y])
-        slot.last_t = t
-        return Observation(frame, t, slot.player_id, slot.segment, c.u, c.v, c.x, c.y, c.conf)
+    cov: np.ndarray | None = None
 
 
 @dataclass
 class PlayerTracker:
     cfg: Config
     mode: str = "doubles"
-    observations: list[Observation] = field(default_factory=list)
     frames: list[int] = field(default_factory=list)
     times: list[float] = field(default_factory=list)
+    identities: list[Identity] = field(default_factory=list)
+    tracklets: list[Tracklet] = field(default_factory=list)
+    boxes: dict[int, np.ndarray] = field(default_factory=dict)  # frame -> (n, 4) person boxes (occluders)
+    inputs: list[tuple[int, float, list[Candidate]]] = field(default_factory=list)
+    noise_scale: float = 1.0  # variance scale applied to the candidates' ground covariances (adaptive noise)
+    _finished: bool = False
 
     def __post_init__(self) -> None:
-        pc = self.cfg.players
-        n = int(pc.per_side_singles if self.mode == "singles" else pc.per_side_doubles)
-        ids_a = [f"A{i + 1}" for i in range(n)]
-        ids_b = [f"B{i + 1}" for i in range(n)]
-        args = (float(pc.max_speed_mps), float(pc.gate_noise_m), float(pc.max_lost_s))
-        # M0 convention: team A starts on the near side (camera end). Proper team-at-first-serve is M2/M4.
-        self.near = SideTracker(ids_a, *args)
-        self.far = SideTracker(ids_b, *args)
+        self.builder = TrackletBuilder(self.cfg)
 
-    def update(self, frame: int, t: float, candidates: list[Candidate]) -> None:
+    @property
+    def per_side(self) -> int:
+        pc = self.cfg.players
+        return int(pc.per_side_singles if self.mode == "singles" else pc.per_side_doubles)
+
+    def update(self, frame: int, t: float, candidates: list[Candidate], persons: Sequence | None = None) -> None:
         self.frames.append(int(frame))
         self.times.append(float(t))
-        near = [c for c in candidates if c.y < NET_Y_M]
-        far = [c for c in candidates if c.y >= NET_Y_M]
-        self.observations.extend(self.near.update(frame, t, near))
-        self.observations.extend(self.far.update(frame, t, far))
+        self.inputs.append((int(frame), float(t), candidates))
+        self.builder.update(frame, t, candidates)
+        if persons:
+            self.boxes[int(frame)] = np.array([[b.x1, b.y1, b.x2, b.y2] for b in persons], dtype=float)
 
-    def to_frame(self) -> pd.DataFrame:
-        return build_players_table(self.observations, self.frames, self.times, self.cfg)
+    def finish(self, ref_frames: Sequence[int] = (), rallies: Sequence[tuple[float, float]] = ()) -> None:
+        """Link tracklets into named identities; `rallies` = (t_start, t_end) intervals (evidence of play).
+        Idempotent: a second call keeps the result of the first."""
+        if self._finished:
+            return
+        self._finished = True
+        self._adapt_noise()
+        self.inputs = []  # the candidates are no longer needed (the tracklets keep what they use)
+        self.tracklets = self.builder.finish()
+        prm = LinkParams.from_config(self.cfg, self.mode)
+        self.identities = link_identities(self.tracklets, prm, rallies)
+        for idn in self.identities:
+            refine_cut_depths(idn.tracklets, self.cfg.players)
+        assign_teams(self.identities, prm.per_side, sorted(self.frames), ref_frames)
+
+    def _adapt_noise(self) -> None:
+        """If the foot points are noisier than `meas_sigma_px` (`tracklets.foot_noise_px` larger by more than
+        `noise_adapt_ratio`), the pixel-noise part of every candidate covariance is rebuilt for the measured sigma
+        (variance ratio <= `noise_adapt_max`; floor and cut-ray terms unchanged) and stage 1 re-runs once: a noisier
+        detector / footage keeps its tracklets and gets correspondingly smoother output instead of breaking up.
+        Never scaled down (the configured noise is a floor)."""
+        pc = self.cfg.players
+        sigma = foot_noise_px(self.builder.current(), int(pc.noise_adapt_min_samples))
+        if sigma is None or sigma <= float(pc.noise_adapt_ratio) * float(pc.meas_sigma_px):
+            return
+        self.noise_scale = min((sigma / float(pc.meas_sigma_px)) ** 2, float(pc.noise_adapt_max))
+        self.builder = TrackletBuilder(self.cfg)
+        for frame, t, cands in self.inputs:
+            for c in cands:
+                if c.cov is not None and c.cov_px is not None:
+                    c.cov = c.cov + (self.noise_scale - 1.0) * c.cov_px
+                    c.cov_px = self.noise_scale * c.cov_px
+                elif c.cov is not None:
+                    c.cov = c.cov * self.noise_scale
+            self.builder.update(frame, t, cands)
+
+    def warnings(self) -> list[dict]:
+        """Links made after a gap >= `link_long_gap_s` without appearance evidence (identity not verified)."""
+        out = []
+        for idn in self.identities:
+            for w in idn.warnings:
+                if idn.player_id is not None:
+                    out.append(
+                        {
+                            "player_id": idn.player_id,
+                            "frame_start": w["frame_start"],
+                            "frame_end": w["frame_end"],
+                            "reason": "identity not verified: re-linked after a long gap without appearance",
+                        }
+                    )
+        return sorted(out, key=lambda w: (w["frame_end"], w["player_id"]))
+
+    def observations(self) -> list[Observation]:
+        cut_scale = float(self.cfg.players.cut_conf_scale)
+        out = []
+        for idn in self.identities:
+            if idn.player_id is None:
+                continue
+            for tr in idn.tracklets:
+                for k in range(len(tr)):
+                    u, v = tr.uv[k]
+                    x, y = tr.xy[k]
+                    conf = tr.conf[k] * (cut_scale if tr.cuts[k] else 1.0)
+                    out.append(Observation(tr.frames[k], tr.times[k], idn.player_id, 0, u, v, x, y, conf, tr.cov[k]))
+        return out
+
+    def to_frame(self, ref_frames: Sequence[int] = ()) -> pd.DataFrame:
+        if not self.identities and self.frames:
+            self.finish(ref_frames)
+        df = build_players_table(self.observations(), self.frames, self.times, self.cfg, self.boxes)
+        return cap_per_side(df, self.per_side)
+
+
+# ------------------------------------------------------------------------------------------------- output table
+@dataclass
+class _SmoothParams:
+    q_track: float
+    q_smooth: float
+    speed_sigma: float
+    gate_chi2: float
+    jump_frames: int
+    max_gap: int
+    max_speed: float
+    default_r: np.ndarray
+
+    @classmethod
+    def from_config(cls, cfg: Config) -> _SmoothParams:
+        pc = cfg.players
+        return cls(
+            q_track=float(pc.kalman_q),
+            q_smooth=float(pc.smooth_q),
+            speed_sigma=float(pc.init_speed_sigma_mps),
+            gate_chi2=float(pc.gate_chi2),
+            jump_frames=int(pc.jump_frames),
+            max_gap=int(pc.max_gap_frames),
+            max_speed=float(pc.max_speed_mps),
+            default_r=np.eye(2) * float(pc.default_meas_sigma_m) ** 2,
+        )
 
 
 def build_players_table(
-    observations: list[Observation], frames: Sequence[int], times: Sequence[float], cfg: Config
+    observations: list[Observation],
+    frames: Sequence[int],
+    times: Sequence[float],
+    cfg: Config,
+    boxes: dict[int, np.ndarray] | None = None,
 ) -> pd.DataFrame:
-    """Interpolate short gaps, smooth, and compute speed per player track segment."""
+    """Per player: segments (innovation-gated), RTS-smooth every frame of each segment, speed = |v| (never > max)."""
     pc = cfg.players
-    max_gap = int(pc.max_gap_frames)
-    window = max(1, int(pc.smooth_window))
+    sp = _SmoothParams.from_config(cfg)
     all_frames = np.asarray(frames, dtype=np.int64)
     all_times = np.asarray(times, dtype=np.float64)
     order = np.argsort(all_frames, kind="stable")
     all_frames, all_times = all_frames[order], all_times[order]
-    rows: list[dict] = []
-    by_key: dict[tuple[str, int], list[Observation]] = {}
+    bridge = (
+        _occlusion_bridge(boxes, float(pc.max_occluded_gap_s), float(pc.occluded_frac), float(pc.occluded_margin_px))
+        if boxes
+        else None
+    )
+    by_pid: dict[str, list[Observation]] = {}
     for o in observations:
-        by_key.setdefault((o.player_id, o.segment), []).append(o)
-    max_speed = float(pc.max_speed_mps)
-    pieces: list[tuple[str, list[Observation]]] = []
-    for (pid, _seg), obs in by_key.items():
+        by_pid.setdefault(o.player_id, []).append(o)
+    parts: list[pd.DataFrame] = []  # column arrays per segment (no per-row Python objects: long sessions)
+    for pid, obs in sorted(by_pid.items()):
         obs.sort(key=lambda o: o.frame)
-        pieces.extend((pid, piece) for piece in split_implausible(obs, max_speed))
-    for pid, obs in sorted(pieces, key=lambda kv: (kv[0], kv[1][0].frame)):
-        f = np.array([o.frame for o in obs], dtype=np.int64)
-        vals = np.array([[o.u, o.v, o.x, o.y, o.conf] for o in obs], dtype=float)
-        sel = (all_frames >= f[0]) & (all_frames <= f[-1])
-        qf, qt = all_frames[sel], all_times[sel]
-        filled, interp = interpolate_gaps(f, vals, qf, max_gap)
-        ok = np.isfinite(filled[:, 2])
-        for a, b in contiguous_runs(ok):
-            rows.extend(_run_rows(pid, qf[a:b], qt[a:b], filled[a:b], interp[a:b], window))
-    df = pd.DataFrame(rows)
+        for piece in plan_segments(obs, sp, bridge):
+            parts.append(_plausible_rows(pid, piece, all_frames, all_times, sp))
+    df = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
     if len(df):
         df = df.sort_values(["frame", "player_id"], kind="stable")
     return conform(df, "players")
 
 
-def split_implausible(obs: list[Observation], max_speed_mps: float) -> list[list[Observation]]:
-    """Split a frame-sorted track wherever consecutive samples imply a speed above `max_speed_mps`.
+def _r(o: Observation, sp: _SmoothParams) -> np.ndarray:
+    return sp.default_r if o.cov is None else o.cov
 
-    The assignment gate allows `gate_noise_m` of slack for foot-point noise; over a detection gap that slack would
-    let interpolation invent physically impossible motion. Pieces are interpolated and smoothed independently, so no
-    reported speed is derived from an implausible step (the check stays: speed is never clipped).
-    """
+
+def plan_segments(obs: list[Observation], sp: _SmoothParams, bridge=None) -> list[list[Observation]]:
+    """Split a frame-sorted track into segments to smooth independently.
+
+    A forward Kalman (`kalman_q`) runs through the observations. A gap of more than `max_gap_frames` missing frames
+    ends a segment unless `bridge(prev, cur)` says the player was hidden behind a nearer person. An observation whose
+    innovation fails the chi² gate is held back: if `jump_frames` consecutive ones fail, the person really moved
+    (or the track jumped) -> a new segment starts at the first of them; if a later observation passes again, the held
+    ones were isolated outliers (merged / partial boxes) and are dropped. Single noisy steps never split a segment."""
+    if not obs:
+        return []
+    segments: list[list[Observation]] = []
+    cur: list[Observation] = []
+    pending: list[Observation] = []
+    s = p = None
+
+    def start(o: Observation):
+        return kf.initial_state(np.array([o.x, o.y]), _r(o, sp), sp.speed_sigma)
+
+    for o in obs:
+        last = cur[-1] if cur else None
+        if last is None:
+            cur, pending = [o], []
+            s, p = start(o)
+            continue
+        ref = pending[-1] if pending else last
+        if o.frame - ref.frame - 1 > sp.max_gap and not (bridge is not None and bridge(ref, o)):
+            segments.append(cur)
+            for q in pending:  # held-back observations before a long gap: their own short segment
+                segments.append([q])
+            cur, pending = [o], []
+            s, p = start(o)
+            continue
+        if o.t <= last.t:
+            continue
+        sp_, pp_ = kf.predict(s, p, o.t - last.t, sp.q_track)
+        d2 = kf.mahalanobis2(sp_, pp_, np.array([o.x, o.y]), _r(o, sp))
+        if d2 <= sp.gate_chi2:
+            s, p = kf.update(sp_, pp_, np.array([o.x, o.y]), _r(o, sp))
+            cur.append(o)
+            pending = []  # isolated outliers: dropped
+            continue
+        pending.append(o)
+        if len(pending) >= sp.jump_frames:
+            segments.append(cur)
+            cur = [pending[0]]
+            s, p = start(pending[0])
+            for q in pending[1:]:
+                sq, pq = kf.predict(s, p, q.t - cur[-1].t, sp.q_track)
+                s, p = kf.update(sq, pq, np.array([q.x, q.y]), _r(q, sp))
+                cur.append(q)
+            pending = []
+    segments.append(cur)
+    return [seg for seg in segments if seg]
+
+
+def _occlusion_bridge(boxes: dict[int, np.ndarray], max_gap_s: float, min_frac: float, margin_px: float = 2.0):
+    """Gap test: the player was hidden behind someone nearer the camera. True when, on >= `min_frac` of the gap's
+    frames, the linearly interpolated foot pixel lies inside a person box, at least `margin_px` above its bottom."""
+
+    def bridge(prev: Observation, cur: Observation) -> bool:
+        if cur.t - prev.t > max_gap_s:
+            return False
+        fr = np.arange(prev.frame + 1, cur.frame)
+        if not len(fr):
+            return True
+        w = (fr - prev.frame) / float(cur.frame - prev.frame)
+        u = prev.u + w * (cur.u - prev.u)
+        v = prev.v + w * (cur.v - prev.v)
+        hidden = 0
+        for f, uu, vv in zip(fr, u, v, strict=True):
+            b = boxes.get(int(f))
+            if b is not None and len(b):
+                inside = (b[:, 0] <= uu) & (uu <= b[:, 2]) & (b[:, 1] <= vv) & (vv < b[:, 3] - margin_px)
+                hidden += bool(inside.any())
+        return hidden >= min_frac * len(fr)
+
+    return bridge
+
+
+def _plausible_rows(
+    pid: str, obs: list[Observation], all_frames: np.ndarray, all_times: np.ndarray, sp: _SmoothParams
+) -> pd.DataFrame:
+    """Smoothed rows of one segment. Where the smoothed speed exceeds `max_speed_mps`, the segment is split at the
+    observation gap containing the peak and each part is smoothed on its own (iteratively, parts always shrink).
+    Speed is never clipped; a row that would still exceed the limit gets NaN speed (absolute guarantee)."""
+    out: list[dict[str, np.ndarray]] = []
+    stack = [obs]
+    while stack:
+        part = stack.pop()
+        cols = _segment_rows(pid, part, all_frames, all_times, sp)
+        i = int(np.nanargmax(cols["speed"])) if np.isfinite(cols["speed"]).any() else 0
+        if not cols["speed"][i] > sp.max_speed or len(part) < 2:
+            out.append(cols)
+            continue
+        frames = np.array([o.frame for o in part])
+        k = int(np.searchsorted(frames, cols["frame"][i], side="right"))
+        k = min(max(k, 1), len(part) - 1)
+        stack.extend([part[k:], part[:k]])
+    df = pd.DataFrame({key: np.concatenate([c[key] for c in out]) for key in out[0]})
+    speed = df["speed"].to_numpy(dtype=float)
+    df["speed"] = np.where(speed <= sp.max_speed, speed, np.nan)
+    return df
+
+
+def _segment_rows(
+    pid: str, obs: list[Observation], all_frames: np.ndarray, all_times: np.ndarray, sp: _SmoothParams
+) -> dict[str, np.ndarray]:
+    f = np.array([o.frame for o in obs], dtype=np.int64)
+    sel = (all_frames >= f[0]) & (all_frames <= f[-1])
+    qf, qt = all_frames[sel], all_times[sel]
+    idx = np.searchsorted(qf, f)
+    z = np.full((len(qf), 2), np.nan)
+    r = np.repeat(sp.default_r[None], len(qf), axis=0)
+    z[idx] = [[o.x, o.y] for o in obs]
+    r[idx] = [_r(o, sp) for o in obs]
+    s, _ = kf.rts_smooth(qt, z, r, sp.q_smooth, sp.speed_sigma)
+    uvc = np.array([[o.u, o.v, o.conf] for o in obs], dtype=float)
+    filled, interp = interpolate_gaps(f, uvc, qf, len(qf))
+    speed = np.hypot(s[:, 2], s[:, 3])  # |v| of the smoothed state; distance = sum(speed) * dt
+    n = len(qf)
+    interp = np.asarray(interp, dtype=bool)
+    return {
+        "frame": qf.astype(np.int64),
+        "t": qt.astype(float),
+        "player_id": np.full(n, pid, dtype=object),
+        "team": np.full(n, pid[0], dtype=object),
+        "u": filled[:, 0].astype(float),
+        "v": filled[:, 1].astype(float),
+        "x": s[:, 0].astype(float),
+        "y": s[:, 1].astype(float),
+        "speed": speed.astype(float),
+        "conf": np.where(interp, np.nan, filled[:, 2]).astype(float),
+        "interpolated": interp,
+    }
+
+
+def cap_per_side(df: pd.DataFrame, per_side: int) -> pd.DataFrame:
+    """At most `per_side` rows per frame and side of the net: while crossing the net (end change) a third player can
+    be momentarily on one side; the row(s) closest to the net are dropped."""
+    if not len(df):
+        return df
+    side = np.where(df["y"].to_numpy(dtype=float) < NET_Y_M, 0, 1)
+    tmp = df.assign(_side=side, _dnet=np.abs(df["y"].to_numpy(dtype=float) - NET_Y_M))
+    tmp = tmp.sort_values(["frame", "_side", "_dnet"], ascending=[True, True, False], kind="stable")
+    rank = tmp.groupby(["frame", "_side"]).cumcount()
+    keep = tmp[rank < per_side].drop(columns=["_side", "_dnet"])
+    return keep.sort_values(["frame", "player_id"], kind="stable").reset_index(drop=True)
+
+
+# ---------------------------------------------------------------- legacy helpers (M0, still used by tests / tools)
+def split_implausible(obs: list[Observation], max_speed_mps: float) -> list[list[Observation]]:
+    """Split a frame-sorted track wherever consecutive samples imply a speed above `max_speed_mps` (no noise slack)."""
     if not obs:
         return []
     pieces: list[list[Observation]] = [[obs[0]]]
@@ -238,11 +435,11 @@ def smoothed_speed(t: np.ndarray, xy: np.ndarray, window: int) -> np.ndarray:
     if n < 2:
         return speed
     dt = np.diff(t)
-    vel = np.diff(xy, axis=0) / np.where(dt > 0, dt, np.nan)[:, None]  # vel[j] = step into sample j+1
+    vel = np.diff(xy, axis=0) / np.where(dt > 0, dt, np.nan)[:, None]
     k = window // 2
     for i in range(n):
         lo, hi = max(0, i - k), min(n - 1, i + k)
-        if hi <= lo:  # window 1: the single step into (or, at the start, out of) sample i
+        if hi <= lo:
             lo = max(0, i - 1)
             hi = lo + 1
         chunk = vel[lo:hi]
@@ -250,27 +447,3 @@ def smoothed_speed(t: np.ndarray, xy: np.ndarray, window: int) -> np.ndarray:
         if len(chunk):
             speed[i] = float(np.linalg.norm(chunk.mean(axis=0)))
     return speed
-
-
-def _run_rows(
-    pid: str, frames: np.ndarray, times: np.ndarray, vals: np.ndarray, interp: np.ndarray, window: int
-) -> list[dict]:
-    xy_s = moving_average(vals[:, 2:4], window)
-    speed = smoothed_speed(times, vals[:, 2:4], window)
-    team = pid[0]
-    return [
-        {
-            "frame": int(frames[i]),
-            "t": float(times[i]),
-            "player_id": pid,
-            "team": team,
-            "u": float(vals[i, 0]),
-            "v": float(vals[i, 1]),
-            "x": float(xy_s[i, 0]),
-            "y": float(xy_s[i, 1]),
-            "speed": float(speed[i]),
-            "conf": float("nan") if interp[i] else float(vals[i, 4]),
-            "interpolated": bool(interp[i]),
-        }
-        for i in range(len(frames))
-    ]
