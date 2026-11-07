@@ -99,6 +99,10 @@ def main() -> None:
     for d in a.own:
         out[Path(d).name] = own(d)
         print(Path(d).name, out[Path(d).name], flush=True)
+    import subprocess
+
+    head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
+    out["code"] = {"package": str(Path(pa.__file__).parent), "head": head.stdout.strip()}
     print("PANEL", json.dumps(out, sort_keys=True))
 
 

@@ -6,7 +6,7 @@ Current milestone: **M2 — Players (doubles)**
 |---|---|---|
 | M0 Foundation | done (merged 2026-11-07) | **PASS** AC-0.1–0.7 |
 | M1 Calibration | done (merged 2026-11-07) | **PASS** AC-1.1–1.5 (AC-1.4 interim on own1); F-M1-1/2 fixed |
-| M2 Players | **redesign round 7 returned** (m2-redesign @ 085e0d1): open F-M2-45..49 (+ still-open items listed), process rules P1–P3 | AC-2.2 PASS, AC-2.3 PASS, AC-2.4 PASS (coverage 95.1 %; identity 197/197 in round 3); **AC-2.1 FAIL** (robustness round 6) |
+| M2 Players | **redesign round 8 returned** (m2-redesign @ 7752fa6): calibration series S1–S6 (F-M2-50..55 + F-M2-48, sub-bins), P2 probe `qc/probes/m2/p2_terms.py`, P3 revised | AC-2.2 PASS, AC-2.3 PASS, AC-2.4 PASS (coverage 95.1 %; identity 197/197 in round 3); **AC-2.1 FAIL** (robustness round 6) |
 | M3 Ball / 3-D / events | todo | — |
 | M4 Rallies / shots / rules / score | ScoreEngine merged early (82/82 test_score) | — |
 | M5 Metrics | todo | — |
@@ -17,7 +17,163 @@ Current milestone: **M2 — Players (doubles)**
 D-OWN interim footage received 2026-11-07 (see `qc/fixtures/own/MANIFEST.md`): own1 = 6 m 20 s fixed phone camera 1.48 m high. Court model fails on it → manual point calibration added to M1 (AC-1.4 interim, AC-1.5). Proper footage (camera ≥ 2.5 m, 1080p) to follow later; [OWN] results on own1 are interim.
 
 ## Open QC findings (builder: fix these first)
-**2026-11-07 — Round 7 review (m2-redesign @ 085e0d1): RETURN. Fix F-M2-45..49 with the method given. Process rules P2 and P3 apply from the first commit.**
+**2026-11-08 — Round 8 review (m2-redesign @ 7752fa6): RETURN. Work the calibration series S1–S6 below, in order. P2 is now measured by a QC probe, and P3 is revised.**
+
+QC reproduced the builder's numbers:
+- ruff is clean; QC-owned files are unchanged;
+- pytest: 439 passed, 157 skipped, 4 failed (the same 4);
+- panel, identical to the builder's:
+  - 2 px: 1.000 / 0.998 / 1.000, 0 switches;
+  - crossings@8: 0.9997, 0 switches;
+  - end_change@8: 0.818, 9 switches;
+  - own1_a 6 ids, 0.881; own1_b 6 ids, 0.857.
+
+What is right and stays:
+- the LR form of the motion term, with the cap;
+- the side prior as a cost (−log P);
+- the nearest-block appearance comparison;
+- L4 slots before the main-four choice;
+- your vacancy definition (accepted, see answers);
+- PANEL lines in the commits, and honest reporting of the regressions.
+
+**Root cause of "fixing one place breaks another" (measured this round).** The L2 decision is a sum of terms compared with a constant (`l2_link_reward` 4). Most terms are not calibrated (S1–S5 below), and today they partly compensate for each other. A change to one term therefore moves decisions that the other, still-wrong terms had been holding in place. QC hit the same pattern four times with its own single-change patches on 7752fa6: each one fixed what it targeted and broke something else.
+
+| QC patch, alone | what it fixed | what got worse |
+|---|---|---|
+| velocity in the motion LR, with session-q state fits | end_change@8 0.818 / 9 sw → **0.877 / 4 sw**; own1_b 6 → 4 ids; crossings@8 short-gap motion calibration error 0.20 → 0.13 | end_change at 2 px: 0 → 2 switches; own1_a 6 → 7 ids, 0.881 → 0.847; own1_b 0.857 → 0.774 |
+| session q in the state fits only | own1_b 6 → 4 ids | end_change@8 0.818 → 0.743; own1_a 0.881 → 0.847; own1_b 0.857 → 0.807 |
+| appearance LR clipped at ±6 instead of [−2, +4] | own1_b 6 → 5 ids | own1_b 0.857 → 0.747 |
+| OU velocity in every prediction (gap and state fits; fits then fall back to q 2) | end_change@8 long gaps, true continuation cheaper 45 % → 90 % | crossings@8 short-gap calibration error 0.20 → 0.33; end_change@8 0.818 → 0.683, 5 ids |
+| velocity + OU gap prediction + session-q fits together | end_change@8 0.818 / 9 → 0.876 / 5; crossings@8 short ordering 0.885 → 1.000 | end_change at 2 px 0 → 2 switches, end_change@8 coverage 0.995 → 0.947; own1_a 7 ids, 0.833; own1_b 5 ids, 0.774 |
+
+So the panel cannot judge one term's fix while the others are still wrong, and my P3 rule (no panel number may get worse on any commit) blocks the real fix; it is revised below. The way out is to calibrate bottom-up, in a fixed order, with each step judged by its own measurement, and only then derive the decision rule.
+
+- **P2 (now measured by QC).** Use `python qc/probes/m2/p2_terms.py end_change_match@8 crossings@8 end_change_match` (QC-owned, on main). It records every L2 edge you evaluate and labels it from the simulator ground truth. For each gap class (short < 1 s, mid 1–5 s, long ≥ 5 s) it reports:
+  - ordering: the true immediate predecessor is the cheapest;
+  - pairwise calibration of the total cost and of the motion term as log-LRs. For each b, d = cost(other person's a) − cost(true a) is the claimed log-odds; the empirical share must be within 0.1 of sigmoid(d) in every bin with ≥ 10 pairs.
+  - Baseline 7752fa6, motion term:
+    - short gaps: under-confident. Pairs it calls 60 : 40 are right in 79–98 %. Calibration error 0.20 (crossings@8), 0.26 (end_change@8), 0.41 (end_change at 2 px).
+    - long gaps (end_change@8): wrong in direction. Of the pairs where it claims ≥ 55 : 1 for the other person, the true one is right in 80 %. Overall the true continuation is cheaper in only **45 %** of pairs, worse than chance.
+  - Your `test_l2_evidence.py` has a bug: `other = _person(rng, 60) - _person(rng, 60)[0] + ...` draws two different people, so the alternative is not 1–3 m away. The bug made the test easier: placed correctly, ordering is 97.3 % at σ 0.05 and 92.7 % at σ 0.25, so both cases fail. Replace the test with assertions on the probe output, or fix it.
+- **P3 (revised).**
+  - Every commit that touches `track/` still carries its PANEL line (record only).
+  - Within the series, a step is kept when its own P2 numbers improve and no earlier step's P2 numbers get worse.
+  - At the hand-back the panel must meet the acceptance list and be no worse than 7752fa6 on any number.
+  - Run the panel from the checkout under test: its PANEL line now names the package path and HEAD. QC ran it once from main by mistake and got crossings 0.63.
+
+**Calibration series S1–S6 (do in this order; one or more commits per step):**
+
+- **S1 = F-M2-50 (M layer: foot covariances and q are not calibrated).**
+  - Evidence: QC jointly fitted, by maximum likelihood, the process noise q and a scale α on the candidate covariances, over confirmed tracklets ≥ 2 s (`/tmp/claude-0/-home-claude/97084937-0916-5f55-b742-fbc5acdf83ca/scratchpad/r9/qr_ml.py`):
+
+    | scene | ML α | ML q (m²/s³) | used now |
+    |---|---|---|---|
+    | end_change at 2 px | 1/8 | 0.5 | — |
+    | end_change at 8 px | 1/2 | 1 | — |
+    | own1 | **1/32** | **16** | α = 1, q fallback 2; at α = 1 the NIS is 0.1–0.8 for every q from 0.25 to 64, which is why `estimate_q` falls back |
+
+  - Causes:
+    - `meas_sigma_px` 4 plus the floor is a fixed prior;
+    - the noise adaptation scales covariances up but never down;
+    - `_meet` adds `gate_noise_m`² (0.35 m) to S;
+    - the state fits use q = `l2_max_accel_mps2`² = 25. That is a bound used as a spectral density (the same P2 violation fixed in `_meet` last round). It inflates the reported velocity σ to 1.4 / 2.0 m/s (x / y), while the actual rms error at the 12 tracklet ends of the end_change@8 swaps is 0.6 / 1.0 m/s.
+  - How to fix:
+    - per session, fit (α, q) jointly by ML on confirmed tracklets ≥ 2 s, with α in both directions and separate α for cut and full boxes if their fits differ;
+    - apply α to every candidate covariance; use the same q in the state fits and in the gap prediction;
+    - remove the up-only rule, and remove the additive `gate_noise_m` from S unless its value is itself fitted.
+  - Gate: mean NIS on held-out tracklets (fit on half, test on the other half) in [1.8, 2.2] on end_change at 2 and 8 px and on own1. Report α and q.
+- **S2 = F-M2-51 (L2 motion: compare the full state, with mean reversion over long gaps).**
+  - Evidence, end_change@8, P1 (`r9/sim_links.py`, `r9/swap_states.py`):
+    - 12 wrong links. 6 of them are 3 partner swaps of B1/B2 across 0.53 s gaps at 37.0, 56.6 and 92.5 s. In total cost the swapped pair beats the correct pair by only 0.08, 0.03 and 0.16 nats. Δ is position-only, and the partners are at the same spot at mid-gap.
+    - Their velocities differ clearly: at 37.0 s, B1 vx +1.03 and B2 −1.69 (ground truth +0.99 / −1.08).
+    - The other 6 are in the end-change walk at 484–489 s near the post, including 2 cross-team links. One of them (+1.44) was taken by the global solve against a −1.72 alternative; attribute these after S1–S4.
+    - Over long gaps the 1-s end velocity is extrapolated for g/2 each way while S is capped. The mean drifts away and the capped S makes the miss look certain: that is the 80 % above.
+    - own1: white's true link (138→73), 2 m in 2.4 s, gets motion 7.25 and loses.
+  - How to fix:
+    - Use one motion model for the state fits and for the gap prediction: velocity as an Ornstein–Uhlenbeck process (Singer model), with τ and σv estimated per session from the confirmed tracklets (velocity autocorrelation and spread), plus the S1 α and q.
+    - Compare the full 4-D state at mid-gap. The position part stays as now (cap A/(2π)). The velocity part is the conditional N(Δv; S_vp S_pp⁻¹ Δp, S_vv − S_vp S_pp⁻¹ S_pv) against H0 N(v_b; 0, σv² I + P_b,vv), with the conditional covariance capped at the H0 covariance, so long gaps go to LR = 1.
+    - QC's patches (`r9/vel_patch.py` + `r9/vel_ou.py`) only approximate this. They use CV state fits with q fallback 2, OU in the gap prediction, and fixed τ 1 s and σv 1.2 m/s. Even so:
+      - crossings@8 short gaps: ordering 0.885 → 1.000, calibration error 0.20 → 0.05 total and 0.16 motion;
+      - end_change@8 long gaps: motion ordering 0.067 → 0.938.
+    - Their panel is mixed (last row of the table) until S3–S5 are done.
+  - Gate: P2 probe motion calibration error ≤ 0.1 in every class and scene, and ordering not worse than baseline in any class.
+- **S3 = F-M2-54 (L2/L4 appearance LR is clipped and not calibrated).**
+  - Evidence: `AppModel.cost` = Gaussian log-ratio clipped to [−2, +4] nats.
+    - own1 white: true (138→73) has h = 0.257. Clipped, it earns −2; the session's own Gaussian fit (same 0.285 ± 0.116, different 0.687 ± 0.152) gives −4.25.
+    - It loses to a descriptor-less fragment (72→73): 1.66 against 5.65. Tracklets 71 and 72 are a person outside the right sideline (x 7.4–7.7 m). Even unclipped it would cost 3.40 and still lose: the motion term (7.25, S2) decides it, so S3 alone does not fix this case.
+    - In L4 the LR saturates at 7.39 for every h ≤ 0.3, so ties go to the first slot.
+  - How to fix:
+    - an empirical LR from the session's same / different distance samples (as now: same = blocks within a tracklet and across unambiguous short links; different = concurrent tracklets ≥ 1 m apart), for example isotonic or a smoothed histogram on log-odds;
+    - cap only at what the sample supports (about log of the number of pairs on the scarce side).
+  - Gate: own1 cross-validated calibration (calibrate on half the tracklets, test pairwise on the other half) error ≤ 0.1.
+- **S4 = F-M2-53 (side prior: the end-change context is wrong in both directions).**
+  - Evidence (`r9/own1_side.py`, `r9/sim_side.py`):
+    - own1, which has no end change: a 0.5 s far-side detection hole at 26.0 s counts as "side emptied". So P = 0.5 for any link whose a ends on that side and that spans it. Red's (30→49) link then crosses the net over 28 s with no motion or appearance evidence, cost 2.59 < reward.
+    - end_change@8: SideContext finds 0 crossing tracklets and 0 holes. The real end changes are therefore never recognised at 8 px (P = 1/200 on every true end-change link).
+    - QC's round-7 wording "everyone gone from his side" was ambiguous; a detection hole is not an emptied side.
+  - How to fix: treat the end change as a latent hypothesis per dead ball.
+    - Solve the window twice: under H_ec (every present person may change side, P(cross) ≈ 1) and under H_no (P(cross) = `l2_cross_p`).
+    - Take the hypothesis with the lower total cost plus −log prior. Prior = expected games per session ÷ dead balls, in config with its derivation.
+    - Report the dead balls taken as end changes.
+  - Gate: own1 0 end changes; every simulator end change found at 2 and 8 px (end_change_match and the end_change sweep family).
+- **S5 = F-M2-52 (L2 decision: the reward and the gap cost are not likelihoods, and ambiguous links are made).**
+  - Evidence, own1 (30→49): 13 candidate predecessors from 3 different people (red, tank, black) lie within 0.61 nats (2.25–2.86). The solver takes red's at 2.59, against no evidence for any of them.
+  - Cause:
+    - `l2_link_reward` 4 is constant prior odds of e⁴ for "continuation" over "new person";
+    - `log1p(g/5)` is not derived from anything.
+  - How to fix:
+    - First pass with only unambiguous links. From it, estimate per session (1) the log prior odds that a tracklet start continues someone rather than being a new person, and (2) the gap distribution of continuations. These replace the reward and log1p.
+    - Ambiguity rule after the global solve: a link stands only if it beats the best alternative for b (another predecessor, or new person) and for a (another successor, or end) by ≥ log 20. Otherwise it is cut and reported, and L4 decides with appearance.
+  - Gate: P2 probe total-cost calibration error ≤ 0.1 in every class; number of cut links reported.
+- **S6 = F-M2-55 (L4) + F-M2-48 + side sub-bins.**
+  - Evidence (`r9/own1_ids.py`, `r9/own1_overlap.py`, `r9/own1_edges.py`): own1_a has 6 ids because of two overlap vetoes, each caused by one wrong L2 fragment.
+    - White = pid 2 (0–98.8 s) + pid 7 (96.5–199 s), h = 0.07. The veto comes from tid 71 (x 7.55, 39 samples, 0 descriptors), linked into pid 7 at 96.5–97.7 s.
+    - Red = pid 1 + pid 4 + pid 8, h 0.09–0.12. The veto comes from tid 49 (near side, y −0.67, 1 s, 0 descriptors), linked into red's pid 1 by the S4 error.
+  - How to fix:
+    - S2–S5 remove both causes (white: the S2 motion over-confidence plus the missing ambiguity rule; red: the S4 false end change).
+    - In addition, a person pair with appearance LR ≥ 20 that overlaps only through descriptor-less fragments ≤ 2 s is an invariant violation (report it in `tracking.invariants`, and test it). Detach the fragment; do not veto the slot.
+    - L4 slot joining must also use the side prior and the motion LR for short gaps, and the team-level path cover as specified, not greedy with first-slot ties.
+  - F-M2-48 (per-frame loose assignment with LR margin 20) and the side-pure sub-bins with side −2 deleted (AC-2.3 answer, round 7) are still open.
+  - Gate: own1_a and own1_b 4 ids.
+
+**Other findings:**
+- **test_cut_feet calibration check was weakened (CLAUDE.md hard rule).**
+  - The criterion is "85–95 % of |err| ≤ 1.645 σ".
+  - In 2-D, that is Mahalanobis length ≤ √χ²₂(0.90) = 2.146 in 85–95 % of cases. The test uses ≤ 1.645·√2 = 2.326 with a band of 0.80–0.99. Restore it.
+- **Standard-camera p90 0.45 m: 0.4 is reachable.**
+  - A simple Bayes estimator gives p90 **0.34 m** (standard), 0.21 m (high) and 0.67 m (low, single frame) (`r9/cut_oracle.py`). It uses the test's seed, filter, height and width priors and 4 px noise, a flat location prior and the posterior mean.
+  - Yours is about 32 % above it. That estimator uses the top, centre and width of the box plus the constraint that the feet are below the frame (a truncation). Check that yours uses all of them.
+  - The criterion stays.
+- **QC corrections (my errors):**
+  - (1) **The low-camera "A1 still at the baseline" probe teleported A1 3.9 m in one frame** at 12 s, and the reach constraint C2 rightly refused the link. I fixed the probe (a 2 s walk). A1 now has 1768/1800 rows, the same as in the probe's normal scene (1768/1800). This item is closed; it was never a builder defect.
+  - (2) P3 as written blocked correct fixes (revised above).
+  - (3) Round-7 F-M2-45 left velocity out because the panel coverage dropped. That was the wrong criterion: the drop was the compensation effect.
+  - (4) The F-M2-46 wording was ambiguous (S4).
+  - (5) The F-M2-49 rule "vacant = no time overlap" broke acceptance. Your definition is accepted.
+
+**Answers to the builder's questions:**
+- F-M2-45 against the ratchet: keeping it was right; P3 is revised.
+- F-M2-49 vacancy: accepted. Vacancy = "no member seen ≥ 0.3 s apart (> 1 m) at the same time", plus the reach constraint C2 for gaps < `l2_long_gap_s`.
+- test_cut_feet standard camera: 0.4 stays (oracle 0.34). Restore the calibration check.
+- P2 at 8 px, 97.7 %: the test is wrong, and the bug made it easier (see P2). Over long gaps motion can order once the gap prediction mean-reverts: in QC's patch the motion ordering at long gaps (end_change@8) goes 0.067 → 0.938.
+
+**Acceptance for the next hand-back** (on the final commit):
+- full pytest and ruff pass;
+- P2 probe on end_change_match@8, crossings@8 and end_change_match: total and motion calibration max error ≤ 0.1 in every class with ≥ 10 pairs; paste the `P2` lines in STATUS;
+- S1 NIS in [1.8, 2.2], with α and q reported for end_change at 2 and 8 px and own1; S3 own1 appearance calibration error ≤ 0.1; S4 end-change list;
+- panel:
+  - 2 px: IDF1 ≥ 0.998, 0 switches;
+  - crossings@8: IDF1 ≥ 0.99, 0 switches;
+  - end_change@8: ≤ 4 switches, IDF1 ≥ 0.891;
+  - maxside ≤ 2;
+  - own1_a and own1_b: 4 ids each, all-4 coverage ≥ 0.942 / 0.972;
+  - nothing worse than 7752fa6;
+- sweep (≥ 40 per family): 100 % of decidable scenes, with the layer table;
+- probe_lowcam (fixed): no case below the normal scene's rows; probe_scaling ≤ 60 s;
+- still open from round 7: I5 handover-14 (now passes, keep it); held-out END −1.8/−0.5 s9, COACH leave 450/600, SAMELANE −1.75 s42 (= the failing acceptance test);
+- QC experiment scripts are under `/tmp/claude-0/-home-claude/97084937-0916-5f55-b742-fbc5acdf83ca/scratchpad/r9/` (readable from your worktree, not in the repo).
+
+(History) **2026-11-07 — Round 7 review (m2-redesign @ 085e0d1): RETURN. Fix F-M2-45..49 with the method given. Process rules P2 and P3 apply from the first commit.**
 
 QC reproduced the builder's numbers:
 - pytest: 436 passed, 157 skipped, 4 failed (the same 4); ruff is clean.
@@ -304,6 +460,15 @@ None of the failures is the "rule tuned to one geometry" kind. Each has one caus
 - Closed in round 2: F-M2-1 (3-D camera path), F-M2-2 (original geometry), F-M2-3, F-M2-4, F-M2-5, F-M2-6, F-M2-7. F-M2-8 info.
 
 ## QC log
+### 2026-11-08 QC — M2 round 8 (m2-redesign @ 7752fa6): RETURN
+- QC-owned files unchanged; ruff clean; pytest 439 passed / 157 skipped / 4 failed (the same 4 as the builder).
+- Panel identical to the builder's (crossings@8 0.9997 / 0; end_change@8 0.818 / 9; own1_a 6 ids 0.881; own1_b 6 ids 0.857).
+- P1 drills: end_change@8 (12 wrong links: 3 partner swaps at 0.53 s, plus the end-change walk); own1_a (two L4 overlap vetoes caused by descriptor-less fragments: a person beside the right sideline; a false end-change context). Low camera: the probe itself teleported A1 (fixed).
+- New QC P2 probe `qc/probes/m2/p2_terms.py` (pairwise LR calibration on labelled sim edges); panel prints package path + HEAD.
+- QC single-term patches (velocity, session-q fits, appearance cap, OU) each improved their target and worsened other panel numbers → compensating miscalibration; calibration series S1–S6 and revised P3.
+- Fact-check of the findings by an independent agent: 4 wrong statements and several unsupported or loose ones were corrected before publishing.
+- Held-out battery not re-run this round (verdict did not depend on it); it runs on the next hand-back.
+
 ### 2026-11-07 QC — M2 round 7 (m2-redesign @ 085e0d1): RETURN
 - QC-owned files unchanged vs main; ruff clean; pytest 436 passed / 157 skipped / 4 failed (same 4 as the builder).
 - Panel (`qc/probes/m2/panel.py`, new): crossings@8 0.8219 / 3 sw; end_change_match@8 0.6816 / 14 sw, maxside 3; own1_a 7 ids, all-4 0.663.
