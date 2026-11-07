@@ -6,7 +6,7 @@ Current milestone: **M2 — Players (doubles)**
 |---|---|---|
 | M0 Foundation | done (merged 2026-11-07) | **PASS** AC-0.1–0.7 |
 | M1 Calibration | done (merged 2026-11-07) | **PASS** AC-1.1–1.5 (AC-1.4 interim on own1); F-M1-1/2 fixed |
-| M2 Players | **redesign round 8 returned** (m2-redesign @ 7752fa6): calibration series S1–S6 (F-M2-50..55 + F-M2-48, sub-bins), P2 probe `qc/probes/m2/p2_terms.py`, P3 revised | AC-2.2 PASS, AC-2.3 PASS, AC-2.4 PASS (coverage 95.1 %; identity 197/197 in round 3); **AC-2.1 FAIL** (robustness round 6) |
+| M2 Players | **redesign round 9 returned** (m2-redesign @ 33ff7ad; S1 attempt m2-s1-wip @ 3b488cb): S1 re-specified (L1 measurement model only; q / `_fit` / gate_noise moved to S2), S2–S6 as round 8 | AC-2.2 PASS, AC-2.3 PASS, AC-2.4 PASS (coverage 95.1 %; identity 197/197 in round 3); **AC-2.1 FAIL** (robustness round 6) |
 | M3 Ball / 3-D / events | todo | — |
 | M4 Rallies / shots / rules / score | ScoreEngine merged early (82/82 test_score) | — |
 | M5 Metrics | todo | — |
@@ -17,7 +17,118 @@ Current milestone: **M2 — Players (doubles)**
 D-OWN interim footage received 2026-11-07 (see `qc/fixtures/own/MANIFEST.md`): own1 = 6 m 20 s fixed phone camera 1.48 m high. Court model fails on it → manual point calibration added to M1 (AC-1.4 interim, AC-1.5). Proper footage (camera ≥ 2.5 m, 1080p) to follow later; [OWN] results on own1 are interim.
 
 ## Open QC findings (builder: fix these first)
-**2026-11-08 — Round 8 review (m2-redesign @ 7752fa6): RETURN. Work the calibration series S1–S6 below, in order. P2 is now measured by a QC probe, and P3 is revised.**
+**2026-11-08 — Round 9 review (m2-redesign @ 33ff7ad, S1 attempt on m2-s1-wip @ 3b488cb): RETURN. S1 is re-specified below. QC's round-8 S1 text was wrong in four places: the shared q, the single α, the `gate_noise_m` removal (now in S2) and the gate. S2–S6 from round 8 stay, with the changes listed under "Changes to round 8".**
+
+QC checked the hand-back:
+- QC-owned files are unchanged.
+- Product code and config on 33ff7ad are identical to 7752fa6, so its panel is round 8's reproduced panel: end_change@8 0.818 / 9 sw; own1_a 6 ids 0.881; own1_b 6 ids 0.857.
+- The two test repairs (e5263aa) are correct and strict. QC reproduced the failures on 33ff7ad: `test_cut_feet[standard]`, `[high]`, `test_l2_evidence[0.05]` and `[0.25]`. They stay failing until the code is fixed.
+- The report is honest and complete, and not merging S1 was the right call.
+- probe_scaling: roster 46.1 s at 108k, within the ≤ 60 s criterion (roster time). It was 10.8–13.8 s in rounds 5–6; say why if it grows again.
+
+**Why S1 made the panel collapse.** QC attribution on 3b488cb, one factor at a time, everything else at 7752fa6 (`r9/s1_flags.diff`, `r9/s1run.py`). Control: all flags back to 7752fa6 on own1_a and own1_b reproduces 6 / 0.881 and 6 / 0.857 exactly.
+
+end_change@8 (session fit α = 2, q = 0.25; `estimate_q` on these tracklets = 4):
+
+| variant | L1 noise scale | `_fit` q | gap q | `gate_noise` in S | IDF1 / switches / coverage / ids |
+|---|---|---|---|---|---|
+| 7752fa6 | up-only ×4 on cov_px | 25 | 4 | yes | 0.818 / 9 / 0.995 / 4 |
+| S1 as built (A) | ×2 on all non-cut cov | 0.25 | 0.25 | no | 0.596 / 23 / 0.983 / 5 |
+| scale forced 1 (B) | none | 0.25 | 0.25 | no | 0.569 / 23 / 0.707 / 11 |
+| no scaling at all, rest old (D) | none | 25 | 4 | yes | 0.602 / 25 / 0.659 / 13 |
+| ML scale, rest old (C) | ×2 on all non-cut cov | 25 | 4 | yes | 0.886 / 12 / 0.995 / 4 |
+| C − gate_noise (E) | ×2 | 25 | 4 | no | **0.923 / 10** / 0.995 / 4 |
+| E with gap q 0.25 (P) | ×2 | 25 | 0.25 | no | **0.923 / 10** / 0.995 / 4 |
+| C with q 0.25 everywhere (F) | ×2 | 0.25 | 0.25 | yes | 0.753 / 18 / 0.995 / 4 |
+
+own1_a (session fit α = 0.022 ≈ 1/45, q = 11.3):
+
+| variant | ids / all-4 | tracklets passed to L2 (≤ 1 s / ≥ 10 s) |
+|---|---|---|
+| 7752fa6 (= control; the up-only rule does not trigger on own1) | 6 / 0.881 | 82 (11 / 23); own1_b 82 (13 / 13) |
+| S1 as built (H) | 8 / **0.410** | **143** (30 / 20) |
+| scale 1, S1 q in L2 (I) | 7 / 0.838 | 82 (11 / 23) |
+| scale 1, L2 as 7752fa6, no gate_noise (K) | 7 / 0.820 | — |
+| as K, with pixel σu 2 / σv 1 px instead of 4 / 4 (L; values picked by hand) | 5 / 0.835 | — |
+
+Causes:
+
+1. **q 0.25 in the L2 state fits (`_fit`) causes the end_change@8 collapse; the gap q does not matter.**
+   - P and E differ only in the gap q (0.25 against 4): both give 0.923 / 10.
+   - A differs from P only in the `_fit` q: 0.923 → 0.596.
+   - Multi-horizon predictive NIS on end_change@8 (`r9/horizon_nis2.py`: fit 2 s, predict g ahead; calibrated = 2 at every g):
+
+     | `_fit` q / predict q | g = 1/30 | 0.25 | 0.5 | 1 | 2 | 4 s |
+     |---|---|---|---|---|---|---|
+     | 0.25 / 0.25 | 2.63 | 3.26 | 3.85 | **4.19** | 3.43 | 2.27 |
+     | 25 / 0.25 | 1.90 | 1.06 | 0.95 | 0.94 | 0.97 | 0.95 |
+     | 25 / 4 | 1.89 | 0.96 | 0.76 | 0.61 | 0.47 | 0.32 |
+     | 25 / 25 | 1.85 | 0.64 | 0.37 | 0.22 | 0.12 | 0.07 |
+
+   - A one-step ML q (fitted at 33 ms) used in the state fit gives a stiff fit. Its end velocity is close to the tracklet average, and its covariance says that velocity is precise. The fit is over-confident at every horizon, whatever the prediction q.
+   - With q 25 in the fit, no prediction q is calibrated at more than one horizon: a white-acceleration (CV) model cannot describe players who turn back.
+   - The state-fit model and the gap model are therefore one problem, and it belongs to S2 (OU velocity, `_fit` and `_meet` together). It must not be done in S1. QC's round-8 instruction "use the same q in the state fits and the gap prediction" was wrong for a CV model.
+2. **A single isotropic scale under a white-Gaussian model is not the right measurement model.** QC told you "apply α to every candidate covariance".
+   - own1 (`r9/speedbins.py`, `r9/tails.py`): the foot-point error, as the residual about a 1-s quadratic in px (u / v), depends on speed and axis:
+     - still (< 0.2 m/s, 27 % of samples): 0.91 / 0.23;
+     - 0.2–0.7 m/s: 1.64 / 0.47;
+     - 0.7–1.5 m/s: 2.03 / 0.77;
+     - ≥ 1.5 m/s (3 %): 1.35 / 0.68, so it is not monotone;
+     - the config uses 4 / 4.
+   - own1 error is also coloured: detrended residual autocorrelation is **0.73** at lag 1, 0.12 at lag 3 and −0.39 at lag 10 (oscillating, likely gait).
+   - The simulator's noise is white (lag 1 −0.09) and speed-independent, but anisotropic too: the foot u is the box centre, so σu ≈ σ/√2. At 8 px, u / v = 5.3 / 7.4 px.
+   - On ec8 the true variance ratios are therefore about 2 (u) and 4 (v). The isotropic ML scale ×2 on all non-cut covariances lies between them, and it beats the up-only ×4 on cov_px: IDF1 0.818 → 0.886, but switches get worse, 9 → 12.
+   - On own1 the ML scale is 1/45. It is likely dominated by the still and correlated samples; this was not tested separately. It shrinks the measurement part of every candidate covariance 6.7× in σ. Result: tracklets 82 → 143, short ones 11 → 30, all-4 0.838 → 0.410.
+   - Hand-picked anisotropic pixel noise (L) gives 5 ids / 0.835 against K's 7 / 0.820: direct support for the per-axis model, not a tuned value.
+3. **`gate_noise_m` removal belongs to S2.**
+   - Removed alone, it helps end_change@8 (C → E: 0.886 / 12 → 0.923 / 10) and hurts own1_a (control → K: 6 / 0.881 → 7 / 0.820).
+   - The mechanism on own1 is not explained. The CV fit is not over-confident there: at α 1 and q 2, NIS is 0.27–0.85 at every horizon.
+   - Remove it together with the S2 motion model, and attribute the effect.
+4. **QC's gate.**
+   - The round-8 gate did not say which parameters to test.
+   - Your refit-on-half NIS on own1 (1.87) passed. The parameters actually used, fitted on the first window and tested on the rest, gave 0.93 on own1 and 2.38 / 2.82 on the sim, which fail; you reported this.
+   - A one-step NIS gate also cannot see L1 fragmentation. The new gate below names the parameters, adds a robust NIS and checks L1 directly.
+5. Minor:
+   - Use a continuous search (golden section or Brent on log parameters), not a √2 grid.
+   - Note that the sim's one-step NIS already has heavy tails under a plain CV filter: P(NIS > 9) is 0.055 at 2 px and 0.040 at 8 px, against 0.011 for χ²₂. Means are inflated by a few samples, hence the trimmed gate below.
+   - On the α bases: QC's round-8 table (ec8 1/2, own1 1/32) was fitted on covariances that the old rule had already scaled. Your 2 and 1/45 are on unscaled covariances. They are consistent.
+
+**S1 (re-specified) = F-M2-50: L1 measurement model only.** Nothing in L2 changes in this step: `l2_*`, `_fit` q, `estimate_q` and `gate_noise_m` stay exactly as on 7752fa6.
+- **Pixel noise per session:**
+  - σu and σv separately, each a function of the tracklet's **filtered** (causal) ground speed. Piecewise-constant over the four speed bins below, or any smooth fit (it need not be monotone);
+  - so R is computed per tracklet–candidate pair at gating and update, not once per candidate. `ground_covariances` already takes per-axis σu / σv arrays;
+  - cut-ray and side-cut terms keep their own model;
+  - keep the `meas_sigma_min_m` floor only if it improves the held-out log-likelihood by ≥ 2 nats.
+- **Correlated part:** model it in the L1 filter (state augmentation with a measurement-error state, first or second order: the lag-10 −0.39 needs second order to be reproduced), or show by the gate that it is not needed.
+- **L1's own `kalman_q` (8):** fit it jointly with the noise parameters, so that a fixed wrong q is not absorbed into R.
+- **Fit:** ML on the L1 filter's own innovations with a continuous search, using confirmed tracklets ≥ 2 s from the first `l2_window_s`.
+- **What L2 receives:** `Tracklet.cov[k]` = the total measurement covariance of sample k (white part plus the stationary variance of the correlated part), with the same meaning as today. S2 decides how L2 treats correlation.
+- Remove the up-only rule (as you did).
+- **Gate S1:**
+  - Parameters: the first-window session parameters, exactly as used in production.
+  - Test data: the remaining tracklets of the session (not used in the fit).
+  - Scenes: end_change at 2 and 8 px, own1_a and own1_b.
+  - Criteria, on the L1 filter's own one-step innovations:
+    - mean of NIS over samples with NIS ≤ 16 in [1.8, 2.2] in each speed bin with ≥ 200 samples (< 0.2, 0.2–0.7, 0.7–1.5, ≥ 1.5 m/s);
+    - NIS median in [1.1, 1.7] (χ²₂: 1.39);
+    - P(NIS > 9) ≤ 0.03 (χ²₂: 0.011);
+    - innovation autocorrelation |ρ| ≤ 0.15 at lag 1 and lag 3 (lag 10 reported only).
+  - L1 no-regression:
+    - own1_a tracklets passed to L2 ≤ 86 (82 now), of which ≤ 13 are ≤ 1 s (11 now);
+    - own1_b ≤ 86, of which ≤ 15 are ≤ 1 s (82 / 13 now);
+    - no new L1 layer failures in the sweep (round 9: L1 7).
+  - Report the fitted parameters per scene, and the panel and P2 lines as information.
+- **QC's scripts** (`r9/tails.py`, `r9/speedbins.py`, `r9/horizon_nis.py`, `r9/horizon_nis2.py`) read a pickled `(tracklets, q)` from the `S1_DUMP` hook in `r9/s1_flags.diff`. Your gate numbers must come from your own L1 filter's innovations, because QC's scripts use a plain CV filter.
+
+**Changes to round 8:**
+- **S2:**
+  - The line "τ and σv estimated per session …, plus the S1 α and q" now reads: τ and σv estimated per session (velocity autocorrelation and spread) on tracklets built with the S1 measurement model.
+  - S2 now owns `_fit` q / the state-fit model and the gap prediction, as one OU model, plus the removal of `gate_noise_m`.
+  - Extra gate: multi-horizon predictive NIS of your fit-plus-prediction in [1.6, 2.4] at g = 1/30, 0.25, 0.5, 1, 2 and 4 s, on held-out tracklets of end_change at 2 and 8 px and own1. Same method as `r9/horizon_nis2.py`, with your model.
+- **Acceptance list:** "S1 NIS in [1.8, 2.2], with α and q reported" is replaced by the S1 gate above plus the S2 multi-horizon gate.
+- **P3:** the round-8 rule stays: a step is kept when its own gate passes and its P2 numbers improve, and no earlier step's gate or P2 numbers get worse; the panel is information within the series and acceptance at the hand-back. Addition: if a step passes its gate and the panel drops, attribute the drop one factor at a time as in the tables above, record it in the Builder log, and continue with the next step instead of stopping.
+
+**(Still valid except S1, which round 9 above replaces) 2026-11-08 — Round 8 review (m2-redesign @ 7752fa6): RETURN. Work the calibration series S1–S6 below, in order. P2 is now measured by a QC probe, and P3 is revised.**
 
 QC reproduced the builder's numbers:
 - ruff is clean; QC-owned files are unchanged;
@@ -460,6 +571,12 @@ None of the failures is the "rule tuned to one geometry" kind. Each has one caus
 - Closed in round 2: F-M2-1 (3-D camera path), F-M2-2 (original geometry), F-M2-3, F-M2-4, F-M2-5, F-M2-6, F-M2-7. F-M2-8 info.
 
 ## QC log
+### 2026-11-08 QC — M2 round 9 (m2-redesign @ 33ff7ad; m2-s1-wip @ 3b488cb): RETURN
+- QC-owned files unchanged; product code = 7752fa6; the 4 restored strict unit tests fail as reported (reproduced); ruff and full pytest not re-run (code unchanged, test diff reviewed).
+- S1 attribution on 3b488cb with env flags, one factor at a time (16 runs incl. a control that reproduces 7752fa6 exactly): the end_change@8 collapse is the `_fit` q 0.25 (gap q irrelevant); the own1 collapse is the ML scale 1/45 fragmenting L1 (82 → 143 tracklets). Both trace to QC's round-8 S1 text (shared CV q; single isotropic white α) — S1 re-specified, q / `_fit` / gate_noise moved to S2.
+- Measurement-noise structure: own1 speed-dependent, anisotropic (u ≈ 2–4× v), coloured (lag-1 ρ 0.73); sim white, anisotropic (σu ≈ σ/√2).
+- Independent fact-check (separate agent): all numbers reproduced; 12 wording/causal corrections applied (incl. QC's own first attribution of the collapse to the gap q, which the extra run P disproved).
+- Scripts: `/tmp/claude-0/-home-claude/97084937-0916-5f55-b742-fbc5acdf83ca/scratchpad/r9/` (s1_flags.diff, s1run.py, horizon_nis*.py, tails.py, speedbins.py, attr_*.txt). Held-out battery, sweep and Windows runs not repeated (code unchanged).
 ### 2026-11-08 QC — M2 round 8 (m2-redesign @ 7752fa6): RETURN
 - QC-owned files unchanged; ruff clean; pytest 439 passed / 157 skipped / 4 failed (the same 4 as the builder).
 - Panel identical to the builder's (crossings@8 0.9997 / 0; end_change@8 0.818 / 9; own1_a 6 ids 0.881; own1_b 6 ids 0.857).
