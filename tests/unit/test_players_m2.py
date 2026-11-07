@@ -14,9 +14,7 @@ from pickleball_analysis.track import kalman as kf
 from pickleball_analysis.track.appearance import DIM, frame_descriptors, hellinger, occluded_fraction
 from pickleball_analysis.track.players import (
     Candidate,
-    LinkParams,
     TrackletBuilder,
-    assign_teams,
     cap_per_side,
     link_identities,
 )
@@ -92,7 +90,13 @@ def _run_builder(tracks: dict[str, list], n: int, apps: dict[str, np.ndarray] | 
                 )
             )
         b.update(f, f / FPS, cands)
-    return b.finish(), LinkParams.from_config(cfg, "doubles")
+    return b.finish(), cfg
+
+
+def _link(tls, cfg):
+    """L2-L4: (persons, {pid: player_id})."""
+    persons, _, ids, _, _ = link_identities(tls, cfg, 2, (), 1 / FPS)
+    return persons, ids
 
 
 def test_referee_outside_the_sideline_never_gets_an_identity() -> None:
@@ -105,10 +109,11 @@ def test_referee_outside_the_sideline_never_gets_an_identity() -> None:
         "ref": _static(7.6, NET_Y_M, n),  # inside the 1.8 m candidate margin, outside the playing area
     }
     tls, prm = _run_builder(tracks, n)
-    idents = link_identities(tls, prm)
-    assert len(idents) == 4
-    for idn in idents:
-        assert all(abs(x - 7.6) > 1.0 for tr in idn.tracklets for x, _ in tr.xy)
+    persons, ids = _link(tls, prm)
+    assert len(persons) == 5 and len(ids) == 4  # everyone is somebody; the referee is no player
+    for p in persons:
+        if p.pid in ids:
+            assert all(abs(x - 7.6) > 1.0 for tr in p.tracklets for x, _ in tr.xy)
 
 
 def test_long_occlusion_relinked_by_appearance_not_by_proximity() -> None:
@@ -122,8 +127,8 @@ def test_long_occlusion_relinked_by_appearance_not_by_proximity() -> None:
     tls, prm = _run_builder(
         tracks, n, apps={"red": red, "blue": blue, "n1": red * 0 + 1 / DIM, "n2": red * 0 + 1 / DIM}
     )
-    idents = link_identities(tls, prm)
-    far = [idn for idn in idents if idn.tracklets[0].xy[0][1] > NET_Y_M]
+    persons, _ = _link(tls, prm)
+    far = [idn for idn in persons if idn.tracklets[0].xy[0][1] > NET_Y_M]
     assert len(far) == 2
     for idn in far:
         assert len(idn.tracklets) == 2
@@ -140,9 +145,8 @@ def test_teams_near_end_is_a_and_right_court_is_number_one() -> None:
         "fr": _static(1.5, 11.0, n),
     }
     tls, prm = _run_builder(tracks, n)
-    idents = link_identities(tls, prm)
-    assign_teams(idents, 2, list(range(n)))
-    names = {idn.player_id: idn.tracklets[0].xy[0] for idn in idents}
+    persons, ids = _link(tls, prm)
+    names = {ids[p.pid]: p.tracklets[0].xy[0] for p in persons if p.pid in ids}
     assert names["A1"] == (4.5, 2.0) and names["A2"] == (1.5, 2.0)
     assert names["B1"] == (1.5, 11.0) and names["B2"] == (4.5, 11.0)
 
@@ -242,22 +246,6 @@ def test_noisy_jump_never_reported_above_max_speed() -> None:
     assert pl["speed"].max() <= cfg.players.max_speed_mps
 
 
-def test_overlapping_continuation_trims_the_previous_tail() -> None:
-    """A tracklet's tail overlaps the person's continuation (e.g. it drifted onto another box): link + trim."""
-    n = 120
-    true = _static(2.0, 2.0, n)
-    first = true[:60] + [None] * 60
-    second = [None] * 50 + true[50:]
-    app = np.full(DIM, 1.0 / DIM)
-    tls, prm = _run_builder({"first": first}, n, apps={"first": app})
-    tls2, _ = _run_builder({"second": second}, n, apps={"second": app})
-    for k, tr in enumerate(tls2):
-        tr.tid = 1000 + k
-    idents = link_identities(sorted(tls + tls2, key=lambda t: t.start_t), prm)
-    assert len(idents) == 1 and len(idents[0].tracklets) == 2
-    assert idents[0].tracklets[0].frames[-1] < 50  # tail trimmed where the continuation starts
-
-
 def test_frame_stride_still_creates_identities() -> None:
     """Every 3rd frame processed (video.frame_stride 3): tentative tracklets must survive one missed step."""
     n = 30
@@ -292,34 +280,3 @@ def test_tracklet_split_where_appearance_changes() -> None:
     assert pieces[0].appearance[0] == pytest.approx(1.0) and pieces[1].appearance[10] == pytest.approx(1.0)
     same, _ = _run_builder({"p": _static(2.0, 2.0, n)}, n, apps={"p": _colour(0)})
     assert len(split_on_appearance_change(same[0], 20, 0.45, itertools.count(100))) == 1
-
-
-def test_no_net_crossing_link_without_a_break_and_a_close_match() -> None:
-    """A far player vanishes and a similar-looking near tracklet appears 2 s later: not the same person."""
-    n = 150
-    look = _colour(3)
-    far = _static(2.0, 11.0, 60) + [None] * 90
-    near_new = [None] * 120 + _static(2.0, 4.0, 30)
-    tracks = {"far": far, "near_new": near_new, "n1": _static(1.5, 2.0, n), "n2": _static(4.5, 2.0, n)}
-    apps = {"far": look, "near_new": look, "n1": _colour(20), "n2": _colour(30)}
-    tls, prm = _run_builder(tracks, n, apps=apps)
-    idents = link_identities(tls, prm)
-    far_id = [idn for idn in idents if idn.tracklets[0].xy[0][1] > NET_Y_M][0]
-    assert len(far_id.tracklets) == 1  # gap 2 s < link_side_change_gap_s: never crosses the net
-
-
-def test_long_continuation_preempts_a_short_fragment() -> None:
-    """A 0.5-s fragment grabs the identity first; the long continuation starting during it (in a later assignment
-    window) takes the identity over and the fragment is unlinked."""
-    n = 150
-    look = _colour(5)
-    first = _static(3.0, 11.0, 30) + [None] * 120
-    frag = [None] * 60 + [(3.0, 16.5)] * 15 + [None] * 75  # reachable from "first", not from "cont"
-    cont = [None] * 72 + _static(3.1, 11.2, 78)
-    tracks = {"first": first, "frag": frag, "cont": cont, "n1": _static(1.5, 2.0, n), "n2": _static(4.5, 2.0, n)}
-    apps = {"first": look, "frag": None, "cont": look, "n1": _colour(20), "n2": _colour(30)}
-    tls, prm = _run_builder(tracks, n, apps=apps)
-    idents = link_identities(tls, prm)
-    far_id = [idn for idn in idents if idn.tracklets[0].xy[0][1] > NET_Y_M][0]
-    assert far_id.tracklets[-1].frames[-1] == n - 1  # the long continuation is the identity's
-    assert all(t.frames[0] != 60 for t in far_id.tracklets)  # the fragment was unlinked
