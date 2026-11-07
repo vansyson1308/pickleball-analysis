@@ -8,9 +8,9 @@ Hard constraints (an edge exists only if all hold):
 - C3 appearance: rejected only above `l2_app_reject_q` of this session's same-person distance distribution;
 - C4 blind gap: without appearance on both sides, g <= `l2_blind_gap_s` (admitted beyond only with matching evidence
   on both sides of the solved path).
-Cost = one gap-aware likelihood: a CV Kalman state fitted on a's last `l2_state_s` and one fitted backwards on b's
-first `l2_state_s` are predicted to the middle of the gap (process noise from `l2_max_accel_mps2`); cost = half the
-Mahalanobis distance of their positions there + log(1 + g / `l2_long_gap_s`) + the appearance log-likelihood ratio
+Cost = one gap-aware likelihood: robust CV states (`track.motion`, S2) fitted on a's last `l2_state_s` and
+backwards on b's first `l2_state_s`; cost = the log-LR of the two-regime motion mixture (continue: the 4-D states
+compared at mid-gap; new move: a redrawn velocity) against "a new person" (`_meet`) + log(1 + g / `l2_long_gap_s`) + the appearance log-LR
 (different / same person, calibrated on this session without labels) + the net prior. The objective sum(c - K) is
 minimised exactly by a min-weight full bipartite matching (LAPJVsp). Windows by the successor's start time (W =
 `l2_window_s`, step W/2, absolute time), links into the first half frozen (I4). A C3 conflict along a solved path
@@ -31,6 +31,16 @@ from ..config import Config
 from ..geometry import COURT_WIDTH_M, NET_Y_M
 from . import kalman as kf
 from .appearance import hellinger
+from .motion import (
+    FLIP,
+    MotionConfig,
+    MotionModel,
+    estimate_motion,
+    fit_mixture_pairs,
+    fit_temperature,
+    predict_back,
+    robust_fit,
+)
 from .tracklets import Tracklet
 
 
@@ -55,8 +65,9 @@ class L2Params:
     app_reject_q: float
     app_fallback: float
     speed_sigma: float
-    q_s: float = 2.0
     area: float = 70.0
+    mcfg: MotionConfig | None = None  # S2: how the session motion model is estimated
+    motion: MotionModel | None = None  # S2: the session's two-regime motion model (`estimate_motion`)
 
     @classmethod
     def from_config(cls, cfg: Config) -> L2Params:
@@ -81,13 +92,10 @@ class L2Params:
             app_reject_q=float(pc.l2_app_reject_q),
             app_fallback=float(pc.l2_app_max),
             speed_sigma=float(pc.init_speed_sigma_mps),
-            q_s=float(pc.l2_q_fallback),
             area=float(pc.l2_side_area_m2),
+            mcfg=MotionConfig.from_config(pc),
+            motion=MotionConfig.from_config(pc).fallback(),
         )
-
-    @property
-    def q(self) -> float:
-        return self.q_s  # white-acceleration spectral density (m^2/s^3), estimated per session (`estimate_q`)
 
 
 @dataclass
@@ -100,8 +108,8 @@ class Node:
     p1: np.ndarray
     s0: float
     s1: float
-    end: tuple[np.ndarray, np.ndarray]  # CV state + covariance at t1 (forward fit over the last state_s)
-    start: tuple[np.ndarray, np.ndarray]  # CV state + covariance at t0 (backward fit over the first state_s)
+    end: tuple[np.ndarray, np.ndarray]  # OU state + covariance at t1 (robust forward fit over the last state_s)
+    start: tuple[np.ndarray, np.ndarray]  # OU state + covariance at t0 (robust backward fit, forward-time velocity)
     head: np.ndarray | None
     head_n: int
 
@@ -135,17 +143,11 @@ def _fit(tr: Tracklet, prm: L2Params, at_end: bool) -> tuple[np.ndarray, np.ndar
         idx = np.flatnonzero(t >= t[-1] - prm.state_s)
     else:
         idx = np.flatnonzero(t <= t[0] + prm.state_s)[::-1]
-    k0 = int(idx[0])
-    s, p = kf.initial_state(np.asarray(tr.xy[k0], float), tr.cov[k0], prm.speed_sigma)
-    last = t[k0]
-    for k in idx[1:]:
-        dt = abs(t[k] - last)
-        s, p = kf.predict(s, p, dt, prm.max_accel**2)  # state fit over the tracklet's own samples
-        s, p = kf.update(s, p, np.asarray(tr.xy[k], float), tr.cov[k])
-        last = t[k]
+    xy = np.asarray(tr.xy, float)[idx]
+    cov = np.asarray(tr.cov, float)[idx]
+    s, p = robust_fit(t[idx], xy, cov, prm.motion)  # S2: CV (fit_q) over the last state_s, Student-t IRLS
     if not at_end:
-        s = s.copy()
-        s[2:] = -s[2:]  # backward fit: velocity reversed back to forward time
+        s, p = FLIP @ s, FLIP @ p @ FLIP  # backward fit: velocity back to forward time
     return s, p
 
 
@@ -181,51 +183,66 @@ def walk_distance(a: np.ndarray, b: np.ndarray, sa: float, sb: float, prm: L2Par
 
 
 def _meet(a: Node, b: Node, g: float, prm: L2Params, walk: float | None = None) -> float:
-    """Motion cost = -log [p(b | a) / p_new(b)] (F-M2-45): a's end state predicted forward and b's start state
-    predicted backward to mid-gap, Delta ~ N(0, S) with S's eigenvalues capped at A / (2 pi) (a link is never more
-    likely than "anywhere on that side", p_new = 1 / A). `walk` (round a post): |Delta| = walk distance - predicted
-    travel along it."""
-    sa, pa = kf.predict(a.end[0], a.end[1], g / 2, prm.q)
-    sb_rev = b.start[0].copy()
-    sb_rev[2:] = -sb_rev[2:]
-    sb, pb = kf.predict(sb_rev, b.start[1], g / 2, prm.q)
-    s = pa[:2, :2] + pb[:2, :2] + np.eye(2) * prm.noise**2
-    w, v = np.linalg.eigh(s)
-    w = np.minimum(w, prm.area / (2 * np.pi))
-    s = (v * w) @ v.T
+    """Motion cost = -log [p(b | a) / p_new(b)] (S2, F-M2-51), p(b | a) the two-regime mixture of `track.motion`:
+    - "continue" (1 - pi(g)): a's end state predicted forward and b's start state backward to mid-gap (CV, q =
+      `cont_q`), Delta = their difference, S = the sum of their covariances (no extra gate noise). Position:
+      Delta_p ~ N(0, S_pp) with S_pp's eigenvalues capped at A / (2 pi), against p_new = 1 / A. Velocity (straight
+      paths only): Delta_v | Delta_p ~ N(S_vp S_pp^-1 Delta_p, S_vv - S_vp S_pp^-1 S_pv) against "a new person"
+      N(v_b; 0, sv^2 I + P_b,vv), the conditional covariance capped at that H0 covariance.
+    - "new move" (pi(g)): b's start position = a's end position + v g with v ~ N(0, move_sv^2 I) (capped likewise);
+      its velocity is a new person's, so that factor of the LR is 1.
+    `walk` (round a post): |Delta_p| = walk distance - predicted travel along it (continue), = walk distance (new
+    move); no velocity factor. The log-LR is scaled by the session temperature of the gap class."""
+    m = prm.motion
+    log_c, log_n = _meet_parts(a, b, g, prm, walk, m.cont_q, m.move_sv)
+    pi = m.pi(g)
+    lr = np.logaddexp(np.log1p(-pi) + log_c if pi < 1.0 else -np.inf, np.log(pi) + log_n if pi > 0.0 else -np.inf)
+    return -m.temp(g) * float(lr)
+
+
+def _meet_parts(a: Node, b: Node, g: float, prm: L2Params, walk, cont_q: float, move_sv: float) -> tuple[float, float]:
+    """(continue, new move) log-LRs against a new person (`_meet`)."""
+    m = prm.motion
+    cap = prm.area / (2 * np.pi)
+    sa, pa = kf.predict(a.end[0], a.end[1], g / 2, cont_q)
+    sb, pb = predict_back(b.start[0], b.start[1], g / 2, cont_q)
+    s4 = pa + pb
+    spp, v = _capped(s4[:2, :2], cap)
     if walk is None:
         d = sa[:2] - sb[:2]
     else:
         travel = 0.5 * (np.hypot(*a.end[0][2:]) + np.hypot(*b.start[0][2:])) * g
         d = v[:, -1] * max(walk - travel, 0.0)  # along the loosest axis
-    nll = 0.5 * float(d @ np.linalg.solve(s, d)) + 0.5 * float(np.log(np.linalg.det(2 * np.pi * s)))
-    return nll - float(np.log(prm.area))
+    log_c = -_nll(d, spp) + float(np.log(prm.area))
+    if walk is None:
+        log_c -= _velocity_cost(sa - sb, s4, sb[2:], pb[2:, 2:], m.sv)
+    sn, vn = _capped(a.end[1][:2, :2] + b.start[1][:2, :2] + (move_sv * g) ** 2 * np.eye(2), cap)
+    dn = b.p0 - a.p1 if walk is None else vn[:, -1] * walk
+    log_n = -_nll(dn, sn) + float(np.log(prm.area))
+    return log_c, log_n
 
 
-def estimate_q(tracklets: list[Tracklet], prm: L2Params, until_t: float) -> float:
-    """Process noise of this session: the q (grid x sqrt 2) whose mean normalised innovation squared over confirmed
-    tracklets >= 2 s that start before `until_t` (I4) is closest to 2 (2-D). Fallback `l2_q_fallback`."""
-    trs = [tr for tr in tracklets if tr.duration >= 2.0 and tr.start_t < until_t][:20]
-    if len(trs) < 2:
-        return prm.q_s
-    best, best_err = prm.q_s, np.inf
-    grid = 0.25 * np.sqrt(2.0) ** np.arange(13)
-    for q in grid:
-        nis, n = 0.0, 0
-        for tr in trs:
-            s, p = kf.initial_state(np.asarray(tr.xy[0], float), tr.cov[0], prm.speed_sigma)
-            for k in range(1, min(len(tr), 150)):
-                s, p = kf.predict(s, p, tr.times[k] - tr.times[k - 1], float(q))
-                z = np.asarray(tr.xy[k], float)
-                if k > 5:
-                    nis += kf.mahalanobis2(s, p, z, tr.cov[k])
-                    n += 1
-                s, p = kf.update(s, p, z, tr.cov[k])
-        err = abs(np.log(max(nis / max(n, 1), 1e-9) / 2.0))
-        if err < best_err:
-            best, best_err = float(q), err
-    # at the grid edge the NIS cannot reach 2 at any q: the foot covariances, not q, are off -> fallback
-    return prm.q_s if best in (float(grid[0]), float(grid[-1])) else best
+def _capped(s: np.ndarray, cap: float) -> tuple[np.ndarray, np.ndarray]:
+    """s with its eigenvalues capped at `cap`, and its eigenvectors (columns, ascending)."""
+    w, v = np.linalg.eigh(s)
+    return (v * np.minimum(w, cap)) @ v.T, v
+
+
+def _nll(d: np.ndarray, s: np.ndarray) -> float:
+    return 0.5 * float(d @ np.linalg.solve(s, d)) + 0.5 * float(np.log(np.linalg.det(2 * np.pi * s)))
+
+
+def _velocity_cost(delta: np.ndarray, s4: np.ndarray, vb: np.ndarray, pbvv: np.ndarray, sv: float) -> float:
+    """-log [N(Delta_v; conditional) / N(v_b; 0, sv^2 I + P_b,vv)] with the conditional covariance capped at H0's."""
+    k = s4[2:, :2] @ np.linalg.inv(s4[:2, :2])
+    mu = k @ delta[:2]
+    sc = s4[2:, 2:] - k @ s4[:2, 2:]
+    h0 = sv * sv * np.eye(2) + pbvv
+    lo = np.linalg.cholesky(h0)
+    li = np.linalg.inv(lo)
+    w, v = np.linalg.eigh(li @ sc @ li.T)
+    sc = lo @ ((v * np.clip(w, 1e-9, 1.0)) @ v.T) @ lo.T
+    return _nll(delta[2:] - mu, sc) - _nll(vb, h0)
 
 
 class SideContext:
@@ -297,11 +314,8 @@ def edge_cost(
     if have_app and h is not None and h > reject:
         return None
     blind = not have_app and g > prm.blind_gap
-    sig = float(np.hypot(a.s1, b.s0))
-    tol = prm.noise + prm.sigma_k * sig
-    dist, crosses = walk_distance(a.p1, b.p0, a.s1, b.s0, prm)
-    v = min(max(float(np.hypot(*a.end[0][2:])), float(np.hypot(*b.start[0][2:]))), prm.max_speed)
-    if dist > min(v * g + 0.5 * prm.max_accel * g * g, prm.max_speed * g) + tol:
+    ok, dist, crosses = reach_ok(a, b, g, prm)
+    if not ok:
         return None
     cost = _meet(a, b, g, prm, dist if crosses else None)
     cost += float(np.log1p(g / prm.long_gap))
@@ -310,6 +324,77 @@ def edge_cost(
     if crosses:  # side-of-net prior from the dead ball between the sightings (F-M2-46)
         cost += -float(np.log(ctx.p_cross(a, b, prm) if ctx is not None else prm.cross_p))
     return cost, (g >= prm.long_gap and not have_app and not blind), blind
+
+
+def reach_ok(a: Node, b: Node, g: float, prm: L2Params) -> tuple[bool, float, bool]:
+    """C2 reach (module docstring): (ok, walk distance, crosses the net)."""
+    tol = prm.noise + prm.sigma_k * float(np.hypot(a.s1, b.s0))
+    dist, crosses = walk_distance(a.p1, b.p0, a.s1, b.s0, prm)
+    v = min(max(float(np.hypot(*a.end[0][2:])), float(np.hypot(*b.start[0][2:]))), prm.max_speed)
+    return dist <= min(v * g + 0.5 * prm.max_accel * g * g, prm.max_speed * g) + tol, dist, crosses
+
+
+def gap_pairs(nodes: list[Node], prm: L2Params, model: AppModel | None, until_t: float):
+    """Label-free cross-gap pairs of the first window (S2 fit), chosen without the motion term: (a, b) is
+    unambiguous when b is the first tracklet to start within C2 reach of a on the same side of the net after a ends,
+    a is the only tracklet whose first such successor is b, and the appearance LR is >= the configured minimum where
+    both sides have descriptors. Negatives: tracklets seen together with a at its end (someone else) that also reach
+    b. Returns [(a, b, g, [negatives])]."""
+    mc = prm.mcfg
+    first: dict[int, Node] = {}  # a.i -> its first reachable successor
+    for a in nodes:
+        for b in sorted((n for n in nodes if a.t1 < n.t0 <= a.t1 + prm.max_gap), key=lambda n: (n.t0, n.i)):
+            ok, _, crosses = reach_ok(a, b, b.t0 - a.t1, prm)
+            if ok and not crosses:
+                first[a.i] = b
+                break
+    claim: dict[int, list[Node]] = {}
+    by_i = {n.i: n for n in nodes}
+    for ai, b in first.items():
+        claim.setdefault(b.i, []).append(by_i[ai])
+    out = []
+    for bi, al in claim.items():
+        b = by_i[bi]
+        if len(al) != 1 or b.t0 >= until_t:
+            continue
+        a = al[0]
+        if model is not None and a.head_n >= prm.app_min_n and b.head_n >= prm.app_min_n:
+            ta = _own_app(a)
+            if ta[0] is None or float(np.exp(-model.cost(hellinger(ta[0], b.head)))) < mc.app_lr_min:
+                continue
+        neg = []
+        for o in nodes:
+            if o is a or not (o.t0 <= a.t1 - 0.5 and o.t1 >= a.t1):  # seen together with a: someone else
+                continue
+            go = b.t0 - o.t1
+            if 0.0 < go <= prm.max_gap and reach_ok(o, b, go, prm)[0]:
+                neg.append(o)
+        out.append((a, b, b.t0 - a.t1, neg))
+    return out
+
+
+def fit_gap_motion(nodes: list[Node], prm: L2Params, model: AppModel | None, until_t: float) -> MotionModel:
+    """S2: the gap mixture (cont_q, move_sv, move_t) by ML on the first window's unambiguous cross-gap pairs, then one
+    temperature per gap class on the pairwise log-LR difference against the negatives. Fallbacks when too few."""
+    m, mc = prm.motion, prm.mcfg
+    pairs = gap_pairs(nodes, prm, model, until_t)
+    if len(pairs) < mc.min_pairs:
+        return m
+    gq = [0.25 * 2.0**k for k in range(0, 9)]
+    gs = [m.sv * 2.0**k for k in np.arange(-1.0, 2.01, 0.25)]
+    g = np.array([p[2] for p in pairs])
+    lc = {q: np.array([_meet_parts(a, b, gg, prm, None, q, gs[0])[0] for a, b, gg, _ in pairs]) for q in gq}
+    ln = {sv: np.array([_meet_parts(a, b, gg, prm, None, gq[0], sv)[1] for a, b, gg, _ in pairs]) for sv in gs}
+    q, sv, mt = fit_mixture_pairs(lc, ln, g, 0.25 * 2.0 ** np.arange(0, 10.01, 0.25))
+    m = replace(m, cont_q=float(q), move_sv=float(sv), move_t=float(mt), temps=(1.0, 1.0, 1.0))
+    p2 = replace(prm, motion=m)
+    d: dict[int, list[float]] = {0: [], 1: [], 2: []}
+    for a, b, gg, neg in pairs:
+        ct = _meet(a, b, gg, p2)
+        for o in neg:
+            d[m.gap_class(gg)].append(_meet(o, b, b.t0 - o.t1, p2) - ct)
+    temps = tuple(fit_temperature(d[c]) if len(d[c]) >= mc.min_pairs else 1.0 for c in range(3))
+    return replace(m, temps=temps)
 
 
 def calibrate_appearance(tracklets: list[Tracklet], prm: L2Params) -> AppModel | None:
@@ -386,11 +471,14 @@ def associate(tracklets: list[Tracklet], prm: L2Params, loose: list[Tracklet] = 
     order = sorted(range(len(tracklets)), key=lambda k: (tracklets[k].start_t, *tracklets[k].xy[0], tracklets[k].tid))
     if tracklets:
         t_first = min(tr.start_t for tr in tracklets)
-        prm = replace(prm, q_s=estimate_q(tracklets, prm, t_first + prm.window))
+        if prm.mcfg is not None:  # S2: the session's two-regime motion model (I4: first window)
+            prm = replace(prm, motion=estimate_motion(tracklets, prm.mcfg, t_first + prm.window))
     nodes = [make_node(i, tracklets[k], prm) for i, k in enumerate(order)]
     if not nodes:
         return []
     model = calibrate_appearance([n.tr for n in nodes], prm)
+    if prm.mcfg is not None:  # S2: gap mixture + temperatures from the first window's unambiguous cross-gap pairs
+        prm = replace(prm, motion=fit_gap_motion(nodes, prm, model, t_first + prm.window))
     ctx = SideContext([n.tr for n in nodes], prm)
     t0s = np.array([n.t0 for n in nodes])
     t1s = np.array([n.t1 for n in nodes])

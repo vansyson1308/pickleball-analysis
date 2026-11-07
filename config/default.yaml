@@ -140,7 +140,20 @@ players:
   appearance_weight: 8.0        # tracklet cost: + weight * Hellinger distance (chi2 units)
   # L2 persons: global min-cost path cover (hard constraints C1-C4)
   l2_max_accel_mps2: 5.0        # C2 reach: min(v g + a g^2 / 2, max_speed g) + noise
-  l2_q_fallback: 2.0            # process noise (m^2/s^3) when the session gives too few tracklets to estimate it
+  l2_q_fallback: 8.0            # fallback gap process noise (m^2/s^3) of "continue" (round 12: with move_t 8 s and
+                                # population sv this ordered >= 7752fa6 in every P2 class)
+  # S2 (track/motion.py): two-regime gap motion (continue / new move), estimated per session (first window)
+  l2_sigma_v_fallback_mps: 1.2  # population velocity sigma per axis (velocity of "a new person") ...
+  l2_vel_lags_s: [0.4, 2.0]     # ... fitted to the velocity autocovariance over these lags
+  l2_vel_diff_s: 0.3            # velocities as position differences over this span
+  l2_move_sigma_v_fallback_mps: 1.2  # new-move velocity sigma per axis (fallback = the sv fallback: population speed)
+  l2_move_t_fallback_s: 8.0     # pi(g) = 1 - exp(-g / move_t): new move within a gap (fallback, round 12 as above)
+  l2_motion_max_tracklets: 20   # longest first-window tracklets used for sv
+  l2_motion_min_samples: 100    # velocity samples needed to estimate sv
+  l2_motion_min_pairs: 8        # unambiguous first-window cross-gap pairs needed to fit the gap mixture / a temperature
+  l2_motion_pair_app_lr: 20.0   # an unambiguous pair's appearance LR where both sides have descriptors
+  l2_robust_nu: 4.0             # Student-t dof of the robust state fit (IRLS on the innovations)
+  l2_robust_iters: 2            # IRLS passes
   l2_side_area_m2: 70.0         # play area per side (p_new = 1 / A; a link is never more likely than anywhere)
   l2_state_s: 1.0               # end / start CV state of a tracklet fitted over its last / first this long
   l2_head_descriptors: 40       # a successor is judged by its first this many descriptors (causal: I4)
