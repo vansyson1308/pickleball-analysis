@@ -153,7 +153,10 @@ players:
   l2_app_max: 0.35              # C3 fallback when the session has too few pairs to calibrate appearance
   l2_app_min_n: 10              # ... judged when both sides have at least this many descriptors
   l2_link_reward: 4.0           # a link is made when its cost is below this (and the global optimum takes it)
-  l2_net_cost: 1.0              # + this for a link across the net that is neither beside the court nor after a break
+  l2_cross_p: 0.005             # P(a person changes side between two sightings) outside an end change: about one
+                                # side change per 200 dead balls of a doubles session (cost -log = 5.3)
+  l2_cross_p_end_change: 0.5    # ... in an end-change dead ball (>= 2 confirmed tracklets cross the net in it, or
+                                # the person's side is emptied during it)
   l2_window_s: 60.0             # solver window (step W/2, aligned to absolute time); I4 horizon; also L3
   # L3 roles: per person and 1 s bin, graded play score + Viterbi + side cap
   l3_back_edge_m: 1.2           # "just behind" a baseline: up to this far, judged with the bin's noise (SPEC §5.4)

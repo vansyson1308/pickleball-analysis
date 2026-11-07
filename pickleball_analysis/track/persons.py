@@ -45,7 +45,8 @@ class L2Params:
     long_gap: float
     app_min_n: int
     reward: float
-    net_cost: float
+    cross_p: float
+    cross_p_end: float
     window: float
     state_s: float
     head_n: int
@@ -70,7 +71,8 @@ class L2Params:
             long_gap=float(pc.l2_long_gap_s),
             app_min_n=int(pc.l2_app_min_n),
             reward=float(pc.l2_link_reward),
-            net_cost=float(pc.l2_net_cost),
+            cross_p=float(pc.l2_cross_p),
+            cross_p_end=float(pc.l2_cross_p_end_change),
             window=float(pc.l2_window_s),
             state_s=float(pc.l2_state_s),
             head_n=int(pc.l2_head_descriptors),
@@ -226,8 +228,62 @@ def estimate_q(tracklets: list[Tracklet], prm: L2Params, until_t: float) -> floa
     return prm.q_s if best in (float(grid[0]), float(grid[-1])) else best
 
 
+class SideContext:
+    """Dead-ball context for the side-of-net prior (F-M2-46): where confirmed tracklets cross the net, and when each
+    side of the net is occupied by somebody."""
+
+    def __init__(self, tracklets: list[Tracklet], prm: L2Params) -> None:
+        self.cross: list[tuple[float, float]] = []
+        occ: dict[int, list[tuple[float, float]]] = {0: [], 1: []}
+        for tr in tracklets:
+            y = np.asarray(tr.xy, float)[:, 1]
+            t = np.asarray(tr.times)
+            sig = np.array([tr.sigma(k) for k in range(len(tr))])
+            sure = np.abs(y - NET_Y_M) > prm.noise + prm.sigma_k * sig
+            side = (y >= NET_Y_M).astype(int)
+            if sure.any() and len(set(side[sure].tolist())) == 2:
+                self.cross.append((tr.start_t, tr.end_t))
+            k = 0
+            while k < len(t):
+                j = k
+                while j + 1 < len(t) and side[j + 1] == side[k]:
+                    j += 1
+                occ[int(side[k])].append((t[k], t[j]))
+                k = j + 1
+        self.occ = {sd: _merge(iv) for sd, iv in occ.items()}
+
+    def p_cross(self, a: Node, b: Node, prm: L2Params) -> float:
+        """P(a person changes side between a's end and b's start): end-change dead ball (>= 2 confirmed tracklets
+        cross the net inside it, or a's side is emptied during it) -> `l2_cross_p_end_change`, else `l2_cross_p`."""
+        t1, t0 = a.t1, b.t0
+        n = sum(1 for s0, s1 in self.cross if s1 >= t1 and s0 <= t0)
+        if n >= 2:
+            return prm.cross_p_end
+        side = int(a.p1[1] >= NET_Y_M)
+        covered = t1
+        for s0, s1 in self.occ[side]:
+            if s1 < covered:
+                continue
+            if s0 > covered + 0.5:
+                break
+            covered = max(covered, s1)
+            if covered >= t0:
+                break
+        return prm.cross_p_end if covered < t0 else prm.cross_p
+
+
+def _merge(iv: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    out: list[tuple[float, float]] = []
+    for s0, s1 in sorted(iv):
+        if out and s0 <= out[-1][1] + 0.5:
+            out[-1] = (out[-1][0], max(out[-1][1], s1))
+        else:
+            out.append((s0, s1))
+    return out
+
+
 def edge_cost(
-    a: Node, b: Node, app: tuple[np.ndarray | None, int], prm: L2Params, model: AppModel | None
+    a: Node, b: Node, app: tuple[np.ndarray | None, int], prm: L2Params, model: AppModel | None, ctx=None
 ) -> tuple[float, bool, bool] | None:
     """(cost, unverified, blind) of b continuing a, or None when a hard constraint fails. `app` = a's chain
     appearance."""
@@ -251,9 +307,8 @@ def edge_cost(
     cost += float(np.log1p(g / prm.long_gap))
     if have_app and h is not None and model is not None:
         cost += model.cost(h)
-    beside = min(abs(a.p1[0] - COURT_WIDTH_M / 2), abs(b.p0[0] - COURT_WIDTH_M / 2)) > COURT_WIDTH_M / 2
-    if crosses and not beside and g < prm.long_gap:
-        cost += prm.net_cost
+    if crosses:  # side-of-net prior from the dead ball between the sightings (F-M2-46)
+        cost += -float(np.log(ctx.p_cross(a, b, prm) if ctx is not None else prm.cross_p))
     return cost, (g >= prm.long_gap and not have_app and not blind), blind
 
 
@@ -336,6 +391,7 @@ def associate(tracklets: list[Tracklet], prm: L2Params, loose: list[Tracklet] = 
     if not nodes:
         return []
     model = calibrate_appearance([n.tr for n in nodes], prm)
+    ctx = SideContext([n.tr for n in nodes], prm)
     t0s = np.array([n.t0 for n in nodes])
     t1s = np.array([n.t1 for n in nodes])
     p1s = np.array([n.p1 for n in nodes])
@@ -365,7 +421,7 @@ def associate(tracklets: list[Tracklet], prm: L2Params, loose: list[Tracklet] = 
             for a in cand[ok]:
                 a = int(a)
                 app = chain_app[a] if a in root else _own_app(nodes[a])
-                res = edge_cost(nodes[a], nb, app, prm, model)
+                res = edge_cost(nodes[a], nb, app, prm, model, ctx)
                 if res is not None and res[0] < prm.reward:
                     opts.append((res[0], a, res[1], res[2]))
             for c, a, unv, blind in sorted(opts)[: prm.max_edges]:
