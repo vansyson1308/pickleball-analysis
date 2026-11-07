@@ -6,7 +6,7 @@ Current milestone: **M2 — Players (doubles)**
 |---|---|---|
 | M0 Foundation | done (merged 2026-11-07) | **PASS** AC-0.1–0.7 |
 | M1 Calibration | done (merged 2026-11-07) | **PASS** AC-1.1–1.5 (AC-1.4 interim on own1); F-M1-1/2 fixed |
-| M2 Players | **redesign** of identity tracking ordered (docs/prompts/M2_identity.md); open F-M2-29..33 + substitution | AC-2.2 PASS, AC-2.3 PASS, AC-2.4 PASS (coverage 95.1 %; identity 197/197 in round 3); **AC-2.1 FAIL** (robustness round 6) |
+| M2 Players | **redesign Phase B returned** (m2-redesign @ 9cbc20c): open F-M2-35..44 + G1–G3, process rule P1 | AC-2.2 PASS, AC-2.3 PASS, AC-2.4 PASS (coverage 95.1 %; identity 197/197 in round 3); **AC-2.1 FAIL** (robustness round 6) |
 | M3 Ball / 3-D / events | todo | — |
 | M4 Rallies / shots / rules / score | ScoreEngine merged early (82/82 test_score) | — |
 | M5 Metrics | todo | — |
@@ -17,7 +17,142 @@ Current milestone: **M2 — Players (doubles)**
 D-OWN interim footage received 2026-11-07 (see `qc/fixtures/own/MANIFEST.md`): own1 = 6 m 20 s fixed phone camera 1.48 m high. Court model fails on it → manual point calibration added to M1 (AC-1.4 interim, AC-1.5). Proper footage (camera ≥ 2.5 m, 1080p) to follow later; [OWN] results on own1 are interim.
 
 ## Open QC findings (builder: fix these first)
-**2026-11-07 — Phase A design review (m2-redesign @ ffd942a): APPROVED with the changes R1–R9 below. Go to Phase B.** The design (four layers, global path cover with hard physical constraints, per-person role score + Viterbi + side cap, invariants, generator) answers the root causes.
+**2026-11-07 — Phase B review (m2-redesign @ 9cbc20c): RETURN. Fix F-M2-35..40 and G1–G3 at the layer named, with the method given; follow the process rule P1 first.**
+What is right and stays:
+- the L1–L4 split, the global path cover, hard C1/C2, per-person emission + Viterbi, ids by playing time, `tracking.invariants`;
+- the roster is deleted, there are 25 keys, the identity step takes 8.8 s at 108k frames;
+- QC acceptance passes, and 41 of QC's 47 held-out cases pass, including the families of F-M2-29..33 and the 1 s same-shirt handover that failed in round 6.
+
+Why it is not done:
+- the sweep is 502/560;
+- 8 px and own1 are worse than round 5;
+- 6 QC held-out cases that passed on 4dbe77d now fail. QC moved them, plus the low-camera cases, into 9 new acceptance tests (Round 7 section of `test_m2_robustness.py`). **All 9 pass on round-6 code 4dbe77d, so they are achievable;** 7 fail on 9cbc20c.
+
+QC attributed the failing scenes layer by layer, asking for each one:
+- Is each L2 person pure?
+- Given pure persons, are the L3 roles right?
+- Are the L4 ids consistent with the roles?
+- Is the measured position right?
+
+None of the failures is the "rule tuned to one geometry" kind. Each has one cause at one layer:
+
+- **P1 (process — do this before any fix): first-wrong-layer attribution in the sweep.** For every failing scene, `sweep` must print the first layer that is wrong:
+  - **M** measurement: a person's foot points are off his true path by more than 3σ for > 10 % of a bin;
+  - **L1** a tracklet follows two people;
+  - **L2** a person holds two people's tracklets, or one person is split although a feasible link existed;
+  - **L3** a pure person gets the wrong role;
+  - **L4** the roles are right but the ids are wrong.
+
+  Fix only at that layer. Never compensate downstream: no L3 rule for an M error, no L2 rule for an L1 error. Report the per-family table of first-wrong-layer counts with every hand-back. Four mechanisms in Phase B were added to make numbers pass without this attribution:
+  - the ambiguity hold and resume;
+  - path-level re-solve by dropping the last link;
+  - the velocity-continuity term;
+  - the per-frame output cap.
+
+  F-M2-36, -37 and -39 below replace them. Delete each one when its replacement lands.
+- **F-M2-35 (blocker, layer M; drink_break, drill_behind; repro `test_low_camera_coach_behind_the_near_baseline_with_feet_below_the_frame_is_not_a_player[1.0]`: the coach's pseudo-feet in the court make him player-like and push the real A2 to **A3**).** A box cut by the image bottom gets a foot point that is 0.3–2.5 m too far into the court.
+  - In `candidates.py`, `cut_box_ray` (~131) and `ray_point` (~159), the estimate is `clip(cut_offset_m, d_min, d_max)`. That is a fixed 0.4 m below the frame, or the near end of the head-consistent range, i.e. a person 2.05 m tall (`cut_person_height_m` [1.35, 2.05]).
+  - `refine_cut_depths` only helps people who also show their feet on ≥ 15 frames, and a coach behind the baseline never does.
+  - Measured on the sweep's own scenes:
+    - high camera (bottom row at Y −0.81): a coach pacing at Y −1.51 is measured at −1.21, which makes him a drill player: drill_behind 1001, drink_break 1018;
+    - low camera (bottom row at Y 1.25): a coach at −1.88 is measured at +0.17, inside the court: drink_break 1013 (he gets A1, nR becomes A3), drill_behind 1013;
+    - the near drill pair 0.4–0.7 m behind the baseline is measured 1.2–1.6 m into the court (drill_behind 1028/1013: "covered 0 %").
+  - L2 was pure in all of these cases. **How to fix:**
+    - The point estimate is the maximum-likelihood position on the ray under a height prior (adult players: mean 1.75 m, σ 0.08 m; new keys in m and σ). The along-ray covariance comes from that prior (not a fixed 0.6 m), fused with a box-width prior (population shoulder-width mean and σ) when the person has no visible-feet frames. The per-person width constant replaces the population prior only once it is learned.
+    - L3 must use these covariances. A cut sample with σ 1 m is weak evidence; it is not a point at the frame bottom.
+    - Unit test for the standard, high and low cameras: a person standing at Y −3…+1, cut at the bottom → bias ≤ 0.15 m, p90 error ≤ 0.4 m.
+    - Generator family `cut_behind`: a coach 1.5–2.5 m behind and drill players 0.3–0.9 m behind the near baseline, on all three cameras.
+- **F-M2-36 (blocker, layers L1/L2; end_change, crossings@8, dup_overlap@8; repro `test_end_change_keeps_every_identity_whatever_the_noise_seed[*]`, 3 cases, all with distinct shirts; a duplicate box 0.2 m off fR also splits him into B2 + B3).** Fragments of 1–30 frames that L1 produces at an ambiguity are mandatory L2 chain nodes, with a constant reward for every link. A chain that ends on such a fragment continues from the fragment's mixed, noisy endpoint, so the true continuation fails C2 or costs more than K.
+  - Example, END −1.3/−1.75 seed 11: nL's person ends with tracklets 9 and 10, which are 1–21 frames of mixed nL/nR samples. His game-2 tracklet (2.3 s later) is never linked and becomes A3, so nL has 2 ids and 0 % in game 2.
+  - The hold makes it worse (reviewer `l1_probe`, reproduced: two people standing 0.6 m apart at σ 0.15 m → both covered 66 % of frames; 0.5 m → 29 %; 0.3 m at σ 0.10 → 15 %; the hold re-triggers after every restart): while two people are within 0.7 m, nothing new starts for up to 1 s. That throws away exactly the frames that show there are two people (substitution 1007: visible together 1.7 s at 0.42 m, still merged).
+  - At 8 px the same mechanism chains junk boxes into a real person (builder's own crossings@8 analysis).
+  - **How to fix:**
+    - (a) L1 confirms a tracklet only after `l1_confirm_s` (seconds, config). Unconfirmed fragments and ambiguity-time boxes are kept as *loose detections*, not L2 nodes.
+    - (b) L2 links confirmed tracklets only. Edges may bridge over any number of loose detections.
+    - (c) The edge cost is one gap-aware likelihood: run the CV Kalman forward from a's filtered end state (over its last ≥ 1 s, with its covariance) and backward from b's start state, using process noise from `l2_max_accel_mps2`. The cost is the Mahalanobis distance where the two meet, plus log1p(gap) and the appearance term. This replaces the miss/walk/velocity terms and their constants.
+    - (d) After L2, each loose detection goes to the person whose smoothed trajectory explains it within noise, if exactly one does; otherwise to no one, and it outputs no row.
+    - Then delete the hold/resume and the velocity term.
+    - Families: end changes in the same lane / lanes 1–2.5 m with no shirts; partners passing 0.4–0.7 m apart; 8 px with stray boxes.
+- **F-M2-37 (blocker, layer L2; part of substitution).** The path-level C3 check removes the link where the conflict shows (`_path_conflicts` → `(a, b)` at b), not the wrong one. A conflict between evidence X (earlier) and Y (at b) means one of the links on the chain between X and Y is wrong, often the walk-on link several nodes back. **How to fix:**
+  - For each conflict, re-solve the window once for each link on that X…Y chain with that link forbidden, and keep the cheapest feasible solution. This is exact for one conflict, and the chains are short. Alternatively, solve the window as an ILP with a no-good cut over the chain.
+  - Test: S grey and nR shirted, S walking on 0–2 s before nR has gone, through descriptor-less frames where their boxes overlap.
+- **F-M2-38 (blocker, layer L2/appearance; own1 6 ids, coverage 0.919 / 0.858 vs 0.942 / 0.972 in round 5; reproduced by QC from the saved detections).**
+  - Within one game with no other group in view, A2 is split into A3 at 101–143 s: A2 ends at frame 2964 at (5.49, −0.21), with its box at the bottom-right image corner; A3 starts at 3036 at (6.14, 1.17) and ends at 4288 at (3.94, 4.32); A2 resumes at 4300 at (4.18, 4.79). Both short links were refused, and A2 was instead linked over 44 s.
+  - The same happens for B1 → B3 (frames 5369–5992), for A1 → A3 and for B1 → B3 in part b.
+  - Cause: `person_descriptor` is computed on boxes cut by the image border (the shirt/shorts layout of a half-body), and C3 is a hard Hellinger threshold. `l2_app_max` was raised to 0.5 by hand because the same person differed by up to 0.45 on own1.
+  - **How to fix:**
+    - No descriptor from a box cut by any image border (as for overlapping boxes).
+    - Calibrate appearance per session without labels: the same-person distribution from descriptor pairs within long confirmed tracklets ≥ 10 s apart, and the different-person distribution from pairs of tracklets visible at the same time.
+    - C3 rejects only above a high quantile of the same-person distribution (e.g. 99.9 %). Elsewhere appearance is a log-likelihood-ratio cost.
+    - Remove the 0.5 hand-tuning. Target on own1: 4 ids in 0–330 s and coverage ≥ round 5.
+- **F-M2-39 (blocker, layers L3/L4; repro `test_person_pacing_just_behind_the_baseline_without_rallies_is_not_a_player[*]` and the coach test above; drink_break 1013).** The side cap is not part of the L3 solution:
+  - each person's Viterbi runs alone;
+  - `assign_ids` picks the main four by *uncapped* player bins;
+  - `_team_cap` and the per-frame output cap then trim rows.
+
+  So someone who is player-like all session but loses the slot can outrank the real player. LATE noball: "other" (0.6 m behind, no rallies) gets A2 and the arriving nR gets A3. DRINK: the coach gets A2 and nL comes back as A4. This also breaks rule 4 of the brief ("nothing may cut rows after the solver"). **How to fix:**
+  - Solve roles per side jointly: one Viterbi per side over the joint state "which ≤ 2 of the persons present on that side are players" (≤ 16 states with 5 present).
+  - Score = Σ emissions − switch costs, with the R6 rank as a tiny tie-break cost, and side per bin, so walking round a post is handled.
+  - L4 counts the capped roles. Delete `_team_cap` and `cap_per_side` on output rows.
+  - Independent reviewer, reproduced by QC:
+    - (i) `cap_per_side` decides the side from the smoothed y against the net line with no noise. end_change seed 5: 45 rows (1.5 s) of A2 are deleted while he is 2.8 m past the net, because A1's y is 6.739, 3 cm over the line.
+    - (ii) warmup_coach seed 5: A3 has 16 L3 player bins, 0 after `_team_cap` and 0 rows, but still holds an id.
+    - (iii) the rank key's stint end is clipped to the window, so with three people playing on for 180 s the person who loses the slot changes at window boundaries: bins 0–29, 30–119, 120–179. The rows switch on and off in 30 s blocks.
+  - The joint per-side solve removes all three. The side per bin must be noise-aware, using the same test as `walk_distance`.
+  - I3 must be counted on the L3 solution. Counted after an output cap it is 0 by construction.
+- **F-M2-40 (blocker, layer L3, against SPEC §5.4).** Two defects in the emission:
+  - (a) It credits behind/beside play during dead balls: (1 + r)/2 gives +0.19 for an active person 0.3–1.1 m behind with no rally. SPEC says just behind/beside counts *during rallies*. Use e = max(p_in, w·a·r) − θ; the switching cost carries players through dead balls. With no rallies at all, only in-court presence makes a player (held-out LATE noball).
+  - (b) R8 is not implemented: w uses sharp logistic edges (0.05 m) on the bin median and ignores σ. Use w = Φ((edge − d)/σ_med), the same way as p_in.
+  - SPEC gap: SPEC names 0.3–0.9 m (player) and 1.5 m (coach). QC fixes the boundary at **1.2 m behind** and **0.15 m beside** (SPEC amended). QC's held-out DRINK coach at 1.3 m is a boundary case and is not counted against you.
+- **F-M2-41 (blocker, layer L3; regression from round 6; repro `test_player_waiting_still_on_the_baseline_from_the_start_is_tracked_from_the_start[1.0]` (A1 7 % of the first 10 s) and `qc/probes/m2/probe_lowcam.py`).** Players who are on court from t = 0 but do not move at first get no rows until they do.
+  - Low camera, A1 standing still at the baseline for the first 12 s: rows 1440/1800, starting at frame 360, at bottom_y −0.3, 1.0 and 2.0 (round 6: 1800/1800). A2 waiting outside the sideline for 8 s: 1448/1800.
+  - Cause: `viterbi(e, state0=0, …)` makes the first stint at the session start pay a switch cost (3.5). A server standing on the baseline has p_in ≈ 0.5, i.e. +0.2 per bin, and only pays that back after ~18 s.
+  - **How to fix:** a neutral start (no switch cost into the first state of the session or of a person's first bin). Include "server still on the baseline from t = 0" in the generator.
+- **F-M2-42 (blocker, layer L1/L2; reviewer, reproduced by QC; R2 not as specified).** `_same_person_overlap` (`persons.py` ~147-162) accepts an overlap ≤ 1.0 s when every pair is within noise + kσ and the mean offset ≤ 0.5 tol. There is no consistent-offset test, and the merge lives in L2 although the brief puts it in L1 only.
+  - A coach standing still with a player 0.20 / 0.25 / 0.30 m beside him for 0.9 s (σ 0.08 m) → **one person**; at 0.35 m → two.
+  - With σ 0.08 m over 27 frames, the standard error of a mean offset is 0.015 m, so 0.2 m is ≥ 10 SE: clearly two people. The generator's exclusion "player < 0.35 m from a coach" is your own threshold, not a physical limit.
+  - **How to fix:** one same-person test, in L1: the mean offset must be within 2 SE of zero, not only within the noise band. Drop the L2 overlap path. Generator: player 0.2–0.5 m beside a static or pacing coach for 0.3–3 s, at 2 px and 8 px.
+- **F-M2-43 (blocker, layer M/L2 order; reviewer).** `refine_cut_depths` runs after `associate` (`players.py` ~69-70). It moves foot points in place, using a median over the person's whole session.
+  - Early positions therefore depend on frames arbitrarily far later, so I4 has no horizon.
+  - C2/I1 were checked on the old positions.
+  - L2+L3 mutate their input, so they are not pure.
+  - **How to fix:** do the cut-box depth (F-M2-35) in L1, causally: the width constant is learned from that tracklet/person up to that time, else the population prior. Nothing changes positions after L2.
+- **F-M2-44 (major, tests; reviewer, reproduced by reading the tests).** The I1–I5 tests cannot fail for the defects above:
+  - **I4** (`test_m2_invariants.py` ~45-49) cuts at n − 20 s and compares t < cut − 60 s. In all four scenes the event is either entirely in both runs or outside the compared rows (substitution compares < 52 s, walk-off at 52.2 s; end_change < 44 s, change at 61–63 s; warmup_coach < 10 s, coach leaves at 35 s; drink_break: the whole break is in both runs).
+  - **I5** strays last ≤ 1 s, are always ≥ 1.5 m from everyone, and are added after the descriptor-overlap nulling (`scenegen.py` ~684 vs ~687), so they never touch a player's descriptor. The shuffle check is trivial because L1 sorts candidates.
+  - **I1** allowance is a fixed 0.5 m: per frame 8/30 + 0.5 = 0.77 m (23 m/s), so a swap between two people 0.7 m apart passes.
+  - **How to fix:**
+    - I4: sweep the cut through every event (event start ± 0, 5, 30, 59 s) and compare t < T − 60 s.
+    - I5: render strays before the overlap nulling, and also inside the court, beside players, and lasting 2–5 s. Fill `max_candidates` with strays.
+    - I1: allowance k·√(σ_a² + σ_b²) from the rows' own covariances.
+  - Also:
+    - move the code constants to config: `POST_OFFSET_M`, `HEAD_DESCRIPTORS`, `VEL_S`, `MAX_EDGES`, `MAX_RESOLVE`, `SUSPEND_S`, `NOISE_MIN_TRACK_S`, the 2 × `gate_noise` factor, and the literals 0.5 m/s, 0.5 and 1.25;
+    - after the last re-solve, report any C3 still violated in `tracking.warnings`;
+    - `plan_segments` must not silently drop observations.
+- **G1–G3 generator errors (fix in `scenegen.py`; each makes the sweep count undecidable scenes as failures, or count right answers as wrong):**
+  - **G1:** in `fam_substitution`, S gets no descriptor while the four players have shirts, and in "none" mode the four sometimes get shirts. All 11 failing substitution seeds have S without a descriptor, and 8 of them are visible together with nR for ≤ 0.6 s (1005: 0.1 s; 1017/1029/1033: 0 s), which is physically undecidable. The shirt mode applies to everyone.
+  - **G2:** decide decidability per scene from the scene itself, not per family:
+    - visible-together time;
+    - minimum separation;
+    - shirts;
+    - blind-gap length;
+    - distance to the decision boundaries.
+
+    List undecidable scenes separately with the reason. QC judges them; they never silently drop out.
+  - **G3:** ranges must stay ≥ 2σ from a decision boundary:
+    - drill depth + amplitude ≤ 0.9 m (now up to 1.2 m) and coach ≥ 1.5 m (now from 1.2 m);
+    - the coach's in-court demo plus walk-in ≤ 0.7 × `l3_min_stint_s` or ≥ 1.5 × it (now 5–10 s + walk ≈ the 10 s boundary; fetch_break 7/40);
+    - new families: `cut_behind` (F-M2-35) and sessions with no rallies.
+
+**Acceptance for the next hand-back:**
+- full pytest + ruff, and all acceptance cases;
+- sweep ≥ 40 per family including the new families, 100 % of decidable scenes, plus the first-wrong-layer table;
+- 8 px back to round 5: crossings@8 IDF1 ≥ 0.99 with 0 switches, end_change_match@8 ≤ 4 switches;
+- lowcam: p90 not worse and rows back to round 6 (A1 1800/1800 when still at the baseline);
+- own1 from saved detections: 4 ids and coverage ≥ 0.942 / 0.972;
+- all Round 7 acceptance tests pass; QC adds new held-out cases.
+
+(History) **2026-11-07 — Phase A design review (m2-redesign @ ffd942a): APPROVED with the changes R1–R9 below. Go to Phase B.** The design (four layers, global path cover with hard physical constraints, per-person role score + Viterbi + side cap, invariants, generator) answers the root causes.
 - **R1 Base branch.** Do not port piecewise from `m2-wip-r6` (not QC-reviewed). Merge `origin/m2` (4dbe77d, the QC-reviewed state of candidates / cut-box feet / appearance / Kalman / smoothing / bridging / team convention) into `m2-redesign`, then delete `roster.py`, the stage-1 net rule and the appearance-gap sample dropping (L1 has no semantic rules), and their config keys and unit tests. From `m2-wip-r6` take only what the design names (kinematic reach, net-noise test), as code you re-review.
 - **R2 Short same-person overlap (C1).** A person's own tracklets often overlap by a few frames (a box split, a re-start before the old track expired). "Overlap ⇒ two people" would split him into two persons → a new id. Allow an overlap ≤ `l1_dup_min_s` only when every overlapping sample pair agrees within noise (no consistent offset) — merged in L1 or linked in L2 — and never otherwise (F-M2-29: two people seen apart at once). Add a generator family for it.
 - **R3 Coast limit in processed frames.** `l1_max_coast_s` must be at least 2 processed-frame intervals at any `frame_stride` (as `tracklet_tentative_lost_frames` is now).
@@ -45,6 +180,26 @@ D-OWN interim footage received 2026-11-07 (see `qc/fixtures/own/MANIFEST.md`): o
 - Closed in round 2: F-M2-1 (3-D camera path), F-M2-2 (original geometry), F-M2-3, F-M2-4, F-M2-5, F-M2-6, F-M2-7. F-M2-8 info.
 
 ## QC log
+- 2026-11-07 QC — **Phase B review of m2-redesign @ 9cbc20c: RETURN.**
+  - No QC-owned files touched. ruff clean; full pytest 413 passed / 157 skipped (container, 14 min).
+  - Measured:
+    - sim 2 px: crossings IDF1 0.989, 0 switches; end_change_match 0.997, 0; singles 0.992, 0;
+    - **8 px:** crossings 0.872, 2 switches (B3 extra); end_change_match 0.798, 9 switches (round 5: 0.9995 / 0.891);
+    - lowcam p90 unchanged (A2 0.73 m at 2.0), but A1 still at the baseline gets 1440/1800 rows (round 6: 1800);
+    - p5 corner unchanged;
+    - probe_scaling 108k: identity 8.8 s, analyze 88.4 s, RSS 954 MB;
+    - **own1** (saved detections re-analysed by QC): all 4 present 0.919 / 0.858 (round 5: 0.942 / 0.972), 6 ids; A3/B3 are main players split mid-game (A2 → A3 at 101–143 s, 1.5 m / 2.4 s from his last row).
+  - QC held-out: 41/47 pass; 6 that passed on 4dbe77d fail:
+    - END −1.3/−1.75 s11 and −0.75/−1.0 bench s13;
+    - SAMELANE −1.75 s42;
+    - LATE walker 0.6 m behind, no rallies, s17;
+    - DUP fR 0.2 m s5 (split into B3);
+    - DRINK coach at 1.3 m (boundary, not counted).
+  - The 1 s same-shirt handover that failed in round 6 now passes.
+  - Layer attribution of the builder's failing sweep seeds and QC's held-out cases → F-M2-35..41.
+  - An independent reviewer audited the code against the brief; QC reproduced its cap, rank, duplicate and hold probes → F-M2-39 (i–iii), -42, -43, -44.
+  - 9 new acceptance tests (Round 7): all pass on 4dbe77d, 7 fail on 9cbc20c.
+  - SPEC §5.4: behind/beside boundary 1.2 m / 0.15 m, judged with noise; outside rallies only in-court counts; on a line = in the court.
 - 2026-11-07 QC: baseline review of upstream. Court model good (YOLO26m-pose 14 kps, val mAP50-95(P) 0.975). Object model YOLO26n recall 0.59 (2 of 4 players detected on test frame). Both checkpoints statically verified: pickle globals only torch/ultralytics/collections/builtins.set; `torch.load(weights_only=True)` with allowlist succeeds.
 
 - 2026-11-07 QC verdict **M0 PASS** (m0 @ 1531c01 + main @ f0c691c). L: `pytest -q` 203 passed / 183 skipped (later milestones gated by qc/CURRENT_MILESTONE), test_m0 35/35 incl. 24 crafted malicious checkpoints rejected without execution; ruff clean. W (GTX 1650, py3.10): pytest 203 passed; `pba analyze data/test.mp4 --start 0 --end 60` **44.81 processed fps** (AC-0.7 ≥ 10), precision fp32 for all models via GTX-16 blocklist (F-M0-1), persons in 99.7 % of frames, ball 27.5 %, 5992 player rows, max player speed 7.72 m/s, `pba qc` all 7 checks PASS (F-M0-2 checks present). AC-0.6 player bound holds by construction — accuracy judged in M2. Watch item for M3: ball boxes in only 27.5 % of frames at native 640.
