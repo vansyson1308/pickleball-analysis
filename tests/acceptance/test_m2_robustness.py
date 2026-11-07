@@ -272,3 +272,223 @@ def test_player_who_starts_outside_the_lines_gets_an_identity_once_he_plays(bott
     need = set(range(330, n))
     cov = len(frames & need) / len(need)
     assert cov >= 0.9, f"player who started outside the lines covered {cov:.0%} after entering"
+
+
+# ---------------------------------------------------------------- round 3: end change through a wide lane / the bench
+_SHIRTS = {  # BGR (shirt, shorts): white/black, black/black, red/black, blue/white
+    "nL": ((235, 235, 235), (25, 25, 25)),
+    "nR": ((25, 25, 25), (25, 25, 25)),
+    "fL": ((40, 40, 210), (25, 25, 25)),
+    "fR": ((200, 90, 30), (235, 235, 235)),
+}
+
+
+def _descriptors(rng, n_var=6):
+    """A few appearance descriptors per player, made with the product's own descriptor on a rendered person
+    (solid shirt / shorts + pixel noise) — what the video pipeline would hand the tracker."""
+    app = require("pickleball_analysis.track.appearance", "person_descriptor")
+    types = require("pickleball_analysis.types", "Box")
+    out = {}
+    for k, (shirt, shorts) in _SHIRTS.items():
+        vs = []
+        for _ in range(n_var):
+            img = np.full((500, 200, 3), (90, 120, 60), np.float64)  # green court behind
+            img[90:240, 50:150] = shirt
+            img[240:330, 50:150] = shorts
+            img = np.clip(img + rng.normal(0, 8, img.shape), 0, 255).astype(np.uint8)
+            vs.append(app.person_descriptor(img, types.Box(0, 0, 200, 500, 0.9)))
+        out[k] = vs
+    return out
+
+
+def _overlap(b, others):
+    a = max((b.x2 - b.x1) * (b.y2 - b.y1), 1.0)
+    m = 0.0
+    for o in others:
+        w = min(b.x2, o.x2) - max(b.x1, o.x1)
+        h = min(b.y2, o.y2) - max(b.y1, o.y1)
+        if w > 0 and h > 0:
+            m = max(m, w * h / a)
+    return m
+
+
+def _end_change_paths(lane_a, lane_b, bench, g=1800, gap=540):
+    """Game 1 (g frames) in the halves, an 18 s end change round the LEFT post (team A on lane_a, team B on
+    lane_b; with `bench`, team B first stands 6 s at (bench, NET_Y + 1)), game 2 (g frames) at the other ends."""
+    t = np.arange(g) / FPS
+    p1 = _player_paths(t)
+    end = {"nL": p1["fL"], "nR": p1["fR"], "fL": p1["nL"], "fR": p1["nR"]}  # game-2 path of each person
+    out = {}
+    for k in p1:
+        lane = lane_a if k.startswith("n") else lane_b
+        a = p1[k][-1]
+        b = end[k][0]
+        legs = [a, (lane, a[1])]
+        if bench is not None and k.startswith("f"):
+            legs += [(bench, NET_Y + 1.0), (bench, NET_Y + 1.0)]
+        legs += [(lane, b[1]), b]
+        # walking speeds <= 1.6 m/s; with the bench: 3 s to the lane, 3 s to the bench, 4 s there, 4 + 4 s back
+        durs = [90, 90, 120, 120, 120] if (bench is not None and k.startswith("f")) else [120, 240, 120]
+        walk = np.vstack(
+            [
+                np.linspace(p, q, d, endpoint=False)
+                for (p, q), d in zip(zip(legs[:-1], legs[1:], strict=True), durs, strict=True)
+            ]
+        )
+        hold = np.repeat(np.asarray(b, float)[None], gap - len(walk), axis=0)
+        out[k] = np.vstack([p1[k], walk, hold, end[k]])
+    return out
+
+
+def _end_change_run(paths, seed=7):
+    pa = require("pickleball_analysis", "analyze_detections")
+    types = require("pickleball_analysis.types", "FrameDetections", "Box")
+    cam = make_camera(height=2.5, back=6.0, lateral=0.0, hfov=70, image_size=(W, H))
+    rng = np.random.default_rng(seed)
+    desc = _descriptors(rng)
+    n = len(next(iter(paths.values())))
+    stream = []
+    for f in range(n):
+        boxes, keys = [], []
+        for k, p in paths.items():
+            b = _box(cam, p[f, 0], p[f, 1], rng, types.Box)
+            if b is not None:
+                boxes.append(b)
+                keys.append(k)
+        app = []
+        for i, (b, k) in enumerate(zip(boxes, keys, strict=True)):
+            app.append(None if _overlap(b, boxes[:i] + boxes[i + 1 :]) > 0.25 else desc[k][rng.integers(len(desc[k]))])
+        kps = court_kps_px(cam, rng=rng) if f % 30 == 0 else None
+        stream.append(types.FrameDetections(f, f / FPS, kps, boxes, [], [], appearance=app))
+    return pa.analyze_detections(stream, FPS, (W, H)).players
+
+
+@pytest.mark.parametrize(
+    "lane_a,lane_b,bench",
+    [(-0.75, -1.75, None), (-1.75, -1.35, None), (-1.0, -2.6, None), (-0.75, -1.35, -3.0)],
+    ids=["lanes-0.75/-1.75", "lanes-1.75/-1.35", "lanes-1.0/-2.6", "teamB-via-bench-3m"],
+)
+def test_end_change_through_a_wide_lane_or_the_bench_keeps_every_identity(lane_a, lane_b, bench):
+    """Players change ends walking round the left post; some walk wider than the candidate area or stop at the
+    bench 3 m off the sideline. Appearance descriptors are available (distinct shirts). In game 2 every player
+    must be followed by the SAME id he had in game 1 for >= 90 % of the game-2 frames."""
+    g, gap = 1800, 540
+    paths = _end_change_paths(lane_a, lane_b, bench, g, gap)
+    df = _end_change_run(paths)
+    n = 2 * g + gap
+    ids = _identity_owner(df, paths, n)
+    g1 = {}
+    for pid, v in ids.items():
+        fr = np.array(sorted(v["frames"]))
+        if (fr < g).sum() > 0.5 * g and v["share"] >= 0.9:
+            g1[v["owner"]] = pid
+    assert sorted(g1) == sorted(paths), f"game 1 not tracked cleanly: {g1}"
+    pl = df.dropna(subset=["x", "y"])
+    for k, pid in g1.items():
+        rows = pl[(pl["player_id"] == pid) & (pl["frame"] >= g + gap)]
+        fr = rows["frame"].to_numpy(dtype=int)
+        d = np.linalg.norm(rows[["x", "y"]].to_numpy(dtype=float) - paths[k][fr], axis=1)
+        cov = int((d < 0.5).sum()) / g
+        assert cov >= 0.9, f"{k} ({pid} in game 1) followed by {pid} in {cov:.0%} of game 2"
+
+
+# ---------------------------------------------------------------- round 3: non-players that must never hold a slot
+def _ball_boxes(cam, t, Box, rally=(8.0, 4.0)):
+    """A ball crossing the court once a second each way during `rally[0]` s, then `rally[1]` s dead (so the
+    product detects rallies, as on real footage)."""
+    per = rally[0] + rally[1]
+    if (t % per) >= rally[0]:
+        return []
+    ph = (t % 2.0) / 2.0
+    y = 2.0 + 9.4 * (ph * 2 if ph < 0.5 else 2 - ph * 2)
+    z = 0.3 + 2.0 * np.sin(np.pi * ((ph * 2) % 1.0))
+    c = cam.project(np.array([[3.0, y, z]]))[0]
+    return [Box(c[0] - 5, c[1] - 5, c[0] + 5, c[1] + 5, 0.8)]
+
+
+def _people_run(paths, balls: bool, seed=3):
+    """paths: name -> (n, 2), NaN rows = not in view. Standard 2.5 m camera, court kps every 30 frames."""
+    pa = require("pickleball_analysis", "analyze_detections")
+    types = require("pickleball_analysis.types", "FrameDetections", "Box")
+    cam = make_camera(height=2.5, back=6.0, lateral=0.0, hfov=70, image_size=(W, H))
+    rng = np.random.default_rng(seed)
+    n = len(next(iter(paths.values())))
+    stream = []
+    for f in range(n):
+        ps = []
+        for p in paths.values():
+            if np.isfinite(p[f]).all():
+                b = _box(cam, p[f, 0], p[f, 1], rng, types.Box)
+                if b is not None:
+                    ps.append(b)
+        bl = _ball_boxes(cam, f / FPS, types.Box) if balls else []
+        kps = court_kps_px(cam, rng=rng) if f % 30 == 0 else None
+        stream.append(types.FrameDetections(f, f / FPS, kps, ps, bl, []))
+    return pa.analyze_detections(stream, FPS, (W, H)).players
+
+
+def _cover(df, path, frames, tol=0.5):
+    """Share of `frames` with an output row within tol of `path`, and {player_id: frames} of those rows."""
+    pl = df.dropna(subset=["x", "y"])
+    by = {f: g for f, g in pl.groupby("frame")}
+    hit, ids = 0, {}
+    for f in frames:
+        g = by.get(f)
+        if g is None or not np.isfinite(path[f]).all():
+            continue
+        d = np.linalg.norm(g[["x", "y"]].to_numpy(dtype=float) - path[f], axis=1)
+        if d.min() < tol:
+            hit += 1
+            pid = g["player_id"].to_numpy()[int(np.argmin(d))]
+            ids[pid] = ids.get(pid, 0) + 1
+    return hit / len(frames), ids
+
+
+@pytest.mark.parametrize("balls", [False, True], ids=["no-ball", "with-rallies"])
+@pytest.mark.parametrize("spot", [(6.6, 3.0), (1.0, -1.5)], ids=["sideline-0.5m", "behind-baseline-1.5m"])
+def test_static_person_next_to_the_court_never_takes_a_late_players_slot(spot, balls):
+    """Session starts with 3 players (far pair + near nL, drilling); someone stands still next to the court for all
+    3 minutes (coach at the sideline / ball-picker or next-game player behind the baseline); the 4th player walks
+    on at 60 s and plays 2 minutes. Rallies are detected in the with-rallies variant (a ball is in play)."""
+    n = 5400
+    p = _player_paths(np.arange(n) / FPS)
+    nr = p["nR"].copy()
+    nr[:1800] = np.nan
+    nr[1800:1860] = np.linspace((5.0, -2.0), p["nR"][1860], 60)
+    p["nR"] = nr
+    still = np.tile([spot], (n, 1)) + np.random.default_rng(0).normal(0, 0.02, (n, 2))
+    df = _people_run({**p, "still": still}, balls)
+    c_still, ids_still = _cover(df, still, range(n))
+    assert c_still <= 0.02, f"static non-player at {spot} holds {ids_still}"
+    c, ids = _cover(df, nr, range(1890, n))
+    assert c >= 0.9, f"late 4th player covered {c:.0%} ({ids})"
+
+
+def test_warm_up_coach_who_leaves_does_not_keep_the_slot_or_pass_his_id_on():
+    """Session start: a coach drills with nL in the right court; partner nR walks on at 10 s while the coach is
+    still there; the coach walks off past the left sideline at 20-26 s; the game runs to 120 s. nR must be tracked
+    from 14 s, and no id may follow the coach for a while and then nR (each id >= 95 % one person)."""
+    n = 3600
+    t = np.arange(n) / FPS
+    p = _player_paths(t)
+    nr = p["nR"].copy()
+    nr[:300] = np.nan
+    nr[300:360] = np.linspace((7.5, 3.0), p["nR"][360], 60)
+    p["nR"] = nr
+    coach = np.full((n, 2), np.nan)
+    coach[:600] = np.c_[4.5 + 0.8 * np.sin(2 * np.pi * t[:600] / 4.5), 2.5 + 0.6 * np.sin(2 * np.pi * t[:600] / 5.0)]
+    coach[600:780] = np.linspace(coach[599], (-4.0, 4.0), 180)
+    people = {**p, "coach": coach}
+    df = _people_run(people, balls=False)
+    c, ids = _cover(df, nr, range(420, n))
+    assert c >= 0.9, f"nR covered {c:.0%} from 14 s ({ids})"
+    pl = df.dropna(subset=["x", "y"])
+    for pid, g in pl.groupby("player_id"):
+        fr = g["frame"].to_numpy(dtype=int)
+        xy = g[["x", "y"]].to_numpy(dtype=float)
+        d = np.stack([np.where(np.isfinite(v[fr]).all(axis=1), np.linalg.norm(xy - v[fr], axis=1), np.inf)
+                      for v in people.values()])  # fmt: skip
+        who = np.array(list(people))[np.argmin(d, axis=0)]
+        top = max(set(who), key=lambda k: int((who == k).sum()))
+        share = float(np.mean(who == top))
+        assert share >= 0.95, f"{pid} follows {top} only {share:.0%}: { {k: int((who == k).sum()) for k in set(who)} }"
