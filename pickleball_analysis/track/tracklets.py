@@ -257,18 +257,21 @@ class TrackletBuilder:
         return held, resume
 
     def _ambiguous(self, pairs: list[tuple[int, int]], cost: np.ndarray) -> set[int]:
-        """Rows of confirmed tracklets whose assignment could be swapped with another confirmed one for less than
-        `l1_ambiguity_chi2` (cost includes the appearance term, so distinct shirts are not ambiguous)."""
+        """Rows of confirmed tracklets within 2 x `gate_noise_m` of each other whose assignment could be swapped for
+        less than `l1_ambiguity_chi2` (cost includes the appearance term, so distinct shirts are not ambiguous)."""
         conf = [(i, j) for i, j in pairs if len(self.active[i]) >= self.confirm_hits]
         out: set[int] = set()
         for (i, j), (k, m) in itertools.combinations(conf, 2):
+            if np.hypot(*(self.active[i].s[:2] - self.active[k].s[:2])) > 2 * self.gate_noise:
+                continue  # only people who are actually close (crossing / passing), not noise alone
             swap = cost[i, m] + cost[k, j]
             if swap < BIG and swap - cost[i, j] - cost[k, m] < self.amb_chi2:
                 out.update((i, k))
         return out
 
     def _drop_duplicates(self, t: float, updated: set[int]) -> None:
-        """End a coasting tracklet that sits on an updated one for `merge_frames` frames (two tracks, one person)."""
+        """End a coasting tracklet that sits on an updated one (within `tracklet_merge_dist_m` + k sigma) for
+        `merge_frames` frames: two tracks, one person (at high foot noise they would otherwise alternate on his box)."""
         upd = [tr for tr in self.active if id(tr) in updated]
         keep = []
         for tr in self.active:
@@ -276,8 +279,13 @@ class TrackletBuilder:
                 tr.dup_count = 0
                 keep.append(tr)
                 continue
-            sp, _ = kf.predict(tr.s, tr.p, t - tr.last_t, self.q)
-            near = any(np.hypot(*(sp[:2] - o.s[:2])) < self.merge_dist for o in upd)
+            sp, pp = kf.predict(tr.s, tr.p, t - tr.last_t, self.q)
+            # noise-aware: within merge distance + k sigma (prediction and the other's last measurement)
+            near = any(
+                np.hypot(*(sp[:2] - o.s[:2]))
+                < self.merge_dist + self.gate_k * float(np.sqrt(0.5 * (np.trace(pp[:2, :2]) + np.trace(o.cov[-1]))))
+                for o in upd
+            )
             tr.dup_count = tr.dup_count + 1 if near else 0
             if tr.dup_count >= self.merge_frames:
                 if len(tr) >= self.confirm_hits:

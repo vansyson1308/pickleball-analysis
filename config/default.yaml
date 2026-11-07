@@ -135,7 +135,8 @@ players:
   l2_max_gap_s: 120.0           # C1: longest gap a link may bridge
   l2_blind_gap_s: 30.0          # C4: longest gap a link may bridge without appearance on both sides
   l2_long_gap_s: 5.0            # gap cost scale; links this long without appearance are reported (tracking.warnings)
-  l2_app_max: 0.35              # C3: Hellinger distance above which appearances are different people
+  l2_app_max: 0.5               # C3: Hellinger distance above which appearances are different people (own1: same
+                                # person's 40-descriptor means up to 0.45, different people 0.65-0.8)
   l2_app_min_n: 10              # ... judged when both sides have at least this many descriptors
   l2_link_reward: 4.0           # a link is made when its cost is below this (and the global optimum takes it)
   l2_net_cost: 1.0              # + this for a link across the net that is neither beside the court nor after a break
