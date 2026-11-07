@@ -8,10 +8,12 @@ Jacobian, rescaled if the measured noise is larger, see `players.PlayerTracker`)
 Boxes cut by the bottom image edge have their feet below the frame. With a 3-D camera the feet are searched along
 the ground ray of the box column below the edge: only positions inside the candidate area where a person of
 plausible height (`cut_person_height_m`) would have the head at the visible box top are kept (a bystander between
-the camera and the court has none -> no candidate). The first estimate is the head-consistent position nearest the
-prior `cut_offset_m` below the frame; `refine_cut_depths` later moves it to the depth implied by the box width and the
-person's own width-depth ratio learned from frames where his feet are visible. Without a 3-D camera (homography
-fallback) a cut box gets the prior offset and may only continue a tracklet, never start one.
+the camera and the court has none -> no candidate). The foot point is the maximum-likelihood position on that ray
+under a height prior (`cut_height_mean_m`, `cut_height_sigma_m`, + the head row's pixel noise) fused with a box-width
+prior (`cut_width_mean_m`, `cut_width_sigma_m`); its along-ray variance is that posterior's. The posterior grid is kept
+on the ray so L1 can replace the population width prior by the person's own width-depth constant once learned
+(causally, `ray_estimate`). Without a 3-D camera (homography fallback) a cut box gets the prior offset
+`cut_offset_m` (sigma `cut_sigma_m`) and may only continue a tracklet, never start one.
 """
 
 from __future__ import annotations
@@ -39,6 +41,12 @@ class CutRay:
     z0: float
     dz: float
     side_cut: bool = False
+    grid: np.ndarray | None = None  # head-consistent positions d on the ray
+    loglik_h: np.ndarray | None = None  # log-likelihood of the head row (height prior) at each d
+    width_px: float = float("nan")
+    focal: float = float("nan")
+    d_ml: float = 0.0
+    sd: float = 1.0
 
 
 @dataclass
@@ -151,9 +159,57 @@ def cut_box_ray(mapper, box, g0: np.ndarray, toward: np.ndarray, pc) -> CutRay |
         return None
     sel = ds[ok]
     z = camera_depth(mapper, np.vstack([g0, g0 + toward]))
-    return CutRay(
-        np.asarray(g0, float), np.asarray(toward, float), float(sel.min()), float(sel.max()), z[0], z[1] - z[0]
+    mu, sh = float(pc.cut_height_mean_m), float(pc.cut_height_sigma_m)
+    dv = v_hi[ok] - v_lo[ok]
+    dh_dv = (h_hi - h_lo) / np.where(np.abs(dv) > 1e-9, dv, -1e-9)
+    s_eff = np.sqrt(sh**2 + (dh_dv * float(pc.meas_sigma_px)) ** 2)
+    if box.y1 <= float(pc.cut_border_px):  # head above the image: P(height >= height with the head at row 0)
+        h_top = h_lo + (0.0 - v_lo[ok]) * dh_dv
+        ll = np.log(np.clip(1.0 - _ndtr((h_top - mu) / s_eff), 1e-300, None))
+    else:
+        h_star = h_lo + (box.y1 - v_lo[ok]) * dh_dv
+        ll = -0.5 * ((h_star - mu) / s_eff) ** 2 - np.log(s_eff)
+    ray = CutRay(
+        np.asarray(g0, float),
+        np.asarray(toward, float),
+        float(sel.min()),
+        float(sel.max()),
+        z[0],
+        z[1] - z[0],
+        grid=sel,
+        loglik_h=ll,
+        width_px=float(box.x2 - box.x1),
+        focal=float(getattr(mapper, "focal", np.nan)),
     )
+    ray.d_ml, ray.sd = ray_estimate(ray, pc)
+    return ray
+
+
+def _ndtr(x: np.ndarray) -> np.ndarray:
+    from scipy.special import ndtr
+
+    return ndtr(x)
+
+
+def ray_estimate(ray: CutRay, pc, k_width: float | None = None) -> tuple[float, float]:
+    """(ML position d on the ray, its sigma) from the height likelihood fused with the width likelihood: the person's
+    own width x depth constant `k_width` if known (relative sigma `cut_width_rel_sigma`), else the population box
+    width prior. A box also cut at a side has only a lower bound on its width: no width term."""
+    ll = np.array(ray.loglik_h, float)
+    zd = ray.z0 + ray.grid * ray.dz
+    w = ray.width_px
+    if not ray.side_cut and np.isfinite(w) and w > 0:
+        if k_width is not None:
+            z_w = k_width / w
+            ll = ll - 0.5 * ((zd - z_w) / (float(pc.cut_width_rel_sigma) * z_w)) ** 2
+        elif np.isfinite(ray.focal) and ray.focal > 0:
+            width_m = w * zd / ray.focal
+            ll = ll - 0.5 * ((width_m - float(pc.cut_width_mean_m)) / float(pc.cut_width_sigma_m)) ** 2
+    p = np.exp(ll - ll.max())
+    p /= p.sum()
+    d = float(ray.grid[int(np.argmax(p))])
+    sd = float(np.sqrt(np.sum(p * (ray.grid - np.sum(p * ray.grid)) ** 2)))
+    return d, max(sd, float(pc.cut_search_step_m))
 
 
 def ray_point(ray: CutRay, d: float) -> np.ndarray:
@@ -208,10 +264,12 @@ def foot_observations(boxes, mapper, image_size: tuple[int, int], pc) -> FootObs
                     xy[i] = np.nan  # no plausible standing position: not a player candidate
                     continue
                 rays[i].side_cut = bool(side[i])
-                xy[i] = ray_point(rays[i], float(pc.cut_offset_m))
+                rays[i].d_ml, rays[i].sd = ray_estimate(rays[i], pc)
+                xy[i] = ray_point(rays[i], rays[i].d_ml)
+                cov[i] = cov[i] + rays[i].sd ** 2 * np.outer(d, d)
             else:
                 xy[i] = xy[i] + float(pc.cut_offset_m) * d
-            cov[i] = cov[i] + float(pc.cut_sigma_m) ** 2 * np.outer(d, d)
+                cov[i] = cov[i] + float(pc.cut_sigma_m) ** 2 * np.outer(d, d)
     return FootObs(uv, xy, cov, cut, cov_px, can_start, depth, rays, side)
 
 
@@ -265,47 +323,3 @@ def make_candidates(boxes, mapper, image_size: tuple[int, int], pc, apps=None) -
 def in_play_area(xy: np.ndarray, side_m: float, back_m: float) -> np.ndarray:
     """Where players are: the court + `side_m` beyond the sidelines + `back_m` behind the baselines."""
     return in_court_mask(xy, side_m, back_m)
-
-
-def refine_cut_depths(tracklets, pc) -> int:
-    """Move the cut-box foot points of one person (an identity's tracklets) to the depth implied by the box width.
-
-    Box width ~ focal * body width / camera depth, so width x depth is a per-person constant: learned (median) from
-    the person's frames with visible feet (>= `cut_width_min_samples`). For each cut sample with a ray, depth =
-    constant / width -> the point on the head-consistent part of the ray at that depth; the uncertainty along the ray
-    is `cut_width_rel_sigma` x depth. A box also cut at a side may show only part of the person (its width is then
-    too small and the depth too large): if that depth still lies on the head-consistent part of the ray, little is
-    cut and it is used as above; if it lies beyond (deeper than any head-consistent position), the width is clearly
-    cut: the point stays at `cut_offset_m` along the ray with `cut_side_sigma_m` uncertainty, so neighbouring
-    samples and the motion model place it. Returns the number of refined samples (0 without enough visible frames)."""
-    k = [
-        w * z
-        for tr in tracklets
-        for w, z, cut in zip(tr.widths, tr.depths, tr.cuts, strict=True)
-        if not cut and np.isfinite(w) and np.isfinite(z) and w > 0 and z > 0
-    ]
-    if len(k) < int(pc.cut_width_min_samples):
-        return 0
-    k_med = float(np.median(k))
-    rel = float(pc.cut_width_rel_sigma)
-    floor = float(pc.meas_sigma_min_m) ** 2 * np.eye(2)
-    n = 0
-    for tr in tracklets:
-        for i, (ray, w) in enumerate(zip(tr.rays, tr.widths, strict=True)):
-            if ray is None or not np.isfinite(w) or w <= 0 or abs(ray.dz) < 1e-6:
-                continue
-            z = k_med / w
-            d_z = (z - ray.z0) / ray.dz  # position on the ray at depth z (depth = z0 + d * dz)
-            z_far = max(ray.z0 + ray.d_min * ray.dz, ray.z0 + ray.d_max * ray.dz)  # deepest head-consistent depth
-            if ray.side_cut and z > z_far:  # clearly cut width: depth unknown (only an upper bound)
-                tr.xy[i] = tuple(ray_point(ray, float(pc.cut_offset_m)))
-                px = tr.covpx[i] if tr.covpx[i] is not None else np.zeros((2, 2))
-                tr.cov[i] = px + floor + float(pc.cut_side_sigma_m) ** 2 * np.eye(2)
-                n += 1
-                continue
-            tr.xy[i] = tuple(ray_point(ray, d_z))
-            sd = max(rel * z / abs(ray.dz), float(pc.cut_search_step_m))
-            px = tr.covpx[i] if tr.covpx[i] is not None else np.zeros((2, 2))
-            tr.cov[i] = px + floor + sd**2 * np.outer(ray.toward, ray.toward)
-            n += 1
-    return n

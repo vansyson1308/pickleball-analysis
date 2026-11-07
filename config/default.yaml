@@ -102,6 +102,10 @@ players:
   cut_search_m: 10.0           # how far below the bottom edge (towards the camera) feet are searched
   cut_search_step_m: 0.05
   cut_person_height_m: [1.35, 2.05]   # plausible head height (crouching ... tall)
+  cut_height_mean_m: 1.75       # height prior of a person behind a bottom-cut box (ML foot point on the ray) ...
+  cut_height_sigma_m: 0.08      # ... (adult players)
+  cut_width_mean_m: 0.7         # population box width prior (m at the person's depth) when his own is not learned ...
+  cut_width_sigma_m: 0.10
   cut_head_tol_px: 6.0         # tolerance on the head row (box noise); boxes whose top is within cut_border_px of
                                # the image top have no head row: the head must then be above the image
   cut_width_min_samples: 15    # depth of a cut box from its width: width x depth learned per identity from >= this

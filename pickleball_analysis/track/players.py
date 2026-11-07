@@ -34,7 +34,6 @@ from .candidates import (
     foot_observations,
     ground_covariances,
     in_play_area,
-    refine_cut_depths,
 )
 from .ids import assign_ids
 from .interp import interpolate_gaps
@@ -64,9 +63,7 @@ __all__ = [
 
 def link_identities(tracklets, cfg: Config, per_side: int, rallies=(), step: float = 1 / 30, session_s=None):
     """L2 + L3 + L4: (persons, roles, {pid: player_id}, {pid: player bins}, warnings). Pure."""
-    persons = associate(tracklets, L2Params.from_config(cfg))
-    for p in persons:
-        refine_cut_depths(p.tracklets, cfg.players)
+    persons = associate(tracklets, L2Params.from_config(cfg))  # positions are final here (cut depth: L1, causal)
     if session_s is None:
         ts = [t for tr in tracklets for t in (tr.start_t, tr.end_t)]
         session_s = max(ts) - min(ts) + step if ts else 0.0
