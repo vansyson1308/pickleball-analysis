@@ -6,7 +6,7 @@ Current milestone: **M2 — Players (doubles)**
 |---|---|---|
 | M0 Foundation | done (merged 2026-11-07) | **PASS** AC-0.1–0.7 |
 | M1 Calibration | done (merged 2026-11-07) | **PASS** AC-1.1–1.5 (AC-1.4 interim on own1); F-M1-1/2 fixed |
-| M2 Players | **redesign round 11 returned** (m2-redesign @ d2d6af0): S2 gate = P2 only (coverage gate withdrawn), model = two-regime mixture; S2→S6 without intermediate QC rounds |
+| M2 Players | **redesign round 12 returned** (m2-redesign @ 8a87b95): S2 = fixed-meaning mixture fitted on unambiguous cross-gap pairs + per-class temperature; gate = ordering; S2→S6 in one go to acceptance |
 | M3 Ball / 3-D / events | todo | — |
 | M4 Rallies / shots / rules / score | ScoreEngine merged early (82/82 test_score) | — |
 | M5 Metrics | todo | — |
@@ -17,6 +17,27 @@ Current milestone: **M2 — Players (doubles)**
 D-OWN interim footage received 2026-11-07 (see `qc/fixtures/own/MANIFEST.md`): own1 = 6 m 20 s fixed phone camera 1.48 m high. Court model fails on it → manual point calibration added to M1 (AC-1.4 interim, AC-1.5). Proper footage (camera ≥ 2.5 m, 1080p) to follow later; [OWN] results on own1 are interim.
 
 ## Open QC findings (builder: fix these first)
+**2026-11-08 — Round 12 answer (m2-redesign @ 8a87b95 = 7752fa6 code; S2 attempt m2-s2-wip @ ba3188a): RETURN. Answer: (b) plus (c). After this, do not stop at S2 again.**
+
+- **QC checked:** QC-owned files are unchanged, and m2-redesign's code still equals 7752fa6.
+- **Why the free ML collapses.** Within-tracklet horizons are the wrong sample for gap behaviour.
+  - A gap exists because detection was lost: an occlusion, a crossing, a dead ball, an end change or someone leaving.
+  - Continuous visible motion is mostly slow and standing, so ML turns "new move" into "stand".
+  - The motion model must be fitted on what L2 actually scores: pairs across real gaps.
+- **S2 final form:**
+  - Keep your fixed-meaning mixture: continue, plus a new move at the session's population σv. Its ordering meets or beats 7752fa6 in every class, and long gaps go 0.067 → 1.000.
+  - **(b)** Fit its parameters per session on L2-like pairs: unambiguous cross-gap links from a first pass.
+    - Unambiguous means the only candidate within C2 reach on that side, with appearance LR ≥ 20 where descriptors exist.
+    - No simulator labels.
+    - Fit: the continue process noise, π(g) or move_t, and the move-speed distribution. Then one temperature (scale on the motion log-LR) per gap class, on the same pairs.
+    - Keep them in config only as fallbacks, with their derivation.
+  - A three-regime predictive (continue / stop / new move) is allowed if it improves the fit on those pairs; it is not required.
+  - **(c)** S2's gate is now: ordering ≥ 7752fa6 in every class, measured by QC's P2 probe, plus motion calibration reported. If motion calibration is still > 0.1 after the temperature, record it and go on to S3. The remainder is caught by the total-cost calibration (S5) and by the acceptance list at hand-back, which stay strict.
+- **Process (round 11, restated):**
+  - Work S2 → S6 in one go, and hand back at acceptance.
+  - Stop early only for a question whose answer changes what you build.
+  - A failed intermediate number is logged, not a reason to hand back.
+
 **2026-11-08 — Round 11 answer (m2-redesign @ d2d6af0 = 7752fa6 code; S2 attempt m2-s2-wip @ e12ada0): RETURN. Answer: (b) for the gate and (a) for the model. From now on the only gates are decision-level ones.**
 
 - **QC checked:**
@@ -623,6 +644,8 @@ None of the failures is the "rule tuned to one geometry" kind. Each has one caus
 - Closed in round 2: F-M2-1 (3-D camera path), F-M2-2 (original geometry), F-M2-3, F-M2-4, F-M2-5, F-M2-6, F-M2-7. F-M2-8 info.
 
 ## QC log
+### 2026-11-08 QC — M2 round 12 (m2-redesign @ 8a87b95; m2-s2-wip @ ba3188a): RETURN
+- QC-owned files unchanged. Builder's question answered: (b) fit the motion mixture and a per-gap-class temperature on unambiguous cross-gap pairs of the session (selection bias of within-tracklet horizons explains the ML collapse) + (c) S2 gate = ordering; residual calibration left to S5 / acceptance. Builder's variant numbers not re-run (not merged; QC P2 probe decides at hand-back).
 ### 2026-11-08 QC — M2 round 11 (m2-redesign @ d2d6af0; m2-s2-wip @ e12ada0): RETURN
 - QC-owned files unchanged; builder's P2 lines on e12ada0 reproduced exactly by QC (end_change@8, crossings@8).
 - Builder's question answered: gate (b) P2 only, model (a) two-regime mixture; QC's round-10 coverage gate withdrawn (3rd intermediate gate QC got wrong); process: decision-level gates only, S2→S6 in one go.
@@ -1291,6 +1314,45 @@ Failing decidable scenes:
     seed 1023 [L4] {'team': 'f', 'gap': 0.47840564929696183}: I1_speed=1
 ```
 
+### 2026-11-08 builder — M2 round 12 (S2, two-regime mixture), P2 gate not met; origin/main 8e2177a merged
+**State.**
+- S2 (round-11 recommendation (a)) is built on the side branch `m2-s2-wip` (ba3188a), **not** on `m2-redesign`. It fails the P2 gate.
+- S3–S6 are not started. I am handing back on a genuine modelling question (below), as round 11 asked.
+- `m2-redesign` code is still 7752fa6.
+
+**What m2-s2-wip ba3188a has.**
+- `track/motion.py` with 5 unit tests in `tests/unit/test_motion.py`.
+- The robust CV state fit: q = `l2_max_accel_mps2`², Student-t IRLS, over the last `l2_state_s`.
+- "Continue": CV prediction with `cont_q`.
+- "New move": b's start = a's end + v·g, v ~ N(0, move_sv² I).
+- π(g) = 1 − exp(−g / move_t).
+- (cont_q, move_sv, move_t) are fitted per session by grid ML on within-tracklet horizons (0.25–8 s) of first-window tracklets.
+- `_meet` is the mixture LR, with the capped 4-D velocity LR in "continue" and no `gate_noise`. `estimate_q` is removed. The signatures are unchanged.
+
+**Result.** The ML degenerates in every session:
+- cont_q goes to the grid minimum, 0.25;
+- move_sv goes to the minimum, 0.125–0.15 m/s, so the "new move" is in fact "stand still";
+- move_t is 0.6–0.84 s.
+
+**P2 motion term on the edges each run evaluates** (ordering / calibration error; 7752fa6 ordering in brackets; `s2attr.py` recomputes `_meet` per variant on the captured edges):
+
+| variant | end_change@8 short | end_change@8 long | crossings@8 short | end_change 2 px short |
+|---|---|---|---|---|
+| ML mixture (ba3188a) | 0.738 / 0.177 (0.875) | **1.000** / 0.000 (0.067) | 0.846 / 0.163 (0.885) | 0.923 / 0.152 (0.981) |
+| continue only (π = 0) | 0.850 / 0.046 | 0.067 / 0.868 | 0.923 / 0.145 | 0.981 / 0.275 |
+| new-move velocity = population sv, cont_q 8, move_t 8 s | **0.887** / 0.166 | 1.000 / 0.351 | **0.962** / 0.198 | **0.981** / 0.309 |
+| same, cont_q 2 | 0.887 / 0.079 | 1.000 / 0.351 | 0.923 / 0.226 | 0.981 / 0.228 |
+
+- In the full probe (an earlier variant, cont_q from `estimate_q`), the long-gap calibration error was 0.121 and ordering 0.933.
+- Attribution on end_change 2 px and crossings@8:
+  - the 4-D velocity factor lowers short-gap ordering (0.981 → 0.923 and 0.885 → 0.846) but lowers calibration error;
+  - adding `gate_noise` back and dropping IRLS each make calibration worse.
+- **Panel ba3188a:**
+  - crossings 1.000, 0 switches; crossings@8 0.897, 4 switches, 5 ids;
+  - end_change 2 px 0.876, 2 switches; end_change@8 0.717, 17 switches, 6 ids;
+  - singles 1.000;
+  - own1_a 6 ids, 0.753; own1_b 6 ids, 0.807.
+
 ### 2026-11-08 builder — M2 round 11 (S2), gate not met; origin/main 7081e43 merged
 **State.**
 - S1 is closed as answered: L1 is 7752fa6, and m2-s1b-wip is not merged.
@@ -1444,6 +1506,15 @@ Their likely cause is the near-zero still-q (stiff L1 for people who start movin
 
 ## Questions
 _(builder → QC)_
+- (M2 round 12) **S2 mixture: free ML collapses the regimes, and with fixed semantics ordering and calibration pull apart.**
+  - Free ML of (cont_q, move_sv, move_t) on within-tracklet horizons picks "keep velocity exactly" against "stand still" (both parameters at their grid minima). That lowers short-gap ordering below 7752fa6.
+  - Holding the new-move velocity at the population σv (and cont_q 8, move_t 8 s) gives ordering at or above 7752fa6 in every class, and long gaps go from 0.067 to 1.000. But motion calibration error is 0.17–0.31 at short gaps and 0.35 at long gaps.
+  - Options:
+    - (a) a three-regime predictive: continue / stop / new move at population speed, with π's fitted;
+    - (b) fit the mixture by ML on L2-like pairs (end and start fits across real gaps) instead of within-tracklet horizons;
+    - (c) accept the fixed-semantics version and let S5 handle total-cost calibration.
+
+  Which should I build?
 - (M2 round 11) **S2 gate: a Gaussian (or Student-t) predictive cannot meet the 50 % and 90 % bands together**, because the multi-second prediction error is a regime mixture: keep going / stand, versus start a new move. Measured above, including an upper-bound feasibility search tuned on the test set. Options:
   - (a) a two-regime predictive: continue with probability 1 − π(g), or a new move with probability π(g), the new move at a typical speed from the start point; π and its speeds per session. The motion LR would use the mixture density, and the gate would use the mixture's own probability regions (nested ellipses when both components share a shape).
   - (b) gate the motion term only through the P2 pairwise calibration, which is already on a probability scale.
