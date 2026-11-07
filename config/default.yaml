@@ -142,9 +142,10 @@ players:
   l2_net_cost: 1.0              # + this for a link across the net that is neither beside the court nor after a break
   l2_window_s: 60.0             # solver window (step W/2, aligned to absolute time); I4 horizon; also L3
   # L3 roles: per person and 1 s bin, graded play score + Viterbi + side cap
-  l3_back_edge_m: 1.3           # play weight 1/2 this far behind a baseline (drill 0.3-1.1 m: player; coach 1.5 m: not)
-  l3_side_edge_m: 0.15          # ... this far beyond a sideline (coach 0.3-0.5 m beside: not a player)
-  l3_edge_scale_m: 0.05         # logistic scale of both edges
+  l3_back_edge_m: 1.2           # "just behind" a baseline: up to this far, judged with the bin's noise (SPEC §5.4)
+  l3_side_edge_m: 0.15          # "just beside" a sideline: up to this far
+  l3_median_sigma_factor: 1.25  # sigma of a bin median = this x median sample sigma / sqrt(n)
+  l3_max_per_side: 6            # joint role solve: at most this many candidates per side per bin (best emissions)
   l3_active_mps: 0.5            # bin-to-bin displacement (above noise) that counts as full activity
   l3_threshold: 0.3             # emission threshold (standing in the court = +0.7)
   l3_min_stint_s: 10.0          # a stint in the court shorter than this is not worth entering and leaving

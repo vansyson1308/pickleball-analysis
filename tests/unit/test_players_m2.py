@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import numpy as np
-import pandas as pd
 import pytest
 from synth_helpers import IMAGE_SIZE, linear_path, make_stream
 
@@ -15,7 +14,6 @@ from pickleball_analysis.track.appearance import DIM, frame_descriptors, helling
 from pickleball_analysis.track.players import (
     Candidate,
     TrackletBuilder,
-    cap_per_side,
     link_identities,
 )
 from pickleball_analysis.types import Box
@@ -171,19 +169,6 @@ def test_identity_follows_players_through_an_end_change() -> None:
     last = pl[pl["frame"] == n - 1].set_index("player_id")
     assert (last.loc[["A1", "A2"], "y"] > NET_Y_M).all() and (last.loc[["B1", "B2"], "y"] < NET_Y_M).all()
     assert pl.groupby("player_id").size().min() >= 0.95 * n
-
-
-def test_cap_per_side_drops_the_row_closest_to_the_net() -> None:
-    df = pd.DataFrame(
-        {
-            "frame": [0, 0, 0, 0],
-            "player_id": ["A1", "A2", "B1", "B2"],
-            "y": [1.0, 3.0, 6.5, 12.0],
-            "x": [1.0, 2.0, 3.0, 4.0],
-        }
-    )
-    out = cap_per_side(df, 2)
-    assert sorted(out["player_id"]) == ["A1", "A2", "B2"]
 
 
 def test_singles_one_per_side() -> None:

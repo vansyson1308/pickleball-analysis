@@ -12,8 +12,8 @@ Pipeline (offline, the whole stream is known):
    consecutive observations fail the Kalman innovation gate (isolated failures are dropped as outliers); every frame
    of a segment is RTS-smoothed; `speed` = |v| of the smoothed state and is never above `max_speed_mps` (metrics
    compute distance from the smoothed position steps); `interpolated` = no detection that frame; rows observed only
-   through a bottom-cut box (feet below the image) carry `conf` x `cut_conf_scale`; <= `per_side` rows per side per
-   frame (the L3 side cap at frame resolution, same rank). `invariant_counts` = I1-I3 self-check (must be 0).
+   through a bottom-cut box (feet below the image) carry `conf` x `cut_conf_scale`; the side cap is part of the L3 solution
+   (nothing is cut after it). `invariant_counts` = I1-I3 self-check (must be 0).
 """
 
 from __future__ import annotations
@@ -52,7 +52,6 @@ __all__ = [
     "Tracklet",
     "TrackletBuilder",
     "build_players_table",
-    "cap_per_side",
     "filter_candidates",
     "foot_observations",
     "ground_covariances",
@@ -195,15 +194,6 @@ class PlayerTracker:
                 out[pl] = {"stint_emission": float(np.mean(worst)), "stderr": se, "bins": len(worst)}
         return out
 
-    def _rank(self, pid: str, t: float) -> tuple:
-        inv = {v: k for k, v in self.ids.items()}
-        keys = self.roles.player.get(inv[pid], {}) if self.roles else {}
-        b = int(np.floor(t / BIN_S))
-        if b in keys:
-            return keys[b]
-        earlier = [k for k in keys if k <= b]
-        return keys[max(earlier)] if earlier else (-np.inf, -np.inf, 0)
-
     def observations(self) -> list[Observation]:
         """Samples of every player person in his player bins; `segment` numbers his stints (never interpolated
         across a stretch where he is not a player)."""
@@ -240,7 +230,7 @@ class PlayerTracker:
         if not self._finished and self.frames:
             self.finish(ref_frames)
         df = build_players_table(self.observations(), self.frames, self.times, self.cfg, self.boxes)
-        return cap_per_side(df, self.per_side, self._rank)
+        return df.reset_index(drop=True) if len(df) else df
 
 
 def invariant_counts(df: pd.DataFrame, max_speed: float, per_side: int) -> dict[str, int]:
@@ -464,33 +454,6 @@ def _segment_rows(
     }
 
 
-def cap_per_side(df: pd.DataFrame, per_side: int, rank=None) -> pd.DataFrame:
-    """At most `per_side` rows per frame and side of the net (the L3 side cap at frame resolution: while walking round
-    a post at an end change a third player can be on one side for a moment). `rank(pid, t)` -> key, higher keeps;
-    without it, the rows farthest from the net keep."""
-    if not len(df):
-        return df
-    side = np.where(df["y"].to_numpy(dtype=float) < NET_Y_M, 0, 1)
-    tmp = df.assign(_side=side)
-    over = (tmp.groupby(["frame", "_side"])["player_id"].transform("size") > per_side).to_numpy()
-    if not over.any():
-        return df.sort_values(["frame", "player_id"], kind="stable").reset_index(drop=True)
-    key = -np.abs(df["y"].to_numpy(dtype=float) - NET_Y_M)
-    if rank is not None:
-        sub = tmp.loc[over]
-        keys = [rank(p, t) for p, t in zip(sub["player_id"], sub["t"], strict=True)]
-        order = sorted(range(len(keys)), key=lambda i: keys[i])
-        val = np.empty(len(keys))
-        val[order] = np.arange(len(keys), dtype=float)
-        key = np.zeros(len(df))
-        key[over] = -val
-    tmp = tmp.assign(_k=key).sort_values(["frame", "_side", "_k"], kind="stable")
-    r = tmp.groupby(["frame", "_side"]).cumcount()
-    keep = tmp[r < per_side].drop(columns=["_side", "_k"])
-    return keep.sort_values(["frame", "player_id"], kind="stable").reset_index(drop=True)
-
-
-# ---------------------------------------------------------------- legacy helpers (M0, still used by tests / tools)
 def split_implausible(obs: list[Observation], max_speed_mps: float) -> list[list[Observation]]:
     """Split a frame-sorted track wherever consecutive samples imply a speed above `max_speed_mps` (no noise slack)."""
     if not obs:

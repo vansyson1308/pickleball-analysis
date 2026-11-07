@@ -1,24 +1,25 @@
 """L3 of player tracking (SPEC §5.4, docs/design/M2_identity.md): who is a player, when.
 
 Per L2 person and 1 s bin, from his own samples only (the bin median, so noise averages out):
-  e = max(p_in, w(d_back, d_side) * a * (1 + r) / 2) - theta, weighted by the part of the bin he is seen in
-- p_in = Phi(s_in / sigma_med): probability that he stands inside the court (s_in = signed distance to the lines);
-- w = logistic(d_back; `l3_back_edge_m`) * logistic(d_side; `l3_side_edge_m`), scale `l3_edge_scale_m`: graded
-  distance beyond the baselines / sidelines (server or drill player behind the baseline -> ~1; coach 1.5 m behind or
-  0.5 m beside -> ~0);
-- a = activity: bin-to-bin displacement above its noise, / `l3_active_mps`, clipped to [0, 1];
-- r = 1 inside a (provisional) rally.
-Roles are a two-state Viterbi per person with a switching cost of min(`l3_min_stint_s`, session / 2) * (1 - theta) / 2
-per switch (a stint in the court shorter than that is not worth entering and leaving), decoded in absolute windows
-(W = `l2_window_s`, bins of the first half frozen: I4). The emission never looks at other people, so a free slot never
-makes a non-player a player. Side cap rank (applied per frame to the output rows, `players.cap_per_side`, so a third
-person on a side for a moment - walking round a post - loses only those frames): the one whose current stint ends
-latest (clipped to the window) keeps the slot, then the larger stint emission, then the smaller pid. Pure function of
-the persons and rallies.
+  e = (max(p_in, w * a * r) - theta) * cover
+- p_in = Phi(s_in / sigma_med): probability that he stands in the court (s_in = signed distance to the outer edge
+  of the lines: a person on a line is in the court);
+- w = Phi((`l3_back_edge_m` - d_back) / sigma_med) * Phi((`l3_side_edge_m` - d_side) / sigma_med): just behind /
+  beside the court, judged with the bin's noise (SPEC: up to 1.2 m behind a baseline, 0.15 m beside a sideline);
+- a = activity: bin-to-bin displacement above its noise / `l3_active_mps`, clipped to [0, 1];
+- r = 1 inside a (provisional) rally: outside rallies only being in the court counts (the switching cost carries
+  players through dead balls).
+Roles are solved jointly: one Viterbi over the joint state "which of the persons present are players", at most
+`per_side` per side of the net (a person within noise of the net counts on neither side). A person keeps his place in
+the state across gaps up to `l3_min_stint_s` (zero emission while unseen: a hidden player keeps his slot). Score =
+sum of the players' emissions - switch cost per role change (min(`l3_min_stint_s`, session / 2) * (1 - theta) / 2) -
+a tiny pid tie-break; entering as a player at a person's first bin is free (neutral start). Decoded in absolute
+windows (W = `l2_window_s`, first half frozen: I4). Pure function of the persons and rallies.
 """
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass
 from math import erf, sqrt
 
@@ -35,12 +36,15 @@ BIN_S = 1.0
 class L3Params:
     back_edge: float
     side_edge: float
-    scale: float
     active: float
     theta: float
     min_stint: float
     window: float
     per_side: int
+    noise: float
+    sigma_k: float
+    med_k: float
+    max_side: int
     session_s: float = float("inf")
 
     @classmethod
@@ -49,12 +53,15 @@ class L3Params:
         return cls(
             float(pc.l3_back_edge_m),
             float(pc.l3_side_edge_m),
-            float(pc.l3_edge_scale_m),
             float(pc.l3_active_mps),
             float(pc.l3_threshold),
             float(pc.l3_min_stint_s),
             float(pc.l2_window_s),
             per_side,
+            float(pc.gate_noise_m),
+            float(pc.gate_sigma_k),
+            float(pc.l3_median_sigma_factor),
+            int(pc.l3_max_per_side),
             session_s,
         )
 
@@ -66,10 +73,11 @@ class L3Params:
 
 @dataclass
 class Bins:
-    """One person's present bins: index, median position, emission, side (0 near / 1 far)."""
+    """One person's present bins: index, median position, its sigma, emission, side (0 near, 1 far, -1 at the net)."""
 
     b: np.ndarray
     xy: np.ndarray
+    sig: np.ndarray
     e: np.ndarray
     side: np.ndarray
 
@@ -91,8 +99,8 @@ def samples(p: Person) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     return np.asarray(f)[o], np.asarray(t)[o], np.asarray(xy, float).reshape(-1, 2)[o], np.asarray(s)[o]
 
 
-def _logistic(d: np.ndarray, edge: float, scale: float) -> np.ndarray:
-    return 1.0 / (1.0 + np.exp(np.clip((d - edge) / scale, -50, 50)))
+def _phi(z: np.ndarray) -> np.ndarray:
+    return np.array([0.5 * (1.0 + erf(v / sqrt(2.0))) for v in np.atleast_1d(z)])
 
 
 def emissions(t: np.ndarray, xy: np.ndarray, sig: np.ndarray, rallies, step: float, prm: L3Params) -> Bins:
@@ -100,14 +108,15 @@ def emissions(t: np.ndarray, xy: np.ndarray, sig: np.ndarray, rallies, step: flo
     ub, start = np.unique(b, return_index=True)
     ends = np.r_[start[1:], len(b)]
     med = np.array([np.median(xy[i:j], axis=0) for i, j in zip(start, ends, strict=True)])
-    smed = np.array([1.25 * np.median(sig[i:j]) / sqrt(j - i) for i, j in zip(start, ends, strict=True)])
+    smed = np.array([prm.med_k * np.median(sig[i:j]) / sqrt(j - i) for i, j in zip(start, ends, strict=True)])
+    smed = np.maximum(smed, 1e-3)
     cover = np.minimum(1.0, (ends - start) * step / BIN_S)
     x, y = med[:, 0], med[:, 1]
     s_in = np.minimum.reduce([x, COURT_WIDTH_M - x, y, COURT_LENGTH_M - y])
-    p_in = np.array([0.5 * (1.0 + erf(v / (sqrt(2.0) * max(s, 1e-3)))) for v, s in zip(s_in, smed, strict=True)])
+    p_in = _phi(s_in / smed)
     d_side = np.maximum.reduce([np.zeros_like(x), -x, x - COURT_WIDTH_M])
     d_back = np.maximum.reduce([np.zeros_like(y), -y, y - COURT_LENGTH_M])
-    w = _logistic(d_back, prm.back_edge, prm.scale) * _logistic(d_side, prm.side_edge, prm.scale)
+    w = _phi((prm.back_edge - d_back) / smed) * _phi((prm.side_edge - d_side) / smed)
     act = np.zeros(len(ub))
     for k in range(len(ub)):
         for j in (k - 1, k + 1):
@@ -118,102 +127,144 @@ def emissions(t: np.ndarray, xy: np.ndarray, sig: np.ndarray, rallies, step: flo
     r = np.zeros(len(ub))
     for t0, t1 in rallies:
         r[(mid >= t0) & (mid <= t1)] = 1.0
-    e = (np.maximum(p_in, w * act * (1.0 + r) / 2.0) - prm.theta) * cover
-    return Bins(ub, med, e, (y >= NET_Y_M).astype(int))
-
-
-def viterbi(e: np.ndarray, state0: int, switch: float) -> np.ndarray:
-    """Two-state (0 = not a player, 1 = player) max-score path: sum(e over player bins) - switch * #switches."""
-    n = len(e)
-    score = np.array([0.0, -switch]) if state0 == 0 else np.array([-switch, 0.0])
-    back = np.zeros((n, 2), dtype=np.int8)
-    for k in range(n):
-        stay0, from1 = score[0], score[1] - switch
-        stay1, from0 = score[1], score[0] - switch
-        back[k] = (0 if stay0 >= from1 else 1, 1 if stay1 >= from0 else 0)
-        score = np.array([max(stay0, from1), max(stay1, from0) + e[k]])
-    out = np.zeros(n, dtype=np.int8)
-    s = int(np.argmax(score)) if score[1] > score[0] else 0
-    for k in range(n - 1, -1, -1):
-        out[k] = s
-        s = int(back[k, s])
-    return out
-
-
-def decode(bins: Bins, prm: L3Params) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Windowed Viterbi: (state, stint end bin clipped to the window, stint emission) per present bin."""
-    n = len(bins.b)
-    state = np.zeros(n, dtype=np.int8)
-    end = np.full(n, -1, dtype=np.int64)
-    emis = np.zeros(n)
-    if not n:
-        return state, end, emis
-    step = int(round(prm.window / 2 / BIN_S))
-    win = 2 * step
-    prev = 0
-    for k in range(int(bins.b[0]) // step, int(bins.b[-1]) // step + 1):
-        lo, freeze, hi = k * step, (k + 1) * step, k * step + win
-        sel = np.flatnonzero((bins.b >= lo) & (bins.b < hi))
-        if not len(sel):
-            continue
-        st = viterbi(bins.e[sel], prev, prm.switch)
-        run_end, run_e = _runs(st, bins.b[sel], bins.e[sel])
-        keep = bins.b[sel] < freeze
-        state[sel[keep]] = st[keep]
-        end[sel[keep]] = run_end[keep]
-        emis[sel[keep]] = run_e[keep]
-        if keep.any():
-            prev = int(st[keep][-1])
-    return state, end, emis
-
-
-def _runs(st: np.ndarray, b: np.ndarray, e: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    end = np.full(len(st), -1, dtype=np.int64)
-    tot = np.zeros(len(st))
-    k = 0
-    while k < len(st):
-        if not st[k]:
-            k += 1
-            continue
-        j = k
-        while j + 1 < len(st) and st[j + 1]:
-            j += 1
-        end[k : j + 1] = b[j]
-        tot[k : j + 1] = e[k : j + 1].sum()
-        k = j + 1
-    return end, tot
+    e = (np.maximum(p_in, w * act * r) - prm.theta) * cover
+    tol = prm.noise + prm.sigma_k * smed
+    side = np.where(y < NET_Y_M - tol, 0, np.where(y > NET_Y_M + tol, 1, -1))
+    return Bins(ub, med, smed, e, side)
 
 
 @dataclass
 class Roles:
-    """Per person: present bins and, for player bins, the cap rank key (higher keeps the slot)."""
+    """Per person: present bins; player bins (from the joint solution)."""
 
     bins: dict[int, Bins]
-    player: dict[int, dict[int, tuple[float, float, int]]]
+    player: dict[int, set[int]]
+    over_cap: int = 0  # bins where a side has more than per_side players in the solution (I3, must be 0)
+
+
+def _states(present: list[tuple[int, int, float]], per_side: int, max_side: int) -> list[int]:
+    """Bitmasks (over the positions in `present`) of the allowed player sets: <= per_side per side; persons at the
+    net count on neither side; per side only the `max_side` best emissions may play."""
+    groups: dict[int, list[int]] = {0: [], 1: [], -1: []}
+    for k, (_, side, _) in enumerate(present):
+        groups[side].append(k)
+    opts = []
+    for side in (0, 1):
+        g = sorted(groups[side], key=lambda k: -present[k][2])[:max_side]
+        opts.append([sum(1 << k for k in c) for n in range(per_side + 1) for c in itertools.combinations(g, n)])
+    net = groups[-1][:max_side]
+    opts.append([sum(1 << k for k in c) for n in range(len(net) + 1) for c in itertools.combinations(net, n)])
+    return sorted({a | b | c for a in opts[0] for b in opts[1] for c in opts[2]})
+
+
+def _popcount(x: np.ndarray) -> np.ndarray:
+    x = x - ((x >> 1) & 0x5555555555555555)
+    x = (x & 0x3333333333333333) + ((x >> 2) & 0x3333333333333333)
+    x = (x + (x >> 4)) & 0x0F0F0F0F0F0F0F0F
+    return (x * 0x0101010101010101) >> 56
+
+
+def _remap(mask_prev: np.ndarray, prev_ids: list[int], cur_ids: list[int]) -> np.ndarray:
+    """Masks over prev_ids re-expressed over cur_ids (persons not in cur_ids dropped)."""
+    out = np.zeros_like(mask_prev)
+    pos = {p: k for k, p in enumerate(cur_ids)}
+    for k, p in enumerate(prev_ids):
+        if p in pos:
+            out |= ((mask_prev >> k) & 1) << pos[p]
+    return out
+
+
+def _decode(timeline: list[tuple[int, list[tuple[int, int, float]]]], init, first_bin, prm: L3Params, tie):
+    """Viterbi over [(bin, [(pid, side, e)])]: list of player masks (over each bin's pids). `init` = (pids, mask)."""
+    sw = prm.switch
+    prev_ids, prev_masks, prev_score = init[0], np.array([init[1]], dtype=np.int64), np.zeros(1)
+    backs, all_states, all_ids = [], [], []
+    for b, present in timeline:
+        ids = [p for p, _, _ in present]
+        states = np.array(_states(present, prm.per_side, prm.max_side), dtype=np.int64)
+        e = np.array([v for _, _, v in present]) - tie * np.array(ids, dtype=float)
+        bits = ((states[:, None] >> np.arange(len(ids))[None, :]) & 1).astype(float)
+        gain = bits @ e
+        new = np.array([1 << k for k, p in enumerate(ids) if p not in prev_ids and first_bin.get(p) != b] or [0])
+        new_mask = int(np.bitwise_or.reduce(new)) if len(new) else 0
+        pm = _remap(prev_masks, prev_ids, ids)
+        common = np.int64(sum(1 << k for k, p in enumerate(ids) if p in prev_ids))
+        diff = _popcount((pm[:, None] ^ states[None, :]) & common)
+        entry = _popcount(states & np.int64(new_mask))
+        tot = prev_score[:, None] - sw * diff - sw * entry[None, :]
+        arg = np.argmax(tot, axis=0)
+        prev_score = tot[arg, np.arange(len(states))] + gain
+        backs.append(arg)
+        all_states.append(states)
+        all_ids.append(ids)
+        prev_ids, prev_masks = ids, states
+    out = [0] * len(timeline)
+    if not timeline:
+        return out
+    k = int(np.argmax(prev_score))
+    for i in range(len(timeline) - 1, -1, -1):
+        out[i] = int(all_states[i][k])
+        k = int(backs[i][k])
+    return out
 
 
 def assign_roles(persons: list[Person], rallies, step: float, prm: L3Params) -> Roles:
     all_bins: dict[int, Bins] = {}
-    player: dict[int, dict[int, tuple[float, float, int]]] = {}
-    by_bin: dict[tuple[int, int], list[tuple[tuple[float, float, int], int]]] = {}
+    per_bin: dict[int, list[tuple[int, int, float]]] = {}
+    first_bin: dict[int, int] = {}
+    carry = int(round(prm.min_stint / BIN_S))
     for p in persons:
         _, t, xy, sig = samples(p)
         if not len(t):
             continue
         bins = emissions(t, xy, sig, rallies, step, prm)
         all_bins[p.pid] = bins
-        state, end, emis = decode(bins, prm)
-        for k in np.flatnonzero(state):
-            key = (float(end[k]), float(emis[k]), -p.pid)
-            by_bin.setdefault((int(bins.b[k]), int(bins.side[k])), []).append((key, p.pid))
-    for (b, _), members in by_bin.items():
-        for key, pid in members:  # the side cap acts per frame on the output rows, by this rank (players.cap_per_side)
-            player.setdefault(pid, {})[b] = key
-    return Roles(all_bins, player)
+        first_bin[p.pid] = int(bins.b[0])
+        bl, sl, el = bins.b.tolist(), bins.side.tolist(), bins.e.tolist()
+        for k, b in enumerate(bl):
+            per_bin.setdefault(b, []).append((p.pid, sl[k], el[k]))
+            if k + 1 < len(bl) and 1 < bl[k + 1] - b <= carry:  # unseen for a moment: keeps his place, no emission
+                for g in range(b + 1, bl[k + 1]):
+                    per_bin.setdefault(g, []).append((p.pid, sl[k], 0.0))
+    order = sorted(per_bin)
+    player: dict[int, set[int]] = {}
+    if not order:
+        return Roles(all_bins, player)
+    tie = 1e-6 / max(1, len(persons))
+    step_b = int(round(prm.window / 2 / BIN_S))
+    init: tuple[list[int], int] = ([], 0)
+    for k in range(order[0] // step_b, order[-1] // step_b + 1):
+        lo, freeze, hi = k * step_b, (k + 1) * step_b, k * step_b + 2 * step_b
+        tl = [(b, sorted(per_bin[b])) for b in order if lo <= b < hi]
+        if not tl:
+            continue
+        masks = _decode(tl, init, first_bin, prm, tie)
+        for (b, present), m in zip(tl, masks, strict=True):
+            if b >= freeze:
+                break
+            for i, (pid, _, _) in enumerate(present):
+                if (m >> i) & 1:
+                    player.setdefault(pid, set()).add(b)
+            init = ([pid for pid, _, _ in present], m)
+    present_bins = {pid: set(bins.b.tolist()) for pid, bins in all_bins.items()}
+    player = {pid: bs & present_bins[pid] for pid, bs in player.items()}
+    return Roles(all_bins, {pid: bs for pid, bs in player.items() if bs}, _over_cap(player, per_bin, prm.per_side))
+
+
+def _over_cap(player: dict[int, set[int]], per_bin, per_side: int) -> int:
+    """I3 on the L3 solution: bins where one side has more than per_side players."""
+    n = 0
+    for b, present in per_bin.items():
+        cnt = {0: 0, 1: 0}
+        for pid, side, _ in present:
+            if side in cnt and b in player.get(pid, ()):
+                cnt[side] += 1
+        n += int(max(cnt.values()) > per_side)
+    return n
 
 
 def margins(roles: Roles) -> dict[int, float]:
-    """Per player person: the smallest mean emission over his stints (how far above threshold he plays)."""
+    """Per player person: the mean emission over his player bins."""
     out = {}
     for pid, pb in roles.player.items():
         bins = roles.bins[pid]

@@ -6,7 +6,7 @@
 - Team side over time = the side where that team's main players are (it flips at end changes).
 - Every other person who plays gets the next number of the team that owns his side when he first plays (A3, B3, ...),
   in order of first play. One person keeps one id for all his stints.
-- Per team at most `per_side` players per bin (rank as the side cap).
+- Playing time and every id decision use the L3 joint solution (side cap included); nothing is trimmed afterwards.
 - Warnings: L2 links without appearance after a long gap, and new ids that start after a blind gap
   (> `l2_blind_gap_s`) following the end of a player of the same team ("possible returning player").
 """
@@ -53,8 +53,7 @@ def assign_ids(
         team = "A" if side[p][b0] == a_side else "B"
         count[team] += 1
         ids[p] = f"{team}{count[team]}"
-    bins = _team_cap(play, ids, roles, per_side)
-    return ids, bins, _warnings(persons, ids, bins, blind_gap)
+    return ids, play, _warnings(persons, ids, play, blind_gap)
 
 
 def _team_side(main, ids, side, play):
@@ -78,18 +77,6 @@ def _team_side(main, ids, side, play):
         return int(vals[max(i, 0)])
 
     return owner
-
-
-def _team_cap(play, ids, roles: Roles, per_side: int) -> dict[int, set[int]]:
-    by: dict[tuple[int, str], list[tuple[tuple, int]]] = {}
-    for p, bs in play.items():
-        for k in bs:
-            by.setdefault((k, ids[p][0]), []).append((roles.player[p][k], p))
-    out: dict[int, set[int]] = {}
-    for (k, _), members in by.items():
-        for _, p in sorted(members, reverse=True)[:per_side]:
-            out.setdefault(p, set()).add(k)
-    return out
 
 
 def _warnings(persons: list[Person], ids, bins, blind_gap: float) -> list[dict]:
