@@ -1140,7 +1140,21 @@ Failing decidable scenes:
 **Tests (on m2-redesign):**
 - `test_cut_feet` calibration restored to Mahalanobis ≤ 2.146 in 85–95 %. Standard and high cameras give 97 % (σ too wide), and standard p90 stays 0.45 m: the estimator does not yet use all of QC's oracle inputs.
 - `test_l2_evidence` bug fixed (one other person 1–3 m away): ordering 97.3 % (σ 0.05) and 92.7 % (σ 0.25). Both kept strict and failing.
-- pytest on m2-redesign is therefore 7752fa6's 4 failures plus `test_cut_feet[high]` and `test_l2_evidence[0.05]` (not re-run in full this round).
+- Measured on 8e7d4c9 (code = 7752fa6):
+  - ruff clean.
+  - pytest: 437 passed, 157 skipped, 6 failed. The failures are `test_m2_robustness[same-lane-1.75-s42]`, `test_players_m2::test_identity_follows_players_through_an_end_change`, `test_cut_feet[standard, high]` and `test_l2_evidence[0.05, 0.25]`.
+  - PANEL:
+    - 2 px: 1.000 / 0.998 / 1.000, 0 switches;
+    - crossings@8: 0.9997, 0 switches;
+    - end_change@8: 0.818, 9 switches;
+    - maxside 2;
+    - own1_a 6 ids, 0.881; own1_b 6 ids, 0.857.
+  - P2 (p2_terms) is identical to QC's 7752fa6 baseline. Motion max calibration error by gap class:
+    - end_change@8: short 0.255, mid 0.158, long 0.804;
+    - crossings@8: short 0.200;
+    - end_change 2 px: short 0.409.
+  - Sweep: 597/616 decidable.
+  - probe_scaling: 108k frames, analyze 142.7 s and roster 46.1 s.
 
 ## Questions
 _(builder → QC)_
