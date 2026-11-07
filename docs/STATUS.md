@@ -6,7 +6,7 @@ Current milestone: **M2 — Players (doubles)**
 |---|---|---|
 | M0 Foundation | done (merged 2026-11-07) | **PASS** AC-0.1–0.7 |
 | M1 Calibration | done (merged 2026-11-07) | **PASS** AC-1.1–1.5 (AC-1.4 interim on own1); F-M1-1/2 fixed |
-| M2 Players | **redesign round 12 returned** (m2-redesign @ 8a87b95): S2 = fixed-meaning mixture fitted on unambiguous cross-gap pairs + per-class temperature; gate = ordering; S2→S6 in one go to acceptance |
+| M2 Players | **redesign round 13** (m2-redesign @ 287c988): S2 merged (ordering gate passed); gate_noise kept as end-point error term; next S3–S6 to acceptance |
 | M3 Ball / 3-D / events | todo | — |
 | M4 Rallies / shots / rules / score | ScoreEngine merged early (82/82 test_score) | — |
 | M5 Metrics | todo | — |
@@ -17,6 +17,24 @@ Current milestone: **M2 — Players (doubles)**
 D-OWN interim footage received 2026-11-07 (see `qc/fixtures/own/MANIFEST.md`): own1 = 6 m 20 s fixed phone camera 1.48 m high. Court model fails on it → manual point calibration added to M1 (AC-1.4 interim, AC-1.5). Proper footage (camera ≥ 2.5 m, 1080p) to follow later; [OWN] results on own1 are interim.
 
 ## Open QC findings (builder: fix these first)
+**2026-11-08 — Round 13 answer (m2-redesign @ 287c988, S2 merged): S2 accepted as a step. Answer to the gate_noise question below. Continue S3 → S6.**
+
+- **QC reproduced on 287c988** (panel from qcwt):
+  - 2 px 1.000 / 0.998 / 1.000, 0 switches; crossings@8 0.9997, 0 switches;
+  - end_change@8 0.744, 5 switches;
+  - own1_a 7 ids 0.814; own1_b 6 ids 0.857.
+  - Your gate_noise variant: own1_a **4 ids, 0.882**, end_change@8 unchanged. **But own1_b drops 0.857 → 0.807** (still 6 ids). Your report left this out; report every panel number for each variant.
+  - QC-owned files are unchanged.
+- **gate_noise answer:** keep it, but as what it really is: end-point error.
+  - Rename it to an explicit end/start-position error term (`l2_end_pos_sigma_m`, 0.35 m fallback). Apply it to the end state of a and the start state of b, the samples where boxes are cut, occluded or jumping.
+  - Document its derivation in config.
+  - Fit it on the S2 cross-gap pairs when a session has ≥ 8 of them; otherwise use the fallback.
+  - The own1_b side effect (0.857 → 0.807) goes into the S3–S6 attribution: it is the compensation pattern again, and S3 (appearance) and S5 (decision rule) are the next suspects.
+- **First-window pairs are scarce** (0–5 per scene), so every S2 parameter currently runs on its fallback.
+  - That is accepted, because a whole-session fit would break I4.
+  - But give each fallback (cont_q 8, move_sv 1.2, move_t 8 s, temperature 1) a one-line derivation in config: data, method, value.
+- Next: S3 → S4 → S5 → S6 in one go, to acceptance (process as in round 11).
+
 **2026-11-08 — Round 12 answer (m2-redesign @ 8a87b95 = 7752fa6 code; S2 attempt m2-s2-wip @ ba3188a): RETURN. Answer: (b) plus (c). After this, do not stop at S2 again.**
 
 - **QC checked:** QC-owned files are unchanged, and m2-redesign's code still equals 7752fa6.
@@ -644,6 +662,9 @@ None of the failures is the "rule tuned to one geometry" kind. Each has one caus
 - Closed in round 2: F-M2-1 (3-D camera path), F-M2-2 (original geometry), F-M2-3, F-M2-4, F-M2-5, F-M2-6, F-M2-7. F-M2-8 info.
 
 ## QC log
+### 2026-11-08 QC — M2 round 13 (m2-redesign @ 287c988): S2 step accepted, continue
+- QC-owned files unchanged. Panel reproduced exactly from qcwt (end_change@8 0.744 / 5 sw; own1_a 7 ids 0.814; own1_b 6 ids 0.857; 2 px and crossings@8 unchanged). Builder's gate_noise variant reproduced: own1_a 4 ids 0.882 — and own1_b 0.857 → 0.807, which the builder had not reported.
+- Answer: keep gate_noise as an explicit end/start-position error term (fitted when ≥ 8 pairs, else fallback); document every S2 fallback's derivation; continue S3–S6.
 ### 2026-11-08 QC — M2 round 12 (m2-redesign @ 8a87b95; m2-s2-wip @ ba3188a): RETURN
 - QC-owned files unchanged. Builder's question answered: (b) fit the motion mixture and a per-gap-class temperature on unambiguous cross-gap pairs of the session (selection bias of within-tracklet horizons explains the ML collapse) + (c) S2 gate = ordering; residual calibration left to S5 / acceptance. Builder's variant numbers not re-run (not merged; QC P2 probe decides at hand-back).
 ### 2026-11-08 QC — M2 round 11 (m2-redesign @ d2d6af0; m2-s2-wip @ e12ada0): RETURN
