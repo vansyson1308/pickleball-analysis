@@ -11,9 +11,10 @@ Per L2 person and 1 s bin, from his own samples only (the bin median, so noise a
 Roles are a two-state Viterbi per person with a switching cost of min(`l3_min_stint_s`, session / 2) * (1 - theta) / 2
 per switch (a stint in the court shorter than that is not worth entering and leaving), decoded in absolute windows
 (W = `l2_window_s`, bins of the first half frozen: I4). The emission never looks at other people, so a free slot never
-makes a non-player a player. Side cap: where more than `per_side` persons are players on one side in a bin, the one
-whose current stint ends latest (clipped to the window) keeps the slot, then the larger stint emission, then the
-smaller pid. Pure function of the persons and rallies.
+makes a non-player a player. Side cap rank (applied per frame to the output rows, `players.cap_per_side`, so a third
+person on a side for a moment - walking round a post - loses only those frames): the one whose current stint ends
+latest (clipped to the window) keeps the slot, then the larger stint emission, then the smaller pid. Pure function of
+the persons and rallies.
 """
 
 from __future__ import annotations
@@ -206,7 +207,7 @@ def assign_roles(persons: list[Person], rallies, step: float, prm: L3Params) -> 
             key = (float(end[k]), float(emis[k]), -p.pid)
             by_bin.setdefault((int(bins.b[k]), int(bins.side[k])), []).append((key, p.pid))
     for (b, _), members in by_bin.items():
-        for key, pid in sorted(members, reverse=True)[: prm.per_side]:
+        for key, pid in members:  # the side cap acts per frame on the output rows, by this rank (players.cap_per_side)
             player.setdefault(pid, {})[b] = key
     return Roles(all_bins, player)
 

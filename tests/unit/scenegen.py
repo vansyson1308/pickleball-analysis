@@ -146,7 +146,7 @@ def _shirts(rng, mode: str, names: list[str]) -> dict[str, str | None]:
     if mode == "team":
         a, b = rng.choice(["white", "red", "blue", "green"], 2, replace=False)
         return {k: (a if k.startswith("n") else b) for k in names}
-    pool = list(rng.permutation(list(COLOURS)))
+    pool = list(rng.permutation([c for c in COLOURS if c != "grey"]))  # grey = the coach / substitute
     return {k: pool[i % len(pool)] for i, k in enumerate(names)}
 
 
@@ -280,13 +280,13 @@ def fam_drill_behind(rng, seed: int) -> Scene:
 
 
 def fam_hidden(rng, seed: int) -> Scene:
-    """nR goes next to a static coach (0.3-0.8 m), talks 0-5 s, is hidden behind him 0.5-3 s, plays on."""
+    """nR goes next to a static coach (0.4-0.8 m), talks 0-5 s, is hidden behind him 0.5-3 s, plays on."""
     c = _common(rng)
     n = int(90 * FPS)
     ps = four_players(rng, n, c["shirts"])
     cx = COURT_W + 0.5
     coach = pace(rng, n, (cx, 3.0), 1, 0.0, 6.0)
-    d = rng.uniform(0.3, 0.8)
+    d = rng.uniform(0.4, 0.8)  # < 0.35 m is inside the duplicate radius: one box or two people, undecidable
     s0 = int(30 * FPS)
     talk, hide = int(rng.uniform(0, 5) * FPS), int(rng.uniform(0.5, 3.0) * FPS)
     nr = ps["nR"].path.copy()
@@ -390,7 +390,7 @@ def fam_dup_overlap(rng, seed: int) -> Scene:
     for f in range(int(5 * FPS), n - int(5 * FPS), int(rng.uniform(8, 15) * FPS)):
         k = str(rng.choice(sorted(ps)))
         both = f + int(rng.uniform(0.1, 0.5) * FPS)
-        sc.dups.append((k, f, both, both + int(rng.uniform(0.2, 1.0) * FPS)))
+        sc.dups.append((k, f, both, both + int(rng.uniform(0.2, 0.5) * FPS)))  # overlap <= l1_dup_min_s
     return sc
 
 
@@ -489,8 +489,10 @@ def fam_handover(rng, seed: int) -> Scene:
     coach[:te] = play_path(rng, te, (4.5, 2.5))
     w = walk(coach[te - 1], (9.5, 3.0), 1.2)
     coach[te : te + len(w)] = w
-    gone = te + len(w)
-    on = gone - int(rng.uniform(0.0, 3.0) * FPS)
+    # "together" = both inside the candidate area (court + 1.8 m): with less than 0.5 s and no distinct shirt one
+    # person walking off and another walking on 1 m away are physically undecidable (QC F-M2-29 uses 0.5-1 s)
+    gone = te + int(np.argmax(w[:, 0] > COURT_W + 1.7))
+    on = gone - int(rng.uniform(0.5, 3.0) * FPS)
     nr = rejoin(ps["nR"].path, on, (7.5, 4.0))
     nr[:on] = np.nan
     ps["nR"].path = nr

@@ -25,6 +25,75 @@ Notation: a sample is (t, p, Σ), with p = foot point in metres and Σ its 2×2 
 
 ---
 
+## Phase B — as built (QC review R1–R9 and what measurement changed)
+
+Code: `track/tracklets.py` (L1), `track/persons.py` (L2), `track/roles.py` (L3), `track/ids.py` (L4), `track/players.py`
+(orchestration, rows, `invariant_counts`). `track/roster.py` is a 5-line alias kept only because QC's
+`qc/probes/m2/probe_scaling.py` imports it and times `link_identities`.
+
+**R1 base.** `origin/m2` (4dbe77d) merged. Deleted:
+- the roster (1084 lines) and its ~60 `players:` keys;
+- the stage-1 net rule;
+- the appearance-gap sample dropping;
+- the unit tests of those mechanisms: `test_players_m2_fixes`, `_round2`…`_round5`, and three roster tests in `test_players_m2` (tail trim, net refusal, fragment preempt).
+
+The linking tests of SPEC behaviour (referee, re-ID after occlusion, team naming) were adapted to the new API. From `m2-wip-r6`, only the kinematic reach and the noise-aware net test were taken, rewritten in `persons.py`.
+
+**L1 (changes).**
+- `l1_max_coast_s` = 0.2 s, applied as max(0.2 s, 2 processed-frame intervals) (R3).
+- **Ambiguity hold.** Two confirmed tracklets whose swapped assignment costs < `l1_ambiguity_chi2` more both end and are *suspended*. A box that two suspended tracklets both still gate starts nothing until the people separate (≤ 1 s, `SUSPEND_S`); L2 then links the clean tracklets on both sides.
+  - Measured: without the hold, the restarted 3-frame fragments had too noisy velocities for L2. QC crossings IDF1 was 0.77 with `l1_ambiguity_chi2` 4 and 0.90 with 1; with the hold it is ≥ 0.95 at 4.
+- Foot noise is measured on the first `l2_window_s` only, from tracklets ≥ 2 s; the variance scale is quantised to quarter octaves. This way strays and later frames never rescale every covariance (I4/I5).
+- `track_margin_m` was not needed and is dropped.
+
+**L2 (changes).**
+- **Windows** are indexed by the successor's start time (W = 60 s, step 30 s), so the I4 horizon is 60 s and gaps up to 120 s still link.
+- **Cost** adds velocity continuity: (|v0(b) − v1(a)| / (0.5 + √2 σ / 0.5 s + a_max (g + 0.5 s)))², used when both tracklets are ≥ 0.5 s. This decides crossings at 4 px.
+- **C3 and C4 on the whole path, as lazy constraints.** After each window solve, every link is checked against the nearest appearance evidence along the solved path, across nodes without descriptors. Violating links are removed and the window is re-solved (≤ 20 rounds).
+  - A blind link (gap > `l2_blind_gap_s`) is admitted only if the path has matching evidence on both sides of it.
+  - Needed for the same-lane end change (partners re-linked through descriptor-less fragments) and the rotation (the return begins with a 0.4 s tracklet with 9 descriptors).
+- **R2.** An overlap ≤ `l1_dup_min_s` is allowed only if every overlapping sample pair agrees within noise (noise + k σ) and the mean offset is ≤ half of that. Generator family `dup_overlap`.
+
+**L3 (changes).**
+- **Edges.** The play weight uses logistic edges instead of the linear decay: w = σ((1.3 − d_back) / 0.05) · σ((0.15 − d_side) / 0.05).
+- **Activity** = bin-to-bin displacement of the bin medians minus 2 combined σ_med, over `l3_active_mps`.
+- **Switching cost** = min(`l3_min_stint_s`, session / 2) · (1 − θ) / 2. Clips shorter than 20 s still have players; for any session ≥ 20 s the cost is constant (I4).
+- **Side cap (R6):** the latest stint end (clipped to the window) keeps the slot, then the stint emission, then the smaller pid. At output the same rank enforces ≤ `per_side` rows per side per frame (while walking round a post at an end change).
+
+Expected emission per bin (σ_med → 0):
+
+| behaviour | rally | dead ball |
+|---|---|---|
+| standing in court | +0.70 | +0.70 |
+| drill / serve, active, 0.3–1.1 m behind | +0.68 … +0.70 | +0.19 … +0.20 |
+| active, 1.2 m behind | +0.58 | +0.14 |
+| coach pacing 1.5 m behind | −0.28 | −0.29 |
+| coach 0.3–0.5 m beside (pacing or static) | −0.25 … −0.30 | −0.30 |
+| still in the margin | −0.30 | −0.30 |
+
+The rally zero-crossing is at 1.34 m behind the baseline, and the dead-ball one at 1.28 m. The sweep reports the weakest stint emission per family (R8, STATUS › Builder log).
+
+**L4 (R7).**
+- The 2 × `per_side` persons with the most player bins are A1/A2/B1/B2.
+- Teams come from the first rally start where all of them play.
+- Other players get A3/B3… by the side owner when they first play; one person keeps one id.
+- Per team ≤ `per_side` per bin (same rank as the side cap).
+- Warning "possible returning player" for a new id starting > `l2_blind_gap_s` after a teammate's last bin.
+- `metrics.json › meta.teams` / `players` list the substitute ids; the schema's id pattern is `^[AB][0-9]+$`; `checks.py` counts ids per team per frame.
+
+**Runtime self-check.**
+- `metrics.json › tracking.invariants` = I1–I3 counts on the final table.
+- `tracking.role_margins` = per id, the mean emission of the weakest stint and its standard error.
+
+**I4 test (R4).** Both runs use the same fixed camera (`builder_camera`, exact calibration points), and positions are compared to ≤ 1e-6. Ids are compared up to naming, because R7 names the main players by total playing time, which later frames may change; L2 persons and L3 roles are what I4 guarantees.
+
+**I5 test (R5).** Stray tracklets of 6–30 frames: 20 placed ≥ 4 m from everybody and 20 placed 1.5–3 m from a player.
+
+**Generator.**
+- Families added: `dup_overlap`, `stacking`, `fetch_break`, `drink_break`, `handover`, `singles`, plus the low camera (bottom row Y ∈ [−0.3, 2.0]).
+- In `bystander`, the late player may first wait 0.2–1 m outside the sideline.
+- 8 px box noise is drawn only on the standard / high camera. On the low camera, 8 px puts the far players' foot noise at ~1.8 m along depth (0.22 m/px), where a box 1.5 m away is physically indistinguishable. QC's low-camera σ_y of 0.3–0.6 m corresponds to 2 px.
+
 ## L1 — tracklets: pure, short
 
 **Data.** `Tracklet(tid, samples[(frame, t, p, Σ, uv, conf, app|None, cut, width, ray)], app_sum, app_n, dup_of: set[tid])` — as now, minus every roster field.

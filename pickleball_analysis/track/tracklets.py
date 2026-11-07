@@ -27,7 +27,8 @@ from .candidates import Candidate
 
 BIG = 1e9
 NOISE_MIN_TRACK_S = 2.0
-SUSPEND_S = 1.0  # boxes two ambiguity-ended tracklets both gate start nothing for at most this long  # foot noise is measured on tracklets at least this long
+SUSPEND_S = 1.0  # boxes two ambiguity-ended tracklets both gate start nothing for at most this long (they may
+# resume the person for twice as long)  # foot noise is measured on tracklets at least this long
 _SAMPLE_FIELDS = ("frames", "times", "xy", "uv", "conf", "cov", "apps", "cuts", "widths", "depths", "rays", "covpx")
 
 
@@ -223,12 +224,12 @@ class TrackletBuilder:
             self.suspended.extend(self.active[i] for i in sorted(ended))
             self.active = [tr for i, tr in enumerate(self.active) if i not in ended]
         self._drop_duplicates(t, updated)
-        held = self._held(t, cands, rs)
+        held, resume = self._held(t, cands, rs)
         taken = [(cands[j].x, cands[j].y) for j in matched]
         for j, c in enumerate(cands):
             if j in matched or j in held:
                 continue
-            if not c.can_start or any(np.hypot(c.x - x, c.y - y) < self.gate_noise for x, y in taken):
+            if not (c.can_start or j in resume) or any(np.hypot(c.x - x, c.y - y) < self.gate_noise for x, y in taken):
                 continue  # may only continue a tracklet (cut box, no 3-D camera) / second box on a tracked person
             s, p = kf.initial_state(np.array([c.x, c.y]), rs[j], self.speed_sigma)
             tr = Tracklet(next(self._ids), s, p, t)
@@ -236,21 +237,24 @@ class TrackletBuilder:
             self.active.append(tr)
             taken.append((c.x, c.y))
 
-    def _held(self, t: float, cands: list[Candidate], rs: list[np.ndarray]) -> set[int]:
-        """Candidates that two tracklets ended at an ambiguity both still gate: nobody can say who they are, so no
-        tracklet starts from them until the people separate (at most `SUSPEND_S`); L2 then links the clean
-        tracklets on both sides by motion."""
-        self.suspended = [tr for tr in self.suspended if t - tr.last_t <= SUSPEND_S]
-        if len(self.suspended) < 2:
-            return set()
-        preds = [kf.predict(tr.s, tr.p, t - tr.last_t, self.q) for tr in self.suspended]
-        held = set()
+    def _held(self, t: float, cands: list[Candidate], rs: list[np.ndarray]) -> tuple[set[int], set[int]]:
+        """(held, resume). Held: candidates that two tracklets ended at an ambiguity both still gate - nobody can say
+        who they are, so no tracklet starts from them until the people separate (at most `SUSPEND_S`); L2 then
+        links the clean tracklets on both sides by motion. Resume: candidates exactly one of them gates - a known
+        person continuing, who may start a tracklet even where a newcomer could not (outside the sure area)."""
+        self.suspended = [tr for tr in self.suspended if t - tr.last_t <= 2 * SUSPEND_S]
+        if not self.suspended:
+            return set(), set()
+        preds = [(kf.predict(tr.s, tr.p, t - tr.last_t, self.q), t - tr.last_t <= SUSPEND_S) for tr in self.suspended]
+        held, resume = set(), set()
         for j, c in enumerate(cands):
             z = np.array([c.x, c.y])
-            n = sum(kf.mahalanobis2(sp, pp, z, rs[j]) <= self.gate_chi2 for sp, pp in preds)
-            if n >= 2:
+            gated = [fresh for (sp, pp), fresh in preds if kf.mahalanobis2(sp, pp, z, rs[j]) <= self.gate_chi2]
+            if sum(gated) >= 2:
                 held.add(j)
-        return held
+            elif gated:
+                resume.add(j)
+        return held, resume
 
     def _ambiguous(self, pairs: list[tuple[int, int]], cost: np.ndarray) -> set[int]:
         """Rows of confirmed tracklets whose assignment could be swapped with another confirmed one for less than
