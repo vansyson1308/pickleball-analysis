@@ -170,6 +170,24 @@ class PlayerTracker:
                     c.cov = c.cov * self.noise_scale
             self.builder.update(frame, t, cands)
 
+    def sample_invariants(self) -> dict[str, int]:
+        """I1 on what L2 linked (F-M2-44): consecutive samples of an id never move faster than max_speed * dt +
+        k sqrt(sigma_a^2 + sigma_b^2) (+ the gate noise); I3 counted on the L3 solution."""
+        pc = self.cfg.players
+        vmax, k, noise = float(pc.max_speed_mps), float(pc.gate_sigma_k), float(pc.gate_noise_m)
+        n = 0
+        by: dict[str, list] = {}
+        for o in self.observations():
+            by.setdefault(o.player_id, []).append(o)
+        for obs in by.values():
+            obs.sort(key=lambda o: o.frame)
+            for a, b in zip(obs, obs[1:], strict=False):
+                sa = float(np.sqrt(np.max(np.linalg.eigvalsh(a.cov)))) if a.cov is not None else 0.05
+                sb = float(np.sqrt(np.max(np.linalg.eigvalsh(b.cov)))) if b.cov is not None else 0.05
+                if np.hypot(b.x - a.x, b.y - a.y) > vmax * (b.t - a.t) + noise + k * np.hypot(sa, sb):
+                    n += 1
+        return {"I1_speed": n, "I3_roles": int(self.roles.over_cap) if self.roles else 0}
+
     def warnings(self) -> list[dict]:
         """L2 links made without appearance after a long gap, and possible returning players (new ids)."""
         return list(self._warnings)

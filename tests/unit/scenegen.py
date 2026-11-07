@@ -227,7 +227,9 @@ def fam_warmup_coach(rng, seed: int) -> Scene:
     may = np.zeros(n, bool)
     may[: drill_end + int(10 * FPS)] = True
     ps["coach"] = Person(coach, "grey" if c["shirts"] != "none" else None, np.zeros(n, bool), may)
-    return _scene("warmup_coach", rng, ps, seed, c, mode=mode, drill_end=drill_end, arrive=arrive)
+    return _scene(
+        "warmup_coach", rng, ps, seed, c, mode=mode, drill_end=drill_end, arrive=arrive, event=min(drill_end, arrive)
+    )
 
 
 def fam_bystander(rng, seed: int, pacing: bool | None = None) -> Scene:
@@ -351,7 +353,7 @@ def fam_substitution(rng, seed: int) -> Scene:
     if back < n:
         sub = leave(sub, end, (9.0, 3.0))
     ps["S"] = Person(sub, "grey" if c["shirts"] != "none" else None, np.isfinite(sub).all(axis=1))
-    return _scene("substitution", rng, ps, seed, c, off=off, back=back)
+    return _scene("substitution", rng, ps, seed, c, off=off, back=back, event=off)
 
 
 def fam_end_change(rng, seed: int) -> Scene:
@@ -381,7 +383,7 @@ def fam_end_change(rng, seed: int) -> Scene:
         path = np.vstack([v, hold, t2[k]])
         player = np.ones(len(path), bool)
         persons[k] = Person(path, cols[k], player)
-    return _scene("end_change", rng, persons, seed, c, lanes=lanes, handshake=hand)
+    return _scene("end_change", rng, persons, seed, c, lanes=lanes, handshake=hand, event=g)
 
 
 def fam_dup_overlap(rng, seed: int) -> Scene:
@@ -479,7 +481,7 @@ def fam_drink_break(rng, seed: int) -> Scene:
         "grey" if c["shirts"] != "none" else None,
         np.zeros(n, bool),
     )
-    return _scene("drink_break", rng, ps, seed, c, rallies=bool(rng.random() < 0.5), gap=gap)
+    return _scene("drink_break", rng, ps, seed, c, rallies=bool(rng.random() < 0.5), gap=gap, event=off)
 
 
 def fam_handover(rng, seed: int) -> Scene:
@@ -731,15 +733,15 @@ def render(scene: Scene, shuffle: bool = False, extra_strays=()) -> list[FrameDe
                 continue
             boxes.append(b)
             apps.append(app)
+        for x, y in strays.get(f, []):  # before the overlap nulling: a stray may hide a player's descriptor (I5)
+            b = _box(cam, x, y, srng, scene.box_sigma_px, size)
+            if b is not None:
+                boxes.append(Box(b.x1, b.y1, b.x2, b.y2, 0.5))
+                apps.append(None)
         apps = [
             None if _overlap(b, boxes[:i] + boxes[i + 1 :]) > 0.25 else a
             for i, (b, a) in enumerate(zip(boxes, apps, strict=True))
         ]
-        for x, y in strays.get(f, []):
-            b = _box(cam, x, y, srng, scene.box_sigma_px, size)
-            if b is not None:
-                boxes.append(b)
-                apps.append(None)
         if shuffle and len(boxes) > 1:
             idx = order.permutation(len(boxes))
             boxes, apps = [boxes[i] for i in idx], [apps[i] for i in idx]
