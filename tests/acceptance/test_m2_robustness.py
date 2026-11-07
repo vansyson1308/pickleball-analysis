@@ -1096,3 +1096,84 @@ def test_rotation_substitute_gets_his_own_id_and_the_player_who_returns_keeps_hi
     pl = df.dropna(subset=["x", "y"])
     per = pl.groupby(["frame", "team"])["player_id"].nunique()
     assert int(per.max()) <= 2, f"{int(per.max())} player ids of one team in a frame"
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Round 7 (QC, 2026-11-07, Phase B review of the identity redesign): F-M2-35, -36, -40, -41.
+
+
+@pytest.mark.parametrize("bottom_y", [1.0, 2.0])
+def test_low_camera_coach_behind_the_near_baseline_with_feet_below_the_frame_is_not_a_player(bottom_y):
+    """Club camera height, bottom image row inside the court (Y = bottom_y). The near players play in their court
+    (Y 1.5-4.5); a coach walks 3 m back and forth 1.8 m behind the near baseline for the whole minute and his feet are
+    never in the image. He is not a player (SPEC §5.4: a coach 1.5 m behind is not), so the four players are A1/A2/B1/B2,
+    each followed by one id for >= 90 % of the minute, and the coach holds an id in <= 2 % of the frames."""
+    n = 1800
+    t = np.arange(n) / FPS
+    paths = _low_paths(n)
+    paths["A1"] = np.c_[4.6 + 0.8 * np.sin(2 * np.pi * t / 7.0), 3.0 + 1.5 * np.sin(2 * np.pi * t / 11.0 + 0.5)]
+    paths["A2"] = np.c_[1.5 + 0.8 * np.sin(2 * np.pi * t / 6.0 + 1), 3.0 + 1.5 * np.sin(2 * np.pi * t / 13.0 + 2.0)]
+    people = {**paths, "coach": _pacing((3.0, -1.8), 0, 1.5, 9.0, n)}
+    _assert_physical(people)
+    df = _low_run(bottom_y, people, n=n)
+    own = _identity_owner(df, people, n)
+    got = {k: [p for p, v in own.items() if v["owner"] == k and v["share"] >= 0.9 and len(v["frames"]) >= 0.9 * n]
+           for k in paths}  # fmt: skip
+    coach = sum(len(v["frames"]) for v in own.values() if v["owner"] == "coach") / n
+    assert coach <= 0.02, f"coach behind the baseline holds {coach:.1%} (bottom_y={bottom_y})"
+    assert sorted(i for ids in got.values() for i in ids) == ["A1", "A2", "B1", "B2"] and all(
+        len(v) == 1 for v in got.values()
+    ), f"players' ids {got} (bottom_y={bottom_y}; all ids {sorted(own)})"
+
+
+@pytest.mark.parametrize("bottom_y", [-0.3, 1.0])
+def test_player_waiting_still_on_the_baseline_from_the_start_is_tracked_from_the_start(bottom_y):
+    """Club camera. A1 stands still on the near baseline (ready to serve) for the first 10 s, then walks 2 s into his
+    path and plays. Standing on the line he is in the court (SPEC §5.4), so he must be tracked from the start:
+    >= 90 % of 0-10 s and of the whole minute."""
+    n = 1800
+    paths = _low_paths(n)
+    p = paths["A1"]
+    p[:300] = (4.6, 0.02)
+    p[300:360] = np.linspace((4.6, 0.02), p[360], 60)
+    _assert_physical(paths)
+    df = _low_run(bottom_y, paths, n=n)
+    c0, ids0 = _cover(df, p, range(0, 300))
+    c, ids = _cover(df, p, range(n))
+    assert c0 >= 0.9 and c >= 0.9, f"A1 first 10 s {c0:.0%} {ids0}, whole minute {c:.0%} {ids} (bottom_y={bottom_y})"
+
+
+@pytest.mark.parametrize("seed", [17, 5])
+def test_person_pacing_just_behind_the_baseline_without_rallies_is_not_a_player(seed):
+    """No ball, no rallies. Someone walks 2 m back and forth 0.6 m behind the near baseline for 3 minutes; nR walks on
+    at 60 s and plays in the court. Behind the baseline counts as play only during rallies (SPEC §5.4), so the walker
+    may hold an id in <= 2 % of the frames, and nR (one of the four who play most) is tracked >= 90 % from 63 s under
+    A1 or A2."""
+    n = 5400
+    p = _player_paths(np.arange(n) / FPS)
+    nr = p["nR"].copy()
+    nr[:1800] = np.nan
+    nr[1800:1860] = np.linspace((5.0, -2.0), p["nR"][1860], 60)
+    p["nR"] = nr
+    other = _pacing((1.0, -0.6), 0, 1.0, 7.0, n)
+    df = _people_run({**p, "other": other}, False, seed=seed)
+    c_o, ids_o = _cover(df, other, range(n))
+    c, ids = _cover(df, nr, range(1890, n))
+    assert c_o <= 0.02, f"walker behind the baseline holds {c_o:.1%} {ids_o}"
+    assert c >= 0.9 and _top(ids) in ("A1", "A2"), f"nR covered {c:.0%} {ids}"
+
+
+@pytest.mark.parametrize(
+    "lane_a,lane_b,bench,seed",
+    [(-1.3, -1.75, None, 11), (-0.75, -1.0, -2.0, 13), (-1.75, -1.75, None, 42)],
+    ids=["lanes-1.3/-1.75-s11", "lanes-0.75/-1.0-bench-2m-s13", "same-lane-1.75-s42"],
+)
+def test_end_change_keeps_every_identity_whatever_the_noise_seed(lane_a, lane_b, bench, seed):
+    """Distinct shirts; end change round the left post on two lanes (or one shared lane, or team B via a bench 2 m
+    off the sideline). These geometries pass with other seeds; the noise seed must not decide the ids. Every player
+    keeps his game-1 id for >= 90 % of game 2."""
+    paths = _end_change_paths(lane_a, lane_b, bench)
+    g1, g2 = _ids_per_game(paths, seed)
+    assert sorted(g1) == sorted(paths), f"game 1 not tracked cleanly: {g1}"
+    bad = {k: f"{v:.0%}" for k, v in g2.items() if v < 0.9}
+    assert not bad, f"game 2 followed by the game-1 id only in {bad}"

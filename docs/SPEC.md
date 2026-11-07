@@ -157,7 +157,7 @@ Event semantics:
   3-D camera); otherwise it may continue a track but never start one.
 - **Persons and players.** Every tracked person has a continuous identity for as long as he is followed (across occlusions, breaks
   and end changes, by motion and appearance). A person is a *player* while he plays: judged from his own behaviour — time in the
-  court, movement in the court and just behind/beside it during rallies — never because a slot happens to be free. Coaches,
+  court, movement in the court and just behind/beside it during rallies — never because a slot happens to be free. *Just behind/beside* = up to 1.2 m behind a baseline or 0.15 m beyond a sideline, judged with the foot-point noise (QC 2026-11-07); outside rallies only being in the court counts, and a stint carries a player through dead balls. A person standing on a line is in the court. Coaches,
   ball-pickers, spectators, the referee, people on adjacent courts are persons, not players, and never get a player_id while they
   do not play. A warm-up hitter who drills in the court is a player while he drills.
 - **At most 2 players per side of the net in any frame** (1 in singles). Team = side at the reference frame (first rally start with
