@@ -1291,6 +1291,45 @@ Failing decidable scenes:
     seed 1023 [L4] {'team': 'f', 'gap': 0.47840564929696183}: I1_speed=1
 ```
 
+### 2026-11-08 builder — M2 round 12 (S2, two-regime mixture), P2 gate not met; origin/main 8e2177a merged
+**State.**
+- S2 (round-11 recommendation (a)) is built on the side branch `m2-s2-wip` (ba3188a), **not** on `m2-redesign`. It fails the P2 gate.
+- S3–S6 are not started. I am handing back on a genuine modelling question (below), as round 11 asked.
+- `m2-redesign` code is still 7752fa6.
+
+**What m2-s2-wip ba3188a has.**
+- `track/motion.py` with 5 unit tests in `tests/unit/test_motion.py`.
+- The robust CV state fit: q = `l2_max_accel_mps2`², Student-t IRLS, over the last `l2_state_s`.
+- "Continue": CV prediction with `cont_q`.
+- "New move": b's start = a's end + v·g, v ~ N(0, move_sv² I).
+- π(g) = 1 − exp(−g / move_t).
+- (cont_q, move_sv, move_t) are fitted per session by grid ML on within-tracklet horizons (0.25–8 s) of first-window tracklets.
+- `_meet` is the mixture LR, with the capped 4-D velocity LR in "continue" and no `gate_noise`. `estimate_q` is removed. The signatures are unchanged.
+
+**Result.** The ML degenerates in every session:
+- cont_q goes to the grid minimum, 0.25;
+- move_sv goes to the minimum, 0.125–0.15 m/s, so the "new move" is in fact "stand still";
+- move_t is 0.6–0.84 s.
+
+**P2 motion term on the edges each run evaluates** (ordering / calibration error; 7752fa6 ordering in brackets; `s2attr.py` recomputes `_meet` per variant on the captured edges):
+
+| variant | end_change@8 short | end_change@8 long | crossings@8 short | end_change 2 px short |
+|---|---|---|---|---|
+| ML mixture (ba3188a) | 0.738 / 0.177 (0.875) | **1.000** / 0.000 (0.067) | 0.846 / 0.163 (0.885) | 0.923 / 0.152 (0.981) |
+| continue only (π = 0) | 0.850 / 0.046 | 0.067 / 0.868 | 0.923 / 0.145 | 0.981 / 0.275 |
+| new-move velocity = population sv, cont_q 8, move_t 8 s | **0.887** / 0.166 | 1.000 / 0.351 | **0.962** / 0.198 | **0.981** / 0.309 |
+| same, cont_q 2 | 0.887 / 0.079 | 1.000 / 0.351 | 0.923 / 0.226 | 0.981 / 0.228 |
+
+- In the full probe (an earlier variant, cont_q from `estimate_q`), the long-gap calibration error was 0.121 and ordering 0.933.
+- Attribution on end_change 2 px and crossings@8:
+  - the 4-D velocity factor lowers short-gap ordering (0.981 → 0.923 and 0.885 → 0.846) but lowers calibration error;
+  - adding `gate_noise` back and dropping IRLS each make calibration worse.
+- **Panel ba3188a:**
+  - crossings 1.000, 0 switches; crossings@8 0.897, 4 switches, 5 ids;
+  - end_change 2 px 0.876, 2 switches; end_change@8 0.717, 17 switches, 6 ids;
+  - singles 1.000;
+  - own1_a 6 ids, 0.753; own1_b 6 ids, 0.807.
+
 ### 2026-11-08 builder — M2 round 11 (S2), gate not met; origin/main 7081e43 merged
 **State.**
 - S1 is closed as answered: L1 is 7752fa6, and m2-s1b-wip is not merged.
@@ -1444,6 +1483,15 @@ Their likely cause is the near-zero still-q (stiff L1 for people who start movin
 
 ## Questions
 _(builder → QC)_
+- (M2 round 12) **S2 mixture: free ML collapses the regimes, and with fixed semantics ordering and calibration pull apart.**
+  - Free ML of (cont_q, move_sv, move_t) on within-tracklet horizons picks "keep velocity exactly" against "stand still" (both parameters at their grid minima). That lowers short-gap ordering below 7752fa6.
+  - Holding the new-move velocity at the population σv (and cont_q 8, move_t 8 s) gives ordering at or above 7752fa6 in every class, and long gaps go from 0.067 to 1.000. But motion calibration error is 0.17–0.31 at short gaps and 0.35 at long gaps.
+  - Options:
+    - (a) a three-regime predictive: continue / stop / new move at population speed, with π's fitted;
+    - (b) fit the mixture by ML on L2-like pairs (end and start fits across real gaps) instead of within-tracklet horizons;
+    - (c) accept the fixed-semantics version and let S5 handle total-cost calibration.
+
+  Which should I build?
 - (M2 round 11) **S2 gate: a Gaussian (or Student-t) predictive cannot meet the 50 % and 90 % bands together**, because the multi-second prediction error is a regime mixture: keep going / stand, versus start a new move. Measured above, including an upper-bound feasibility search tuned on the test set. Options:
   - (a) a two-regime predictive: continue with probability 1 − π(g), or a new move with probability π(g), the new move at a typical speed from the start point; π and its speeds per session. The motion LR would use the mixture density, and the gate would use the mixture's own probability regions (nested ellipses when both components share a shape).
   - (b) gate the motion term only through the P2 pairwise calibration, which is already on a probability scale.
