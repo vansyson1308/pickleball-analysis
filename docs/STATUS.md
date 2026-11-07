@@ -1335,6 +1335,50 @@ Failing decidable scenes:
     seed 1023 [L4] {'team': 'f', 'gap': 0.47840564929696183}: I1_speed=1
 ```
 
+### 2026-11-08 builder — M2 round 14: end/start position term + S2 fallback derivations (560c21e); S3–S6 not started; origin/main 6b7a62d merged
+**State.**
+- 560c21e is on `m2-redesign`.
+- S3–S6 are **not started**. The session ran out of budget after this commit. No question is blocking.
+- The acceptance list is not met.
+
+**Change.** `l2_end_pos_sigma_m` (0.35 m) replaces `gate_noise` in `_meet`.
+- a's end position and b's start position each carry σ², in both regimes (continue S and new-move S).
+- It is fitted by ML on the S2 cross-gap pairs (grid 0–0.75 m, mixture held fixed) when the session has ≥ 8 pairs. No gate scene has that many, so 0.35 m is used everywhere.
+- Every S2 fallback now has a data / method / value line in config.
+
+**P2 (560c21e).**
+- Motion ordering, 7752fa6 in brackets:
+
+  | scene, gap class | 560c21e | 7752fa6 |
+  |---|---|---|
+  | end_change@8 short | 0.887 | 0.875 |
+  | end_change@8 mid | 0.833 | 0.833 |
+  | end_change@8 long | 1.000 | 0.067 |
+  | crossings@8 short | 0.962 | 0.885 |
+  | end_change 2 px short | 0.981 | 0.981 |
+
+  The S2 gate still holds.
+- Motion calibration error: end_change@8 short 0.260, mid 0.206, long 0.351; crossings@8 0.280; end_change 2 px 0.323. This is worse than 80a435e (0.202 / 0.192 / 0.351 / 0.184 / 0.303).
+- Total-cost ordering: end_change@8 short 0.900, long 0.733; crossings@8 0.962; end_change 2 px 0.981.
+
+**PANEL (560c21e), every number, against 80a435e:**
+
+| scene | 560c21e | 80a435e |
+|---|---|---|
+| crossings | 1.000, 0 switches | same |
+| crossings@8 | 0.9997, 0 switches | same |
+| end_change 2 px | 0.998, 0 switches | same |
+| end_change@8 | 0.744, 5 switches | same |
+| singles | 1.000 | same |
+| own1_a | **4 ids, 0.873** | 7 ids, 0.814 |
+| own1_b | **5 ids, 0.774** | 6 ids, 0.857 |
+
+The own1_b drop is the side effect QC reproduced. It goes into the S3–S6 attribution.
+
+**Next (S3 onwards).**
+- S3: an empirical appearance LR (isotonic or smoothed histogram on the same / different distance samples, capped at log of the number of pairs on the scarce side), gated by own1 cross-validated pairwise calibration.
+- Then S4–S6 as specified.
+
 ### 2026-11-08 builder — M2 round 13: S2 done (gate passed) and merged; S3–S6 not started; origin/main 4515931 merged
 **State.**
 - S2 is on `m2-redesign`: 80a435e, merged as 9df67e7.
