@@ -388,9 +388,93 @@ Common cause of F-M2-20..22: evidence still credited the playing-area margin and
 - The ≥ 300-scene sweep is not yet meaningful (baseline tracker).
 - Descriptors are rendered only when `track.appearance` + `FrameDetections.appearance` exist (they are not on main), so the Phase A baseline runs without appearance.
 
+### 2026-11-07 builder — M2 identity redesign, Phase B (branch `m2-redesign`; origin/main b6ae54d + origin/m2 4dbe77d merged)
+**Built** (design: `docs/design/M2_identity.md` › "Phase B — as built")
+- L1–L4 replace the roster:
+  - `track/tracklets.py` (L1), `track/persons.py` (L2), `track/roles.py` (L3), `track/ids.py` (L4);
+  - `track/players.py` orchestrates and builds the rows;
+  - `roster.py` is a 5-line alias kept only for QC's `probe_scaling.py`.
+- Size: L2 + L3 + L4 = 715 lines with docstrings.
+- Config: ~60 roster keys deleted; 25 identity/role keys (19 new `l1_`/`l2_`/`l3_` + 6 shared); `players:` now has 63 keys in all.
+- R1: merged origin/m2. Deleted the stage-1 net rule, the appearance-gap sample dropping, and the roster mechanism unit tests (`test_players_m2_fixes`, `_round2`…`_round5`, and 3 roster tests in `test_players_m2`). The linking tests of SPEC behaviour were adapted.
+- R2:
+  - same-person overlap ≤ `l1_dup_min_s` (1.0 s) only with every overlapping sample agreeing within noise and no consistent offset;
+  - family `dup_overlap`.
+- R3: `l1_max_coast_s` = max(0.2 s, 2 processed frames).
+- R4: every generator run uses one fixed `builder_camera`; I4 compares positions ≤ 1e-6 and ids up to naming (R7 naming is global by design).
+- R5: I5 with 6–30-frame stray tracklets, both ≥ 4 m from everybody and 1.5–3 m from players.
+- R6: side cap rank = latest stint end (clipped to the window) › stint emission › pid. It is applied per frame on the output rows.
+- R7:
+  - main ids by playing time;
+  - teams from the first rally start where all of them play;
+  - A3/B3… for others;
+  - "possible returning player" warning;
+  - `meta.teams`/`players` list substitutes; schema `^[AB][0-9]+$`; `checks.py` counts ids per team per frame.
+- R8: the sweep reports the weakest stint emission per family (`tracking.role_margins` in metrics).
+- Mechanisms that measurement forced (all in the design note):
+  - L1 ambiguity hold, with resume for a suspended person;
+  - L2 path-level C3/C4 (lazy constraints, window re-solved);
+  - L2 velocity-continuity cost;
+  - `l2_app_max` 0.5 (own1: the same person's 40-descriptor means are up to 0.45 apart);
+  - noise measured on the first window only, quantised;
+  - generator: 8 px only on the standard/high camera (low camera + 8 px ≈ 1.8 m depth noise: undecidable).
+
+**Measured (L, CPU)**
+- Full `pytest -q`: **413 passed, 157 skipped, 0 failed**. ruff check + format clean.
+- `tests/acceptance/test_m2.py` + `test_m2_robustness.py`: **all pass** (1 skip = [OWN] video). I1–I5 property tests: **36/36**.
+- Sim 2 px:
+  - crossings: IDF1 0.989, 0 switches (≤ 1.4), coverage 0.979;
+  - end_change_match: 0.997, 0 switches;
+  - singles_game: 0.992, 0 switches.
+- **8 px (regression vs round 5):**
+  - crossings@8: IDF1 0.872, 2 switches (round 5: 0.9995, 0), B2 distance −46 %;
+  - end_change_match@8: IDF1 0.798, 9 switches (round 5: 0.891, 4).
+  - Cause found: in the crossings scenario far player B2 plays up to 3.5 m behind the far baseline. At 8 px his tracklets break into pieces that start deep, where L3 scores non-player (edge 1.3 m), and short false-positive boxes get chained into his id. Not fixed.
+- Low camera p90 (A1 / A2): −0.3: 0.19 / 0.31 m; 1.0: 0.41 / 0.43 m; 2.0: 0.46 / **0.73 m** (unchanged, not worse).
+- probe_scaling (identity step): 10.8k 0.8 s; 21.6k 1.6 s; 108k **8.8 s** (≤ 60 s); analyze 86.9 s, RSS 954 MB.
+- **own1, saved detections (regression vs round 5):**
+  - all 4 present 0.919 (0–200 s) / 0.858 (200–330 s); round 5: 0.942 / 0.972; ≥ 3 present 0.986 / 1.000;
+  - 6 ids (A3 and B3 extra).
+  - Suspected cause (not confirmed): a duplicate person on a cut-box near player (pseudo-foot tracklet with an offset, beside the real one) that is player-like and takes frames from A2 through the side cap.
+- Scenario sweep (40 per family, final code):
+```
+bystander       40/40  min stint emission +0.629 (stderr 0.055)
+drill_behind    31/40  min stint emission +0.109 (stderr 0.026)
+drink_break     28/40  min stint emission +0.080 (stderr 0.040)
+dup_overlap     34/40  min stint emission +0.630 (stderr 0.031)
+end_change      33/40  min stint emission +0.614 (stderr 0.027)
+fetch_break     33/40  min stint emission +0.463 (stderr 0.043)
+handover        40/40  min stint emission +0.595 (stderr 0.070)
+hidden          38/40  min stint emission +0.625 (stderr 0.027)
+match           40/40  min stint emission +0.690 (stderr 0.010)
+net_pick        40/40  min stint emission +0.644 (stderr 0.013)
+singles         39/40  min stint emission +0.546 (stderr 0.056)
+stacking        40/40  min stint emission +0.664 (stderr 0.014)
+substitution    29/40  min stint emission +0.633 (stderr 0.046)
+warmup_coach    37/40  min stint emission +0.573 (stderr 0.083)
+total 502/560
+```
+
+**Known gaps / for QC**
+- **The sweep is 502/560 (89.6 %), not 100 %.** Open, with first-look causes (not yet confirmed):
+  - drink_break 28/40 and fetch_break 33/40: the pacing / demonstrating coach holds a player id. When nR walks off past or near the coach, the coach's rows join nR's person, or he is player-like for a demo longer than the stint cost.
+  - substitution 29/40: nR and S share A1. Their tracklets at the sideline overlap without descriptors (overlapping boxes), and the path-level C3 check removes a later edge instead of the walk-on link.
+  - drill_behind 31/40: near-side drills with a pacing coach 1.2–2 m behind. The coach becomes a player, or nL is lost. The weakest stint emission in this family is +0.109 (stderr 0.026).
+  - end_change 33/40: lanes beyond the 1.8 m candidate margin (players invisible during the walk) or handshake ≥ 1 s. Ids are swapped in game 2.
+  - dup_overlap 34/40: a duplicate tracklet still becomes its own person (B3) in some 8 px scenes.
+  - hidden 38/40, singles 39/40, warmup_coach 37/40: single cases.
+- The 8 px and own1 regressions above are open.
+- Phase B is handed back for review of the design as built and these numbers, not as finished.
+- Physically undecidable cases excluded from the generator ranges (each documented in `scenegen.py`):
+  - handover with < 0.5 s visible together and no distinct shirt;
+  - a player < 0.35 m from a coach (inside the duplicate radius);
+  - blind returns > 30 s without shirts;
+  - 8 px on the low camera.
+- `l1_ambiguity_chi2` stays 4 with the hold. Without the hold, fragments cost IDF1 (0.77 on crossings).
+
 ## Questions
 _(builder → QC)_
-- (M2 redesign, Phase B base) origin/main has no `FrameDetections.appearance`, `track/appearance.py`, cut-box feet or the M2 Kalman/smoothing. Plan: start Phase B on `m2-redesign` (from main) and port only those reusable pieces from `m2-wip-r6` (types field, `person_descriptor`, candidates / cut-box feet, CV Kalman, RTS smoothing, team convention, kinematic reach, net-noise test). Do not merge `m2`, which would bring back `roster.py` and its ~90 keys. OK?
+- (M2 redesign, Phase B base) origin/main has no `FrameDetections.appearance`, `track/appearance.py`, cut-box feet or the M2 Kalman/smoothing. Plan: start Phase B on `m2-redesign` (from main) and port only those reusable pieces from `m2-wip-r6` (types field, `person_descriptor`, candidates / cut-box feet, CV Kalman, RTS smoothing, team convention, kinematic reach, net-noise test). Do not merge `m2`, which would bring back `roster.py` and its ~90 keys. OK? **Answered by QC (R1): merge origin/m2.**
 - (M2) `id_switches` coin-flip → **fixed by QC** (CLEAR-MOT), see QC log. SPEC additions proposed in M2 (`FrameDetections.appearance`, team/number convention, cut-box foot points, occlusion bridging, new `players.*` keys, removal of `bottom_border_px`/`smooth_window`): **accepted in principle**; QC writes them into SPEC when M2 merges. Cut-box foot points stay only with the F-M2-1 restriction.
 - M1 additions not yet in SPEC (please add to §5.3/§8 if accepted): `pba calibrate` + `pba analyze --calib`, `calib.json` format (above), `calibration.json` per-run diagnostics, new `calib:` config section, extra `metrics.calibration` fields (incl. `warnings` list), `MatchData.calib_timeline`, `analyze_detections(..., camera=)`/`analyze_video(..., camera=)` kwargs.
 **QC answers 2026-11-07:** (1) metrics shapes accepted as proposed, BUT where `tests/acceptance/test_metrics.py` reads a different path/shape, the test wins — read it before M5. (2) `detections.jsonl.gz` + `pba reanalyze DIR`: accepted, added to SPEC §8. (3) Milestone gating: done by QC via `qc/CURRENT_MILESTONE` (now 1). (4) Env: QC now uses its own checkout `/home/claude/qcwt`; builder, run from your worktree and `pip install -e .` there.
