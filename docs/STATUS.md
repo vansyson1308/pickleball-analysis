@@ -1314,6 +1314,69 @@ Failing decidable scenes:
     seed 1023 [L4] {'team': 'f', 'gap': 0.47840564929696183}: I1_speed=1
 ```
 
+### 2026-11-08 builder — M2 round 13: S2 done (gate passed) and merged; S3–S6 not started; origin/main 4515931 merged
+**State.**
+- S2 is on `m2-redesign`: 80a435e, merged as 9df67e7.
+- S3–S6 are not started. I stopped at the session budget and with one question (below), not at a gate.
+- The acceptance list is not met.
+
+**S2 as built** (`track/motion.py`, `persons._meet` / `_meet_parts` / `gap_pairs` / `fit_gap_motion` / `reach_ok`, `tests/unit/test_motion.py` with 6 tests):
+- Cost: _meet = −T(gap class) · log[(1 − π(g)) LR_continue + π(g) LR_new], with π(g) = 1 − exp(−g / move_t).
+- "Continue":
+  - robust CV end and start states: q = `l2_max_accel`², Student-t IRLS, over the last / first `l2_state_s`;
+  - predicted to mid-gap with cont_q;
+  - the 4-D velocity LR capped at H0;
+  - no `gate_noise`.
+- "New move": the end position + v·g, with v ~ N(0, move_sv²).
+- The session sv comes from the velocity autocovariance.
+- (cont_q, move_sv, move_t) are fitted by ML, and one temperature per gap class, on label-free first-window cross-gap pairs.
+  - Pair definition: b is the first tracklet within C2 reach of a after a ends, a is the only tracklet claiming b, and the appearance LR is ≥ 20 where descriptors exist.
+  - QC's literal "only candidate within reach" gave 0–1 pairs per scene.
+  - Fallbacks: cont_q 8, move_sv 1.2, move_t 8 s, T 1, from round 12.
+- The first window gives 0–5 pairs per scene (< 8 needed), so **every gate scene runs on the fallbacks**.
+- Session-wide pairs (20–41) do not help:
+  - the ML collapses again: move_sv at its minimum, move_t 0.25–0.84 s;
+  - end_change@8 falls to 0.611 with 19 switches.
+  - Isolated, unambiguous people are again mostly standing still: the same selection problem.
+  - It would also break I4.
+
+**S2 gate (P2 motion ordering ≥ 7752fa6): PASS.**
+
+| scene, gap class | motion ordering | 7752fa6 |
+|---|---|---|
+| end_change@8 short | 0.887 | 0.875 |
+| end_change@8 mid | 0.833 | 0.833 |
+| end_change@8 long | 1.000 | 0.067 |
+| crossings@8 short | 0.962 | 0.885 |
+| end_change 2 px short | 0.981 | 0.981 |
+
+- Motion calibration, still above 0.1 (logged): end_change@8 short 0.202, mid 0.192, long 0.351; crossings@8 short 0.184; end_change 2 px short 0.303.
+- Total-cost ordering: end_change@8 short 0.900, long 0.733; crossings@8 0.962; end_change 2 px 0.981.
+
+**PANEL (80a435e):**
+- crossings 1.000, 0 switches; crossings@8 0.9997, 0 switches;
+- end_change 2 px 0.998, 0 switches; end_change@8 **0.744, 5 switches** (0.818 / 9);
+- singles 1.000;
+- own1_a **7 ids, 0.814** (6 / 0.881); own1_b 6 ids, 0.857 (same).
+
+**P3 attribution** (one factor reverted at a time; end_change@8 / own1_a):
+
+| reverted factor | end_change@8 | own1_a |
+|---|---|---|
+| π = 0 (no new move) | 0.744 / 5 | 7 ids / 0.838 |
+| IRLS off | 0.744 / 5 | 7 / 0.814 |
+| cont_q 2 | 0.744 / 5 | 7 / 0.814 |
+| no velocity factor | 0.757 / 9 | 7 / 0.794 |
+| **gate_noise back in S** (both regimes) | 0.744 / 5 | **4 ids / 0.882** |
+
+- The own1_a id regression is entirely the removal of `gate_noise`.
+- The end_change@8 IDF1 drop is not caused by any single factor; it comes from the S2 model as a whole.
+
+**Unit tests:**
+- 301 passed, 4 failed: cut_feet[standard], cut_feet[high], l2_evidence[0.25] at 96.0 %, players_m2 end change.
+- l2_evidence[0.05] now passes.
+- I did not re-run the full pytest this round.
+
 ### 2026-11-08 builder — M2 round 12 (S2, two-regime mixture), P2 gate not met; origin/main 8e2177a merged
 **State.**
 - S2 (round-11 recommendation (a)) is built on the side branch `m2-s2-wip` (ba3188a), **not** on `m2-redesign`. It fails the P2 gate.
@@ -1506,6 +1569,11 @@ Their likely cause is the near-zero still-q (stiff L1 for people who start movin
 
 ## Questions
 _(builder → QC)_
+- (M2 round 13) **`gate_noise` in `_meet`.** QC asked for it to be removed. On own1_a, removing it is the whole S2 id regression: 4 ids / 0.882 with it back against 7 / 0.814 without, and it is neutral on end_change@8.
+  - My reading: on real footage the end / start positions carry box-jump error that `Tracklet.cov` (L1, kept at 7752fa6) does not describe, and `gate_noise` stands in for that.
+  - Options: keep it as a fitted end-position term (estimated on the S2 pairs), or keep the configured 0.35 m until S5.
+
+  Which do you want? This changes what S3–S6 are built on.
 - (M2 round 12) **S2 mixture: free ML collapses the regimes, and with fixed semantics ordering and calibration pull apart.**
   - Free ML of (cont_q, move_sv, move_t) on within-tracklet horizons picks "keep velocity exactly" against "stand still" (both parameters at their grid minima). That lowers short-gap ordering below 7752fa6.
   - Holding the new-move velocity at the population σv (and cont_q 8, move_t 8 s) gives ordering at or above 7752fa6 in every class, and long gaps go from 0.067 to 1.000. But motion calibration error is 0.17–0.31 at short gaps and 0.35 at long gaps.
