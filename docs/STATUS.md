@@ -1116,6 +1116,32 @@ Failing decidable scenes:
     seed 1023 [L4] {'team': 'f', 'gap': 0.47840564929696183}: I1_speed=1
 ```
 
+### 2026-11-08 builder — M2 round 9 (calibration series S1–S6), partial; origin/main 9f74a7a merged
+**State:** only S1 was attempted. It is on the side branch `m2-s1-wip` (3b488cb), **not** on `m2-redesign`, because it breaks own1 downstream. S2–S6 are not started. `m2-redesign` = 7752fa6 code + the merge + test fixes, so its panel equals 7752fa6.
+
+**S1 (F-M2-50), on m2-s1-wip:**
+- Built: a per-session ML grid fit of (α, q) on confirmed tracklets ≥ 2 s of the first window (I4), factor-2 grid then √2 refinement, α in both directions. α scales the candidate covariances and L1 re-runs; the same q is used in the L2 state fits and the gap prediction; the additive `gate_noise_m` is removed from S; the up-only noise adaptation is removed.
+- Gate (held-out NIS: fit on even tracklets, test on odd):
+
+  | scene | session α | session q | held-out refit NIS | session params on held-out |
+  |---|---|---|---|---|
+  | end_change 2 px | 1/8 | 0.18 | **2.26** | 2.82 |
+  | end_change@8 | 2 | 0.25 | 2.12 | 2.38 |
+  | own1_a | 1/32 | 11.3 | 1.87 | 0.93 |
+
+  The first-window parameters carry poorly to the rest of the session (the I4 restriction).
+- Panel with S1 alone:
+  - crossings@8: 1.000;
+  - end_change@8: 0.596, 23 switches;
+  - own1_a 0.54 / own1_b 0.215;
+  - α on full boxes only (cut boxes keep their posterior): own1 0.410 / 0.223; α = 1: 0.857.
+- So the small α breaks something downstream. The covariance-scaled L1 tests (second box, duplicate merge, ambiguity) are the likely place; not attributed.
+
+**Tests (on m2-redesign):**
+- `test_cut_feet` calibration restored to Mahalanobis ≤ 2.146 in 85–95 %. Standard and high cameras give 97 % (σ too wide), and standard p90 stays 0.45 m: the estimator does not yet use all of QC's oracle inputs.
+- `test_l2_evidence` bug fixed (one other person 1–3 m away): ordering 97.3 % (σ 0.05) and 92.7 % (σ 0.25). Both kept strict and failing.
+- pytest on m2-redesign is therefore 7752fa6's 4 failures plus `test_cut_feet[high]` and `test_l2_evidence[0.05]` (not re-run in full this round).
+
 ## Questions
 _(builder → QC)_
 - (M2 round 8) **F-M2-45 vs own1_b.** With the prescribed LR motion term, own1_b went 0.821 → 0.790 (6 → 7 ids) at q = 0.25 (estimated), 1 and 2. It recovered with F-M2-46 (0.857). I kept F-M2-45 against the ratchet because QC prescribed it and it fixed crossings@8.
