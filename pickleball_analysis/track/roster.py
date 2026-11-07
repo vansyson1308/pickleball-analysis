@@ -59,6 +59,7 @@ class Identity:
     _trims: list[tuple[Tracklet, Tracklet] | None] = field(default_factory=list)  # per add: (trimmed, its tail)
     _cache: tuple | None = None  # (overall appearance, sqrt of the gallery matrix); None = stale
     play_cache: tuple[int, float] = (0, 0.0)  # (tracklets scored, best evidence of play) while pending
+    released: bool = False  # gave up its slot after it stopped playing (until it gets a new tracklet)
 
     def changed(self) -> None:
         """Call after the tracklet list (or a tracklet's samples) changed: drops the cached appearance/gallery."""
@@ -66,6 +67,7 @@ class Identity:
 
     def add(self, tr: Tracklet, unverified: bool = False) -> None:
         self._cache = None
+        self.released = False
         trim = None
         if self.tracklets and tr.start_t <= self.last.end_t:
             tail = self.last.trim_from(tr.start_t)
@@ -149,6 +151,8 @@ class Identity:
         if tr is None:
             return None
         if t > tr.end_t:
+            if self.released:  # stopped playing and gave up the slot (`RosterBuilder._release_idle`)
+                return None
             left = not bool(in_play_area(np.asarray([tr.xy[-1]], dtype=float), side_m, back_m)[0])
             if t > tr.end_t + (exit_hold_s if left else hold_s):
                 return None
@@ -200,6 +204,7 @@ class LinkParams:
     rank_cut_frac: float
     slot_hold_s: float
     slot_exit_hold_s: float
+    slot_idle_s: float
     takeover_dist: float
     takeover_min_overlap_s: float
     takeover_offset_ratio: float
@@ -256,6 +261,7 @@ class LinkParams:
             rank_cut_frac=float(pc.rank_cut_frac),
             slot_hold_s=float(pc.slot_hold_s),
             slot_exit_hold_s=float(pc.slot_exit_hold_s),
+            slot_idle_s=float(pc.slot_idle_s),
             takeover_dist=float(pc.takeover_dist_m),
             takeover_min_overlap_s=float(pc.takeover_min_overlap_s),
             takeover_offset_ratio=float(pc.takeover_offset_ratio),
@@ -681,11 +687,13 @@ class RosterBuilder:
         keep = []
         for p in sorted(self.pending, key=lambda p: self._rank_key(p.tracklets[0], pool)):
             t = min(t_now, p.last.end_t)
-            if (
-                self._pending_play(p, pool) >= self.prm.identity_min_play
-                and self._free_slots(_side(p.position_at(t)[1]), t) > 0
-                and not _is_duplicate(max(p.tracklets, key=lambda tr: tr.duration), self.idents, self.prm)
-            ):
+            plays = self._pending_play(p, pool) >= self.prm.identity_min_play
+            if plays and not _is_duplicate(max(p.tracklets, key=lambda tr: tr.duration), self.idents, self.prm):
+                side = _side(p.position_at(t)[1])
+                free = self._free_slots(side, t) > 0 or self._release_idle(p, side, t)
+            else:
+                free = False
+            if free:
                 p.idx = len(self.idents)
                 self.idents.append(p)
             elif p.last.end_t + self.prm.long_gap_s >= t_now:
@@ -693,6 +701,48 @@ class RosterBuilder:
             else:
                 p.unlink_all()  # restore any tail it trimmed (tracklets are reused by the next validation round)
         self.pending = keep
+
+    def _last_court_index(self, tr: Tracklet, t0: float, t1: float) -> int | None:
+        """Index of the last sample of `tr` in [t0, t1] inside the court proper, or None."""
+        prm = self.prm
+        lo = int(np.searchsorted(tr.times, t0, side="left"))
+        hi = int(np.searchsorted(tr.times, t1, side="right"))
+        if hi <= lo:
+            return None
+        inc = in_court_mask(np.asarray(tr.xy[lo:hi], dtype=float), prm.court_tol, prm.court_tol)
+        idx = np.flatnonzero(inc)
+        return lo + int(idx[-1]) if len(idx) else None
+
+    def _release_idle(self, p: Identity, side: str, t: float) -> bool:
+        """A pending person who plays (and is in the court within the last `slot_idle_s`) waits for a slot on `side`:
+        an identity holding a slot there that has not been inside the court for `slot_idle_s` stopped playing (a
+        warm-up coach who stays to watch). Its current tracklet is cut after its last sample in the court (the rest
+        belongs to nobody), it gives up the slot, and True is returned. Bounded work per call (`slot_idle_s` of
+        samples per identity on the side)."""
+        prm = self.prm
+        if self._last_court_index(p.last, t - prm.slot_idle_s, t) is None:
+            return False
+        for idn in self.idents:
+            if (
+                idn.released
+                or idn.present_side(t, prm.slot_hold_s, prm.slot_exit_hold_s, prm.play_side_m, prm.play_back_m) != side
+            ):
+                continue
+            tr = idn._at(t)
+            if tr is None or tr.start_t > t - prm.slot_idle_s:
+                continue
+            if self._last_court_index(tr, t - prm.slot_idle_s, t) is not None:
+                continue  # played in the last `slot_idle_s`
+            c = self._last_court_index(tr, tr.start_t, t)
+            if c is None or c + 1 >= len(tr):
+                continue
+            tail = tr.split_at(c + 1, self._next_tid)
+            self._next_tid += 1
+            self._splits.append((tr, tail))
+            idn.changed()
+            idn.released = True
+            return True
+        return False
 
     def _select(self) -> None:
         """Keep at most `n_ids` identities. While there are more: in the earliest `select_bin_s` bin where more than

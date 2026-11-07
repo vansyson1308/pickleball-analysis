@@ -152,7 +152,8 @@ players:
   identity_validate_rounds: 2   # ... it is dissolved and the roster rebuilt without it (at most this many times)
   rank_cut_frac: 0.5            # roster ranking tie-break (equal evidence): more cut-box samples than this rank last
   slot_hold_s: 30.0             # an identity holds its slot this long after it was last seen inside the playing area
-  slot_exit_hold_s: 2.0         # ... but only this long after it was last seen outside it (walked off); a rejected
+  slot_idle_s: 10.0             # a slot-holder not inside the court this long gives the slot to a playing person waiting
+  slot_exit_hold_s: 2.0        # ... but only this long after it was last seen outside it (walked off); a rejected
                                 # candidate gets the slot if it frees up while he is there (a warm-up coach who leaves)
   takeover_dist_m: 1.0          # an identity whose tracklet breaks off is continued by a concurrent pending tracklet
                                 # that ran this close to it (duplicate_quantile of common frames, and at the end) ...
