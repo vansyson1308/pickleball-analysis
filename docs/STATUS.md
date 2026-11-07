@@ -671,7 +671,7 @@ None of the failures is the "rule tuned to one geometry" kind. Each has one caus
 
 ## QC log
 ### 2026-11-08 QC — M2 round 14 (m2-redesign @ 0c764b0): continue
-- QC-owned files unchanged; round-13 items done (own1_a 4 ids 0.873, own1_b 5 ids 0.774 per builder; not re-run — no L2 decision change beyond the rename + fit hook). Correction: S2 fallbacks q 8 / move_t 8 were picked on the gate scenes → re-derive on unseen scenegen seeds. Fresh builder agent started (previous one ran out of session budget).
+- QC-owned files unchanged; round-13 items done (own1_a 4 ids 0.873, own1_b 5 ids 0.774 — builder's numbers, not re-run by QC this round; QC re-runs everything at hand-back). Correction: S2 fallbacks q 8 / move_t 8 were picked on the gate scenes → re-derive on unseen scenegen seeds. Fresh builder agent started (previous one ran out of session budget).
 ### 2026-11-08 QC — M2 round 13 (m2-redesign @ 287c988): S2 step accepted, continue
 - QC-owned files unchanged. Panel reproduced exactly from qcwt (end_change@8 0.744 / 5 sw; own1_a 7 ids 0.814; own1_b 6 ids 0.857; 2 px and crossings@8 unchanged). Builder's gate_noise variant reproduced: own1_a 4 ids 0.882 — and own1_b 0.857 → 0.807, which the builder had not reported.
 - Answer: keep gate_noise as an explicit end/start-position error term (fitted when ≥ 8 pairs, else fallback); document every S2 fallback's derivation; continue S3–S6.
