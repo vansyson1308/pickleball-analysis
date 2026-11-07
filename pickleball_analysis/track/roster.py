@@ -638,12 +638,16 @@ class RosterBuilder:
             self.idents.remove(weakest)
 
     def _play(self, idn: Identity, pool: _Pool) -> float:
-        """Evidence of play of an identity: the best (lines + motion + rally) over its tracklets."""
+        """Evidence of play of an identity: the best (lines + motion + rally) over its tracklets. An identity seen for
+        less than `roster_defer_s` in all is too short to be judged static: standing behind a baseline counts as in
+        the lines (a short clip of a server and receiver waiting)."""
+        short = sum(tr.duration for tr in idn.tracklets) < self.prm.defer_s
         best = 0.0
         for tr in idn.tracklets:
             p = pool.parts.get(tr.tid)
             if p is not None:
-                best = max(best, p["lines"] + p["motion"] + p["rally"])
+                lines = max(p["lines"], lines_ungated(tr, self.prm)) if short else p["lines"]
+                best = max(best, lines + p["motion"] + p["rally"])
         return best
 
     def _add(self, ident: Identity, tr: Tracklet) -> None:

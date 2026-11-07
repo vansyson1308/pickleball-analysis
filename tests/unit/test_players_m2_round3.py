@@ -181,6 +181,16 @@ def test_f_m2_16_static_person_gets_no_rally_or_behind_baseline_credit() -> None
     assert p["lines"] == 1.0 and p["rally"] == 1.0
 
 
+def test_short_clip_server_waiting_behind_the_baseline_is_a_player() -> None:
+    """A 2 s clip: the server stands still 0.3 m behind the baseline the whole time: too short to call him static."""
+    trs = [
+        _tracklet(1, 0.0, np.tile([[1.5, -0.3]], (60, 1))),
+        _tracklet(2, 0.0, np.tile([[4.5, 13.7]], (60, 1))),
+    ]
+    idents = RosterBuilder(_prm()).run(trs)
+    assert sorted(idn.tracklets[0].tid for idn in idents) == [1, 2]
+
+
 def test_f_m2_17_gallery_is_capped_and_cached() -> None:
     rng = np.random.default_rng(0)
     idn = Identity(0, gallery_min=10, gallery_max=5)
