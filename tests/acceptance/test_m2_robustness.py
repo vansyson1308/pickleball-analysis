@@ -827,3 +827,35 @@ def test_track_does_not_jump_across_the_net_to_someone_who_appears_at_the_post()
     assert c0 >= 0.9 and c1 >= 0.9 and c_w <= 0.02, (
         f"nL 0-30 s {c0:.0%} {ids0}, from 36 s {c1:.0%} {ids1}; ball-picker holds {c_w:.1%} {ids_w}"
     )
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Round 6 (2026-11-07): held-out cases from the round-6 QC review of the round-5 fixes.
+
+
+@pytest.mark.parametrize("appearance", [True, False], ids=["same-shirt", "no-appearance"])
+@pytest.mark.parametrize("overlap_s", [0.5, 1.0], ids=["0.5s-together", "1.0s-together"])
+def test_coach_walking_off_as_the_player_walks_on_never_hands_him_his_id(overlap_s, appearance):
+    """A warm-up coach drills with nL 0-20 s and walks off past the right sideline (20-24 s, to (8.5, 1.0)); nR walks
+    on from (7.5, 4.0) `overlap_s` before the coach has gone, so both are in view at the same time ~2.5 m apart. With
+    the same shirt (or no descriptors at all) one person still cannot be in two places at once: every id follows one
+    person (>= 95 % of its rows) and nR is tracked (>= 90 % from 4 s after he walked on)."""
+    n = 2700
+    t = np.arange(n) / FPS
+    p = _player_paths(t)
+    start = int((24.0 - overlap_s) * FPS)
+    nr = p["nR"].copy()
+    nr[:start] = np.nan
+    nr[start : start + 60] = np.linspace((7.5, 4.0), p["nR"][start + 60], 60)
+    p["nR"] = nr
+    coach = np.full((n, 2), np.nan)
+    coach[:600] = np.c_[4.5 + 0.8 * np.sin(2 * np.pi * t[:600] / 4.5), 2.5 + 0.6 * np.sin(2 * np.pi * t[:600] / 5.0)]
+    coach[600:720] = np.linspace(coach[599], (8.5, 1.0), 120)
+    people = {**p, "coach": coach}
+    if appearance:
+        df = _shirt_run(people, {"nL": "white", "nR": "black", "fL": "red", "fR": "blue", "coach": "black"})
+    else:
+        df = _people_run(people, balls=False)
+    mixed = {pid: f"{who} {s:.0%}" for pid, (who, s) in _purity(df, people).items() if s < 0.95}
+    c, ids = _cover(df, nr, range(start + 120, n))
+    assert not mixed and c >= 0.9, f"ids mixing two people: {mixed}; nR covered {c:.0%} {ids}"
