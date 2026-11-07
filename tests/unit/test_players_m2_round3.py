@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from pickleball_analysis import load_config
-from pickleball_analysis.track.candidates import inside_with_uncertainty, make_candidates
+from pickleball_analysis.track.candidates import CutRay, inside_with_uncertainty, make_candidates, refine_cut_depths
 from pickleball_analysis.track.roster import Identity, LinkParams, RosterBuilder, _Pool, evidence_parts
 from pickleball_analysis.track.tracklets import Tracklet
 from pickleball_analysis.types import Box
@@ -46,6 +46,24 @@ def _tracklet(tid: int, t0: float, xy: np.ndarray, app: np.ndarray | None = None
     return tr
 
 
+def _sample(tr: Tracklet, f: int, xy, width: float, depth: float, ray=None) -> None:
+    for name, val in (
+        ("frames", f),
+        ("times", f / FPS),
+        ("xy", tuple(xy)),
+        ("uv", (0.0, 0.0)),
+        ("conf", 0.9),
+        ("cov", np.eye(2) * 0.01),
+        ("apps", None),
+        ("cuts", ray is not None),
+        ("widths", width),
+        ("depths", depth),
+        ("rays", ray),
+        ("covpx", np.eye(2) * 0.005),
+    ):
+        getattr(tr, name).append(val)
+
+
 def _moving(cx: float, cy: float, t0: float, t1: float, w: float = 1.0) -> np.ndarray:
     t = np.arange(round(t0 * FPS), round(t1 * FPS)) / FPS
     return np.c_[cx + 0.8 * np.sin(w * t), cy + 0.6 * np.sin(0.7 * w * t + 1.0)]
@@ -65,11 +83,20 @@ def test_f_m2_14_point_at_the_edge_of_the_area_continues_but_never_starts_a_trac
     assert not edge.can_start and inner.can_start
 
 
-def test_f_m2_18_box_cut_at_a_side_has_no_width() -> None:
+def test_f_m2_18_width_of_a_side_cut_box_only_bounds_the_depth() -> None:
+    """Width x depth = 400 px·m. A box cut at the bottom AND a side: its width is only part of the person, so depth
+    from it is a maximum. 50 px -> depth <= 8 m: no constraint, the point stays at `cut_offset_m` on the ray (not
+    at depth 8 = too deep); 200 px -> depth <= 2 m: the point moves towards the camera (clamped to the ray)."""
     pc = load_config().players
-    boxes = [Box(0, 300, 60, 600, 0.9), Box(300, 300, 360, 600, 0.9)]
-    side, free = make_candidates(boxes, _Shifted(0.5), (1280, 720), pc)  # feet at x = -0.2 / 2.8 m
-    assert np.isnan(side.width) and free.width == 60.0
+    d0 = float(pc.cut_offset_m)
+    for width, want_d in ((50.0, d0), (200.0, 3.0)):
+        tr = Tracklet(1, np.zeros(4), np.eye(4), 0.0)
+        for f in range(20):
+            _sample(tr, f, (3.0, 2.0), 80.0, 5.0)
+        ray = CutRay(np.array([3.0, 0.0]), np.array([0.0, -1.0]), 0.0, 3.0, 6.0, -1.0, side_cut=True)
+        _sample(tr, 20, (3.0, -d0), width, float("nan"), ray)
+        assert refine_cut_depths([tr], pc) == 1
+        assert tr.xy[-1] == (3.0, -want_d)
 
 
 def test_f_m2_15_warm_up_coach_who_leaves_frees_his_slot() -> None:

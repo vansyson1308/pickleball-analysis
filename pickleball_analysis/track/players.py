@@ -237,12 +237,12 @@ def build_players_table(
     by_pid: dict[str, list[Observation]] = {}
     for o in observations:
         by_pid.setdefault(o.player_id, []).append(o)
-    rows: list[dict] = []
+    parts: list[pd.DataFrame] = []  # column arrays per segment (no per-row Python objects: long sessions)
     for pid, obs in sorted(by_pid.items()):
         obs.sort(key=lambda o: o.frame)
         for piece in plan_segments(obs, sp, bridge):
-            rows.extend(_plausible_rows(pid, piece, all_frames, all_times, sp))
-    df = pd.DataFrame(rows)
+            parts.append(_plausible_rows(pid, piece, all_frames, all_times, sp))
+    df = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
     if len(df):
         df = df.sort_values(["frame", "player_id"], kind="stable")
     return conform(df, "players")
@@ -333,32 +333,32 @@ def _occlusion_bridge(boxes: dict[int, np.ndarray], max_gap_s: float, min_frac: 
 
 def _plausible_rows(
     pid: str, obs: list[Observation], all_frames: np.ndarray, all_times: np.ndarray, sp: _SmoothParams
-) -> list[dict]:
+) -> pd.DataFrame:
     """Smoothed rows of one segment. Where the smoothed speed exceeds `max_speed_mps`, the segment is split at the
     observation gap containing the peak and each part is smoothed on its own (iteratively, parts always shrink).
     Speed is never clipped; a row that would still exceed the limit gets NaN speed (absolute guarantee)."""
-    out: list[dict] = []
+    out: list[dict[str, np.ndarray]] = []
     stack = [obs]
     while stack:
         part = stack.pop()
-        rows = _segment_rows(pid, part, all_frames, all_times, sp)
-        peak = max(rows, key=lambda r: r["speed"])
-        if peak["speed"] <= sp.max_speed or len(part) < 2:
-            out.extend(rows)
+        cols = _segment_rows(pid, part, all_frames, all_times, sp)
+        i = int(np.nanargmax(cols["speed"])) if np.isfinite(cols["speed"]).any() else 0
+        if not cols["speed"][i] > sp.max_speed or len(part) < 2:
+            out.append(cols)
             continue
         frames = np.array([o.frame for o in part])
-        k = int(np.searchsorted(frames, peak["frame"], side="right"))
+        k = int(np.searchsorted(frames, cols["frame"][i], side="right"))
         k = min(max(k, 1), len(part) - 1)
         stack.extend([part[k:], part[:k]])
-    for r in out:
-        if not r["speed"] <= sp.max_speed:
-            r["speed"] = float("nan")
-    return out
+    df = pd.DataFrame({key: np.concatenate([c[key] for c in out]) for key in out[0]})
+    speed = df["speed"].to_numpy(dtype=float)
+    df["speed"] = np.where(speed <= sp.max_speed, speed, np.nan)
+    return df
 
 
 def _segment_rows(
     pid: str, obs: list[Observation], all_frames: np.ndarray, all_times: np.ndarray, sp: _SmoothParams
-) -> list[dict]:
+) -> dict[str, np.ndarray]:
     f = np.array([o.frame for o in obs], dtype=np.int64)
     sel = (all_frames >= f[0]) & (all_frames <= f[-1])
     qf, qt = all_frames[sel], all_times[sel]
@@ -371,23 +371,21 @@ def _segment_rows(
     uvc = np.array([[o.u, o.v, o.conf] for o in obs], dtype=float)
     filled, interp = interpolate_gaps(f, uvc, qf, len(qf))
     speed = np.hypot(s[:, 2], s[:, 3])  # |v| of the smoothed state; distance = sum(speed) * dt
-    team = pid[0]
-    return [
-        {
-            "frame": int(qf[i]),
-            "t": float(qt[i]),
-            "player_id": pid,
-            "team": team,
-            "u": float(filled[i, 0]),
-            "v": float(filled[i, 1]),
-            "x": float(s[i, 0]),
-            "y": float(s[i, 1]),
-            "speed": float(speed[i]),
-            "conf": float("nan") if interp[i] else float(filled[i, 2]),
-            "interpolated": bool(interp[i]),
-        }
-        for i in range(len(qf))
-    ]
+    n = len(qf)
+    interp = np.asarray(interp, dtype=bool)
+    return {
+        "frame": qf.astype(np.int64),
+        "t": qt.astype(float),
+        "player_id": np.full(n, pid, dtype=object),
+        "team": np.full(n, pid[0], dtype=object),
+        "u": filled[:, 0].astype(float),
+        "v": filled[:, 1].astype(float),
+        "x": s[:, 0].astype(float),
+        "y": s[:, 1].astype(float),
+        "speed": speed.astype(float),
+        "conf": np.where(interp, np.nan, filled[:, 2]).astype(float),
+        "interpolated": interp,
+    }
 
 
 def cap_per_side(df: pd.DataFrame, per_side: int) -> pd.DataFrame:

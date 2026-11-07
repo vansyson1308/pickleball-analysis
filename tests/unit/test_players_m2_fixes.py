@@ -129,7 +129,7 @@ def test_f_m2_5_speed_is_never_above_the_limit() -> None:
     sp = _SmoothParams.from_config(load_config())
     obs = _obs(np.array([[1.0, 1.0], [2.0, 1.0], [1.0, 1.0], [2.0, 1.0]]), 0.01)  # 30 m/s zig-zag
     rows = _plausible_rows("A1", obs, np.arange(4), np.arange(4) / FPS, sp)
-    speeds = np.array([r["speed"] for r in rows])
+    speeds = rows["speed"].to_numpy(dtype=float)
     assert len(rows) == 4 and np.all(np.isnan(speeds) | (speeds <= sp.max_speed))
 
 

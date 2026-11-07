@@ -29,7 +29,8 @@ from .appearance import sanitize
 @dataclass
 class CutRay:
     """Where the hidden feet of a bottom-cut box can be: g0 + d * toward, d in [d_min, d_max]; camera depth along
-    the ray is z0 + d * dz (for the width-depth refinement)."""
+    the ray is z0 + d * dz (for the width-depth refinement). `side_cut`: the box also touches the left/right image
+    edge, so its width is only a lower bound of the person's width (depth from width is an upper bound)."""
 
     g0: np.ndarray
     toward: np.ndarray
@@ -37,6 +38,7 @@ class CutRay:
     d_max: float
     z0: float
     dz: float
+    side_cut: bool = False
 
 
 @dataclass
@@ -205,6 +207,7 @@ def foot_observations(boxes, mapper, image_size: tuple[int, int], pc) -> FootObs
                 if rays[i] is None:
                     xy[i] = np.nan  # no plausible standing position: not a player candidate
                     continue
+                rays[i].side_cut = bool(side[i])
                 xy[i] = ray_point(rays[i], float(pc.cut_offset_m))
             else:
                 xy[i] = xy[i] + float(pc.cut_offset_m) * d
@@ -230,8 +233,7 @@ def make_candidates(boxes, mapper, image_size: tuple[int, int], pc, apps=None) -
     """Player candidates of one frame: `foot_observations` inside the candidate area (court + margins). A point that
     is inside only because of its own uncertainty (outside the area shrunk by `candidate_sigma_k` sigma,
     `inside_with_uncertainty`) may continue a tracklet but never start one: a bystander just outside the area does
-    not enter it on foot-point noise, and a player walking along the edge of the area keeps his tracklet. A box cut at
-    the left/right image edge has no usable width (NaN)."""
+    not enter it on foot-point noise, and a player walking along the edge of the area keeps his tracklet."""
     if mapper is None or not boxes:
         return []
     fo = foot_observations(boxes, mapper, image_size, pc)
@@ -252,7 +254,7 @@ def make_candidates(boxes, mapper, image_size: tuple[int, int], pc, apps=None) -
                 bool(fo.cut[i]),
                 bool(fo.can_start[i] and sure[i]),
                 fo.cov_px[i],
-                float("nan") if fo.side[i] else float(b.x2 - b.x1),
+                float(b.x2 - b.x1),
                 float(fo.depth[i]),
                 fo.rays[i],
             )
@@ -271,7 +273,9 @@ def refine_cut_depths(tracklets, pc) -> int:
     Box width ~ focal * body width / camera depth, so width x depth is a per-person constant: learned (median) from
     the person's frames with visible feet (>= `cut_width_min_samples`). For each cut sample with a ray, depth =
     constant / width -> the point on the head-consistent part of the ray at that depth; the uncertainty along the ray
-    is `cut_width_rel_sigma` x depth. Returns the number of refined samples (0 without enough visible frames)."""
+    is `cut_width_rel_sigma` x depth. A box also cut at a side shows only part of the person: its width gives only
+    a maximum depth, so its point (`cut_offset_m` along the ray) is moved no deeper than that and keeps its
+    uncertainty. Returns the number of refined samples (0 without enough visible frames)."""
     k = [
         w * z
         for tr in tracklets
@@ -289,6 +293,12 @@ def refine_cut_depths(tracklets, pc) -> int:
             if ray is None or not np.isfinite(w) or w <= 0 or abs(ray.dz) < 1e-6:
                 continue
             z = k_med / w
+            if ray.side_cut:  # depth <= z: along the ray (depth z0 + d * dz) d >= or <= (z - z0) / dz
+                d_z = (z - ray.z0) / ray.dz
+                d0 = float(pc.cut_offset_m)
+                tr.xy[i] = tuple(ray_point(ray, max(d0, d_z) if ray.dz < 0 else min(d0, d_z)))
+                n += 1
+                continue
             tr.xy[i] = tuple(ray_point(ray, (z - ray.z0) / ray.dz))
             sd = max(rel * z / abs(ray.dz), float(pc.cut_search_step_m))
             px = tr.covpx[i] if tr.covpx[i] is not None else np.zeros((2, 2))
