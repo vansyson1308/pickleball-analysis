@@ -1,0 +1,605 @@
+"""Scenario-family generator for the M2 identity redesign (builder-owned; docs/design/M2_identity.md).
+
+A `Scene` holds ground-truth paths (NaN = not in view), shirts, detector misses, rallies and the truth the product must
+reproduce: per person, the frames where he must be tracked as a player and the frames where holding an id is allowed
+(SPEC: one person has one id for all his stints; two people never share one). `render` turns a scene into `FrameDetections` with the same camera model as
+QC's scenario runners; `evaluate` scores a players table against the truth and checks invariants I1-I3.
+
+Families are randomised within the ranges listed in the design note. Every path is physically possible
+(`assert_physical`: <= 8 m/s, no teleports). Phase A: generator skeleton; `tools/m2_sweep.py` (Phase B) draws >= 300
+scenes from `FAMILIES` and reports the pass rate per family.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field, fields
+
+import numpy as np
+
+from pickleball_analysis.types import Box, FrameDetections
+from qc.sim.camera import court_kps_px, make_camera
+
+FPS = 30.0
+W_PX, H_PX = 1920, 1080
+COURT_W, COURT_L, NET_Y = 6.096, 13.4112, 6.7056
+VMAX = 8.0
+COLOURS = {  # BGR (shirt, shorts)
+    "white": ((235, 235, 235), (25, 25, 25)),
+    "black": ((25, 25, 25), (25, 25, 25)),
+    "red": ((40, 40, 210), (25, 25, 25)),
+    "blue": ((200, 90, 30), (235, 235, 235)),
+    "grey": ((128, 128, 128), (60, 60, 60)),
+    "green": ((40, 160, 40), (25, 25, 25)),
+}
+
+
+@dataclass
+class Person:
+    path: np.ndarray  # (n, 2) metres, NaN = not in view
+    shirt: str | None = None  # COLOURS key; None = no descriptor
+    player: np.ndarray | None = None  # (n,) bool: frames where SPEC says he is a player (must be covered)
+    may_play: np.ndarray | None = None  # (n,) bool: frames where an id is allowed (default: `player`)
+    miss: np.ndarray | None = None  # (n,) bool: detector misses him there
+
+    def allowed(self) -> np.ndarray:
+        if self.may_play is not None:
+            return self.may_play
+        return self.player if self.player is not None else np.zeros(len(self.path), bool)
+
+
+@dataclass
+class Scene:
+    family: str
+    persons: dict[str, Person]
+    rallies: bool = False
+    box_sigma_px: float = 2.0
+    camera_height: float = 2.5
+    seed: int = 0
+    strays: list[tuple[int, float, float]] = field(default_factory=list)  # (frame, x, y) single false boxes
+    params: dict = field(default_factory=dict)
+
+    @property
+    def n(self) -> int:
+        return len(next(iter(self.persons.values())).path)
+
+
+# ------------------------------------------------------------------------------------------------------------ paths
+def assert_physical(paths: dict[str, np.ndarray], vmax: float = VMAX) -> None:
+    for k, v in paths.items():
+        step = np.linalg.norm(np.diff(np.asarray(v, float), axis=0), axis=1) * FPS
+        step = step[np.isfinite(step)]
+        assert not len(step) or step.max() <= vmax, f"scenegen error: path {k} moves {step.max():.1f} m/s"
+
+
+def lin(a, b, k: int) -> np.ndarray:
+    return np.linspace(np.asarray(a, float), np.asarray(b, float), k, endpoint=False)
+
+
+def walk(a, b, speed: float = 1.5) -> np.ndarray:
+    """Straight walk from a to b at `speed` (at least 2 frames)."""
+    d = float(np.hypot(*(np.asarray(b, float) - np.asarray(a, float))))
+    return lin(a, b, max(2, int(np.ceil(d / speed * FPS))))
+
+
+def play_path(rng, n: int, centre, amp=(0.8, 0.6)) -> np.ndarray:
+    """A player moving in his half: two sinusoids with random periods / phases (~1-1.5 m/s)."""
+    t = np.arange(n) / FPS
+    px, py = rng.uniform(3.5, 5.5, 2)
+    fx, fy = rng.uniform(0, 2 * np.pi, 2)
+    return np.c_[
+        centre[0] + amp[0] * np.sin(2 * np.pi * t / px + fx), centre[1] + amp[1] * np.sin(2 * np.pi * t / py + fy)
+    ]
+
+
+def pace(rng, n: int, spot, axis: int, amp: float, period: float) -> np.ndarray:
+    t = np.arange(n) / FPS
+    p = np.tile(np.asarray(spot, float), (n, 1)) + rng.normal(0, 0.02, (n, 2))
+    p[:, axis] += amp * np.sin(2 * np.pi * t / period + rng.uniform(0, 2 * np.pi))
+    return p
+
+
+def rejoin(path: np.ndarray, start: int, frm, speed: float = 1.5) -> np.ndarray:
+    """Copy of `path` where, from frame `start`, the person walks from `frm` (at <= `speed`) to the first later point of
+    `path` he can reach in time and follows `path` from there."""
+    out = path.copy()
+    frm = np.asarray(frm, float)
+    for k in range(2, len(path) - start):
+        if np.hypot(*(path[start + k] - frm)) <= speed * k / FPS:
+            out[start : start + k] = lin(frm, path[start + k], k)
+            return out
+    out[start:] = frm
+    return out
+
+
+def leave(path: np.ndarray, end: int, dest, speed: float = 1.5) -> np.ndarray:
+    """Copy of `path` where the person leaves it so as to arrive at `dest` exactly at frame `end` (walking <= speed)."""
+    out = path.copy()
+    dest = np.asarray(dest, float)
+    for k in range(2, end):
+        if np.hypot(*(path[end - k] - dest)) <= speed * k / FPS:
+            out[end - k : end] = lin(path[end - k], dest, k)
+            return out
+    return out
+
+
+def splice(base: np.ndarray, start: int, seg: np.ndarray) -> np.ndarray:
+    out = base.copy()
+    out[start : start + len(seg)] = seg[: len(out) - start]
+    return out
+
+
+CENTRES = {"nL": (1.5, 2.5), "nR": (4.5, 2.5), "fL": (1.5, 10.9), "fR": (4.5, 10.9)}
+
+
+def four_players(rng, n: int, shirts: str) -> dict[str, Person]:
+    cols = _shirts(rng, shirts, ["nL", "nR", "fL", "fR"])
+    return {k: Person(play_path(rng, n, c), cols[k], np.ones(n, bool)) for k, c in CENTRES.items()}
+
+
+def _shirts(rng, mode: str, names: list[str]) -> dict[str, str | None]:
+    if mode == "none":
+        return dict.fromkeys(names)
+    if mode == "team":
+        a, b = rng.choice(["white", "red", "blue", "green"], 2, replace=False)
+        return {k: (a if k.startswith("n") else b) for k in names}
+    pool = list(rng.permutation(list(COLOURS)))
+    return {k: pool[i % len(pool)] for i, k in enumerate(names)}
+
+
+def _common(rng) -> dict:
+    return {
+        "shirts": str(rng.choice(["distinct", "team", "none"], p=[0.5, 0.25, 0.25])),
+        "box_sigma_px": float(rng.choice([2.0, 8.0], p=[0.75, 0.25])),
+        "camera_height": float(rng.choice([2.5, 4.5])),
+        "strays": bool(rng.random() < 0.3),
+    }
+
+
+def _scene(family, rng, persons, seed, common, rallies=False, **params) -> Scene:
+    sc = Scene(family, persons, rallies, common["box_sigma_px"], common["camera_height"], seed, params=params)
+    if common["strays"]:
+        n = sc.n
+        for f in range(int(rng.integers(0, 60)), n, int(rng.integers(30, 150))):
+            sc.strays.append(
+                (f, float(rng.uniform(-3, 9)), float(rng.choice([rng.uniform(-6, -4), rng.uniform(17, 19)])))
+            )
+    assert_physical({k: p.path for k, p in persons.items()})
+    return sc
+
+
+# --------------------------------------------------------------------------------------------------------- families
+def fam_match(rng, seed: int) -> Scene:
+    c = _common(rng)
+    n = int(rng.uniform(60, 120) * FPS)
+    ps = four_players(rng, n, c["shirts"])
+    return _scene("match", rng, ps, seed, c, rallies=bool(rng.random() < 0.6))
+
+
+def fam_warmup_coach(rng, seed: int) -> Scene:
+    """Coach drills with nL in the right court, then leaves (side/back) or stays (beside/behind); nR arrives."""
+    c = _common(rng)
+    n = int(90 * FPS)
+    ps = four_players(rng, n, c["shirts"])
+    drill_end = int(rng.uniform(10, 30) * FPS)
+    arrive = int(rng.uniform(5, 20) * FPS)
+    nr = rejoin(ps["nR"].path, arrive, (7.5, 3.0))
+    nr[:arrive] = np.nan
+    ps["nR"].path = nr
+    ps["nR"].player = np.isfinite(nr).all(axis=1)
+    coach = np.full((n, 2), np.nan)
+    coach[:drill_end] = play_path(rng, drill_end, (4.5, 2.5))
+    mode = str(rng.choice(["leave_side", "leave_back", "stay_beside", "stay_behind"]))
+    spot = {
+        "leave_side": (9.5, 3.0),
+        "leave_back": (3.0, -5.5),
+        "stay_beside": (COURT_W + rng.uniform(0.3, 1.0), 3.0),
+        "stay_behind": (1.0, -rng.uniform(1.0, 2.0)),
+    }[mode]
+    w = walk(coach[drill_end - 1], spot, 1.2)
+    coach[drill_end : drill_end + len(w)] = w
+    e = drill_end + len(w)
+    if mode.startswith("stay"):
+        coach[e:] = pace(rng, n - e, spot, 1, 0.1, 9.0)
+    # SPEC: a warm-up hitter is a player while he drills -> he may hold an id then (his own), none once he stopped
+    may = np.zeros(n, bool)
+    may[: drill_end + int(10 * FPS)] = True
+    ps["coach"] = Person(coach, "grey" if c["shirts"] != "none" else None, np.zeros(n, bool), may)
+    return _scene("warmup_coach", rng, ps, seed, c, mode=mode, drill_end=drill_end, arrive=arrive)
+
+
+def fam_bystander(rng, seed: int, pacing: bool | None = None) -> Scene:
+    """A non-player static or pacing beside / behind the court all session; optional late 4th player."""
+    c = _common(rng)
+    n = int(rng.uniform(60, 150) * FPS)
+    ps = four_players(rng, n, c["shirts"])
+    pacing = bool(rng.random() < 0.5) if pacing is None else pacing
+    where = str(rng.choice(["beside", "behind_near", "behind_far", "post"]))
+    if where == "beside":
+        off = rng.uniform(0.25, 1.0)
+        spot, axis = ((COURT_W + off) if rng.random() < 0.5 else -off, rng.uniform(1.0, 12.0)), 1
+    elif where == "behind_near":
+        spot, axis = (rng.uniform(1.0, 5.0), -rng.uniform(1.2, 2.5) if pacing else -rng.uniform(0.5, 2.5)), 0
+    elif where == "behind_far":
+        spot, axis = (rng.uniform(1.0, 5.0), COURT_L + (rng.uniform(1.2, 2.5) if pacing else rng.uniform(0.5, 2.5))), 0
+    else:
+        spot, axis = (-0.6, NET_Y + rng.uniform(-0.5, 0.5)), 1
+    amp = rng.uniform(1.0, 3.0) / 2 if pacing else 0.0
+    other = pace(rng, n, spot, axis, amp, rng.uniform(6, 20))
+    if rng.random() < 0.5:  # late 4th player
+        late = int(rng.uniform(20, 60) * FPS)
+        nr = rejoin(ps["nR"].path, late, (5.0, -2.5))
+        nr[:late] = np.nan
+        ps["nR"].path, ps["nR"].player = nr, np.isfinite(nr).all(axis=1)
+    ps["other"] = Person(other, "grey" if c["shirts"] != "none" else None, np.zeros(n, bool))
+    return _scene("bystander", rng, ps, seed, c, rallies=bool(rng.random() < 0.5), where=where, pacing=pacing)
+
+
+def fam_drill_behind(rng, seed: int) -> Scene:
+    """2-3 players; the deep pair drills 0.3-0.9 m behind a baseline with rallies; in 3-player drills a coach may pace
+    1.2-2.0 m behind."""
+    c = _common(rng)
+    n = int(60 * FPS)
+    ps = four_players(rng, n, c["shirts"])
+    depth = rng.uniform(0.3, 0.9)
+    far = rng.random() < 0.5
+    y = COURT_L + depth if far else -depth
+    for k in ["fL", "fR"] if far else ["nL", "nR"]:
+        x0 = CENTRES[k][0]
+        t = np.arange(n) / FPS
+        ps[k].path = np.c_[
+            x0 + 1.0 * np.sin(2 * np.pi * t / rng.uniform(4, 5) + rng.uniform(0, 6)),
+            y + 0.3 * np.sin(2 * np.pi * t / rng.uniform(5, 6)),
+        ]
+    if rng.random() < 0.5:  # 3-player drill + pacing coach
+        drop = "fR" if far else "nR"
+        del ps[drop]
+        cy = COURT_L + rng.uniform(1.2, 2.0) if far else -rng.uniform(1.2, 2.0)
+        ps["coach"] = Person(
+            pace(rng, n, (3.0, cy), 0, 1.5, 9.0), "grey" if c["shirts"] != "none" else None, np.zeros(n, bool)
+        )
+    return _scene("drill_behind", rng, ps, seed, c, rallies=True, depth=depth, far=far)
+
+
+def fam_hidden(rng, seed: int) -> Scene:
+    """nR goes next to a static coach (0.3-0.8 m), talks 0-5 s, is hidden behind him 0.5-3 s, plays on."""
+    c = _common(rng)
+    n = int(90 * FPS)
+    ps = four_players(rng, n, c["shirts"])
+    cx = COURT_W + 0.5
+    coach = pace(rng, n, (cx, 3.0), 1, 0.0, 6.0)
+    d = rng.uniform(0.3, 0.8)
+    s0 = int(30 * FPS)
+    talk, hide = int(rng.uniform(0, 5) * FPS), int(rng.uniform(0.5, 3.0) * FPS)
+    nr = ps["nR"].path.copy()
+    a = walk(nr[s0], (cx, 3.0 + d))
+    seg = np.vstack([a, np.tile((cx, 3.0 + d), (talk, 1)), walk((cx, 3.0 + d), (cx, 3.45), 0.6)])
+    seg = np.vstack([seg, np.tile((cx, 3.45), (hide, 1))])
+    e = s0 + len(seg)
+    nr = rejoin(splice(nr, s0, seg), e, (cx, 3.45))
+    miss = np.zeros(n, bool)
+    miss[e - hide : e] = True
+    ps["nR"].path, ps["nR"].miss = nr, miss
+    ps["coach"] = Person(coach, "grey" if c["shirts"] != "none" else None, np.zeros(n, bool))
+    return _scene("hidden", rng, ps, seed, c, dist=d, talk=talk, hide=hide)
+
+
+def fam_net_pick(rng, seed: int) -> Scene:
+    c = _common(rng)
+    n = int(90 * FPS)
+    ps = four_players(rng, n, c["shirts"])
+    nl = ps["nL"].path.copy()
+    miss = np.zeros(n, bool)
+    gap = rng.uniform(0.1, 0.4)
+    dur = int(rng.uniform(1.5, 4.0) * FPS)
+    rate = rng.uniform(0.2, 0.5)
+    for s in range(300, n - 600, 450):
+        spot = (rng.uniform(1.0, 2.5), NET_Y - gap)
+        w1 = walk(nl[s], spot)
+        nl = splice(nl, s, np.vstack([w1, np.tile(spot, (dur, 1))]))
+        e = s + len(w1) + dur
+        nl = rejoin(nl, e, spot)
+        miss[s + len(w1) : e] = rng.random(dur) < rate
+    ps["nL"].path, ps["nL"].miss = nl, miss
+    return _scene("net_pick", rng, ps, seed, c, gap=gap)
+
+
+def fam_substitution(rng, seed: int) -> Scene:
+    """nR plays, walks off; S walks on (0-2 s overlap) and plays; optionally nR rotates back in later."""
+    c = _common(rng)
+    n = int(rng.uniform(120, 160) * FPS)
+    ps = four_players(rng, n, "distinct" if c["shirts"] == "none" and rng.random() < 0.5 else c["shirts"])
+    off = int(rng.uniform(40, 60) * FPS)
+    back = off + int(rng.uniform(30, 60) * FPS) if rng.random() < 0.6 else n
+    nr = ps["nR"].path.copy()
+    w = walk(nr[off], (8.5, 1.5))
+    nr = splice(nr, off, w)
+    nr[off + len(w) : back] = np.nan
+    if back < n:
+        nr = rejoin(nr, back, (8.5, 1.5))
+    ps["nR"].path = nr
+    play_nr = np.isfinite(nr).all(axis=1) & (np.hypot(nr[:, 0] - 4.5, nr[:, 1] - 2.5) < 3.5)
+    ps["nR"].player = play_nr
+    sub = np.full((n, 2), np.nan)
+    on = off + len(w) - int(rng.uniform(0, 2) * FPS)
+    ph = play_path(rng, n, (4.5, 2.5))
+    end = back if back < n else n
+    sub[on:end] = rejoin(ph, on, (8.5, 2.0))[on:end]
+    if back < n:
+        sub = leave(sub, end, (9.0, 3.0))
+    ps["S"] = Person(sub, "grey" if c["shirts"] != "none" else None, np.isfinite(sub).all(axis=1))
+    return _scene("substitution", rng, ps, seed, c, off=off, back=back)
+
+
+def fam_end_change(rng, seed: int) -> Scene:
+    """Game 1, walk round a post (lanes, same lane, bench, handshake), game 2 at the other ends."""
+    c = _common(rng)
+    g = int(rng.uniform(40, 60) * FPS)
+    t1 = {k: play_path(rng, g, v) for k, v in CENTRES.items()}
+    swap = {"nL": "fL", "nR": "fR", "fL": "nL", "fR": "nR"}
+    t2 = {k: play_path(rng, g, CENTRES[swap[k]]) for k in CENTRES}
+    lanes = (-rng.uniform(0.5, 2.5), -rng.uniform(0.5, 2.5))
+    if rng.random() < 0.3:
+        lanes = (lanes[0], lanes[0])
+    hand = int(rng.uniform(0, 3) * FPS)
+    cols = _shirts(rng, c["shirts"], list(CENTRES))
+    ps = {}
+    for k in CENTRES:
+        lane = lanes[0] if k.startswith("n") else lanes[1]
+        a, b = t1[k][-1], t2[k][0]
+        seg = np.vstack(
+            [np.tile(a, (hand, 1)), walk(a, (lane, a[1])), walk((lane, a[1]), (lane, b[1])), walk((lane, b[1]), b)]
+        )
+        ps[k] = np.vstack([t1[k], seg])
+    m = max(len(v) for v in ps.values())
+    persons = {}
+    for k, v in ps.items():
+        hold = np.tile(v[-1], (m - len(v), 1))
+        path = np.vstack([v, hold, t2[k]])
+        player = np.ones(len(path), bool)
+        persons[k] = Person(path, cols[k], player)
+    return _scene("end_change", rng, persons, seed, c, lanes=lanes, handshake=hand)
+
+
+FAMILIES: dict[str, Callable] = {
+    "match": fam_match,
+    "warmup_coach": fam_warmup_coach,
+    "bystander": fam_bystander,
+    "drill_behind": fam_drill_behind,
+    "hidden": fam_hidden,
+    "net_pick": fam_net_pick,
+    "substitution": fam_substitution,
+    "end_change": fam_end_change,
+    # Phase B: fetch_break (ball fetch 5-30 s + coach demo, drink break 20-60 s), handover (coach walks off while a
+    # player walks on, 0-3 s together, same shirt / none), duplicates (second / shifted / constant-offset boxes),
+    # stacking (distinct / team shirts), singles, low camera (bottom row Y -0.3..2.0 via `camera=`)
+}
+
+
+def generate(family: str, seed: int) -> Scene:
+    rng = np.random.default_rng(seed)
+    return FAMILIES[family](rng, seed)
+
+
+# ------------------------------------------------------------------------------------------------------------ render
+def _descriptors(rng) -> dict[str, list[np.ndarray]] | None:
+    """Six noisy descriptors per shirt colour, or None where the build has no appearance API yet (origin/main before
+    Phase B: no `track.appearance`, no `FrameDetections.appearance`)."""
+    try:
+        from pickleball_analysis.track.appearance import person_descriptor
+    except ImportError:
+        return None
+    if "appearance" not in {f.name for f in fields(FrameDetections)}:
+        return None
+    out = {}
+    for name, (shirt, shorts) in COLOURS.items():
+        vs = []
+        for _ in range(6):
+            img = np.full((500, 200, 3), (90, 120, 60), np.float64)
+            img[90:240, 50:150] = shirt
+            img[240:330, 50:150] = shorts
+            img = np.clip(img + rng.normal(0, 8, img.shape), 0, 255).astype(np.uint8)
+            vs.append(person_descriptor(img, Box(0, 0, 200, 500, 0.9)))
+        out[name] = vs
+    return out
+
+
+def _box(cam, x, y, rng, sigma) -> Box | None:
+    foot = cam.project(np.array([[x, y, 0.0]]))[0]
+    head = cam.project(np.array([[x, y, 1.75]]))[0]
+    h = foot[1] - head[1]
+    w = 0.4 * h
+    b = np.array([foot[0] - w / 2, head[1], foot[0] + w / 2, foot[1]]) + rng.normal(0, sigma, 4)
+    b = np.clip(b, [0, 0, 0, 0], [W_PX - 1, H_PX - 1, W_PX - 1, H_PX - 1])
+    if b[2] - b[0] < 4 or b[3] - b[1] < 8:
+        return None
+    return Box(float(b[0]), float(b[1]), float(b[2]), float(b[3]), 0.9)
+
+
+def _overlap(b: Box, others: list[Box]) -> float:
+    a = max((b.x2 - b.x1) * (b.y2 - b.y1), 1.0)
+    m = 0.0
+    for o in others:
+        w = min(b.x2, o.x2) - max(b.x1, o.x1)
+        h = min(b.y2, o.y2) - max(b.y1, o.y1)
+        if w > 0 and h > 0:
+            m = max(m, w * h / a)
+    return m
+
+
+def _ball(cam, t: float) -> list[Box]:
+    if (t % 12.0) >= 8.0:
+        return []
+    ph = (t % 2.0) / 2.0
+    y = 2.0 + 9.4 * (ph * 2 if ph < 0.5 else 2 - ph * 2)
+    z = 0.3 + 2.0 * np.sin(np.pi * ((ph * 2) % 1.0))
+    c = cam.project(np.array([[3.0, y, z]]))[0]
+    return [Box(c[0] - 5, c[1] - 5, c[0] + 5, c[1] + 5, 0.8)]
+
+
+def render(
+    scene: Scene, shuffle: bool = False, extra_strays: list[tuple[int, float, float]] = ()
+) -> list[FrameDetections]:
+    """FrameDetections for the scene. `shuffle` permutes box order inside every frame (I5); `extra_strays` adds single
+    false boxes (I5). The random stream for the real people does not depend on either (separate generators)."""
+    cam = make_camera(height=scene.camera_height, back=6.0, lateral=0.0, hfov=70, image_size=(W_PX, H_PX))
+    rng = np.random.default_rng(scene.seed + 1)
+    srng = np.random.default_rng(scene.seed + 2)
+    order = np.random.default_rng(scene.seed + 3)
+    desc = _descriptors(np.random.default_rng(scene.seed + 4))
+    strays: dict[int, list[tuple[float, float]]] = {}
+    for f, x, y in [*scene.strays, *extra_strays]:
+        strays.setdefault(int(f), []).append((x, y))
+    out = []
+    for f in range(scene.n):
+        boxes, apps = [], []
+        for name in sorted(scene.persons):
+            p = scene.persons[name]
+            if not np.isfinite(p.path[f]).all():
+                continue
+            b = _box(cam, p.path[f, 0], p.path[f, 1], rng, scene.box_sigma_px)
+            if b is None or (p.miss is not None and p.miss[f]):
+                continue
+            boxes.append(b)
+            k = int(rng.integers(6))
+            apps.append(None if p.shirt is None or desc is None else desc[p.shirt][k])
+        apps = [
+            None if _overlap(b, boxes[:i] + boxes[i + 1 :]) > 0.25 else a
+            for i, (b, a) in enumerate(zip(boxes, apps, strict=True))
+        ]
+        for x, y in strays.get(f, []):
+            b = _box(cam, x, y, srng, scene.box_sigma_px)
+            if b is not None:
+                boxes.append(b)
+                apps.append(None)
+        if shuffle and len(boxes) > 1:
+            idx = order.permutation(len(boxes))
+            boxes, apps = [boxes[i] for i in idx], [apps[i] for i in idx]
+        balls = _ball(cam, f / FPS) if scene.rallies else []
+        kps = court_kps_px(cam, rng=rng) if f % 30 == 0 else None
+        extra = {} if desc is None else {"appearance": apps}
+        out.append(FrameDetections(f, f / FPS, kps, boxes, balls, [], **extra))
+    return out
+
+
+def run(scene: Scene, shuffle: bool = False, extra_strays=(), n_frames: int | None = None):
+    from pickleball_analysis import analyze_detections
+
+    stream = render(scene, shuffle, extra_strays)
+    if n_frames is not None:
+        stream = stream[:n_frames]
+    return analyze_detections(stream, FPS, (W_PX, H_PX)).players
+
+
+# ---------------------------------------------------------------------------------------------------------- evaluate
+def invariant_violations(df, max_speed: float = VMAX, noise_m: float = 0.5) -> dict[str, int]:
+    """I1-I3 on a players table: implied speed between consecutive rows of an id (frames f < g: |dp| <= vmax (g-f)/fps
+    + noise), two rows of one id in one frame, more than 2 player ids per side / per team in a frame."""
+    out = {"I1_speed": 0, "I2_two_places": 0, "I3_per_side": 0, "I3_per_team": 0}
+    if df is None or not len(df):
+        return out
+    pl = df.dropna(subset=["x", "y"])
+    out["I2_two_places"] = int(pl.duplicated(["frame", "player_id"]).sum())
+    for _, g in pl.sort_values("frame").groupby("player_id"):
+        f = g["frame"].to_numpy(float)
+        xy = g[["x", "y"]].to_numpy(float)
+        if len(f) < 2:
+            continue
+        d = np.linalg.norm(np.diff(xy, axis=0), axis=1)
+        out["I1_speed"] += int(np.sum(d > max_speed * np.diff(f) / FPS + noise_m))
+    side = np.where(pl["y"].to_numpy(float) < NET_Y, 0, 1)
+    out["I3_per_side"] = int((pl.assign(_s=side).groupby(["frame", "_s"])["player_id"].nunique() > 2).sum())
+    out["I3_per_team"] = int((pl.groupby(["frame", "team"])["player_id"].nunique() > 2).sum())
+    return out
+
+
+def evaluate(scene: Scene, df, edge_s: float = 1.0) -> dict:
+    """Pass/fail of a scene:
+    - every person is covered >= 90 % inside his player frames (+-edge_s at stint edges excluded);
+    - rows that follow a person outside his allowed frames are <= 2 % of the frames;
+    - every id follows one person on >= 95 % of its rows;
+    - one person has one id (ids holding > 1 % of the frames counted);
+    - I1-I3."""
+    n = scene.n
+    pl = df.dropna(subset=["x", "y"]) if df is not None else None
+    report = {"family": scene.family, "seed": scene.seed, "params": scene.params, "failures": []}
+    names = sorted(scene.persons)
+    paths = np.stack([scene.persons[k].path for k in names])
+    by = {int(f): g for f, g in pl.groupby("frame")} if pl is not None and len(pl) else {}
+    owner: dict[str, list[str]] = {}
+    outside: dict[str, int] = {}
+    for f, g in by.items():
+        gt = paths[:, f]
+        ok = np.isfinite(gt).all(axis=1)
+        if not ok.any():
+            continue
+        for pid, x, y in zip(g["player_id"], g["x"], g["y"], strict=True):
+            d = np.where(ok, np.hypot(gt[:, 0] - x, gt[:, 1] - y), np.inf)
+            k = names[int(np.argmin(d))]
+            owner.setdefault(pid, []).append(k)
+            if not scene.persons[k].allowed()[f]:
+                outside[k] = outside.get(k, 0) + 1
+    for k, c in outside.items():
+        if c > 0.02 * n:
+            report["failures"].append(f"{k} holds an id in {c} frames where he is not a player")
+    top = {}
+    for pid, rows in owner.items():
+        t = max(set(rows), key=rows.count)
+        top[pid] = t
+        share = rows.count(t) / len(rows)
+        if share < 0.95:
+            report["failures"].append(f"{pid} follows {t} only {share:.0%}")
+    for k in names:
+        ids = [pid for pid, t in top.items() if t == k and len(owner[pid]) > 0.01 * n]
+        if len(ids) > 1:
+            report["failures"].append(f"{k} has {len(ids)} ids {sorted(ids)}")
+    edge = int(edge_s * FPS)
+    for k, p in scene.persons.items():
+        if p.player is None or not p.player.any():
+            continue
+        frames = np.flatnonzero(p.player)
+        keep = np.ones(len(frames), bool)
+        starts = np.r_[0, np.flatnonzero(np.diff(frames) > 1) + 1]
+        ends = np.r_[starts[1:] - 1, len(frames) - 1]
+        for s0, e0 in zip(starts, ends, strict=True):
+            keep[s0 : min(s0 + edge, e0 + 1)] = False
+            keep[max(e0 - edge + 1, s0) : e0 + 1] = False
+        hit = 0
+        for f in frames[keep]:
+            g = by.get(int(f))
+            if g is None:
+                continue
+            d = np.hypot(g["x"].to_numpy(float) - p.path[f, 0], g["y"].to_numpy(float) - p.path[f, 1])
+            hit += int(d.min() < 0.5)
+        cov = hit / max(int(keep.sum()), 1)
+        if cov < 0.9:
+            report["failures"].append(f"{k} covered {cov:.0%}")
+    inv = invariant_violations(df)
+    report["invariants"] = inv
+    report["failures"] += [f"{k}={v}" for k, v in inv.items() if v]
+    report["passed"] = not report["failures"]
+    return report
+
+
+# ------------------------------------------------------------------------------------------------------------- sweep
+def sweep(n_per_family: int, seed0: int = 1000, families=None) -> dict[str, list[dict]]:
+    """Run `n_per_family` random scenes per family through the pipeline; return the evaluate() reports per family."""
+    out: dict[str, list[dict]] = {}
+    for fam in families or sorted(FAMILIES):
+        for i in range(n_per_family):
+            scene = generate(fam, seed0 + i)
+            out.setdefault(fam, []).append(evaluate(scene, run(scene)))
+    return out
+
+
+if __name__ == "__main__":  # PYTHONPATH=. python tests/unit/scenegen.py [scenes per family] [family ...]
+    import sys
+
+    k = int(sys.argv[1]) if len(sys.argv) > 1 else 40
+    res = sweep(k, families=sys.argv[2:] or None)
+    for fam, reps in res.items():
+        ok = sum(r["passed"] for r in reps)
+        print(f"{fam:14s} {ok:3d}/{len(reps)}")
+        for r in reps:
+            if not r["passed"]:
+                print(f"    seed {r['seed']} {r['params']}: {'; '.join(r['failures'][:4])}")
