@@ -100,6 +100,8 @@ if __name__ == "__main__":
     # near player standing still at the baseline for first 12 s, then plays
     P2 = {k: v.copy() for k, v in P.items()}
     P2["A1"][:360] = (4.6, -0.3)
+    # walk (2 s) from the baseline spot onto the path; before 2026-11-08 he jumped 3.9 m in one frame (C2 rejects it)
+    P2["A1"][360:420] = np.linspace((4.6, -0.3), P["A1"][420], 60)
     run("lowcam A1 still at baseline 12 s", c, P2, n)
     # near player starts 1.0 m outside sideline for 8 s, then walks in
     P3 = {k: v.copy() for k, v in P.items()}
