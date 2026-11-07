@@ -80,6 +80,7 @@ objects:
 players:
   margin_back_m: 3.5    # candidate area behind each baseline
   margin_side_m: 1.8    # candidate area beyond each sideline
+  track_margin_m: 1.5   # tracklets (never new ones) continue this far beyond the candidate area
   candidate_sigma_k: 1.0  # a foot point must be inside the candidate area by this many of its own sigmas
   max_speed_mps: 8.0    # gating; no reported speed is ever above this
   gate_noise_m: 0.35    # gating slack for foot-point noise
@@ -141,7 +142,7 @@ players:
   evidence_lines_side_m: 0.3    # "inside the lines": court + this beyond the sidelines ...
   evidence_lines_back_m: 2.0    # ... + this behind the baselines (servers/returners; spectators stand further back)
   evidence_court_tol_m: 0.1     # evidence of play counts time inside the court proper (lines + this for foot noise)
-  evidence_near_decay_m: 1.6    # near-court evidence fades to 0 at this distance behind a baseline (drills from behind)
+  evidence_near_decay_m: 1.4    # near-court evidence fades to 0 at this distance behind a baseline (drills from behind)
   evidence_motion_ref_m: 0.5    # positional spread (m) beyond the foot-point noise that counts as full motion
   evidence_duration_ref_s: 30.0 # tracklet duration that counts as full duration evidence
   evidence_min: 1.0             # an identity's leading episode (tracklets before a gap > revalidate_gap_s) is unlinked

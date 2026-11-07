@@ -74,13 +74,20 @@ def _prm() -> LinkParams:
 
 
 def test_f_m2_14_point_at_the_edge_of_the_area_continues_but_never_starts_a_tracklet() -> None:
+    """Edge of the area (-1.78 m) and just beyond it (-1.95 m, within `track_margin_m`): candidates that may only
+    continue a tracklet; inside (-1.25 m): may start one; far beyond (-3.6 m): no candidate."""
     pc = load_config().players
-    boxes = [Box(97, 300, 147, 600, 0.9), Box(150, 300, 200, 600, 0.9), Box(80, 300, 130, 600, 0.9)]
-    cands = make_candidates(boxes, _Shifted(), (1280, 720), pc)  # feet at x = -1.78 / -1.25 / -1.95 m
-    assert [round(c.x, 2) for c in cands] == [-1.78, -1.25]  # -1.95 is outside the area
-    edge, inner = cands
+    boxes = [
+        Box(97, 300, 147, 600, 0.9),
+        Box(150, 300, 200, 600, 0.9),
+        Box(80, 300, 130, 600, 0.9),
+        Box(-85, 300, -35, 600, 0.9),
+    ]
+    cands = make_candidates(boxes, _Shifted(), (1280, 720), pc)  # feet at x = -1.78 / -1.25 / -1.95 / -3.6 m
+    assert [round(c.x, 2) for c in cands] == [-1.78, -1.25, -1.95]
+    edge, inner, beyond = cands
     assert not inside_with_uncertainty(np.array([[edge.x, edge.y]]), edge.cov[None], pc)[0]
-    assert not edge.can_start and inner.can_start
+    assert not edge.can_start and inner.can_start and not beyond.can_start
 
 
 def test_f_m2_18_width_of_a_side_cut_box_only_bounds_the_depth() -> None:

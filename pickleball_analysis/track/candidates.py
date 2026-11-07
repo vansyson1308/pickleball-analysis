@@ -233,11 +233,15 @@ def make_candidates(boxes, mapper, image_size: tuple[int, int], pc, apps=None) -
     """Player candidates of one frame: `foot_observations` inside the candidate area (court + margins). A point that
     is inside only because of its own uncertainty (outside the area shrunk by `candidate_sigma_k` sigma,
     `inside_with_uncertainty`) may continue a tracklet but never start one: a bystander just outside the area does
-    not enter it on foot-point noise, and a player walking along the edge of the area keeps his tracklet."""
+    not enter it on foot-point noise, and a player walking along the edge of the area keeps his tracklet. Points up to
+    `track_margin_m` beyond the area are candidates that may only continue a tracklet: someone walking off stays
+    tracked a little longer, so he is still seen while another person walks on (two people, not one)."""
     if mapper is None or not boxes:
         return []
     fo = foot_observations(boxes, mapper, image_size, pc)
-    keep = in_play_area(fo.xy, float(pc.margin_side_m), float(pc.margin_back_m)) & np.isfinite(fo.xy).all(axis=1)
+    extra = float(pc.track_margin_m)
+    keep = in_play_area(fo.xy, float(pc.margin_side_m) + extra, float(pc.margin_back_m) + extra)
+    keep &= np.isfinite(fo.xy).all(axis=1)
     sure = inside_with_uncertainty(fo.xy, fo.cov, pc)
     out = []
     for i in np.flatnonzero(keep):
