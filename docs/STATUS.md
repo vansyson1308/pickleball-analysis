@@ -301,6 +301,39 @@ Common cause of F-M2-20..22: evidence still credited the playing-area margin and
 - A pending person is promoted only while a slot is free at the time he is looked at (each batch): if a slot frees and is retaken before his next batch, he waits for the next free moment (no retroactive search any more — that was the n³ cost).
 - Low camera bottom row Y = 2.0: A2 p90 0.73 m (F-M2-18 trade-off, unchanged); 8 px end change 4 switches (limit 4.3).
 
+### 2026-11-07 builder — M2 QC round 5 (F-M2-24..28; origin/main 699ff81 merged)
+**Fixed (at the cause)**
+- **F-M2-28** (stage 1, `tracklets.py` `_costs`): a **coasting** track (its person missed at least one processed frame) never takes a detection on the other side of the net. Whoever appears there is someone else; players cross the net only while tracked (walking round the post) or between games, and the roster links those.
+- **F-M2-19, redone at its cause** (needed for F-M2-25): with both teams on one lane, the overlapping boxes have no descriptors, stage 1 swaps tracks where they pass, and the appearance change-point split then cut at the *first descriptor after* the walk, so every game-1 tracklet carried someone else's walk. Now, when the descriptors on either side of a change point are more than `appearance_change_gap_s` (0.5 s) apart, the samples in between (where the switch happened) are dropped. The end change then looks like any other (long gap + appearance).
+- **F-M2-25**: `_merge_pair` and the round-4 round-the-post link are **removed**; identities are never merged. `_select` now drops, in the earliest bin where a side is crowded, the identity that plays least in the court **from that bin on**: the warm-up coach who left or the substituted player, not the one who plays on. One case of a legal net crossing remains, the **handover** (`_handover`): a walk round the post split between two tracklets at the net. The new tracklet must start before the old one ends and agree with it, within their own noise, while they overlap. Someone appearing after the player was lost never qualifies. This keeps 8 px end_change_match at 0.891; without it it dropped to 0.856.
+- **F-M2-24**: evidence has two tiers. Tier 1 is play in the court (as in round 4). Tier 2, `near`, is time in the lines or up to `evidence_lines_back_m` behind a baseline (plus rally time there) × activity. Validation (`_invalid`) dissolves an identity whose court evidence is below `identity_min_play` only if its `near` evidence is also too low, or if someone not placed in the roster has court evidence on the same side while it is there (a competitor who needs the slot). Ranking uses court evidence, then `near`. So with nobody competing, four people who play near the court are the players; a coach behind the baseline with all four players present still loses (box order irrelevant); promotion of pending people still needs court evidence.
+- **F-M2-26**: the takeover waits `link_long_gap_s`, so the player's own continuation always comes first (a stray tracklet elsewhere no longer triggers it; the split point is unchanged, so nothing is lost). `_alongside` also requires mean offset ≤ `takeover_offset_ratio` (2) × its spread: two copies of one person scatter around each other, two people side by side keep a consistent offset. Measured: the crossings@8 duplicate 0.70 m / spread 0.47 (accepted); coach 0.4 m and 0.6 m beside nR give ratios 4.1 and 4.7 (rejected).
+- **F-M2-27**: when a person with court evidence, in the court within the last `slot_idle_s` (10 s), waits for a slot on a side, an identity holding a slot there that has **not been in the court for `slot_idle_s`** has stopped playing. It is cut after its last court sample (the standing tail belongs to nobody) and gives up the slot (`Identity.released` until it gets a new tracklet). Bounded work per check.
+- Nit: `config/default.yaml` comment columns (`evidence_motion_ref_m`, `slot_*`) aligned.
+- New config: `appearance_change_gap_s`, `takeover_offset_ratio`, `slot_idle_s`; removed `select_merge_overlap_s`. Tests: `tests/unit/test_players_m2_round5.py` (6). In my own unit tests I replaced the two round-4 tests of the removed mechanisms (round-post link, merge) with tests of their replacements, and made the round-3 "copy" tracklet a noisy copy instead of one with a perfectly constant 0.1 m offset (a constant offset is what two people look like).
+
+**Held-out checks (my own variants, all pass)**:
+- **Round 5 (19):**
+  - drill from behind the far baseline at 13.9 / 14.3 / 14.4 m, or behind the near baseline, seeds 3–11 (5);
+  - substitute in the same shirt (black / grey / white) with 1 / 2 / 3 s of overlap (3);
+  - player beside a static coach at 0.3 / 0.5 / 0.8 m, hidden 1.5–3 s, coach on the left sideline too (4);
+  - coach who stays to watch at 4 other spots, stopping at 15–30 s (4);
+  - someone appearing across the net at either post while a player is hidden there (3).
+- **Earlier families still pass (30):** same lane at 4 lanes × 3 seeds, hidden behind a bystander (4), non-player near the court (10), drink breaks (4).
+
+**Measured (L, CPU, Python 3.13)**
+- `pytest -q tests/acceptance/test_m2.py tests/acceptance/test_m2_robustness.py`: **57 passed, 1 skipped** ([OWN]); all **40** robustness cases pass.
+- D-SYN 2 px unchanged (IDF1 1.000, 0 switches, coverage 100 %). **8 px**: crossings@8 IDF1 0.9995, 0 switches, coverage 100 %, distance +2.9…+4.9 %; end_change_match@8 IDF1 0.891, 4 switches, coverage 97.1 %, distance −6.4…+4.1 %, bystander rows 0 (= round 4).
+- probe_lowcam near A1 / A2 p90: −0.3: 0.19 / 0.31 m; 1.0: 0.41 / 0.43 m; 2.0: 0.46 / **0.73 m** (unchanged, not worse).
+- own1 (saved detections, corrected GT): all 4 present 94.2 % (0–200 s) / 97.2 % (200–330 s), **combined 95.0 %**, ≥ 3 present 100 %. AC-2.3 D-BCAST re-analysed: `pba qc` 7/7 PASS, 6391 rows, max 5.81 m/s. Warm-up coach + nR 1.5 s drop at 15–70 s: nR 100 %, ids pure.
+- `qc/probes/m2/probe_scaling.py`: 10.8k analyze 8.5 s / roster **0.9 s** / 267 MB; 21.6k 17.6 s / **2.4 s** / 342 MB; 108k 93.7 s / **14.2 s** / 958 MB (limits ≤ 2 × 10 × 0.9 = 18 s and ≤ 60 s).
+- Full `pytest -q`: **408 passed, 157 skipped, 0 failed** (8 m 45 s). ruff check + format clean.
+
+**Known gaps**
+- Without any competitor, a person who keeps moving within 2 m behind a baseline is treated as a player (as QC's F-M2-24 asks). If only 3 players play and a coach walks about behind the baseline, the coach gets the free 4th slot until someone who plays in the court appears.
+- `slot_idle_s` (10 s): a player who stands outside the court for more than 10 s while a third person plays in the court on his side loses his slot to that person (the intended F-M2-27 behaviour; it needs a third person actually playing in the court).
+- The ambiguous stretch of a tracklet that switched people without descriptors has no player rows (during an end-change walk that is a few seconds per player).
+
 ## Questions
 _(builder → QC)_
 - (M2) `id_switches` coin-flip → **fixed by QC** (CLEAR-MOT), see QC log. SPEC additions proposed in M2 (`FrameDetections.appearance`, team/number convention, cut-box foot points, occlusion bridging, new `players.*` keys, removal of `bottom_border_px`/`smooth_window`): **accepted in principle**; QC writes them into SPEC when M2 merges. Cut-box foot points stay only with the F-M2-1 restriction.
