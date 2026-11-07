@@ -273,9 +273,11 @@ def refine_cut_depths(tracklets, pc) -> int:
     Box width ~ focal * body width / camera depth, so width x depth is a per-person constant: learned (median) from
     the person's frames with visible feet (>= `cut_width_min_samples`). For each cut sample with a ray, depth =
     constant / width -> the point on the head-consistent part of the ray at that depth; the uncertainty along the ray
-    is `cut_width_rel_sigma` x depth. A box also cut at a side shows only part of the person: its width gives only
-    a maximum depth, so its point (`cut_offset_m` along the ray) is moved no deeper than that and keeps its
-    uncertainty. Returns the number of refined samples (0 without enough visible frames)."""
+    is `cut_width_rel_sigma` x depth. A box also cut at a side may show only part of the person (its width is then
+    too small and the depth too large): if that depth still lies on the head-consistent part of the ray, little is
+    cut and it is used as above; if it lies beyond (deeper than any head-consistent position), the width is clearly
+    cut: the point stays at `cut_offset_m` along the ray with `cut_side_sigma_m` uncertainty, so neighbouring
+    samples and the motion model place it. Returns the number of refined samples (0 without enough visible frames)."""
     k = [
         w * z
         for tr in tracklets
@@ -293,13 +295,15 @@ def refine_cut_depths(tracklets, pc) -> int:
             if ray is None or not np.isfinite(w) or w <= 0 or abs(ray.dz) < 1e-6:
                 continue
             z = k_med / w
-            if ray.side_cut:  # depth <= z: along the ray (depth z0 + d * dz) d >= or <= (z - z0) / dz
-                d_z = (z - ray.z0) / ray.dz
-                d0 = float(pc.cut_offset_m)
-                tr.xy[i] = tuple(ray_point(ray, max(d0, d_z) if ray.dz < 0 else min(d0, d_z)))
+            d_z = (z - ray.z0) / ray.dz  # position on the ray at depth z (depth = z0 + d * dz)
+            z_far = max(ray.z0 + ray.d_min * ray.dz, ray.z0 + ray.d_max * ray.dz)  # deepest head-consistent depth
+            if ray.side_cut and z > z_far:  # clearly cut width: depth unknown (only an upper bound)
+                tr.xy[i] = tuple(ray_point(ray, float(pc.cut_offset_m)))
+                px = tr.covpx[i] if tr.covpx[i] is not None else np.zeros((2, 2))
+                tr.cov[i] = px + floor + float(pc.cut_side_sigma_m) ** 2 * np.eye(2)
                 n += 1
                 continue
-            tr.xy[i] = tuple(ray_point(ray, (z - ray.z0) / ray.dz))
+            tr.xy[i] = tuple(ray_point(ray, d_z))
             sd = max(rel * z / abs(ray.dz), float(pc.cut_search_step_m))
             px = tr.covpx[i] if tr.covpx[i] is not None else np.zeros((2, 2))
             tr.cov[i] = px + floor + sd**2 * np.outer(ray.toward, ray.toward)

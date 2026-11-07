@@ -106,6 +106,7 @@ players:
                                # the image top have no head row: the head must then be above the image
   cut_width_min_samples: 15    # depth of a cut box from its width: width x depth learned per identity from >= this
   cut_width_rel_sigma: 0.15    # many visible-feet frames; relative depth uncertainty of the width estimate
+  cut_side_sigma_m: 1.0        # box cut at the bottom AND a side: position uncertainty (width only bounds the depth)
   cut_conf_scale: 0.5          # output conf of rows observed only through a cut box = detection conf x this
   cut_offset_m: 0.4            # prior: feet this far below the frame (towards the camera; nearest head-consistent
   cut_sigma_m: 0.6             # position is used) with this uncertainty along the ray (also the homography fallback)
@@ -148,8 +149,11 @@ players:
   identity_min_play: 0.5        # an identity whose best tracklet has lines + motion + rally below this is no player
   identity_validate_rounds: 2   # ... it is dissolved and the roster rebuilt without it (at most this many times)
   rank_cut_frac: 0.5            # roster ranking tie-break (equal evidence): more cut-box samples than this rank last
-  slot_hold_s: 10.0             # an identity holds its slot this long after it was last seen; a rejected tracklet
-                                # gets the slot if it frees up while the tracklet lasts (a warm-up coach who leaves)
+  slot_hold_s: 30.0             # an identity holds its slot this long after it was last seen inside the playing area
+  slot_exit_hold_s: 2.0         # ... but only this long after it was last seen outside it (walked off); a rejected
+                                # candidate gets the slot if it frees up while he is there (a warm-up coach who leaves)
+  takeover_dist_m: 1.0          # an identity whose tracklet breaks off is continued by a concurrent pending tracklet
+                                # this close to where it ended (the same person tracked twice)
   # linking
   link_walk_speed_mps: 2.5      # expected displacement per second of gap (normalises the motion cost)
   link_sigma_k: 2.0             # motion cost normaliser: + this many foot-point sigmas

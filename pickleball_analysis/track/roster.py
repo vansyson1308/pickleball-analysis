@@ -2,7 +2,8 @@
 
 Tracklets are linked to identities in time order by motion continuity and appearance (Hungarian over tracklets that
 start together). Identity follows the person, not the court half. Rules:
-- after a gap > `link_short_gap_s` only tracklets inside the playing area link (bystanders by the posts look alike);
+- after a gap > `link_short_gap_s` only tracklets inside the playing area and the lines (court + `evidence_lines_*`
+  margins, best window) link (bystanders by the posts or behind a baseline look alike);
 - after a gap >= `link_long_gap_s` appearance is required on both sides; without it a same-side link is kept but
   reported (`Identity.warnings` -> metrics.json `tracking.warnings`, "identity not verified");
 - crossing the net between tracklets (ends change only between games) needs a long gap and a close appearance match;
@@ -10,8 +11,10 @@ start together). Identity follows the person, not the court half. Rules:
   any tail it trimmed is restored).
 New identities are created by evidence of play, not first come: a tracklet must rank among the free slots of its side
 against the concurrent candidates starting within `roster_defer_s` (inside the lines, motion, overlap with rallies,
-duration). A slot is held only while its identity is present (seen within `slot_hold_s`); a rejected eligible
-tracklet is reconsidered when a slot on its side frees up during its lifetime (a warm-up coach who leaves). Rally
+duration). A slot is held while its identity is present: `slot_hold_s` after it was last seen inside the playing area
+(hidden), `slot_exit_hold_s` after it was last seen outside (walked off). A rejected eligible tracklet starts a
+pending person who takes part in linking and gets an identity if a slot on his side frees up while he is there (a
+warm-up coach who leaves). Rally
 overlap and the zone behind the baselines count as evidence only for a person who moves (or stands in the court).
 Afterwards an identity's leading episode with weak evidence that is separated from the rest by a gap is unlinked (a
 coach on court before warm-up), identities without evidence of play are dissolved and the roster rebuilt, and if more
@@ -35,6 +38,7 @@ from scipy.optimize import linear_sum_assignment
 
 from ..config import Config
 from ..geometry import NET_Y_M, in_court_mask
+from .appearance import hellinger
 from .candidates import in_play_area
 from .tracklets import BIG, Tracklet
 
@@ -136,11 +140,17 @@ class Identity:
         k = int(np.searchsorted(tr.times, t, side="right")) - 1
         return tr.xy[max(0, min(k, len(tr) - 1))]
 
-    def present_side(self, t: float, hold_s: float) -> str | None:
-        """Side of the net on which the identity holds a slot at t (seen at most `hold_s` before t), else None."""
+    def present_side(self, t: float, hold_s: float, exit_hold_s: float, side_m: float, back_m: float) -> str | None:
+        """Side of the net on which the identity holds a slot at t, else None. The slot is held `hold_s` after the
+        identity was last seen inside the playing area (hidden, out of the image), but only `exit_hold_s` after it
+        was last seen outside it (walked off: a warm-up coach leaving)."""
         tr = self._at(t)
-        if tr is None or t > tr.end_t + hold_s:
+        if tr is None:
             return None
+        if t > tr.end_t:
+            left = not bool(in_play_area(np.asarray([tr.xy[-1]], dtype=float), side_m, back_m)[0])
+            if t > tr.end_t + (exit_hold_s if left else hold_s):
+                return None
         return _side(self.position_at(t)[1])
 
 
@@ -186,6 +196,8 @@ class LinkParams:
     validate_rounds: int
     rank_cut_frac: float
     slot_hold_s: float
+    slot_exit_hold_s: float
+    takeover_dist: float
     gallery_max: int
     gap_weight: float
     per_side: int
@@ -236,6 +248,8 @@ class LinkParams:
             validate_rounds=int(pc.identity_validate_rounds),
             rank_cut_frac=float(pc.rank_cut_frac),
             slot_hold_s=float(pc.slot_hold_s),
+            slot_exit_hold_s=float(pc.slot_exit_hold_s),
+            takeover_dist=float(pc.takeover_dist_m),
             gallery_max=int(pc.gallery_max_entries),
             gap_weight=float(pc.link_gap_weight),
             per_side=per_side,
@@ -316,6 +330,13 @@ def evidence_parts(tr: Tracklet, prm: LinkParams, rallies: Sequence[tuple[float,
     return {**best, "duration": dur}
 
 
+def lines_ungated(tr: Tracklet, prm: LinkParams) -> float:
+    """Best-window fraction inside the lines incl. the zone behind the baselines, whether or not the person moves (a
+    server waiting to serve): for judging an episode already linked to a player, not for making one."""
+    xy = np.asarray(tr.xy, dtype=float)
+    return max(float(np.mean(in_court_mask(xy[w], prm.lines_side_m, prm.lines_back_m))) for w in _windows(tr, prm))
+
+
 def evidence(tr: Tracklet, prm: LinkParams, rallies: Sequence[tuple[float, float]] = ()) -> float:
     """Total evidence of play (0..4), see `evidence_parts`."""
     return float(sum(evidence_parts(tr, prm, rallies).values()))
@@ -386,7 +407,7 @@ def link_cost(ident: Identity, tr: Tracklet, prm: LinkParams, inside: float) -> 
     elif ident.appearance is not None:
         cost += prm.app_weight * prm.app_missing  # no evidence: never cheaper than a plausible appearance match
     if gap > prm.short_gap_s and inside < prm.create_inside_frac:
-        return BIG  # long gap: only a tracklet inside the playing area (dark-clothed bystanders look alike)
+        return BIG  # long gap: only a tracklet inside the playing area / lines (dark-clothed bystanders look alike)
     return cost if cost <= prm.max_cost else BIG
 
 
@@ -424,9 +445,11 @@ class _Pool:
     parts: dict[int, dict[str, float]]
     decided: set[int] = field(default_factory=set)
     starts: list[float] = field(default_factory=list)
+    linkable: dict[int, float] = field(default_factory=dict)  # `inside` for linking (see `_build`)
 
     def __post_init__(self) -> None:
         self.starts = [tr.start_t for tr in self.items]
+        self.linkable = self.linkable or dict(self.inside)
 
     def ev(self, tid: int) -> float:
         return float(sum(self.parts[tid].values())) if tid in self.parts else 0.0
@@ -440,6 +463,8 @@ class RosterBuilder:
         # people without a slot yet: chains started by an eligible tracklet rejected for lack of a free slot; they take
         # part in linking (their own continuations join them, not an identity that left) and get a slot if one frees
         self.pending: list[Identity] = []
+        self._splits: list[tuple[Tracklet, Tracklet]] = []  # (head, tail) made by `_takeover`, undone per round
+        self._next_tid = 0
 
     # -------------------------------------------------------------- main loop
     def run(self, tracklets: list[Tracklet]) -> list[Identity]:
@@ -448,11 +473,14 @@ class RosterBuilder:
         `n_ids` identities are kept (`_select`)."""
         prm = self.prm
         items = sorted((tr for tr in tracklets if len(tr) >= prm.min_obs), key=lambda tr: (tr.start_t, tr.tid))
+        self._next_tid = max((tr.tid for tr in items), default=0) + 1
         excluded: set[int] = set()
         for _ in range(prm.validate_rounds + 1):
-            for idn in self.idents:  # undo the previous round (restores trimmed tails)
+            for idn in self.idents:  # undo the previous round (restores trimmed tails and split tracklets)
                 idn.unlink_all()
-            self.idents = []
+            for head, tail in reversed(self._splits):
+                head.restore(tail)
+            self.idents, self._splits = [], []
             pool = self._build(items, excluded)
             bad = [idn for idn in self.idents if self._play(idn, pool) < prm.identity_min_play]
             if not bad:
@@ -468,10 +496,14 @@ class RosterBuilder:
     def _build(self, items: list[Tracklet], excluded: set[int]) -> _Pool:
         prm = self.prm
         use = [tr for tr in items if tr.tid not in excluded]
+        inside = {tr.tid: inside_frac(tr, prm) for tr in use}
         pool = _Pool(
             use,
-            {tr.tid: inside_frac(tr, prm) for tr in use},
+            inside,
             {tr.tid: evidence_parts(tr, prm, self.rallies) for tr in use},
+            # for linking after a gap: inside the playing area AND the lines (court + `evidence_lines_*` margins);
+            # spectators a few metres behind a baseline are inside the candidate area but never continue a player
+            linkable={tr.tid: min(inside[tr.tid], lines_ungated(tr, prm)) for tr in use},
         )
         self.pending = []
         i = 0
@@ -480,11 +512,13 @@ class RosterBuilder:
             while j < len(use) and use[j].start_t <= use[i].start_t + prm.batch_s:
                 j += 1
             batch = use[i:j]
+            self._takeover(use[i].start_t, pool)
             self._reconsider(use[i].start_t, pool)
             assigned = self._link_batch(batch, pool) if self.idents or self.pending else set()
             self._create(batch, assigned, pool, j)
             pool.decided.update(tr.tid for tr in batch)
             i = j
+        self._takeover(float("inf"), pool)
         self._reconsider(float("inf"), pool)  # promotes what it can, forgets (and unlinks) the rest
         self._revalidate(pool)
         return pool
@@ -495,14 +529,60 @@ class RosterBuilder:
         idn.add(tr)
         return idn
 
+    def _takeover(self, t_now: float, pool: _Pool) -> None:
+        """An identity whose tracklet ended before `t_now` without a continuation, while a pending person's current
+        tracklet ran alongside it and is within `takeover_dist_m` of where it ended (same person tracked twice; the
+        identity's copy broke off), is continued by the rest of that tracklet (split off; same appearance if both
+        have one)."""
+        prm = self.prm
+        for idn in self.idents:
+            end = idn.last
+            if end.end_t >= t_now:
+                continue
+            best = None
+            for p in self.pending:
+                tr = p.last
+                k = int(np.searchsorted(tr.times, end.end_t, side="right"))
+                if not (tr.start_t < end.end_t and len(tr) - k >= prm.min_obs and k > 0):
+                    continue
+                d = float(np.hypot(*(np.asarray(tr.xy[k]) - np.asarray(end.xy[-1]))))
+                a, b = tr.appearance, idn.appearance
+                if d > prm.takeover_dist or (a is not None and b is not None and hellinger(a, b) > prm.app_max):
+                    continue
+                if best is None or d < best[0]:
+                    best = (d, p, tr, k)
+            if best is None:
+                continue
+            _, p, tr, k = best
+            tail = tr.split_at(k, self._next_tid)
+            self._next_tid += 1
+            p.changed()
+            self._splits.append((tr, tail))
+            pool.inside[tail.tid] = inside_frac(tail, prm)
+            pool.parts[tail.tid] = evidence_parts(tail, prm, self.rallies)
+            pool.linkable[tail.tid] = min(pool.inside[tail.tid], lines_ungated(tail, prm))
+            self._add(idn, tail)
+
+    def _walked_off(self, idn: Identity) -> bool:
+        """The identity was last seen outside the playing area (left it, e.g. a coach walking off)."""
+        xy = np.asarray([idn.last.xy[-1]], dtype=float)
+        return not bool(in_play_area(xy, self.prm.play_side_m, self.prm.play_back_m)[0])
+
     def _free_slots(self, side: str, t: float) -> int:
-        """Slots of `side` not held at t: an identity holds its slot while seen within `slot_hold_s` (a player who
-        left, e.g. a warm-up coach, frees it; a player who comes back re-links to his identity before any creation)."""
-        return self.prm.per_side - sum(idn.present_side(t, self.prm.slot_hold_s) == side for idn in self.idents)
+        """Slots of `side` not held at t (`Identity.present_side`: a player who walked off, e.g. a warm-up coach,
+        frees his slot after `slot_exit_hold_s`, one hidden inside the playing area keeps it `slot_hold_s`; a player
+        who comes back re-links to his identity before any creation)."""
+        prm = self.prm
+        held = (
+            idn.present_side(t, prm.slot_hold_s, prm.slot_exit_hold_s, prm.play_side_m, prm.play_back_m)
+            for idn in self.idents
+        )
+        return prm.per_side - sum(s == side for s in held)
 
     def _reconsider(self, t_now: float, pool: _Pool) -> None:
         """Promote a pending person to an identity if a slot on his side was free at some time of his life up to
-        `t_now` (best-ranked first). A pending person not seen for `slot_hold_s` is forgotten."""
+        `t_now` (best-ranked first). A pending person not seen for `link_long_gap_s` is forgotten (he left, or
+        reappears as a new candidate), so a pending chain only takes continuations after short gaps."""
         if not self.pending:
             return
         keep = []
@@ -511,7 +591,7 @@ class RosterBuilder:
             if self._free_time(p, t_now) is not None and not _is_duplicate(main, self.idents, self.prm):
                 p.idx = len(self.idents)
                 self.idents.append(p)
-            elif p.last.end_t + self.prm.slot_hold_s >= t_now:
+            elif p.last.end_t + self.prm.long_gap_s >= t_now:
                 keep.append(p)
             else:
                 p.unlink_all()  # restore any tail it trimmed (tracklets are reused by the next validation round)
@@ -519,15 +599,15 @@ class RosterBuilder:
 
     def _free_time(self, p: Identity, t_now: float) -> float | None:
         """First time in [p's start, min(p's end, t_now)] at which a slot on p's side (there) is free, or None."""
-        hold = self.prm.slot_hold_s
         t0, t_end = p.tracklets[0].start_t, min(p.last.end_t, t_now)
         times = {t0}
         for idn in self.idents:
             for o in reversed(idn.tracklets):
-                if o.end_t + hold < t0:
+                if o.end_t + self.prm.slot_hold_s < t0:
                     break
-                if o.end_t + hold < t_end:
-                    times.add(o.end_t + hold + 1e-6)
+                for hold in (self.prm.slot_exit_hold_s, self.prm.slot_hold_s):
+                    if t0 < o.end_t + hold < t_end:
+                        times.add(o.end_t + hold + 1e-6)
         for t in sorted(times):
             if self._free_slots(_side(p.position_at(t)[1]), t) > 0:
                 return t
@@ -574,7 +654,14 @@ class RosterBuilder:
         prm = self.prm
         live = self.idents + self.pending
         short = np.array([prm.short_penalty if tr.duration < prm.create_min_s else 0.0 for tr in batch])
-        cost = np.array([[link_cost(idn, tr, prm, pool.inside[tr.tid]) for idn in live] for tr in batch])
+        cost = np.array([[link_cost(idn, tr, prm, pool.linkable[tr.tid]) for idn in live] for tr in batch])
+        # a player hidden inside the playing area has priority over pending people (who are often fragments of the
+        # players themselves); pending people compete only with identities that walked off (a coach who left)
+        n_id = len(self.idents)
+        hidden = np.array([not self._walked_off(idn) for idn in self.idents], dtype=bool)
+        if len(self.pending) and hidden.any():
+            claimed = (cost[:, :n_id][:, hidden] < BIG).any(axis=1)
+            cost[claimed, n_id:] = BIG
         assigned: set[int] = set()
         ri, ci = linear_sum_assignment(cost + short[:, None])
         for a, b in zip(ri, ci, strict=True):
@@ -587,7 +674,9 @@ class RosterBuilder:
             tr = batch[k]
             if tr.duration < prm.create_min_s:
                 continue
-            c2 = [link_cost(idn, tr, prm, pool.inside[tr.tid]) for idn in live]
+            c2 = [link_cost(idn, tr, prm, pool.linkable[tr.tid]) for idn in live]
+            if any(c < BIG for c, h in zip(c2[:n_id], hidden, strict=True) if h):
+                c2[n_id:] = [BIG] * len(self.pending)  # same priority as above
             b = int(np.argmin(c2))
             if c2[b] < BIG:
                 self._add(live[b], tr)
@@ -603,7 +692,7 @@ class RosterBuilder:
             if len(idn.tracklets) < 2 or frag.duration >= prm.create_min_s or frag.end_t < tr.start_t:
                 continue
             idn.pop()
-            if link_cost(idn, tr, prm, pool.inside[tr.tid]) < BIG:
+            if link_cost(idn, tr, prm, pool.linkable[tr.tid]) < BIG:
                 self._add(idn, tr)
                 return True
             self._add(idn, frag)
@@ -627,7 +716,8 @@ class RosterBuilder:
             side = _side(tr.xy[0][1])
             free = self._free_slots(side, tr.start_t)
             if _is_duplicate(tr, self.idents, prm):
-                rejected.add(tr.tid)
+                rejected.add(tr.tid)  # a second box on a player: never a slot of its own, but it may carry on
+                self.pending.append(self._person(tr))  # for him if his own tracklet breaks off (`_takeover`)
                 continue
             if free <= 0 or self._rivals_ahead(tr, pool, side, rejected) >= free:
                 rejected.add(tr.tid)  # no free slot now (or better-evidenced concurrent candidates need them) ...
@@ -652,7 +742,7 @@ class RosterBuilder:
                 continue
             if _side(o.xy[0][1]) != side or self._rank_key(o, pool) >= key:
                 continue
-            if any(link_cost(idn, o, self.prm, pool.inside[o.tid]) < BIG for idn in self.idents):
+            if any(link_cost(idn, o, self.prm, pool.linkable[o.tid]) < BIG for idn in self.idents):
                 continue  # a continuation of an existing identity does not need a free slot
             n += 1
         return n
@@ -670,7 +760,7 @@ class RosterBuilder:
                 if k is None:
                     break
                 head, rest = idn.tracklets[: k + 1], idn.tracklets[k + 1 :]
-                ev_head = max(pool.ev(t.tid) for t in head)
+                ev_head = max(self._linked_ev(t, pool) for t in head)
                 ev_next = pool.ev(rest[0].tid)
                 static = max(pool.parts.get(t.tid, {}).get("motion", 0.0) for t in head) < prm.static_motion
                 dur_head = head[-1].end_t - head[0].start_t
@@ -687,6 +777,14 @@ class RosterBuilder:
                 idn.changed()
                 dropped = {t.tid for t in head} | {rest[0].tid}
                 idn.warnings = [w for w in idn.warnings if w["tid"] not in dropped]
+
+    def _linked_ev(self, tr: Tracklet, pool: _Pool) -> float:
+        """Evidence of a tracklet already linked to an identity: as `pool.ev`, but standing still in the zone behind
+        the baseline counts as in the lines (a server waiting to serve)."""
+        parts = pool.parts.get(tr.tid)
+        if parts is None:
+            return 0.0
+        return pool.ev(tr.tid) - parts["lines"] + max(parts["lines"], lines_ungated(tr, self.prm))
 
     def _first_episode_end(self, idn: Identity) -> int | None:
         for k in range(len(idn.tracklets) - 1):

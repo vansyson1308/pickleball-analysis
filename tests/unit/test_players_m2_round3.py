@@ -115,12 +115,15 @@ def test_f_m2_15_warm_up_coach_who_leaves_frees_his_slot() -> None:
 
 
 def test_f_m2_15_late_partner_who_drops_out_briefly_does_not_inherit_the_coachs_identity() -> None:
-    """As above, but nR's detections drop for 1.5 s at 40 s (two tracklets): the second one continues nR (the person
-    who was just there), not the coach who left 15 s earlier; nR's identity holds both, the coach's none."""
+    """As above, but the coach walks off past the left sideline and nR's detections drop for 1.5 s at 40 s (two
+    tracklets): the second one continues nR (the person who was just there), not the coach who walked off 15 s
+    earlier; nR's identity holds both, the coach's none."""
     nr = _moving(4.0, 3.0, 10.0, 120.0, 1.2)
+    drill = _moving(4.5, 2.5, 0.0, 20.0, 1.3)
+    coach = np.vstack([drill, np.linspace(drill[-1], (-1.7, 3.5), 135)])  # walks off: last seen 1.7 m outside
     trs = [
         _tracklet(1, 0.0, _moving(1.5, 2.5, 0.0, 120.0)),
-        _tracklet(2, 0.0, _moving(4.5, 2.5, 0.0, 26.0, 1.3)),  # coach
+        _tracklet(2, 0.0, coach),
         _tracklet(3, 0.0, _moving(1.5, 10.9, 0.0, 120.0, 0.9)),
         _tracklet(4, 0.0, _moving(4.5, 10.9, 0.0, 120.0, 1.1)),
         _tracklet(5, 10.0, nr[: 30 * 30]),  # nR 10-40 s
@@ -129,6 +132,37 @@ def test_f_m2_15_late_partner_who_drops_out_briefly_does_not_inherit_the_coachs_
     idents = RosterBuilder(_prm()).run(trs)
     owners = sorted(tuple(t.tid for t in idn.tracklets) for idn in idents)
     assert owners == [(1,), (3,), (4,), (5, 6)]
+
+
+def test_identity_whose_tracklet_breaks_off_is_continued_by_the_concurrent_copy() -> None:
+    """fL is tracked twice from 30 s (a second tracklet 0.1 m off, rejected: both far slots are held); the first copy
+    ends at 40 s: the identity continues with the rest of the second one (split at 40 s), nothing is lost."""
+    fl = _moving(1.5, 10.9, 0.0, 60.0, 0.9)
+    trs = [
+        _tracklet(1, 0.0, _moving(1.5, 2.5, 0.0, 60.0)),
+        _tracklet(2, 0.0, _moving(4.5, 2.5, 0.0, 60.0, 1.3)),
+        _tracklet(3, 0.0, _moving(4.5, 10.9, 0.0, 60.0, 1.1)),
+        _tracklet(4, 0.0, fl[: 40 * 30]),
+        _tracklet(5, 30.0, fl[30 * 30 :] + 0.1),
+    ]
+    idents = RosterBuilder(_prm()).run(trs)
+    far_l = next(idn for idn in idents if idn.tracklets[0].tid == 4)
+    assert len(far_l.tracklets) == 2 and far_l.tracklets[1].start_t > 40.0 - 1e-6
+    assert far_l.tracklets[1].frames[-1] == 1799 and sum(len(t) for t in far_l.tracklets) == 1800
+
+
+def test_long_gap_link_needs_the_lines_not_just_the_candidate_area() -> None:
+    """A spectator 3 m behind the far baseline (inside the candidate area) appears 6 s after a player was last seen:
+    he does not continue the player."""
+    prm = _prm()
+    idn = Identity(0)
+    idn.add(_tracklet(1, 0.0, _moving(2.0, 12.5, 0.0, 10.0)))
+    spec = _tracklet(2, 16.0, np.tile([[2.0, 16.4]], (60, 1)))
+    rb = RosterBuilder(prm)
+    rb.idents = [idn]
+    pool = _Pool([spec], {2: 1.0}, {2: {"lines": 0.0}})
+    pool.linkable[2] = 0.0  # what `_build` computes for him: outside the lines
+    assert rb._link_batch([spec], pool) == set()
 
 
 def test_f_m2_16_static_person_gets_no_rally_or_behind_baseline_credit() -> None:
