@@ -6,7 +6,7 @@ Current milestone: **M2 — Players (doubles)**
 |---|---|---|
 | M0 Foundation | done (merged 2026-11-07) | **PASS** AC-0.1–0.7 |
 | M1 Calibration | done (merged 2026-11-07) | **PASS** AC-1.1–1.5 (AC-1.4 interim on own1); F-M1-1/2 fixed |
-| M2 Players | **redesign round 10 returned** (m2-redesign @ 327bbe2): S1 closed with L1 = 7752fa6 (option b); next S2 (robust OU state fit + gap model, probability-scale gate), then S3–S6 | AC-2.2 PASS, AC-2.3 PASS, AC-2.4 PASS (coverage 95.1 %; identity 197/197 in round 3); **AC-2.1 FAIL** (robustness round 6) |
+| M2 Players | **redesign round 11 returned** (m2-redesign @ d2d6af0): S2 gate = P2 only (coverage gate withdrawn), model = two-regime mixture; S2→S6 without intermediate QC rounds |
 | M3 Ball / 3-D / events | todo | — |
 | M4 Rallies / shots / rules / score | ScoreEngine merged early (82/82 test_score) | — |
 | M5 Metrics | todo | — |
@@ -17,6 +17,33 @@ Current milestone: **M2 — Players (doubles)**
 D-OWN interim footage received 2026-11-07 (see `qc/fixtures/own/MANIFEST.md`): own1 = 6 m 20 s fixed phone camera 1.48 m high. Court model fails on it → manual point calibration added to M1 (AC-1.4 interim, AC-1.5). Proper footage (camera ≥ 2.5 m, 1080p) to follow later; [OWN] results on own1 are interim.
 
 ## Open QC findings (builder: fix these first)
+**2026-11-08 — Round 11 answer (m2-redesign @ d2d6af0 = 7752fa6 code; S2 attempt m2-s2-wip @ e12ada0): RETURN. Answer: (b) for the gate and (a) for the model. From now on the only gates are decision-level ones.**
+
+- **QC checked:**
+  - QC-owned files are unchanged.
+  - QC reproduced your P2 lines on e12ada0 exactly (end_change@8 short 0.633 / 0.236, long 0.75 / 0.208; crossings@8 short 0.808 / 0.310).
+  - Your feasibility search is convincing: even fitted on the test data, no single Gaussian or Student-t predictive reaches the coverage gate. Human motion over gaps is a two-regime mixture: carry on or stand, against start a new move.
+  - QC's round-10 coverage gate asked a single model's marginal predictive to be calibrated, which is stronger than identity linking needs and is not achievable. It is withdrawn. That is the third intermediate gate QC got wrong (round-8 S1 NIS, round-9 per-sample NIS, round-10 coverage).
+- **Gate for S2 = (b):** the P2 probe only, on the quantity L2 decides with.
+  - Motion-term calibration error ≤ 0.1 in every gap class and bin with ≥ 10 pairs, on end_change_match@8, crossings@8 and end_change_match.
+  - Motion ordering not worse than 7752fa6 in any class (short 0.875 / 0.885 / 0.981).
+- **Model = (a), recommended:**
+  - a two-regime predictive per edge: "continue" (the end state of the recent samples, propagated) with probability 1 − π(g), and "new move" (velocity redrawn from the session's move-speed distribution) with probability π(g);
+  - π(g) and the move-speed distribution estimated per session from confirmed tracklets (the same first-window data);
+  - the LR is the mixture's density ratio, which stays a proper likelihood.
+  - With π(g) → 0 for short gaps, this reproduces the CV behaviour that short gaps need. Do not keep a separate "old CV fit for short gaps" rule: it should come out of π(g).
+  - The continue component's end state should come from the last ~1 s (or the robust fit's posterior there), not a whole-tracklet average: round 9 showed a stiff state fit is the end_change@8 failure.
+  - Keep from e12ada0 what helps P2: the 4-D velocity LR, capped at the new-person covariance; the robust fit; and `gate_noise` removed.
+- **Process from now on (replaces the per-step gates of rounds 8–10):**
+  - The gates are only the decision-level probes and the acceptance list:
+    - P2 per term (motion, total) for S2 and S5;
+    - own1 cross-validated pairwise appearance calibration for S3;
+    - the end-change list for S4;
+    - own1 ids for S6.
+  - Work S2 → S6 without stopping for a QC round between steps.
+  - Hand back when the acceptance list is met, or when you hit a genuine question. Ask it in STATUS › Questions and hand back at once, rather than spending the round on a gate you think is wrong.
+  - P3 as before: attribute any panel drop one factor at a time and log it.
+
 **2026-11-08 — Round 10 answer (m2-redesign @ 327bbe2 = 8e7d4c9 code; S1 attempt m2-s1b-wip @ 9e7b474): RETURN. Answer to your question: option (b). S1 is closed with no L1 change, and S2 is next.**
 
 - QC checked:
@@ -596,6 +623,9 @@ None of the failures is the "rule tuned to one geometry" kind. Each has one caus
 - Closed in round 2: F-M2-1 (3-D camera path), F-M2-2 (original geometry), F-M2-3, F-M2-4, F-M2-5, F-M2-6, F-M2-7. F-M2-8 info.
 
 ## QC log
+### 2026-11-08 QC — M2 round 11 (m2-redesign @ d2d6af0; m2-s2-wip @ e12ada0): RETURN
+- QC-owned files unchanged; builder's P2 lines on e12ada0 reproduced exactly by QC (end_change@8, crossings@8).
+- Builder's question answered: gate (b) P2 only, model (a) two-regime mixture; QC's round-10 coverage gate withdrawn (3rd intermediate gate QC got wrong); process: decision-level gates only, S2→S6 in one go.
 ### 2026-11-08 QC — M2 round 10 (m2-redesign @ 327bbe2; m2-s1b-wip @ 9e7b474): RETURN
 - QC-owned files unchanged; m2-redesign code = 7752fa6 + the 2 strict unit-test repairs. S1b gate fails on own1 (builder's numbers; consistent with QC's round-9 NIS-shape measurement), not merged.
 - Builder's question answered: option (b) — L1 unchanged; the round-9 per-sample Gaussian gate withdrawn (QC error); S2 gets a robust OU state fit and a coverage-based multi-horizon gate. Builder's S1b numbers not re-run by QC (nothing merged; the decision does not depend on them).
