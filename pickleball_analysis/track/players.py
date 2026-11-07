@@ -37,7 +37,7 @@ from .candidates import (
 )
 from .ids import assign_ids
 from .interp import interpolate_gaps
-from .persons import L2Params, Person, associate
+from .persons import L2Params, Person, associate, calibrate_appearance
 from .roles import BIN_S, L3Params, Roles, assign_roles
 from .tracklets import Tracklet, TrackletBuilder, foot_noise_px, split_on_appearance_change
 
@@ -69,7 +69,12 @@ def link_identities(tracklets, cfg: Config, per_side: int, rallies=(), step: flo
         session_s = max(ts) - min(ts) + step if ts else 0.0
     roles = assign_roles(persons, rallies, step, L3Params.from_config(cfg, per_side, session_s))
     starts = [float(t0) for t0, _ in rallies]
-    ids, bins, warnings = assign_ids(persons, roles, per_side, starts, float(cfg.players.l2_blind_gap_s))
+    prm2 = L2Params.from_config(cfg)
+    model = calibrate_appearance(list(tracklets), prm2)
+    app_lr = None if model is None else (lambda h: float(np.exp(-model.cost(h))))
+    ids, bins, warnings = assign_ids(
+        persons, roles, per_side, starts, float(cfg.players.l2_blind_gap_s), app_lr, prm2.head_n, prm2.app_min_n
+    )
     return persons, roles, ids, bins, warnings
 
 

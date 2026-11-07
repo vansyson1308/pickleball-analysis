@@ -20,9 +20,17 @@ from .roles import BIN_S, Roles
 
 
 def assign_ids(
-    persons: list[Person], roles: Roles, per_side: int, rally_starts: list[float], blind_gap: float
+    persons: list[Person],
+    roles: Roles,
+    per_side: int,
+    rally_starts: list[float],
+    blind_gap: float,
+    app_lr=None,
+    head_n: int = 40,
+    min_n: int = 10,
 ) -> tuple[dict[int, str], dict[int, set[int]], list[dict]]:
-    """({pid: player_id}, {pid: player bins}, warnings)."""
+    """({pid: player_id}, {pid: player bins}, warnings). `app_lr(h)` = appearance likelihood ratio same / different
+    for a Hellinger distance h (L2's session calibration), None without one."""
     play = {pid: set(b) for pid, b in roles.player.items() if b}
     if not play:
         return {}, {}, []
@@ -47,13 +55,65 @@ def assign_ids(
             ids[p] = f"{team}{k + 1}"
     owner = _team_side(main, ids, side, play)
     count = {"A": sum(v[0] == "A" for v in ids.values()), "B": sum(v[0] == "B" for v in ids.values())}
+    by_pid = {p.pid: p for p in persons}
+    warned: set[int] = set()
     for p in sorted((p for p in play if p not in ids), key=lambda p: (min(play[p]), p)):
         b0 = min(play[p])
-        a_side = owner(b0)
-        team = "A" if side[p][b0] == a_side else "B"
-        count[team] += 1
-        ids[p] = f"{team}{count[team]}"
-    return ids, play, _warnings(persons, ids, play, blind_gap)
+        team = "A" if side[p][b0] == owner(b0) else "B"
+        slot = _slot(p, team, ids, play, by_pid, app_lr, head_n, min_n, blind_gap)
+        if slot is None:
+            count[team] += 1
+            slot = f"{team}{count[team]}"
+            warned.add(p)
+        ids[p] = slot
+    return ids, play, _warnings(persons, ids, play, blind_gap, warned)
+
+
+def _blocks(p: Person, head_n: int, before: float | None = None, first: bool = False):
+    """Mean of the first (first=True) or of the last `head_n` descriptors of a person (before time `before`)."""
+    apps = [(t, a) for tr in p.tracklets for t, a in zip(tr.times, tr.apps, strict=True) if a is not None]
+    if before is not None:
+        apps = [x for x in apps if x[0] < before]
+    apps.sort(key=lambda x: x[0])
+    sel = apps[:head_n] if first else apps[-head_n:]
+    return (np.mean([a for _, a in sel], axis=0), len(sel)) if sel else (None, 0)
+
+
+def _slot(p, team, ids, play, by_pid, app_lr, head_n, min_n, blind_gap) -> str | None:
+    """L4 re-identification (F-M2-49, SPEC §5.4: one person never has two ids): the vacant slot of the team whose
+    nearest earlier appearance block matches best (LR >= 1/20); without appearance on either side the vacant slot
+    seen last, if the gap is <= `l2_blind_gap_s`. None -> a new id (substitute, or a possible returning player)."""
+    from .appearance import hellinger
+
+    t0 = by_pid[p].tracklets[0].start_t
+    head, nh = _blocks(by_pid[p], head_n, first=True)
+    best, blind = None, None
+    for slot in sorted({v for v in ids.values() if v[0] == team}):
+        members = [q for q, v in ids.items() if v == slot]
+        if any(play[q] & play[p] for q in members):
+            continue  # occupied while p plays
+        before = [q for q in members if min(play[q]) < min(play[p])]
+        if not before:
+            continue
+        last_t = (
+            max(tr.end_t for q in before for tr in by_pid[q].tracklets if tr.start_t < t0)
+            if any(tr.start_t < t0 for q in before for tr in by_pid[q].tracklets)
+            else -np.inf
+        )
+        mean, n = (None, 0)
+        for q in before:
+            m_q, n_q = _blocks(by_pid[q], head_n, before=t0)
+            if n_q > n:
+                mean, n = m_q, n_q
+        if app_lr is not None and head is not None and mean is not None and nh >= min_n and n >= min_n:
+            lr = app_lr(hellinger(head, mean))
+            if lr >= 1 / 20 and (best is None or lr > best[0]):
+                best = (lr, slot)
+        elif t0 - last_t <= blind_gap and (blind is None or last_t > blind[0]):
+            blind = (last_t, slot)
+    if best is not None:
+        return best[1]
+    return blind[1] if blind is not None else None
 
 
 def _team_side(main, ids, side, play):
@@ -79,7 +139,7 @@ def _team_side(main, ids, side, play):
     return owner
 
 
-def _warnings(persons: list[Person], ids, bins, blind_gap: float) -> list[dict]:
+def _warnings(persons: list[Person], ids, bins, blind_gap: float, new_ids=frozenset()) -> list[dict]:
     out = []
     by_pid = {p.pid: p for p in persons}
     for pid, pl in ids.items():
@@ -90,7 +150,7 @@ def _warnings(persons: list[Person], ids, bins, blind_gap: float) -> list[dict]:
     first = {pid: min(b) for pid, b in bins.items() if b}
     last = {pid: max(b) for pid, b in bins.items() if b}
     for pid, pl in ids.items():
-        if int(pl[1:]) <= 2 or pid not in first:
+        if pid not in new_ids or pid not in first:
             continue
         for q, ql in ids.items():
             if q != pid and ql[0] == pl[0] and q in last and (first[pid] - last[q]) * BIN_S > blind_gap:
