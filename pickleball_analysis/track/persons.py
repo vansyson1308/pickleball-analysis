@@ -31,6 +31,7 @@ from ..config import Config
 from ..geometry import COURT_WIDTH_M, NET_Y_M
 from . import kalman as kf
 from .appearance import hellinger
+from .applr import EmpiricalLR
 from .motion import (
     FLIP,
     MotionConfig,
@@ -123,18 +124,18 @@ class Person:
 
 @dataclass
 class AppModel:
-    """Per-session appearance calibration: Gaussian fits of the Hellinger distance between descriptor means of the
-    same person (blocks of one long tracklet >= 10 s apart) and of different people (tracklets seen together)."""
+    """Per-session appearance calibration (S3, F-M2-54): the empirical log LR(same / different) of the Hellinger
+    distance between descriptor blocks (`track.applr`), fitted on this session's same-person samples (blocks within a
+    tracklet, adjacent or >= 10 s apart, and across unambiguous short links) and different-person samples (tracklets
+    seen together >= 1 m apart), capped at log of the scarce side's sample count."""
 
-    same: tuple[float, float]
-    diff: tuple[float, float]
+    lr: EmpiricalLR
     reject: float
+    n_same: int = 0
+    n_diff: int = 0
 
     def cost(self, h: float) -> float:
-        (ms, ss), (md, sd) = self.same, self.diff
-        ll_s = -0.5 * ((h - ms) / ss) ** 2 - np.log(ss)
-        ll_d = -0.5 * ((h - md) / sd) ** 2 - np.log(sd)
-        return float(np.clip(ll_s * -1 + ll_d, -2.0, 4.0))  # -log p_same + log p_diff
+        return -self.lr(h)  # -log LR(same / different)
 
 
 def _fit(tr: Tracklet, prm: L2Params, at_end: bool) -> tuple[np.ndarray, np.ndarray]:
@@ -411,9 +412,24 @@ def fit_gap_motion(nodes: list[Node], prm: L2Params, model: AppModel | None, unt
 
 
 def calibrate_appearance(tracklets: list[Tracklet], prm: L2Params) -> AppModel | None:
-    """Same-person distances: means of `head_n` descriptors from one confirmed tracklet >= 10 s apart; different-
-    person: means of tracklets visible at the same time >= 1 m apart. None with too few pairs (fixed fallback)."""
+    """The session's appearance model (S3) from `appearance_samples`; None with too few pairs (fixed fallback)."""
+    same, diff = appearance_samples(tracklets, prm)
+    if len(same) < 10 or len(diff) < 3:
+        return None
+    s = np.asarray(same)
+    reject = float(np.quantile(s, prm.app_reject_q)) if len(s) >= 100 else float(np.mean(s) + 3.1 * np.std(s))
+    return AppModel(
+        EmpiricalLR.fit(same, diff), max(reject, float(np.mean(s) + 3.1 * max(np.std(s), 0.02))), len(same), len(diff)
+    )
+
+
+def appearance_samples(tracklets: list[Tracklet], prm: L2Params) -> tuple[list[float], list[float]]:
+    """Label-free Hellinger distance samples between `head_n`-descriptor blocks. Same person: blocks of one confirmed
+    tracklet (adjacent, or >= 10 s apart), and a's last block against b's first block across an unambiguous short link
+    (b is the only tracklet starting < 1 s after a ends within reach of a, and a the only one ending < 1 s before b
+    within reach of b). Different people: the first blocks of tracklets visible at the same time >= 1 m apart."""
     same, diff = [], []
+    same += _short_link_samples(tracklets, prm)
     blocks = []
     for tr in tracklets:
         idx = [k for k, a in enumerate(tr.apps) if a is not None]
@@ -436,16 +452,57 @@ def calibrate_appearance(tracklets: list[Tracklet], prm: L2Params) -> AppModel |
                 continue
             t = max(a.start_t, b.start_t)
             ia, ib = int(np.searchsorted(a.times, t)), int(np.searchsorted(b.times, t))
-            if ia < len(a) and ib < len(b) and np.hypot(*(np.subtract(a.xy[ia], b.xy[ib]))) >= 1.0:
-                diff.append(hellinger(ba[0][1], bb[0][1]))
-    if len(same) < 10 or len(diff) < 3:
-        return None
-    s = np.asarray(same)
-    d = np.asarray(diff)
-    ms, ss = float(np.mean(s)), max(float(np.std(s)), 0.02)
-    md, sd = float(np.mean(d)), max(float(np.std(d)), 0.02)
-    reject = float(np.quantile(s, prm.app_reject_q)) if len(s) >= 100 else ms + 3.1 * ss
-    return AppModel((ms, ss), (md, sd), max(reject, ms + 3.1 * ss))
+            for (ta, ma), (tb, mb) in _concurrent_blocks(ba, bb, max(a.start_t, b.start_t), min(a.end_t, b.end_t)):
+                ia, ib = int(np.searchsorted(a.times, ta)), int(np.searchsorted(b.times, tb))
+                if ia < len(a) and ib < len(b) and np.hypot(*(np.subtract(a.xy[ia], b.xy[ib]))) >= 1.0:
+                    diff.append(hellinger(ma, mb))
+    return same, diff
+
+
+def _concurrent_blocks(ba: list, bb: list, t0: float, t1: float) -> list:
+    """Block pairs of two tracklets seen together: for each block of a starting in [t0, t1], b's block nearest in
+    time; each block of b used once (independent samples)."""
+    out, used = [], set()
+    for ta, ma in ba:
+        if not t0 <= ta <= t1:
+            continue
+        j = int(np.argmin([abs(tb - ta) for tb, _ in bb]))
+        if j not in used and abs(bb[j][0] - ta) <= 2.0:
+            used.add(j)
+            out.append(((ta, ma), bb[j]))
+    if not out and ba and bb:
+        out.append((ba[0], bb[0]))  # the first blocks (descriptors may start before the overlap)
+    return out
+
+
+def _short_link_samples(tracklets: list[Tracklet], prm: L2Params, max_gap: float = 1.0) -> list[float]:
+    """Same-person distances across unambiguous short links (`appearance_samples`)."""
+    ends = []
+    for tr in tracklets:
+        ends.append((tr, np.asarray(tr.xy[-1], float), np.asarray(tr.xy[0], float), tr.sigma(len(tr) - 1), tr.sigma(0)))
+
+    def reach(a, b) -> bool:
+        g = b[0].start_t - a[0].end_t
+        if not 0.0 < g < max_gap:
+            return False
+        tol = prm.noise + prm.sigma_k * float(np.hypot(a[3], b[4]))
+        return float(np.hypot(*(b[2] - a[1]))) <= prm.max_speed * g + tol
+
+    succ = {id(a[0]): [b for b in ends if b is not a and reach(a, b)] for a in ends}
+    pred: dict[int, list] = {}
+    for a in ends:
+        for b in succ[id(a[0])]:
+            pred.setdefault(id(b[0]), []).append(a)
+    out = []
+    for a in ends:
+        bs = succ[id(a[0])]
+        if len(bs) != 1 or len(pred.get(id(bs[0][0]), [])) != 1:
+            continue
+        ta = [x for x in a[0].apps if x is not None][-prm.head_n :]
+        tb = [x for x in bs[0][0].apps if x is not None][: prm.head_n]
+        if len(ta) >= prm.app_min_n and len(tb) >= prm.app_min_n:
+            out.append(hellinger(np.mean(ta, axis=0), np.mean(tb, axis=0)))
+    return out
 
 
 def _solve(rows: list[int], cols: list[int], edges: dict[tuple[int, int], float]) -> tuple[dict[int, int], float]:
