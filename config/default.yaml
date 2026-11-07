@@ -117,6 +117,7 @@ players:
   gate_chi2: 16.0               # Mahalanobis gate (2 dof)
   # stage 1: tracklets
   max_lost_s: 0.6               # a tracklet survives this long without a detection
+  net_sigma_k: 3.0              # a coasting track resumes across the net only within this many sigmas (noise)
   tracklet_confirm_hits: 3      # a new tracklet is tentative until it has this many detections ...
   tracklet_tentative_lost_s: 0.1     # ... and is dropped if it misses for longer than this ...
   tracklet_tentative_lost_frames: 2.5  # ... or than this many processed-frame intervals (frame stride)

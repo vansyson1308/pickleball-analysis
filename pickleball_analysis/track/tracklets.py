@@ -147,6 +147,7 @@ class TrackletBuilder:
         self.change_window = int(pc.appearance_change_window)
         self.change_max = float(pc.appearance_change_max)
         self.change_gap_s = float(pc.appearance_change_gap_s)
+        self.net_k = float(pc.net_sigma_k)
         self.default_r = np.eye(2) * float(pc.default_meas_sigma_m) ** 2
         self.active: list[Tracklet] = []
         self.done: list[Tracklet] = []
@@ -172,16 +173,21 @@ class TrackletBuilder:
         for i, (tr, (sp, pp)) in enumerate(zip(self.active, preds, strict=True)):
             reach = self.max_speed * max(t - tr.last_t, 1e-6) + self.gate_noise
             a = tr.appearance
-            # a coasting track (its person missed at least one processed frame) never resumes on the other side of the
-            # net: whoever is detected there is someone else (players cross the net only walking round the post while
-            # tracked, or between games; the roster links those)
+            # a coasting track (its person missed at least one processed frame) resumes on the other side of the net
+            # only where foot-point noise alone explains it (a player picking balls out of the net scatters across it):
+            # the candidate must lie within `net_sigma_k` combined sigmas of the track's last observation, no motion
+            # allowed (players never cross the net in play; they walk round the post while tracked, or between games,
+            # and the roster links those). Anyone else appearing across the net is someone else.
             coasting = t - tr.last_t > 1.5 * self._step if self._step > 0 else False
-            near = tr.xy[-1][1] < NET_Y_M
+            last = np.asarray(tr.xy[-1], dtype=float)
+            last_off = last[1] - NET_Y_M
             for j, c in enumerate(cands):
                 if float(np.hypot(*(zs[j] - sp[:2]))) > reach + self.gate_k * sig[j]:
                     continue
-                if coasting and (c.y < NET_Y_M) != near:
-                    continue
+                if coasting and (c.y - NET_Y_M) * last_off < 0:
+                    tol = self.net_k * float(np.sqrt(max(np.trace(tr.cov[-1]) + np.trace(rs[j]), 0.0)))
+                    if float(np.hypot(*(zs[j] - last))) > tol:
+                        continue
                 d2 = kf.mahalanobis2(sp, pp, zs[j], rs[j])
                 if not d2 <= self.gate_chi2:
                     continue
