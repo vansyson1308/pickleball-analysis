@@ -124,6 +124,7 @@ players:
   tracklet_merge_frames: 3      # ... for this many frames is a duplicate and ends
   appearance_change_window: 20  # a tracklet is split where the mean of 20 descriptors before and after ...
   appearance_change_max: 0.45   # ... differ by more than this (it switched people); 0 window = off
+  appearance_change_gap_s: 0.5  # descriptors around the change further apart than this: the samples between are dropped
   appearance_weight: 8.0        # tracklet cost: + weight * Hellinger distance (chi2 units)
   # stage 2: identity roster (2 per side)
   min_tracklet_obs: 3           # shorter tracklets are ignored (false positives)
@@ -157,8 +158,6 @@ players:
                                 # that ran this close to it (duplicate_quantile of common frames, and at the end) ...
   takeover_min_overlap_s: 1.0   # ... for at least this long (the same person tracked twice, not a bystander nearby)
   select_bin_s: 1.0             # final roster selection: identities on one side in the same bin of this length crowd
-  select_merge_overlap_s: 2.0   # ... before dropping one, two identities overlapping at most this long that look the
-                                # same (link_app_max) are merged (a player whose tracklets were mixed up at a crossing)
   # linking
   link_walk_speed_mps: 2.5      # expected displacement per second of gap (normalises the motion cost)
   link_sigma_k: 2.0             # motion cost normaliser: + this many foot-point sigmas

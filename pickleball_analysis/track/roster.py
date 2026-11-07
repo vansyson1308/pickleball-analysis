@@ -37,7 +37,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from ..config import Config
-from ..geometry import COURT_WIDTH_M, NET_Y_M, in_court_mask
+from ..geometry import NET_Y_M, in_court_mask
 from .appearance import hellinger
 from .candidates import in_play_area
 from .tracklets import BIG, Tracklet
@@ -189,7 +189,6 @@ class LinkParams:
     lines_back_m: float
     court_tol: float
     select_bin_s: float
-    merge_overlap_s: float
     duration_ref_s: float
     motion_ref_m: float
     evidence_min: float
@@ -245,7 +244,6 @@ class LinkParams:
             lines_back_m=float(pc.evidence_lines_back_m),
             court_tol=float(pc.evidence_court_tol_m),
             select_bin_s=float(pc.select_bin_s),
-            merge_overlap_s=float(pc.select_merge_overlap_s),
             duration_ref_s=float(pc.evidence_duration_ref_s),
             motion_ref_m=float(pc.evidence_motion_ref_m),
             evidence_min=float(pc.evidence_min),
@@ -403,9 +401,7 @@ def link_cost(ident: Identity, tr: Tracklet, prm: LinkParams, inside: float) -> 
     # the motion term is normalised by the distance reachable in the gap, so on its own an identity that left long ago
     # is as cheap as the person who was just here: a longer gap costs more (capped at `link_long_gap_s`)
     cost = best + prm.gap_weight * min(gap / prm.long_gap_s, 1.0) if prm.long_gap_s > 0 else best
-    # walking round the post (both ends outside the sidelines, short gap): a continuous walk, not a swap at the net
-    round_post = gap <= prm.short_gap_s and _beside_court(ref[2], prm) and _beside_court(tr.xy[best_k], prm)
-    if not same_side and not round_post and (not long_gap or app is None or tr.app_n < prm.gallery_min):
+    if not same_side and (not long_gap or app is None or tr.app_n < prm.gallery_min):
         return BIG  # ends change only between games: across the net only after a break with appearance evidence
     if app is not None:
         soft = same_side and not long_gap and inside >= prm.create_inside_frac and tr.duration >= prm.create_min_s
@@ -418,11 +414,6 @@ def link_cost(ident: Identity, tr: Tracklet, prm: LinkParams, inside: float) -> 
     if gap > prm.short_gap_s and inside < prm.create_inside_frac:
         return BIG  # long gap: only a tracklet inside the playing area / lines (dark-clothed bystanders look alike)
     return cost if cost <= prm.max_cost else BIG
-
-
-def _beside_court(xy, prm: LinkParams) -> bool:
-    """Outside the sidelines (by more than `evidence_court_tol_m`): where players walk round the post."""
-    return bool(xy[0] < -prm.court_tol or xy[0] > COURT_WIDTH_M + prm.court_tol)
 
 
 def unverified(ident: Identity, tr: Tracklet, prm: LinkParams) -> bool:
@@ -649,29 +640,23 @@ class RosterBuilder:
         self.pending = keep
 
     def _select(self) -> None:
-        """Keep at most `n_ids` identities. While there are more: first merge two identities that follow each other
-        in time (overlap <= `select_merge_overlap_s`) and are clearly the same person by appearance (`_merge_pair`:
-        a player whose tracklets were mixed up where people crossed, e.g. at an end change, so motion could not link
-        him); else drop the weakest (least time inside the court proper) of those that crowd a side (more than
-        `per_side` present in the same `select_bin_s` bin), else the weakest overall."""
+        """Keep at most `n_ids` identities. While there are more: in the earliest `select_bin_s` bin where more than
+        `per_side` identities are on one side (crowd), drop the one that plays least in the court proper from that
+        bin on (a warm-up coach or a substituted player who left, not the player who plays on); without any crowd,
+        drop the one that plays least overall. Identities are never merged: two tracks are two people unless linking
+        joined them."""
         prm = self.prm
 
-        def strength(idn: Identity) -> int:
-            return sum(
-                int(np.sum(in_court_mask(np.asarray(t.xy, dtype=float), prm.court_tol, prm.court_tol)))
-                for t in idn.tracklets
-            )
+        def strength(idn: Identity, t0: float) -> int:
+            n = 0
+            for tr in idn.tracklets:
+                if tr.end_t < t0:
+                    continue
+                k = int(np.searchsorted(tr.times, t0, side="left"))
+                n += int(np.sum(in_court_mask(np.asarray(tr.xy[k:], dtype=float), prm.court_tol, prm.court_tol)))
+            return n
 
         while len(self.idents) > prm.n_ids:
-            pair = self._merge_pair()
-            if pair is not None:
-                first, second = pair
-                tracks = list(second.tracklets)
-                second.unlink_all()  # restores its own trims; `first.add` trims first's tail where they overlap
-                for tr in tracks:
-                    first.add(tr)
-                self.idents.remove(second)
-                continue
             occ: dict[tuple[int, str], list[Identity]] = {}
             for idn in self.idents:
                 bins = {
@@ -681,9 +666,12 @@ class RosterBuilder:
                 }
                 for key in bins:
                     occ.setdefault(key, []).append(idn)
-            crowd = {id(i): i for group in occ.values() if len(group) > prm.per_side for i in group}
-            pool = list(crowd.values()) or self.idents
-            weakest = min(pool, key=strength)
+            crowded = sorted(key for key, group in occ.items() if len(group) > prm.per_side)
+            if crowded:
+                pool, t0 = occ[crowded[0]], crowded[0][0] * prm.select_bin_s
+            else:
+                pool, t0 = self.idents, -np.inf
+            weakest = min(pool, key=lambda i: (strength(i, t0), -i.tracklets[0].start_t))
             weakest.unlink_all()
             self.idents.remove(weakest)
 
@@ -696,30 +684,6 @@ class RosterBuilder:
             best = max(best, self._play_of(p.tracklets[n:], pool))
             p.play_cache = (len(p.tracklets), best)
         return best
-
-    def _merge_pair(self) -> tuple[Identity, Identity] | None:
-        """The closest-appearance pair (first, second) of identities where second starts after first ends (up to
-        `select_merge_overlap_s` of overlap) and both have >= `gallery_min_samples` descriptors within `link_app_max`
-        of each other; None if there is none."""
-        prm = self.prm
-        best = None
-        for a in self.idents:
-            for b in self.idents:
-                if a is b or b.tracklets[0].start_t < a.tracklets[0].start_t:
-                    continue
-                if a.last.end_t - b.tracklets[0].start_t > prm.merge_overlap_s:
-                    continue
-                if a.appearance is None or b.appearance is None:
-                    continue
-                if (
-                    sum(t.app_n for t in a.tracklets) < prm.gallery_min
-                    or sum(t.app_n for t in b.tracklets) < prm.gallery_min
-                ):
-                    continue
-                d = hellinger(a.appearance, b.appearance)
-                if d <= prm.app_max and (best is None or d < best[0]):
-                    best = (d, a, b)
-        return None if best is None else (best[1], best[2])
 
     def _play(self, idn: Identity, pool: _Pool) -> float:
         """Evidence of play of an identity: the best (court + motion + rally) over its tracklets. In a session shorter

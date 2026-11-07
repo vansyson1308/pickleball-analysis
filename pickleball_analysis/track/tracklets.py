@@ -15,6 +15,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from ..config import Config
+from ..geometry import NET_Y_M
 from . import kalman as kf
 from .appearance import hellinger
 from .candidates import Candidate
@@ -145,6 +146,7 @@ class TrackletBuilder:
         self.merge_frames = int(pc.tracklet_merge_frames)
         self.change_window = int(pc.appearance_change_window)
         self.change_max = float(pc.appearance_change_max)
+        self.change_gap_s = float(pc.appearance_change_gap_s)
         self.default_r = np.eye(2) * float(pc.default_meas_sigma_m) ** 2
         self.active: list[Tracklet] = []
         self.done: list[Tracklet] = []
@@ -170,8 +172,15 @@ class TrackletBuilder:
         for i, (tr, (sp, pp)) in enumerate(zip(self.active, preds, strict=True)):
             reach = self.max_speed * max(t - tr.last_t, 1e-6) + self.gate_noise
             a = tr.appearance
+            # a coasting track (its person missed at least one processed frame) never resumes on the other side of the
+            # net: whoever is detected there is someone else (players cross the net only walking round the post while
+            # tracked, or between games; the roster links those)
+            coasting = t - tr.last_t > 1.5 * self._step if self._step > 0 else False
+            near = tr.xy[-1][1] < NET_Y_M
             for j, c in enumerate(cands):
                 if float(np.hypot(*(zs[j] - sp[:2]))) > reach + self.gate_k * sig[j]:
+                    continue
+                if coasting and (c.y < NET_Y_M) != near:
                     continue
                 d2 = kf.mahalanobis2(sp, pp, zs[j], rs[j])
                 if not d2 <= self.gate_chi2:
@@ -247,7 +256,9 @@ class TrackletBuilder:
         self.done, self.active = [], []
         pieces = []
         for tr in out:
-            pieces.extend(split_on_appearance_change(tr, self.change_window, self.change_max, self._ids))
+            pieces.extend(
+                split_on_appearance_change(tr, self.change_window, self.change_max, self._ids, self.change_gap_s)
+            )
         return sorted(pieces, key=lambda tr: (tr.start_t, tr.tid))
 
 
@@ -271,11 +282,15 @@ def foot_noise_px(tracklets: list[Tracklet], min_samples: int) -> float | None:
     return float(1.4826 * np.median(np.abs(d2 - np.median(d2))) / np.sqrt(6.0))
 
 
-def split_on_appearance_change(tr: Tracklet, window: int, threshold: float, ids) -> list[Tracklet]:
+def split_on_appearance_change(
+    tr: Tracklet, window: int, threshold: float, ids, gap_s: float = float("inf")
+) -> list[Tracklet]:
     """Split a tracklet where the mean appearance of the `window` descriptors before a sample and of the `window`
     after it differ by more than `threshold` (Hellinger): the tracklet switched people (e.g. partners crossing while
     one hid the other). Window means are compared, not single noisy descriptors; the strongest change points first,
-    at least `window` descriptors apart."""
+    at least `window` descriptors apart. When the two descriptors around a change point are more than `gap_s` apart
+    (people overlapping, e.g. passing each other on one lane, give no descriptors), the switch happened somewhere in
+    between and nobody can say who those samples are: that stretch is dropped (not returned)."""
     if window <= 0:
         return [tr]
     idx = [k for k, a in enumerate(tr.apps) if a is not None]
@@ -296,7 +311,11 @@ def split_on_appearance_change(tr: Tracklet, window: int, threshold: float, ids)
             cuts.append(int(j))
     pieces = [tr]
     for j in sorted(cuts, reverse=True):  # split from the end so earlier indices stay valid
-        k = idx[j]
-        if 0 < k < len(pieces[0]):
-            pieces.insert(1, pieces[0].split_at(k, next(ids)))
+        k, p = idx[j], idx[j - 1]
+        if not 0 < k < len(pieces[0]):
+            continue
+        ambiguous = tr.times[k] - tr.times[p] > gap_s and p + 1 < k
+        pieces.insert(1, pieces[0].split_at(k, next(ids)))
+        if ambiguous:
+            pieces[0].split_at(p + 1, next(ids))  # the stretch without descriptors around the switch: dropped
     return pieces

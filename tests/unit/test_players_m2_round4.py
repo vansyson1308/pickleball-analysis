@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import itertools
+
 import numpy as np
 from test_players_m2_round3 import _moving, _prm, _tracklet
 
-from pickleball_analysis.track.roster import Identity, RosterBuilder, link_cost
+from pickleball_analysis.track.roster import Identity, RosterBuilder
+from pickleball_analysis.track.tracklets import split_on_appearance_change
 
 
 def _players(t1: float = 60.0) -> list:
@@ -47,48 +50,36 @@ def test_f_m2_21_pacing_coach_never_promoted_when_a_player_takes_a_break() -> No
     assert owners == [(1,), (2, 6), (3,), (4,)]
 
 
-def test_f_m2_19_walk_round_the_post_crosses_the_net_without_a_break() -> None:
-    """A tracklet that breaks off where a player walks round the post (outside the sideline) is continued across
-    the net by the next one; the same jump between two points in the court is refused (ends change only between
-    games)."""
-    prm = _prm()
-    idn = Identity(0)
-    idn.add(_tracklet(1, 0.0, np.c_[np.full(60, -0.75), np.linspace(4.0, 6.6, 60)]))
-    after = _tracklet(2, 2.1, np.c_[np.full(60, -0.75), np.linspace(6.8, 9.4, 60)])
-    assert link_cost(idn, after, prm, 1.0) < 1e9
-    inside = Identity(1)
-    inside.add(_tracklet(3, 0.0, np.c_[np.full(60, 3.0), np.linspace(4.0, 6.6, 60)]))
-    over = _tracklet(4, 2.1, np.c_[np.full(60, 3.0), np.linspace(6.8, 9.4, 60)])
-    assert link_cost(inside, over, prm, 1.0) >= 1e9
-
-
-def test_f_m2_19_identities_mixed_up_at_a_crossing_are_merged_by_appearance_not_dropped() -> None:
-    """Six identities where only four people play (two players' tracklets were mixed up at a crossing and could not
-    be linked by motion): the two game-2 identities that look like the two game-1 ones are merged into them; nothing
-    with a minute in the court is dropped."""
+def test_f_m2_19_switch_without_descriptors_drops_the_ambiguous_stretch() -> None:
+    """A tracklet follows a white player, loses descriptors for 3 s (overlapping someone on the same lane) and comes
+    out following a red player: the head (white) and tail (red) are split apart and the 3 s in between, where the
+    switch happened, belong to nobody."""
     rng = np.random.default_rng(0)
-    looks = [rng.dirichlet(np.ones(16)) for _ in range(4)]
+    white, red = rng.dirichlet(np.ones(16)), rng.dirichlet(np.ones(16))
+    xy = np.c_[np.full(300, -0.75), np.linspace(2.0, 11.0, 300)]
+    tr = _tracklet(1, 0.0, xy)
+    tr.apps = [white] * 100 + [None] * 90 + [red] * 110
+    pieces = split_on_appearance_change(tr, 20, 0.45, itertools.count(10), gap_s=0.5)
+    assert [(p.frames[0], p.frames[-1]) for p in pieces] == [(0, 99), (190, 299)]
+
+
+def test_f_m2_25_select_never_merges_two_people_and_keeps_the_one_who_plays_on() -> None:
+    """Five identities: nR plays 0-60 s and walks off, a look-alike substitute walks on at 58 s and plays to 120 s.
+    Both are on the near side with nL during 58-60 s: the one who plays on from then (the substitute) is kept,
+    nR's identity is dropped, nothing is merged."""
     rb = RosterBuilder(_prm())
-    game1 = [
-        _tracklet(10 + k, 0.0, _moving(1.5 + 3 * (k % 2), 2.5 + 8.4 * (k // 2), 0.0, 60.0), looks[k]) for k in range(4)
+    look = np.random.default_rng(1).dirichlet(np.ones(16))
+    trs = [
+        *_players(120.0),
+        _tracklet(2, 0.0, _moving(4.5, 2.5, 0.0, 60.0, 1.3), look),
+        _tracklet(5, 58.0, _moving(4.0, 2.0, 58.0, 120.0, 1.2), look),
     ]
-    game2 = [
-        _tracklet(20 + k, 61.0, _moving(1.5 + 3 * (k % 2), 10.9 - 8.4 * (k // 2), 61.0, 120.0), looks[k])
-        for k in range(2)
-    ]
-    for tr in game1:
-        idn = Identity(len(rb.idents))
-        idn.add(tr)
-        rb.idents.append(idn)
-    rb.idents[2].add(_tracklet(30, 61.0, _moving(1.5, 2.5, 61.0, 120.0), looks[2]))
-    rb.idents[3].add(_tracklet(31, 61.0, _moving(4.5, 2.5, 61.0, 120.0), looks[3]))
-    for tr in game2:
+    for tr in trs:
         idn = Identity(len(rb.idents))
         idn.add(tr)
         rb.idents.append(idn)
     rb._select()
-    owners = sorted(tuple(t.tid for t in idn.tracklets) for idn in rb.idents)
-    assert owners == [(10, 20), (11, 21), (12, 30), (13, 31)]
+    assert sorted(tuple(t.tid for t in idn.tracklets) for idn in rb.idents) == [(1,), (3,), (4,), (5,)]
 
 
 def test_f_m2_22_creation_order_does_not_depend_on_box_order() -> None:
