@@ -364,6 +364,43 @@ def same_person(a: Tracklet, b: Tracklet, max_overlap: float, noise: float, k_si
     return bool(np.hypot(*d.mean(axis=0)) <= 2.0 * se)
 
 
+def fit_alpha_q(trs: list[Tracklet], speed_sigma: float, max_tracklets: int = 40, max_samples: int = 150):
+    """S1: (alpha, q) maximising the innovation log-likelihood of a CV Kalman over the tracklets, alpha scaling every
+    measurement covariance (2^-6 .. 2^2), q the white-acceleration density (0.25 .. 64 m^2/s^3). None with fewer than
+    2 tracklets."""
+    trs = trs[:max_tracklets]
+    if len(trs) < 2:
+        return None
+
+    def ll(q: float, al: float) -> float:
+        tot, n = 0.0, 0
+        for tr in trs:
+            if sum(tr.cuts) > 0.5 * len(tr):
+                continue  # alpha is fitted on full boxes (cut boxes keep their own posterior)
+            s, p = kf.initial_state(np.asarray(tr.xy[0], float), al * tr.cov[0], speed_sigma)
+            for k in range(1, min(len(tr), max_samples)):
+                s, p = kf.predict(s, p, tr.times[k] - tr.times[k - 1], q)
+                r = al * tr.cov[k]
+                sm = p[:2, :2] + r
+                e = np.asarray(tr.xy[k], float) - s[:2]
+                if k > 5:
+                    tot += -0.5 * float(e @ np.linalg.solve(sm, e)) - 0.5 * float(np.log(np.linalg.det(2 * np.pi * sm)))
+                    n += 1
+                s, p = kf.update(s, p, np.asarray(tr.xy[k], float), r)
+        return tot / max(n, 1)
+
+    best = max(
+        (ll(float(q), float(a)), float(a), float(q))
+        for q in 0.25 * 2.0 ** np.arange(9)
+        for a in 2.0 ** np.arange(-6, 3)
+    )
+    r = np.sqrt(2.0)  # refine around the coarse optimum in sqrt(2) steps
+    best = max(
+        (ll(best[2] * fq, best[1] * fa), best[1] * fa, best[2] * fq) for fq in (1 / r, 1, r) for fa in (1 / r, 1, r)
+    )
+    return float(best[1]), float(best[2])
+
+
 def foot_noise_px(
     tracklets: list[Tracklet], min_samples: int, until_t: float = float("inf"), min_track_s: float = 2.0
 ) -> float | None:

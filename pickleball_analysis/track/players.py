@@ -19,7 +19,7 @@ Pipeline (offline, the whole stream is known):
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import pandas as pd
@@ -39,7 +39,7 @@ from .ids import assign_ids
 from .interp import interpolate_gaps
 from .persons import L2Params, Person, associate, calibrate_appearance
 from .roles import BIN_S, L3Params, Roles, assign_roles
-from .tracklets import Tracklet, TrackletBuilder, foot_noise_px, split_on_appearance_change
+from .tracklets import Tracklet, TrackletBuilder, fit_alpha_q, split_on_appearance_change
 
 I1_NOISE_M = 0.5  # I1 allowance on top of max_speed * dt between consecutive rows of an id
 
@@ -61,9 +61,15 @@ __all__ = [
 ]
 
 
-def link_identities(tracklets, cfg: Config, per_side: int, rallies=(), step: float = 1 / 30, session_s=None, loose=()):
-    """L2 + L3 + L4: (persons, roles, {pid: player_id}, {pid: player bins}, warnings). Pure."""
-    persons = associate(tracklets, L2Params.from_config(cfg), list(loose))  # positions are final (L1, causal)
+def link_identities(
+    tracklets, cfg: Config, per_side: int, rallies=(), step: float = 1 / 30, session_s=None, loose=(), q=None
+):
+    """L2 + L3 + L4: (persons, roles, {pid: player_id}, {pid: player bins}, warnings). Pure. `q` = the session's
+    ML process noise (S1), else `l2_q_fallback`."""
+    prm1 = L2Params.from_config(cfg)
+    if q is not None:
+        prm1 = replace(prm1, q_s=float(q), q_fixed=True)
+    persons = associate(tracklets, prm1, list(loose))  # positions are final (L1, causal)
     if session_s is None:
         ts = [t for tr in tracklets for t in (tr.start_t, tr.end_t)]
         session_s = max(ts) - min(ts) + step if ts else 0.0
@@ -115,7 +121,8 @@ class PlayerTracker:
     loose: list[Tracklet] = field(default_factory=list)
     boxes: dict[int, np.ndarray] = field(default_factory=dict)  # frame -> (n, 4) person boxes (occluders)
     inputs: list[tuple[int, float, list[Candidate]]] = field(default_factory=list)
-    noise_scale: float = 1.0  # variance scale applied to the candidates' ground covariances (adaptive noise)
+    noise_scale: float = 1.0  # S1: ML scale alpha on the candidates' ground covariances
+    q_session: float | None = None  # S1: ML process noise of this session (m^2/s^3)
     _finished: bool = False
 
     def __post_init__(self) -> None:
@@ -152,35 +159,36 @@ class PlayerTracker:
             step,
             (self.times[-1] - self.times[0] + step) if self.times else 0.0,
             self.loose,
+            self.q_session,
         )
 
     def _adapt_noise(self) -> None:
-        """If the foot points are noisier than `meas_sigma_px` (`tracklets.foot_noise_px` larger by more than
-        `noise_adapt_ratio`), the pixel-noise part of every candidate covariance is rebuilt for the measured sigma
-        (variance ratio <= `noise_adapt_max`; floor and cut-ray terms unchanged) and stage 1 re-runs once: a noisier
-        detector / footage keeps its tracklets and gets correspondingly smoother output instead of breaking up.
-        Never scaled down (the configured noise is a floor)."""
+        """S1 (F-M2-50): calibrate the measurement model per session. On confirmed tracklets >= 2 s of the first
+        `l2_window_s` (I4), fit jointly by maximum likelihood a scale alpha on the candidate covariances (both
+        directions, powers of 2) and the process noise q of a CV model. alpha rescales every candidate covariance
+        and stage 1 re-runs; q is used by L2 for its state fits and gap predictions (`self.q_session`)."""
         pc = self.cfg.players
         t0 = self.times[0] if self.times else 0.0
-        sigma = foot_noise_px(
-            self.builder.current(),
-            int(pc.noise_adapt_min_samples),
-            t0 + float(pc.l2_window_s),
-            float(pc.noise_min_track_s),
-        )
-        if sigma is None or sigma <= float(pc.noise_adapt_ratio) * float(pc.meas_sigma_px):
+        trs = [
+            tr
+            for tr in self.builder.current()
+            if tr.duration >= float(pc.noise_min_track_s) and tr.start_t < t0 + float(pc.l2_window_s)
+        ]
+        fit = fit_alpha_q(trs, float(pc.init_speed_sigma_mps))
+        if fit is None:
             return
-        ratio = min((sigma / float(pc.meas_sigma_px)) ** 2, float(pc.noise_adapt_max))
-        # quarter-octave steps: a few more or fewer samples (a stray box, a split) never rescale every covariance (I5)
-        self.noise_scale = float(2.0 ** (np.round(4.0 * np.log2(ratio)) / 4.0))
+        self.noise_scale, self.q_session = fit
+        if self.noise_scale == 1.0:
+            return
         self.builder = TrackletBuilder(self.cfg, self.noise_scale)
         for frame, t, cands in self.inputs:
             for c in cands:
-                if c.cov is not None and c.cov_px is not None:
-                    c.cov = c.cov + (self.noise_scale - 1.0) * c.cov_px
-                    c.cov_px = self.noise_scale * c.cov_px
-                elif c.cov is not None:
+                if c.cut:
+                    continue  # cut boxes: their along-ray posterior is its own model (alpha_cut = 1, S1 note)
+                if c.cov is not None:
                     c.cov = c.cov * self.noise_scale
+                if c.cov_px is not None:
+                    c.cov_px = c.cov_px * self.noise_scale
             self.builder.update(frame, t, cands)
 
     def sample_invariants(self) -> dict[str, int]:

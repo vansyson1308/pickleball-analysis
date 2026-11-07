@@ -57,6 +57,7 @@ class L2Params:
     speed_sigma: float
     q_s: float = 2.0
     area: float = 70.0
+    q_fixed: bool = False  # q comes from the S1 ML fit (no estimate_q)
 
     @classmethod
     def from_config(cls, cfg: Config) -> L2Params:
@@ -140,7 +141,7 @@ def _fit(tr: Tracklet, prm: L2Params, at_end: bool) -> tuple[np.ndarray, np.ndar
     last = t[k0]
     for k in idx[1:]:
         dt = abs(t[k] - last)
-        s, p = kf.predict(s, p, dt, prm.max_accel**2)  # state fit over the tracklet's own samples
+        s, p = kf.predict(s, p, dt, prm.q)  # S1: one q for the state fits and the gap prediction
         s, p = kf.update(s, p, np.asarray(tr.xy[k], float), tr.cov[k])
         last = t[k]
     if not at_end:
@@ -189,7 +190,7 @@ def _meet(a: Node, b: Node, g: float, prm: L2Params, walk: float | None = None) 
     sb_rev = b.start[0].copy()
     sb_rev[2:] = -sb_rev[2:]
     sb, pb = kf.predict(sb_rev, b.start[1], g / 2, prm.q)
-    s = pa[:2, :2] + pb[:2, :2] + np.eye(2) * prm.noise**2
+    s = pa[:2, :2] + pb[:2, :2]  # S1: no additive gate noise (the covariances are calibrated)
     w, v = np.linalg.eigh(s)
     w = np.minimum(w, prm.area / (2 * np.pi))
     s = (v * w) @ v.T
@@ -386,7 +387,8 @@ def associate(tracklets: list[Tracklet], prm: L2Params, loose: list[Tracklet] = 
     order = sorted(range(len(tracklets)), key=lambda k: (tracklets[k].start_t, *tracklets[k].xy[0], tracklets[k].tid))
     if tracklets:
         t_first = min(tr.start_t for tr in tracklets)
-        prm = replace(prm, q_s=estimate_q(tracklets, prm, t_first + prm.window))
+        if not prm.q_fixed:
+            prm = replace(prm, q_s=estimate_q(tracklets, prm, t_first + prm.window))
     nodes = [make_node(i, tracklets[k], prm) for i, k in enumerate(order)]
     if not nodes:
         return []
