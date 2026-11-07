@@ -163,10 +163,13 @@ Event semantics:
 - **At most 2 players per side of the net in any frame** (1 in singles). Team = side at the reference frame (first rally start with
   all four present, else the first such frame); identity persists across side switches within a game (stacking, poaching,
   switches) and across end changes between games (re-ID by appearance + continuity).
-- **Player ids.** The four players at the reference frame are `A1`/`A2` (team A = near end there; `X1` = the right-hand court from
-  that team's view facing the net) and `B1`/`B2`. Anyone else who plays at some time — a warm-up hitter before the match, a
-  substitute, a player rotating in — gets the next free number of the team on whose side he plays (`A3`, `A4`, …, in order of
-  first play; by the team convention of that moment, i.e. after an end change the near side is team B's). A player who leaves and comes back (drink break, ball fetch, rotation)
+- **Player ids.** The match's main players get `A1`/`A2`/`B1`/`B2`: the four persons with the most total playing time (two of
+  them on each side whenever all four play). Teams are fixed at the reference frame = the first rally start where these four
+  all play (team A = near end there;
+  `X1` = the right-hand court from that team's view facing the net). Anyone else who plays at some time — a warm-up hitter
+  before the match, a substitute, a player rotating in — gets the next free number of the team on whose side he plays
+  (`A3`, `A4`, …, in order of first play; after an end change the near side is team B's). Without any appearance evidence a
+  re-entry after a long blind gap may get a new id; it is then reported in `tracking.warnings` ("possible returning player"). A player who leaves and comes back (drink break, ball fetch, rotation)
   keeps his id. Two people never share an id; one person never has two. At most 2 player ids per team in any frame.
 - **Physical consistency (hard):** an id's consecutive rows never imply a speed above `players.max_speed_mps` (beyond foot-point
   noise); an id is never in two places at once; no later event deletes or reassigns rows already explained by continuous tracking
