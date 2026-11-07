@@ -182,6 +182,54 @@ Bystander rows 0, ≤ 2 per side, max speed ≤ 4.6 m/s on all sim scenarios. `p
 - The adaptive noise estimate sees only frame-to-frame (white) noise: real detector boxes on own1 are temporally correlated (0.2 px white), so it never triggers there; it underestimates very large noise because tracklets truncate the tails (12 px → scale ≈ 3 instead of 9).
 - probe4-style abrupt direction changes are under-measured by the smoother (see F-M2-4); realistic player motion in the simulator stays within ±5 %.
 
+### 2026-11-07 builder — M2 QC round 2 (F-M2-9..13; origin/main 0cfa5ce merged as c035bc0)
+**Fixed**
+- **F-M2-9** late entry: eligibility and evidence no longer look only at a tracklet's first 5 s. Each tracklet is scored on its **best window** (`inside_window_s` 5 s: the window with the most time inside): the fraction inside the candidate area, "lines" = inside court + 0.3 m sideways / + `evidence_lines_back_m` 2.0 m behind the baseline, motion = positional spread minus the expected spread of the measured noise, rally overlap, and duration / `evidence_duration_ref_s` (30 s). A player standing 1 m outside the sideline for 8 s inside one unbroken tracklet, then walking in, gets an identity (the entry split I tried first hurt the 8 px end change and flickered at boundaries, so it was replaced). `test_late_entry` passes at `[-0.3]` and `[None]`; probe_lowcam "A2 starts outside sideline 8 s" covers 1693–1718/1800 rows at all 3 tilts.
+- **F-M2-10** roster ranking and validation. The rank key is evidence first; "mostly cut boxes" (> `rank_cut_frac` 0.5) is only a tie-break, then duration (the old key put cut-heavy before evidence). Rivals exclude tracklets that can continue an existing identity. Validation now covers **every** identity, including single-tracklet ones: after linking, any identity whose best play evidence (lines + motion + rally) < `identity_min_play` 0.5 is dissolved, its tracklets are excluded, and the roster is rebuilt (≤ `identity_validate_rounds` 2), so the freed slot goes to a real player. A lone static coach 0.5 m outside the near sideline with only the far pair playing → no near identity (unit test).
+- **F-M2-11** homography fallback (no 3-D camera): a cut box gets the fixed offset but `can_start=False`. It can continue a live tracklet but never spawns one (`TrackletBuilder` skips it; unit test).
+- **F-M2-12** cut-box depth: each sample stores its box width, camera depth and cut ray. After linking, `refine_cut_depths` learns width × depth per identity from its visible frames (≥ `cut_width_min_samples` 15). Each cut box is then placed on its own ray at the depth implied by its width, clamped to the head-consistent interval, with σ along the ray from `cut_width_rel_sigma` 0.15. Cut rows are marked by conf × `cut_conf_scale` 0.5 in the observations and the players table. Low-camera p90 is below.
+- **F-M2-13** adaptive noise rescales **only the pixel part** of each candidate covariance (`cov = cov_px·s + floor/cut-ray part`); the cut-ray σ is no longer multiplied. 8 px numbers for both scenarios are below.
+- Also: the candidate area is uncertainty-aware: margins shrink by `candidate_sigma_k` · σ along the boundary normal, so a very uncertain foot point just outside cannot enter.
+- Nits:
+  - `PlayerTracker.finish()` is idempotent (a second call returns the same identities).
+  - `_revalidate` drops the warnings of the tracklets it unlinks and gives the trimmed tail back.
+  - The distance docstring is corrected.
+- Tests: `tests/unit/test_players_m2_round2.py` (9). `test_players_m2.py` end-change lanes were moved to −0.3/−0.75/−1.1/−1.45; the −1.75 lane sat exactly on the new σ-shrunk margin, and this is a builder-owned unit test.
+
+**Measured (CPU, Python 3.13)**
+- `pytest -q tests/acceptance/test_m2.py tests/acceptance/test_m2_robustness.py`: **26 passed, 1 skipped** ([OWN]).
+- Full `pytest -q`: **356 passed, 157 skipped, 0 failed** (6 m 36 s).
+- `ruff check .` and `ruff format --check .` are clean.
+- D-SYN, 2 px (IDF1 / switches / coverage / median foot error / speed RMSE / distance):
+  - crossings: 1.000 / 0 / 100 % / 0.010 m / 0.125 m/s / +0.7…+1.9 %;
+  - end_change_match: 1.000 / 0 / 100 % / 0.011 m / 0.131 m/s / +0.8…+1.3 %;
+  - singles: 1.000 / 0 / −1.0…+0.6 %;
+  - bystander rows 0 and ≤ 2 per side everywhere.
+- **8 px**:
+  - **crossings@8**: IDF1 **0.957**, 2 switches (allowed 1.4), coverage 97.3 %, median error 0.032 m, RMSE 0.29 m/s, distance A1 +4.8 / A2 +2.9 / B1 +4.6 / B2 −9.0 %.
+  - **end_change_match@8**: IDF1 **0.870** (was 0.553 before the pixel-only fix), 4 switches (allowed 4.3), coverage 94.1 %, median error 0.040 m, RMSE 0.35 m/s, distance A1 +2.8 / A2 +3.9 / B1 +3.9 / **B2 −19.6 %**, max speed 7.42 m/s.
+- probe_lowcam near-player p90 (m), A1 / A2, normal case (the "+ static sideline person" case is identical within 0.02); far players p90 ≤ 0.13 and 1800/1800 rows in every case:
+
+  | bottom_y | p90 A1 / A2 (m) | rows A1 / A2 (of 1800) | mean speed vs GT (m/s) | cut fraction |
+  |---|---|---|---|---|
+  | −0.3 | 0.28 / 0.28 | 1800 / 1718 | 1.07 vs 1.06, 1.04 vs 0.99 | 0.25 |
+  | 1.0 | 0.40 / 0.43 | 1768 / 1701 | 1.11 vs 1.06, 1.07 vs 0.99 | 0.42 |
+  | 2.0 | 0.43 / 0.56 | 1726 / 1693 | 1.18 vs 1.06, 1.11 vs 0.99 | 0.55 |
+
+  The "A1 still at baseline 12 s" case has p90 0.42 / 0.40 / 0.39.
+- AC-2.3 D-BCAST (0–60 s, detections re-analysed): `pba qc` all PASS, 6374 player rows, max speed 5.81 m/s.
+- own1 with the corrected GT (`pba reanalyze` of my saved detections):
+  - 0–200 s (10 rallies, 2717 in-rally frames): all 4 present **94.2 %** (white 99.7, black 99.6, red 100, tank 94.9 %);
+  - 200–330 s (7 rallies, 1042 frames): **97.2 %** (white 97.2, black 100, red 100, tank 100 %);
+  - **combined 95.0 %**, ≥ 3 present 100 %, ≤ 2 rows per side;
+  - identity spot check on 16 rendered in-rally frames: A1 white, A2 black, B1 red, B2 tank everywhere; no bystander labelled.
+
+**Known gaps**
+- At bottom_y 2.0, near-player speed reads ~+10 % high (1.18 vs 1.06 m/s). More than half the near rows are cut boxes there, and frame-to-frame box-width noise leaks into the along-ray position.
+- At 8 px, end_change B2 distance is −19.6 % (the far player is smoothed through direction changes once the noise scale is large). The other three are within +4 %.
+- The adaptive noise estimate still sees only white (frame-to-frame) noise; correlated detector jitter (own1) never triggers it.
+- A static person inside the lines can still take a slot when fewer than 4 players are present (with no players to rank against, evidence ≥ `identity_min_play` from "lines" alone is enough).
+
 ## Questions
 _(builder → QC)_
 - (M2) `id_switches` coin-flip → **fixed by QC** (CLEAR-MOT), see QC log. SPEC additions proposed in M2 (`FrameDetections.appearance`, team/number convention, cut-box foot points, occlusion bridging, new `players.*` keys, removal of `bottom_border_px`/`smooth_window`): **accepted in principle**; QC writes them into SPEC when M2 merges. Cut-box foot points stay only with the F-M2-1 restriction.
