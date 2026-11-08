@@ -241,6 +241,9 @@ players:
   l2_stray_back_m: 1.5          # ... and + this behind the baselines (the own_loss probe's in-court box)
   l2_stray_min_frames: 300      # all-visible rally frames needed for the fit (10 s at 30 fps), else the fallback
   l2_stray_share_fallback: 0.5  # P(stray) without a fit: uninformative (odds 1: the LR alone decides)
+  l2_loose_insert: false        # F-M2-56 off by default (R16): on, own1 0.821 / 0.747 -> 0.891 / 0.862, but the sweep's
+                                # hidden family falls 39 -> 36 / 40 (the coach's ambiguity pieces go into nR's gap) and
+                                # I5 hidden-12 breaks (strays raise the stray share, fewer pieces go in); STATUS round 17
   l2_loose_ends: false          # pieces may also extend a person before his first / after his last tracklet. Off:
                                 # QC specified gap insertion; on own1 the extensions (measured after seeing the gate
                                 # data, disclosed) gave 0.884 / 0.834 against 0.891 / 0.862 off and grew the L3 bucket

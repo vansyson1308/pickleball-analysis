@@ -77,6 +77,7 @@ class L2Params:
     ambiguity_lr: float = 20.0  # S5: a link stands only if it beats every alternative by this LR
     # F-M2-56: (duplicate dist, side margin, back margin (m), min frames, share fallback) of the stray prior
     stray: tuple = (1.5, 0.5, 1.5, 300, 0.5)
+    loose_insert: bool = False  # F-M2-56: loose pieces are optional nodes (False: dropped)
     loose_ends: bool = False  # F-M2-56: pieces may also extend a person before his first / after his last tracklet
     per_side: int = 2  # F-M2-56: players per side (the "all players visible" frames of the stray rate)
     mcfg: MotionConfig | None = None  # S2: how the session motion model is estimated
@@ -133,6 +134,7 @@ class L2Params:
                 int(pc.l2_stray_min_frames),
                 float(pc.l2_stray_share_fallback),
             ),
+            loose_insert=bool(pc.l2_loose_insert),
             loose_ends=bool(pc.l2_loose_ends),
             mcfg=MotionConfig.from_config(pc),
             motion=MotionConfig.from_config(pc).fallback(),
@@ -743,7 +745,8 @@ def associate(
     persons = _persons(nodes, pred, root, warn, unresolved)
     ctx_f = ctx0.with_ec(decided)
     stray = estimate_stray([n.tr for n in nodes], list(loose), rl, prm)
-    n_ins = insert_loose(persons, list(loose), prm, model, ctx_f, stray, {id(n.tr): n for n in nodes})
+    pieces = list(loose) if prm.loose_insert else []
+    n_ins = insert_loose(persons, pieces, prm, model, ctx_f, stray, {id(n.tr): n for n in nodes})
     if report is not None:
         report["_session"] = (prm, model, ctx_f, stray)  # L4 uses the same terms (not serialised)
         report["loose"] = {
