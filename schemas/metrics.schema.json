@@ -19,8 +19,8 @@
           "type": "object",
           "required": ["A", "B"],
           "properties": {
-            "A": {"type": "array", "items": {"$ref": "#/$defs/player_id"}, "minItems": 1, "maxItems": 2},
-            "B": {"type": "array", "items": {"$ref": "#/$defs/player_id"}, "minItems": 1, "maxItems": 2}
+            "A": {"type": "array", "items": {"$ref": "#/$defs/player_id"}, "minItems": 1},
+            "B": {"type": "array", "items": {"$ref": "#/$defs/player_id"}, "minItems": 1}
           }
         }
       }
@@ -76,7 +76,7 @@
   "$defs": {
     "num": {"type": ["number", "null"]},
     "int_or_null": {"type": ["integer", "null"]},
-    "player_id": {"type": "string", "pattern": "^[AB][12]$"},
+    "player_id": {"type": "string", "pattern": "^[AB][0-9]+$"},
     "distribution": {
       "type": "object",
       "required": ["mean", "median", "n"],

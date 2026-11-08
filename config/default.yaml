@@ -80,14 +80,239 @@ objects:
 players:
   margin_back_m: 3.5    # candidate area behind each baseline
   margin_side_m: 1.8    # candidate area beyond each sideline
-  max_speed_mps: 8.0    # gating
+  candidate_sigma_k: 1.0  # a foot point must be inside the candidate area by this many of its own sigmas
+  max_speed_mps: 8.0    # gating; no reported speed is ever above this
   gate_noise_m: 0.35    # gating slack for foot-point noise
-  max_gap_frames: 15    # interpolate gaps up to this many source frames (linear, between known points only)
-  max_lost_s: 1.0       # a lost slot can be re-initialised after this
-  smooth_window: 7      # centred moving-average window (samples, odd)
-  bottom_border_px: 2.0 # person boxes reaching the bottom image edge (feet cut off) are not candidates
+  gate_sigma_k: 3.0     # Euclidean gates also allow this many foot-point sigmas
+  max_candidates: 24    # per frame, highest confidence first
   per_side_doubles: 2
   per_side_singles: 1
+  # foot points (SPEC 5.4): pixel noise mapped to the ground through the camera Jacobian
+  meas_sigma_px: 4.0
+  meas_sigma_min_m: 0.03       # isotropic floor added to every ground covariance
+  default_meas_sigma_m: 0.05   # covariance used when a candidate carries none (hand-built candidates)
+  noise_adapt_ratio: 1.25      # measured foot-row noise (second differences of tracklets) above this x meas_sigma_px
+  noise_adapt_max: 16.0        # -> all candidate covariances scaled by the variance ratio (<= this) and stage 1
+  noise_adapt_min_samples: 200 # re-run; never scaled down
+  side_border_px: 3.0   # box touching the left/right edge: sigma_u = half the visible width
+  # boxes cut by the bottom image edge (feet below the frame): the feet are searched along the ground ray of the box
+  # column below the edge; only positions where a person of plausible height has the head at the box top and that
+  # lie inside the candidate area are kept (a bystander between the camera and the court has none)
+  cut_border_px: 4.0
+  cut_search_m: 10.0           # how far below the bottom edge (towards the camera) feet are searched
+  cut_search_step_m: 0.05
+  cut_person_height_m: [1.35, 2.05]   # plausible head height (crouching ... tall)
+  cut_height_mean_m: 1.75       # height prior of a person behind a bottom-cut box (ML foot point on the ray) ...
+  cut_height_sigma_m: 0.08      # ... (adult players)
+  cut_width_mean_m: 0.7         # population box width prior (m at the person's depth) when his own is not learned ...
+  cut_width_sigma_m: 0.10
+  cut_head_tol_px: 6.0         # tolerance on the head row (box noise); boxes whose top is within cut_border_px of
+                               # the image top have no head row: the head must then be above the image
+  cut_width_min_samples: 15    # depth of a cut box from its width: width x depth learned per identity from >= this
+  cut_width_rel_sigma: 0.15    # many visible-feet frames; relative depth uncertainty of the width estimate
+  cut_side_sigma_m: 1.0        # box cut at the bottom AND a side: position uncertainty (width only bounds the depth)
+  cut_conf_scale: 0.5          # output conf of rows observed only through a cut box = detection conf x this
+  cut_offset_m: 0.4            # prior: feet this far below the frame (towards the camera; nearest head-consistent
+  cut_sigma_m: 0.6             # position is used) with this uncertainty along the ray (also the homography fallback)
+  # constant-velocity Kalman / RTS (world metres)
+  kalman_q: 8.0                 # tracklet filter: white-acceleration spectral density (m^2/s^3)
+  smooth_q: 0.5                 # RTS smoother for the output (positions, speed, distance); lower = smoother
+  init_speed_sigma_mps: 2.0
+  gate_chi2: 16.0               # Mahalanobis gate (2 dof)
+  # identity / roles (docs/design/M2_identity.md). Shared with L1: max_speed_mps, gate_noise_m, gate_sigma_k, gate_chi2,
+  # appearance_change_window / appearance_change_max (25 identity/role keys in all)
+  # L1 tracklets: pure, short
+  l1_max_coast_s: 0.2           # a tracklet ends after coasting longer than this (>= 2 processed frames at any stride)
+  l1_ambiguity_chi2: 4.0        # ... or when swapping it with another confirmed one costs less than this more (crossing)
+  l1_dup_min_s: 1.0             # one person's tracklets may overlap this long if every overlapping sample agrees
+  l1_confirm_s: 0.5             # a tracklet shorter than this is a loose detection (no L2 node; given afterwards to
+                                # the one person who explains it)
+  l1_ambiguity_dist_m: 0.7      # swap ambiguity is tested only for tracklets this close (people crossing / passing)
+  l1_second_box_chi2: 9.0       # a box this close (Mahalanobis, both covariances) to one taken this frame: same person
+  noise_min_track_s: 2.0        # foot noise is measured on tracklets at least this long
+  tracklet_confirm_hits: 3      # a new tracklet is tentative until it has this many detections ...
+  tracklet_tentative_lost_s: 0.1     # ... and is dropped if it misses for longer than this ...
+  tracklet_tentative_lost_frames: 2.5  # ... or than this many processed-frame intervals (frame stride)
+  tracklet_merge_dist_m: 0.3    # a coasting tracklet this close to an updated one ...
+  tracklet_merge_frames: 3      # ... for this many frames is a duplicate and ends
+  appearance_change_window: 20  # a tracklet is split where the mean of 20 descriptors before and after ...
+  appearance_change_max: 0.45   # ... differ by more than this (it switched people); 0 window = off; no sample dropped
+  appearance_weight: 8.0        # tracklet cost: + weight * Hellinger distance (chi2 units)
+  # L2 persons: global min-cost path cover (hard constraints C1-C4)
+  l2_max_accel_mps2: 5.0        # C2 reach: min(v g + a g^2 / 2, max_speed g) + noise
+  # S2 gap-mixture values (derived; no per-session fit since round 16, rule R15); derivations:
+  l2_q_fallback: 2.0            # continue gap noise. Data: labelled L2 edges of tests/unit/scenegen.py scenes, seeds
+                                # 5000-5019 (in no test), families end_change / stacking / net_pick / hidden / handover /
+                                # fetch_break / drink_break, at their own noise and at 8 px (158 scenes, 2522 edges).
+                                # Method: grid cont_q {2, 8} x move_t {2, 8}, best short-gap motion ordering (ties: mid,
+                                # long). Value: 2 (short 0.970 / mid 0.904 / long 0.985; cont_q 8: 0.967 / 0.875 / 0.985)
+  # S2 (track/motion.py): two-regime gap motion (continue / new move), estimated per session (first window)
+  l2_sigma_v_fallback_mps: 1.2  # population velocity sigma per axis (velocity of "a new person") ...
+  l2_vel_lags_s: [0.4, 2.0]     # ... fitted to the velocity autocovariance over these lags
+  l2_vel_diff_s: 0.3            # velocities as position differences over this span
+  l2_move_sigma_v_fallback_mps: 1.2  # new-move velocity sigma. Data: round-12 fixed-meaning mixture. Method: the
+                                # population sigma_v fallback (a new move is at population speed). Value: 1.2 m/s
+  l2_move_t_fallback_s: 8.0     # pi(g) = 1 - exp(-g / move_t). Data / method as l2_q_fallback (same grid, same
+                                # scenes). Value: 8 s (move_t 2 s at cont_q 2: short 0.964 / mid 0.885)
+  # Q1 (round 17): end / start position error = Gaussian + box jumps (persons._meet_parts; weight 0 = the round-16
+  # model exactly). Measured, NOT adopted (STATUS round 17, step 2): data = labelled L2 edges of tests/unit/scenegen.py
+  # scenes WITH detector misses and box jumps at the own1 rate (scenegen.add_jumps), seeds 8000-8014 (match,
+  # warmup_coach, bystander, drill_behind, hidden, net_pick, substitution, stacking, fetch_break, handover; own noise)
+  # + 8000-8007 of those at 8 px + 8100-8139 (end_change, drink_break): 300 scenes, 7919 successors with a labelled
+  # true predecessor (scripts r18/gcapq1.py, r18/q1derive.py). ML of the true continuations' motion likelihood: end
+  # sigma 0.1 (grid edge), jump weight 0.01, jump sigma 0.75 m; temperatures under it 1.0 / 3.084 / 1.682 (pairs 18217 /
+  # 2032 / 605). With end sigma 0.35 held the ML jump weight is 0 and the temperatures are 1.834 / 3.084 / 1.682. Every
+  # variant fails P2 short on QC's sims or drops end_change@8, so the round-16 values stay. A per-session fit from
+  # within-tracklet innovations is not identifiable: L1's gate keeps jumps out of tracklets (own1: 0 of 34492
+  # innovations with NIS > 25; EM weight 0.0026, sigma 0.05 m).
+  l2_end_pos_sigma_m: 0.35      # Gaussian part, per end. Data: own1_a / own1_b / ec@8 panel (round 13). Method: the
+                                # 7752fa6 value, one factor reverted. Value: 0.35 m; not fitted per session (R15)
+  l2_end_jump_weight: 0.0       # P(an end / start position is a box jump), per end (0 = off; derivation above)
+  l2_end_jump_sigma_m: 0.75     # per-axis sigma of a box jump (used only with a weight > 0)
+  l2_motion_temp_fallback: [3.67, 1.682, 1.189]  # S5: motion log-LR temperature per gap class (short / mid / long),
+                                # never fitted per session (R15). Method: ML of sum log sigmoid(T d) over labelled
+                                # true-vs-other pairs (P2 pairwise form, grid 2^(k/8)), kept where it lowers the pairwise
+                                # calibration error. Short 3.67: seeds 5000-5019 (658 pairs; 0.254 -> 0.098). Mid and long
+                                # (round 16, >= 100 pairs per class): seeds 5020-5034 (10 families, own noise and 8 px)
+                                # + 5060-5121 (end_change, drink_break: the families with long-gap alternatives), 280
+                                # scenes (script r17/s5derive2.py): mid 173 pairs, 1.682 (0.119 -> 0.111); long 152
+                                # pairs, 1.189 (0.090 -> 0.077). The same data give short 640 pairs, ML at the grid
+                                # bound 4.0 (0.205 -> 0.063): consistent with 3.67, kept. Round 17 re-derivation on the
+                                # Q1 jump scenes (see above): not adopted
+  l2_motion_max_tracklets: 20   # longest first-window tracklets used for sv
+  l2_motion_min_samples: 100    # velocity samples needed to estimate sv
+  l2_motion_min_pairs: 8        # unambiguous first-window cross-gap pairs needed to fit the S5 gap body
+  l2_motion_pair_app_lr: 20.0   # an unambiguous pair's appearance LR where both sides have descriptors
+  l2_robust_nu: 4.0             # Student-t dof of the robust state fit (IRLS on the innovations)
+  l2_robust_iters: 2            # IRLS passes
+  l2_side_area_m2: 70.0         # play area per side (p_new = 1 / A; a link is never more likely than anywhere)
+  l2_state_s: 1.0               # end / start CV state of a tracklet fitted over its last / first this long
+  l2_head_descriptors: 40       # a successor is judged by its first this many descriptors (causal: I4)
+  l2_max_edges: 8               # cheapest predecessors kept per successor (sparse graph)
+  net_post_offset_m: 0.3        # net posts stand this far outside the sidelines (walking round them)
+  l2_app_reject_q: 0.999        # C3 rejects above this quantile of the session's same-person distance distribution
+  l2_max_gap_s: 120.0           # C1: longest gap a link may bridge
+  l2_blind_gap_s: 30.0          # C4: longest gap a link may bridge without appearance on both sides
+  l2_long_gap_s: 5.0            # gap cost scale; links this long without appearance are reported (tracking.warnings)
+  l2_app_max: 0.35              # C3 fallback when the session has too few pairs to calibrate appearance
+  l2_app_min_n: 10              # ... judged when both sides have at least this many descriptors
+  # S3 (track/applr.py): the appearance LR's model is chosen per session by K-fold CV log loss on its own label-free
+  # samples (one-SE rule, simplest first): logistic in h, monotone splines with 1..knots_max interior knots, isotonic
+  # with a minimum block weight. Method values, not fitted: 5 folds (standard), <= 4 knots and block shares 0.05-0.2
+  # (QC round 15). The probe API EmpiricalLR.fit(same, diff) uses the same values as module defaults (unit-tested)
+  l2_app_lr_folds: 5
+  l2_app_lr_knots_max: 4
+  l2_app_lr_min_block: [0.05, 0.1, 0.2]
+  # S5: the link decision as a likelihood ratio (track/linkprior.py), estimated per session on the first window
+  # S5 fallbacks. Data: labelled scenegen scenes, seeds 5000-5019 (in no test), families as l2_q_fallback, own noise
+  # and 8 px, code c0336fe (245 scenes, 1704 confirmed tracklet starts, 555 true continuations). Method: ML.
+  l2_link_reward: 3.38          # log prior odds continuation : new person of a tracklet start that has a feasible
+                                # predecessor (the link decision's prior; label-free it is not identifiable per session).
+                                # Value: log(558 / 19): of 577 starts with an earlier tracklet end, 19 were new persons
+                                # (18 of them stray boxes). Over all 1704 starts the odds are -0.72 (1146 new: the
+                                # people present at the start), which is not the decision prior
+  # S5 gap model p(g | continuation) = (1 - w) log-normal body + w log-uniform tail on [l2_gap_tail_min_s, l2_max_gap_s]
+  # (round 16). Body: fitted per session on the unambiguous first-window pairs below the tail (short by construction),
+  # else this fallback; tail and weight derived only (R15). Data: true continuation gaps (owner labels) of
+  # tests/unit/scenegen.py scenes, seeds 5000-5019 (end_change, stacking, net_pick, hidden, handover, fetch_break,
+  # drink_break) and 5020-5034 (the same + substitution, warmup_coach, bystander), own noise and 8 px: 365 scenes, 760
+  # continuation gaps (232 >= 1 s, 98 >= 5 s, none > 120 s). Method: body = ML log-normal of the gaps below the tail;
+  # weight = ML of the mixture with the body held (script r17/tailw2.py). The tail starts at the short / mid class
+  # edge (1 s): with it at l2_long_gap_s (5 s; body 0.635 s / 0.638, w 0.1277) a 1-5 s gap had only the sharp body,
+  # and a 3 s occlusion relink failed (test_long_occlusion_relinked_by_appearance_not_by_proximity). Values:
+  l2_gap_tail_min_s: 1.0        # tail lower bound (s)
+  l2_gap_median_fallback_s: 0.491  # body median (s) ...
+  l2_gap_sigma_fallback: 0.5    # ... and log sigma: ML 0.378 (528 gaps < 1 s), held at l2_gap_sigma_min
+  l2_gap_sigma_min: 0.5         # floor of a fitted log-gap sigma (a few pairs never make the gap prior sharp)
+  l2_gap_tail_weight: 0.2708    # tail weight (ML; share of gaps >= 1 s: 0.305)
+  l2_end_rate_fallback_hz: 0.062  # fallback rate of tracklet ends (no end in the first window). Value: median over
+                                # the same scenes (10-90 %: 0.044-0.108 /s)
+  l2_ambiguity_lr: 0.0          # S5 ambiguity rule (QC round 8: 20): a link stands only if it beats every alternative
+                                # for its successor (or a new person) and its predecessor (or the end) by this LR; 0 =
+                                # off. Off for now: with 20, L4 cannot rejoin the cut fragments (crossings@8 0.9997 ->
+                                # 0.805, end_change 2 px 0.998 -> 0.702, own1 all-4 0.85 -> 0.61); see STATUS Questions
+  # F-M2-56: loose pieces (L1 tracklets < l1_confirm_s) are optional L2 nodes (persons.insert_loose): one goes into a
+  # person's gap (or next to his first / last tracklet) when the shared link terms of a -> L -> b against a -> b beat
+  # the stray hypothesis (posterior odds > 1, no margin). The stray prior is fitted per session, label-free (R15):
+  # share = P(stray) of a loose box = (non-duplicate in-court loose boxes per rally frame in which >= per_side
+  # confirmed samples are in court on each side) / (the same per rally frame); log odds = log((1 - share) / share).
+  l2_stray_dist_m: 1.5          # a loose box closer than this to a confirmed sample of its frame is a duplicate (QC)
+  l2_stray_side_m: 0.5          # "in court" for the stray rate: court + this beside the sidelines ...
+  l2_stray_back_m: 1.5          # ... and + this behind the baselines (the own_loss probe's in-court box)
+  l2_stray_min_frames: 300      # all-visible rally frames needed for the fit (10 s at 30 fps), else the fallback
+  l2_stray_share_fallback: 0.5  # P(stray) without a fit: uninformative (odds 1: the LR alone decides)
+  l2_loose_insert: false        # F-M2-56 off by default (R16): on, own1 0.821 / 0.747 -> 0.891 / 0.862, but the sweep's
+                                # hidden family falls 39 -> 36 / 40 (the coach's ambiguity pieces go into nR's gap) and
+                                # I5 hidden-12 breaks (strays raise the stray share, fewer pieces go in); STATUS round 17
+  l2_loose_ends: false          # pieces may also extend a person before his first / after his last tracklet. Off:
+                                # QC specified gap insertion; on own1 the extensions (measured after seeing the gate
+                                # data, disclosed) gave 0.884 / 0.834 against 0.891 / 0.862 off and grew the L3 bucket
+                                # (own1_b 221.6 s: B2 extended into the next B2 person, L3 drops B1 5 s)
+  l2_cross_p: 0.005             # P(a person changes side between two sightings) outside an end change: about one
+                                # side change per 200 dead balls of a doubles session (cost -log = 5.3)
+  l2_cross_p_end_change: 0.95   # S4: ... for a link whose gap meets an end change (latent hypothesis per dead ball).
+                                # Data: SPEC game rules. Method: at an end change all four players change side; 0.05
+                                # left for a non-player present. Value 0.95 (not changing side then costs 3.0)
+  l2_end_change_half_s: 5.0     # S4: an end change E = [tau - 5 s, tau + 5 s]. Data: walk round a post (13.4 m + 2 x
+                                # 0.5-2.5 m lane at ~1.5 m/s = 10-12 s). Method: half the walk. Value 5 s
+  l2_end_change_max_hyp: 6      # S4: end-change hypotheses solved per window (most supported first); compute bound
+  l2_game_s: 900.0              # S4: prior of an end change = (window / game length) / end-change slots in the window
+                                # (dead balls, else 2 x l2_end_change_half_s pieces). Data: side-out doubles game to 11,
+                                # 12-18 min. Method: mid value. Value 900 s
+  l2_rally_max_s: 60.0          # S4: a provisional rally (ball tracker, M3 not built) longer than this is taken as a
+                                # merge, not a rally: no dead balls are known there. Data: own1 GT rallies <= 20 s, sim
+                                # rallies <= 30 s; the provisional detector returns 40-645 s. Value 60 s
+  l2_window_s: 60.0             # solver window (step W/2, aligned to absolute time); I4 horizon; also L3
+  # L4 ids (S6): roster slots = one min-cost path cover of the player-persons with L2's terms (track/ids.py)
+  l4_join_lr: 20.0              # a fragment joins a slot when the evidence (motion < l2_long_gap_s, appearance, side
+                                # prior) beats "a new player" by this LR. Data: QC round 7 (F-M2-49). Method: a new
+                                # slot only when appearance says "different" by 1 / 20. Value 20
+  l4_path_cover: false          # S6 path cover (true) or the round-7 greedy slot join (false, default for now). Measured
+                                # (71f1507 + S6): greedy own1_a 5 ids / 0.832, own1_b 5 / 0.747, end_change@8 4 ids;
+                                # path cover with l4_motion_gap_s 5: 8 / 0.817, 6 / 0.747, end_change@8 0.7352 / 6 sw /
+                                # 5 ids; with 0: 7 / 0.821, 6 / 0.747, end_change@8 4 ids. See STATUS Questions
+  l4_motion_gap_s: 5.0          # path cover: L2's motion LR (persons.link_terms) counts for gaps shorter than this (QC
+                                # spec: l2_long_gap_s). On own1 the shared short-gap LR (temperature 3.67) vetoes true
+                                # joins at L1 splits (g 0-0.7 s: +9.9 to +21.6 nats against appearance -3.1 to -4.2)
+  l4_detach_max_s: 2.0          # S6 invariant: persons with appearance LR >= 20 seen apart only through
+                                # descriptor-less fragments this short: the fragments are detached. Value: QC round 8
+  # L3 roles: per person and 1 s bin, graded play score + Viterbi + side cap
+  l3_back_edge_m: 1.2           # "just behind" a baseline: up to this far, judged with the bin's noise (SPEC §5.4)
+  l3_side_edge_m: 0.15          # "just beside" a sideline: up to this far
+  l3_median_sigma_factor: 1.25  # sigma of a bin median = this x median sample sigma / sqrt(n)
+  l3_max_per_side: 6            # joint role solve: at most this many candidates per side per bin (best emissions)
+  i1_sigma_k: 5.0               # I1 self-check: allowance in combined sigmas of two raw samples (3 sigma trips by chance)
+  court_line_width_m: 0.05      # a person on a line is in the court (lines belong to it)
+  l3_tie_per_bin: 1.0e-4        # tie-break: per bin earlier last sighting in the window (who goes on playing keeps it)
+  l3_active_mps: 0.5            # bin-to-bin displacement (above noise) that counts as full activity
+  l3_threshold: 0.3             # emission threshold (standing in the court = +0.7)
+  l3_chains: false              # F-M2-57: slot chains (S6 path cover over every L2 person) before L3; L3 on chains,
+                                # L4 names them (one id per chain)
+  l3_chain_split_s: 5.0         # F-M2-57: L2 persons are cut at internal gaps >= this with appearance on both sides
+                                # and the chain cover re-decides those links (= l2_long_gap_s: motion silent beyond)
+  l3_chain_cut_blind: false     # F-M2-57: also cut at long links without appearance on a side
+  l3_chain_log_odds: 3.0        # F-M2-57: log prior odds "same human" of a chain link (edge when cost < this)
+  l4_chain_names_only: true     # F-M2-57: with chains, L4 only names them (one id per chain); false = greedy join
+  l3_min_stint_s: 10.0          # a stint in the court shorter than this is not worth entering and leaving
+  # output segments
+  max_gap_frames: 30            # an identity's segment is bridged (RTS) across gaps up to this many frames
+  max_occluded_gap_s: 4.0       # longer gaps are bridged too if the player was hidden behind a nearer person ...
+  occluded_frac: 0.5            # ... on at least this fraction of the gap frames (interpolated foot pixel inside a box
+  occluded_margin_px: 2.0       # ... at least this far above the box bottom)
+  jump_frames: 3                # a segment is split only after this many consecutive observations fail the Kalman
+                                # innovation gate (gate_chi2); isolated failures are dropped as outliers
+
+appearance:
+  max_occlusion: 0.25           # torso covered by a nearer box above this fraction -> no descriptor
+  regions: [[0.18, 0.48], [0.48, 0.66]]   # (top, bottom) fractions of the box height: shirt, shorts
+  region_weights: [0.7, 0.3]
+  width_frac: 0.5               # central fraction of the box width
+  h_bins: 8
+  s_bins: 3
+  v_bins: 6
+  sat_min: 60                   # OpenCV S in [0, 255]; below this a pixel is achromatic
+  val_min: 40                   # chromatic pixels need at least this V (dark pixels have unreliable hue)
+  min_region_px: 24
 
 ball:
   conf: 0.25
