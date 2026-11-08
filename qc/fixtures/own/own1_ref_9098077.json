@@ -1,0 +1,82 @@
+{
+"code": "9098077 (M2 round 5, the all-4 reference 0.942 / 0.972)",
+"method": "reanalyze_dir of the saved detections (own1 0-200 s, 200-330 s); frames of GT rallies with >= 4 distinct player_ids (interpolated rows included), as [start, end] frame ranges",
+"own1_a": {
+"frames_all4": 2560,
+"ranges": [
+[
+202,
+222
+],
+[
+457,
+668
+],
+[
+954,
+1048
+],
+[
+1376,
+1607
+],
+[
+1947,
+2194
+],
+[
+3036,
+3051
+],
+[
+3407,
+3555
+],
+[
+3795,
+4370
+],
+[
+4547,
+5025
+],
+[
+5344,
+5875
+]
+]
+},
+"own1_b": {
+"frames_all4": 1013,
+"ranges": [
+[
+6214,
+6428
+],
+[
+6717,
+6745
+],
+[
+7739,
+7895
+],
+[
+8112,
+8395
+],
+[
+8764,
+8945
+],
+[
+9242,
+9272
+],
+[
+9756,
+9870
+]
+]
+}
+}

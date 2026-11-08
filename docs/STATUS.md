@@ -6,7 +6,7 @@ Current milestone: **M2 — Players (doubles)**
 |---|---|---|
 | M0 Foundation | done (merged 2026-11-07) | **PASS** AC-0.1–0.7 |
 | M1 Calibration | done (merged 2026-11-07) | **PASS** AC-1.1–1.5 (AC-1.4 interim on own1); F-M1-1/2 fixed |
-| M2 Players | **redesign round 16** (m2-redesign @ 134af83, builder hand-back): S3 fix (gate met), Q2, S5 gap mixture (gate partly), S6 (own1 4 / 4 ids; path cover behind a switch), cut off; acceptance list not met (see Builder log round 16) |
+| M2 Players | **redesign round 16** (m2-redesign @ 2be43ae): returned; own1 coverage loss decomposed vs round-5 code (same detections, 0.942 / 0.972): F-M2-56 (loose boxes never given), F-M2-57 (L3 drops short fragments of main players); rule R16; six questions answered |
 | M3 Ball / 3-D / events | todo | — |
 | M4 Rallies / shots / rules / score | ScoreEngine merged early (82/82 test_score) | — |
 | M5 Metrics | todo | — |
@@ -17,6 +17,76 @@ Current milestone: **M2 — Players (doubles)**
 D-OWN interim footage received 2026-11-07 (see `qc/fixtures/own/MANIFEST.md`): own1 = 6 m 20 s fixed phone camera 1.48 m high. Court model fails on it → manual point calibration added to M1 (AC-1.4 interim, AC-1.5). Proper footage (camera ≥ 2.5 m, 1080p) to follow later; [OWN] results on own1 are interim.
 
 ## Open QC findings (builder: fix these first)
+**2026-11-08 — Round 16 review (m2-redesign @ 2be43ae, code 134af83): RETURN. Your numbers reproduce exactly. The own1 coverage loss is decomposed below: it sits in two mechanisms that no step of rounds 12–16 touched. Fix those first (F-M2-56, F-M2-57), under the new rule R16.**
+
+QC re-ran on 2be43ae (qcwt):
+- QC-owned files unchanged; ruff clean.
+- PANEL reproduced exactly: crossings 1.0 / 0; crossings@8 0.9997 / 0; end_change 2 px 0.9979 / 0; end_change@8 **0.7447 / 5 switches / 4 ids**; singles 1.0; maxside 2; own1_a 4 ids / **0.821**; own1_b 4 ids / **0.747**.
+- P2 reproduced exactly: end_change@8 long total 0.160 / 0.255 (pass), motion **0.379 / 0.246** (fail), ordering **0.733**. That ordering is 11 of 15 b with a choice: a term that is right 90 % of the time scores ≤ 11 / 15 with p = 0.056, so the number alone is weak; the mechanism is not (round 15: in every wrongly ordered pair the gap term overrules correct motion). Report the binomial p next to every ordering gate from now on.
+- S3 null table reproduced exactly on fresh captures of 134af83 (`s3_null.py`): all 8 splits pass. Note that own1_b's null_p95 is 0.25–0.48: on own1_b the S3 gate has almost no power. The one-SE rule was picked on the gate data (disclosed); it is accepted as a fixed rule from now on. The broadcast run has no different-person samples, so there is no second real clip to check S3 on yet.
+- Acceptance list: not met (your list is correct): own1 coverage, end_change@8, P2 long motion / ordering, 6 failing tests, sweep 97.1 %, probe_lowcam, probe_scaling (113.8 s > 60 s, round 9: 46 s).
+
+**Where own1's coverage is lost (QC, new probe `qc/probes/m2/own_loss.py`, reference `qc/fixtures/own/own1_ref_9098077.json`).**
+- The target is reachable from these detections: round-5 code 9098077 re-analysed on the same saved detections gives **0.942 / 0.972 with 4 ids**. QC compared it frame by frame with 134af83.
+- own1_a: 328 rally frames that 9098077 covers and 134af83 does not (segments 6.7 s 0.7 s, 45.9 s 1.7 s, **49.3 s 4.3 s**, 151.6 s 2.8 s, 182.1 s 1.0 s). own1_b: 235 frames, in two segments: **259.3 s 4.0 s** and **325.3 s 3.8 s**.
+- Every unexplained in-court box in a rally frame, by the first layer that drops it (far / near):
+
+  | bucket | own1_a | own1_b |
+  |---|---|---|
+  | M: not a stage-1 candidate (mostly partial / cut boxes of near players) | 0 / 252 | 0 / 56 |
+  | L1: candidate in no tracklet | 6 / 7 | 3 / 3 |
+  | **L1-loose: in a loose detection that F-M2-48 gave to nobody** | **32** / 0 | **16** / 3 |
+  | **L3: in a person who is not a player in that bin (with or without an id)** | 36 / **101** | **109** / **89** |
+  | OUT: in a player bin, no output row (mostly a second box of the same person) | 109 / 6 | 16 / 2 |
+
+**F-M2-56 (blocker, F-M2-48 never fires; first wrong layer L2-loose).**
+- Example, own1_a 49.3–54.9 s: B2 (far, behind a near player) has loose boxes at 50.5–51.5 s (3.8, 9.1 m, conf ≈ 0.63) right on his path. 9098077 used them; then its occlusion bridge (≤ 4 s) closed the gap. 134af83 gives them to nobody, the gap stays 5.7 s, and 4.3 s of rally lose B2. Same at own1_a 45.9 s and own1_b 261.2–262.8 s.
+- Cause, measured: the rule needs LR ≥ 20 against "nobody" with LR 1, and LR = A · N(x; pred, S) can never reach that. With A = 70 m², end σ 0.35, σv 1.2: the maximum LR is 78 at 0 s from his nearest own sample, 22 at 0.5 s, **7.0 at 1 s**, 1.9 at 2 s (far boxes, σ 0.3: 37 / 17 / 6.4 / 1.8). A box deeper than ~0.5 s inside an occlusion gap is never given, so the mechanism is off exactly where it was built for.
+- One factor: `l2_loose_margin_lr` 20 → 1 gives **own1_a 0.821 → 0.891** (4 ids); own1_b unchanged. This is a diagnosis, not the fix.
+- Also: when the person's next own sample is far away, the prediction interpolates over the whole gap and the box is never his. own1_b 259.3 s: B2 is pid 5 up to 259.25 s and pid 18 from 268.0 s (two persons, both B2); pid 5's next own sample is at 325 s. Here F-M2-56 needs F-M2-57's chains, which is why margin 1 does not move own1_b.
+- The P2 view: "margin 20 against LR 1" is a threshold, not a calibrated log-LR. In round 16 you reported "F-M2-48 moved no panel number" and kept it. A mechanism built to recover frames that recovers none is a finding, not a neutral result.
+- **How to fix:**
+  - Score a loose detection as an **insertion into a gap** of a person: the shared `link_terms` (motion, gap, appearance, side) for a → loose → b against a → b, plus the stray hypothesis. No second implementation.
+  - The stray hypothesis gets a prior, not LR 1. The stray rate (in-court boxes in rally frames, > 1.5 m from every player, in frames where all four players have own samples) is label-free and not selected on the link quantity, so it may be fitted per session (R15). Density 1 / A.
+  - Decide by the same rule as L2 (posterior odds > 1 inside the global solve, or the L2 cost with the loose piece as an optional node), not by an extra margin.
+  - Gate: the own_loss L1-loose far bucket on own1 goes to ≤ 5 boxes in each run; no panel, sweep or P2 number gets worse; unit test with a far player behind a near one for 5 s with intermittent low-confidence boxes (both seeds of your choice and one QC seed).
+
+**F-M2-57 (blocker, L3 drops short fragments of main players; first wrong layer L3).**
+- Example, own1_b 325.3–329.1 s (115 rally frames). L2 left B2 as two persons (pid 18 to 322.3 s, pid 5 again from 325 s) and A2 as several (pids 15 and 19 with the A2 id, 20 and 21 without one). L3 makes neither pid 5 (emission 0.70 in bins 327–329) nor pid 21 (0.68–0.70) a player, so A2 and B2 are both missing. Same at own1_a 6.7 s (pid 0), 182 s (pid 4), 46.8 s and 152.7 s (pid 6).
+- Cause: L3 charges every L2 person the flat entry cost `min(l3_min_stint_s, session / 2) · (1 − θ) / 2` = 3.5. A 3-s fragment earns 3 × 0.7 = 2.1, so it is refused. The cost exists against strays and passers-by; a fragment of the player whose slot is vacant pays it too. L4, which could join the fragments, runs after L3 has already dropped them. So every fragment L2 leaves becomes lost coverage before any later layer can repair it.
+- This is why own1 moves by ±1 id and ±0.05 with every L2 change in rounds 12–16: each change moves which fragments exist, and L3 drops the short ones.
+- **How to fix (ordering, not a threshold):**
+  - Build the slot chains **before** L3: the S6 path cover over L2 persons with the shared `link_terms` (after the Q1 fix below, so splits are scored right), producing chains = candidate humans.
+  - Run L3 on chains. The flat entry cost then applies to a human (a chain), and a fragment of a chain pays the chain's link evidence, not an entry.
+  - L4 names the chains (ids, substitute = new chain as decided on 07/11: a new id).
+  - Do not lower `l3_min_stint_s` (QC: 3 s → own1_b 6 ids; 0 s → own1_a 0.706).
+  - Gate: the own_loss L3 bucket on own1 holds only persons that are not one of the four players (list them); own1 ids stay 4 / 4; the sweep families with substitutes and coaches do not lose a case.
+
+**Root cause of "fixing one place breaks another" (rounds 12–16), and rule R16.**
+- Five rounds of L2 calibration (S2–S5) were each judged by their own gate and by panel deltas. Nobody, QC included, decomposed the failing acceptance number into the layer where it is lost. own1's coverage is lost at F-M2-48 and L3, which those steps never touched. Meanwhile own1's ids swung with each L2 change by luck: the 4 / 4 ids of round 15 rested on a degenerate fit (round-15 finding), so its correct removal looked like a regression.
+- **R16, from now on:**
+  1. Before each step, run `own_loss.py` on own1_a / own1_b and name the bucket the step targets, with the expected change.
+  2. A step is accepted only if its target bucket shrinks, no other bucket grows, and the panel / P2 / sweep do not get worse.
+  3. A mechanism that moves no number is investigated before it is kept (why did it not fire?).
+  4. A parameter derived on scenegen (R15) is valid only for detector behaviour scenegen reproduces. Before deriving one, check its label-free inputs against own1 (here: position jumps at L1 splits; loose boxes during occlusion). Where scenegen lacks a behaviour, add it to scenegen first.
+- Put the own_loss table of both runs in every builder log entry.
+
+**Answers to your six questions:**
+1. **Short temperature 3.67 against real splits: an end-position outlier component.** Mixture of the Gaussian end error and a broad component. Its weight and scale are noise parameters: estimate them per session from within-tracklet innovations (the same jump process occurs inside tracklets; label-free and not selected on links, R15). Add box jumps at splits to scenegen at the own1 rate, then re-derive 3.67 on unseen seeds (≥ 100 pairs). Gate: P2 short on all three scenes, and the own1 L1-split joins you listed (own1_a 1→5, 4→7, 7→11) get a positive total log-LR.
+2. **Path cover vs greedy: neither as now.** The chain cover moves before L3 (F-M2-57). It uses the shared terms with the Q1 fix. Keep greedy as the default until the chain cover beats it on the own_loss table and the panel.
+3. **S5 long-gap ordering: condition the gap model on how the predecessor ended.** The end type (hidden behind a nearer box, as the occlusion bridge tests; at the image edge; in open view) is label-free at the end of a. Derive a gap density per end type on scenegen (≥ 100 pairs each, unseen seeds). Not (a): the gap term is real evidence between candidates. Not (b): a temperature cannot fix a density that is wrong for one subset. Gate as round 15, with the binomial p.
+4. **Prior odds: not accepted on 52.** Add a scenegen family with strays and passers-by near players (builder-owned generator) and derive with ≥ 100 new persons (R15).
+5. **Sub-bins: closed.** AC-2.3 maxside is 2 on every panel scene and no test fails; reopen only on a failing case.
+6. **C3 sample-size rule: accepted.** Mean + 3.1 sd is the normal 0.999 point; keep the rule documented in the config comment.
+
+**Next, in this order (commit and log each step with its own_loss table):**
+1. F-M2-56 (loose insertion).
+2. Q1 (end-position outlier component; scenegen box jumps; 3.67 re-derived).
+3. F-M2-57 (chains before L3).
+4. Q3 (gap by end type), Q4 (prior odds with ≥ 100 new persons).
+5. The six failing tests, probe_lowcam, probe_scaling (≤ 60 s: the S3 fit runs twice, `_meet` and the robust state fits are 73 % of roster time).
+6. Hand-back against the full acceptance list, sweep sharded.
+
 **2026-11-08 — Round 15 review (m2-redesign @ 0e0e5d6): RETURN, continue the series. S4 accepted. S3 and S5 fail their gates, each for one measured cause. Answers to the four questions below. Then S6.**
 
 QC re-ran on 0e0e5d6 (qcwt):
@@ -749,6 +819,8 @@ None of the failures is the "rule tuned to one geometry" kind. Each has one caus
 - Closed in round 2: F-M2-1 (3-D camera path), F-M2-2 (original geometry), F-M2-3, F-M2-4, F-M2-5, F-M2-6, F-M2-7. F-M2-8 info.
 
 ## QC log
+### 2026-11-08 QC — M2 round 16 (m2-redesign @ 2be43ae): RETURN
+- QC-owned files unchanged; ruff clean; PANEL, P2 and the S3 null table reproduced exactly. Round-5 code 9098077 re-analysed on the same own1 detections: 0.942 / 0.972, 4 ids (the target is reachable). Frame-by-frame comparison + box-level layer attribution (new `qc/probes/m2/own_loss.py`, reference fixture `own1_ref_9098077.json`) → F-M2-56 (F-M2-48 can never reach LR 20 against "nobody" beyond ~0.5 s into a gap; one factor margin 1: own1_a 0.821 → 0.891) and F-M2-57 (L3's flat entry cost 3.5 drops 3–5 s fragments of main players before L4; own1_b 325–329 s). Rule R16 (own_loss ledger per step). Six questions answered.
 ### 2026-11-08 QC — M2 round 15 (m2-redesign @ 0e0e5d6): RETURN, continue
 - QC-owned files unchanged; PANEL and P2 reproduced exactly. Gate correction: calibration gates now max(0.1, null_p95) (P2 probe prints it; qc/probes/m2/s3_null.py). Real failures: S3 own1_a fold 0 (0.149 vs null 0.079, PAV overfit), S5 end_change@8 long-gap total 0.445 vs 0.111 (gap term −5.26 vs motion +1.69 in all 28 wrong pairs). S4 accepted (builder numbers). Rule R15; the four questions answered.
 ### 2026-11-08 QC — M2 round 14 (m2-redesign @ 0c764b0): continue
