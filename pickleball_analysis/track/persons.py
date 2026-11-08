@@ -680,15 +680,18 @@ def associate(
                 "end_rate_hz": round(float(np.exp(lk.log_rate)), 3),
                 "pairs": lk.n_pairs,
                 "starts": lk.n_starts,
+                "marginal_odds": round(lk.marginal_odds, 3),
             }
     return persons
 
 
 def estimate_link_prior(nodes: list[Node], prm: L2Params, model: AppModel | None, until_t: float) -> LinkPrior:
     """S5 first pass (first window, I4): the log-normal gap of continuations from the unambiguous cross-gap pairs
-    (`gap_pairs`, >= `l2_motion_min_pairs` of them, else the fallback); the log prior odds of a continuation from the
-    starts with no feasible predecessor at all (surely new, Laplace-smoothed; fallback with < 10 starts); the rate of
-    tracklet ends (fallback with none)."""
+    (`gap_pairs`, >= `l2_motion_min_pairs` of them, else the fallback) and the rate of tracklet ends (fallback with
+    none). The prior odds a link decision needs are those of a start that has a feasible predecessor: a start with none
+    is new for sure and never a link candidate. Among the feasible starts the new persons cannot be told without
+    labels, so the odds are the configured value (derived on labelled scenes); the session's marginal odds over all
+    starts (Laplace, starts with no feasible predecessor = new) are reported only (`n_starts`, `marginal_odds`)."""
     lk = prm.link
     t_first = min(n.t0 for n in nodes)
     pairs = gap_pairs(nodes, prm, model, until_t)
@@ -706,13 +709,10 @@ def estimate_link_prior(nodes: list[Node], prm: L2Params, model: AppModel | None
                 feasible = True
                 break
         n_new += not feasible
-    log_odds, n_starts = lk.log_odds, 0
-    if len(starts) >= 10:
-        log_odds, n_starts = prior_odds(len(starts), n_new), len(starts)
     ends = sum(1 for n in nodes if n.t1 < until_t)
     span = min(until_t, max(n.t1 for n in nodes)) - t_first
     log_rate = float(np.log(ends / span)) if ends and span > 0 else lk.log_rate
-    return LinkPrior(log_odds, mu, sd, log_rate, n_pairs, n_starts)
+    return LinkPrior(lk.log_odds, mu, sd, log_rate, n_pairs, len(starts), prior_odds(len(starts), n_new))
 
 
 def _ambiguity_cut(links, edges, nodes, cols, freeze, t0s, prm: L2Params, cut: list) -> dict[int, int]:

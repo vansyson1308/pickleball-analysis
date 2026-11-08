@@ -182,8 +182,11 @@ players:
   # S5: the link decision as a likelihood ratio (track/linkprior.py), estimated per session on the first window
   # S5 fallbacks. Data: labelled scenegen scenes, seeds 5000-5019 (in no test), families as l2_q_fallback, own noise
   # and 8 px, code c0336fe (245 scenes, 1704 confirmed tracklet starts, 555 true continuations). Method: ML.
-  l2_link_reward: -0.72         # fallback log prior odds continuation : new person of a tracklet start (< 10 starts in
-                                # the first window). Value: log(558 continuations / 1146 new persons) = -0.72
+  l2_link_reward: 3.38          # log prior odds continuation : new person of a tracklet start that has a feasible
+                                # predecessor (the link decision's prior; label-free it is not identifiable per session).
+                                # Value: log(558 / 19): of 577 starts with an earlier tracklet end, 19 were new persons
+                                # (18 of them stray boxes). Over all 1704 starts the odds are -0.72 (1146 new: the
+                                # people present at the start), which is not the decision prior
   l2_gap_median_fallback_s: 0.96  # fallback log-normal gap of a continuation (< l2_motion_min_pairs pairs): median ...
   l2_gap_sigma_fallback: 1.2    # ... and log sigma. Value: ML on the 555 true continuation gaps (median 0.96 s, 1.20)
   l2_gap_sigma_min: 0.5         # floor of a fitted log-gap sigma (a few pairs never make the gap prior sharp)

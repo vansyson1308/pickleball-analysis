@@ -10,8 +10,8 @@ so a link is worth making when its cost (minus the log-LRs) is below the log pri
 reward and log1p(g / 5) are replaced by `log_odds` and `gap_cost(g) = -log p(g) + log rho`.
 
 p(g | continuation) is log-normal. Per session (first window, I4) it is fitted on the unambiguous cross-gap pairs
-(`persons.gap_pairs`); c from the share of first-window tracklet starts that have no feasible predecessor at all (they
-are new for sure; Laplace-smoothed); rho = tracklet ends per second in the first window. Fallbacks in config.
+(`persons.gap_pairs`); rho = tracklet ends per second in the first window. c is P(continuation | the start has a
+feasible predecessor): not identifiable without labels, so it is the configured value (derived on labelled scenes).
 """
 
 from __future__ import annotations
@@ -30,7 +30,8 @@ class LinkPrior:
     gap_sigma: float  # ... and its sigma
     log_rate: float  # log of the rate of tracklet ends (1/s): the "unrelated end" density
     n_pairs: int = 0  # pairs the gap fit used (0 = fallback)
-    n_starts: int = 0  # starts the prior odds used (0 = fallback)
+    n_starts: int = 0  # first-window starts seen
+    marginal_odds: float = 0.0  # the session's log odds over all starts (reported; not the decision prior)
 
     def gap_logpdf(self, g: float) -> float:
         g = max(float(g), 1e-3)
