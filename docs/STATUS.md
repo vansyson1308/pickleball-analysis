@@ -29,13 +29,14 @@ QC re-ran on 0e0e5d6 (qcwt):
 - New gate, for P2 and S3: **max_err ≤ max(0.1, null_p95)**. null_p95 is the 95 % point of the same measure with labels drawn from the term's own claimed probabilities (what a calibrated term scores at this sample size).
   - Where the sample is large, null_p95 < 0.1 and the 0.1 stays.
   - `qc/probes/m2/p2_terms.py` now prints `cal_total_null_p95` / `cal_motion_null_p95` (main).
-  - For S3, `qc/probes/m2/s3_null.py` does the same on your owncap pickles. Report both next to every gate number.
+  - For S3, `qc/probes/m2/s3_null.py` does the same on your owncap pickles (parity folds and time halves). Report both next to every gate number.
 - Under the corrected gate, every round-15 failure that remains is real:
 
 | gate | measured | null_p95 | verdict |
 |---|---|---|---|
 | S3 own1_a parity fold 0 | 0.149 | 0.079 | **fails** (a calibrated LR exceeds 0.1 here 1 % of the time) |
-| S3 own1_a fold 1 / own1_b folds 0, 1 | 0.092 / 0.100 / 0.102 | 0.103 / 0.168 / 0.176 | pass |
+| S3 own1_a parity 1, time halves | 0.092, 0.031, 0.082 | 0.103, 0.135, 0.080 | pass (the last within 0.002 of 0.1) |
+| S3 own1_b parity 0, 1, time halves | 0.100, 0.102, 0.025, 0.177 | 0.177, 0.170, 0.085, 0.194 | pass |
 | P2 end_change@8 short, total / motion | 0.113 / 0.125 | 0.215 / 0.165 | pass |
 | P2 end_change@8 mid, motion | 0.206 | 0.211 | pass |
 | P2 end_change@8 long, total | 0.445 | 0.111 | **fails** |
@@ -44,7 +45,7 @@ QC re-ran on 0e0e5d6 (qcwt):
 
 **S3: one cause, overfitting.**
 - In own1_a fold 0 the sign flips near zero: claimed 0.39 → observed 0.54, claimed 0.61 → observed 0.47.
-- PAV on 71 different-person samples makes many small steps, and the steps around the crossing point do not carry over to the other half. The old clipped Gaussian scored 0.091 on the same fold. On the other folds and on time halves the new LR is clearly better (0.031–0.082 against 0.156–0.283).
+- PAV on 71 different-person samples makes many small steps, and the steps around the crossing point do not carry over to the other half. The old clipped Gaussian scored 0.091 on the same fold. On the other seven splits the new LR is better: 0.025–0.177 against 0.106–0.382 for the old one.
 - How to fix: a smooth monotone LR, with the model chosen per session by K-fold cross-validated log loss on the session's own label-free samples (this is a procedure, not tuning to own1). Candidates:
   - isotonic with a minimum block weight;
   - logistic in h;

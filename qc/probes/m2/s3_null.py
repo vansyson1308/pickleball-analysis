@@ -15,9 +15,14 @@ rng = np.random.default_rng(1)
 for path in sys.argv[1:]:
     a, k = pickle.load(open(path, "rb"))
     trs = sorted(a[0], key=lambda t: (t.start_t, t.tid))
-    for fold in (0, 1):
-        cal = [t for i, t in enumerate(trs) if i % 2 == fold]
-        test = [t for i, t in enumerate(trs) if i % 2 != fold]
+    mid = np.median([t.start_t for t in trs])
+    splits = [
+        ("parity 0", [t for i, t in enumerate(trs) if i % 2 == 0], [t for i, t in enumerate(trs) if i % 2 != 0]),
+        ("parity 1", [t for i, t in enumerate(trs) if i % 2 == 1], [t for i, t in enumerate(trs) if i % 2 != 1]),
+        ("time first", [t for t in trs if t.start_t < mid], [t for t in trs if t.start_t >= mid]),
+        ("time second", [t for t in trs if t.start_t >= mid], [t for t in trs if t.start_t < mid]),
+    ]
+    for fold, cal, test in splits:
         s, d = appearance_samples(cal, prm)
         ts, td = map(np.asarray, appearance_samples(test, prm))
         lr = EmpiricalLR.fit(s, d)
