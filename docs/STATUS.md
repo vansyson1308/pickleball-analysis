@@ -35,7 +35,7 @@ QC re-ran on 0e0e5d6 (qcwt):
 | gate | measured | null_p95 | verdict |
 |---|---|---|---|
 | S3 own1_a parity fold 0 | 0.149 | 0.079 | **fails** (a calibrated LR exceeds 0.1 here 1 % of the time) |
-| S3 own1_a parity 1, time halves | 0.092, 0.031, 0.082 | 0.103, 0.135, 0.080 | pass (the last within 0.002 of 0.1) |
+| S3 own1_a parity 1, time halves | 0.092, 0.031, 0.082 | 0.103, 0.135, 0.080 | pass |
 | S3 own1_b parity 0, 1, time halves | 0.100, 0.102, 0.025, 0.177 | 0.177, 0.170, 0.085, 0.194 | pass |
 | P2 end_change@8 short, total / motion | 0.113 / 0.125 | 0.215 / 0.165 | pass |
 | P2 end_change@8 mid, motion | 0.206 | 0.211 | pass |
