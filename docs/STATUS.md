@@ -1533,7 +1533,7 @@ own_loss before step 1 (39e7f85), far / near:
   - Reference segments left: own1_a 6.7 s 0.7, 45.9 s 1.1, 128.8 s 0.2, 151.6 s 1.4, 182.1 s 1.0, 195.7 s 0.2; own1_b only 325.3 s 3.8 (F-M2-57).
 - Panel STEP1: crossings 1.0 / 0; crossings@8 0.9997 / 0; end_change 2 px 0.9979 / 0; end_change@8 0.7447 → **0.7451** / 5 sw / 4 ids; singles 1.0; maxside 2; **own1_a 4 / 0.891, own1_b 4 / 0.862**. P2: identical in every number (insertion is not an L2 edge; `edge_cost` unchanged). Sweep: at the hand-back.
 
-**Step 2: Q1, end-position jump component (STEP2). Target: own1 L1-split joins and P2 short; predicted: the joins positive, P2 short unchanged, own1 ids 4. Gate NOT met; values not adopted (code kept, weight 0 = the round-16 model exactly).**
+**Step 2: Q1, end-position jump component (3f6a2db). Target: own1 L1-split joins and P2 short; predicted: the joins positive, P2 short unchanged, own1 ids 4. Gate NOT met; values not adopted (code kept, weight 0 = the round-16 model exactly).**
 - Label-free inputs checked against own1 first (R16.4, `r18/jumps.py`):
   - **Within-tracklet innovations carry no jumps**: own1_a 20668 / own1_b 13824 innovations, NIS > 25: 0 and 0 (> 9.21: 0.13 %, below the χ² 1 %); EM of a two-scale mixture: weight 0.0026, sigma 0.05 m (degenerate). L1's gate ends a tracklet at a jump, so the jump process shows only at splits; QC's per-session route is not identifiable with this L1.
   - Splits (an end followed ≤ 0.7 s later by the only start within 4 m, unique both ways): own1_a 45 in 692 tracklet-s (0.065 /s), own1_b 26 in 465 s (0.056 /s); |d| median 0.46 / 0.49 m, 90 % 1.52 / 2.29 m, > 1 m 22 % / 19 %, mostly along y; scenegen (match, 4 scenes): **0 splits**.
