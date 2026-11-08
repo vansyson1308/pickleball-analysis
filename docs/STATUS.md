@@ -1485,6 +1485,40 @@ Base (14d18a0) reproduces QC's round-15 numbers exactly: PANEL end_change@8 0.73
 - **Panel** 71f1507: crossings 1.0 / 0; crossings@8 0.9997 / 0; end_change 2 px 0.9979 / 0; **end_change@8 0.7447 / 5 switches / 4 ids / coverage 0.995** (0.7352 / 6 / 5 / 0.950); singles 1.0; maxside 2; **own1_a 5 ids / 0.832** (4 / 0.841); own1_b 5 / 0.747.
 - P3 attribution (one factor): tail + body fallback alone: end_change@8 0.7447 / 5 / 4, own1_a 4 / 0.832, own1_b 5 / 0.747; then the mid / long temperatures: own1_a 4 → 5 ids, nothing else moves.
 
+**Step 4: S6 (37b1baa). Gate not met (own1_a / own1_b 5 / 5 ids at 37b1baa; 4 / 5 after the S5 revision).**
+- `persons.link_terms` (new): the one implementation of the motion LR (`_meet`), gap term, appearance LR and side prior. `edge_cost` (signature unchanged) returns their sum; L4 calls `link_terms`, never `edge_cost`, so the P2 probe still records L2 edges only.
+- `ids.slot_cover` (F-M2-55): roster slots as one min-cost path cover of the player-persons, solved exactly with `persons._solve`.
+  - Edge P → Q (P ends before Q starts): Q's first tracklet vs P's last, cost = motion LR for gaps < `l4_motion_gap_s` (5 s, the spec) + appearance (Q's first block vs P's last block) + side prior under L2's decided end changes; C2 / C3 hard, C4 blind gap, no C1 bound; exists when cost < log `l4_join_lr` (20); tie-break 1e-3 per s of gap.
+  - A short overlap without being seen apart (a split with a duplicate end) joins by appearance only; persons that are one person tracked twice are grouped first.
+  - **Behind `l4_path_cover` (default false: the round-7 greedy join stays)**, because it is worse on own1 (one-factor table below).
+- `ids.detach_overlap_fragments` (the round-8 invariant): persons with appearance LR ≥ 20 seen apart only through descriptor-less fragments ≤ 2 s get those fragments detached into persons of their own; count in `tracking.invariants.overlap_detached` (0 on the panel scenes and own1).
+- `persons._give_loose` (F-M2-48): per frame, loose boxes against every person alive (gaps included) without an own sample in that frame; prediction interpolated on his path, covariance = nearest own samples + the box's + end-position error + (σv · time to his nearest sample)²; accepted only if LR beats the second best and "nobody" by 20; one box per person per frame.
+- `roles.emissions` (AC-2.3 answer): side by the samples' reported y; a bin in which he crosses the net counts on both sides of the cap; the "beside the court within noise of the net" rule is deleted. This is the conservative form of the side-pure sub-bins (the two parts of a crossing bin each occupy their side); true sub-bin time resolution inside the joint Viterbi is not built.
+- Unit tests: `tests/unit/test_l4_s6.py` (9).
+- **P1 attribution** (one S6 factor off at a time on 71f1507 + S6 with the path cover on, `r17/attr6_*.panel.txt`):
+
+  | variant | end_change@8 | own1_a | own1_b |
+  |---|---|---|---|
+  | 71f1507 (S5, greedy L4) | 0.7447 / 5 sw / 4 ids | 5 / 0.832 | 5 / 0.747 |
+  | S6, path cover with motion < 5 s | 0.7352 / 6 / 5 | **8 / 0.817** | **6** / 0.747 |
+  | without the invariant / without F-M2-48 / without the side change | identical to the row above | | |
+  | path cover off (greedy) | 0.7447 / 5 / 4 | 5 / 0.832 | 5 / 0.747 |
+  | path cover, motion off (`l4_motion_gap_s` 0) | 0.7447 / 5 / 4 | 7 / 0.821 | 6 / 0.747 |
+
+  - So the invariant, F-M2-48 and the crossing bins move no panel number; the whole regression is the path cover.
+  - Cause 1, the motion term: at L1 splits on own1 (gaps 0–0.7 s) the shared short-gap motion LR, at the derived temperature 3.67, is +9.9 to +21.6 nats against joins that appearance supports at −3.1 to −4.2 (own1_a 1→5, 4→7, 7→11; `r17/l4diag_a.txt`). The unscaled LR would be +2.7 to +5.9. L2 refuses these links for the same reason. This is the S2 / S5 short-gap temperature, derived on scenegen, which has no box jumps.
+  - Cause 2, without motion: the path cover's C3 reject, side prior and adjacency are stricter than the greedy rule, which joins any vacant slot whose best block matches (no side term, no reject, any member). L2 after S5 gives own1_a three overlapping near persons (pids 2, 4, 6) and three far ones (3, 5, 9 at 96–134 s), so ≥ 3 slots per side are forced either way; greedy then merges more of the rest.
+- Panel 37b1baa (path cover off): identical to 71f1507 in every number.
+
+**S5 revision (5cbcb7f): the tail starts at the 1 s class edge.**
+- The full pytest found `test_long_occlusion_relinked_by_appearance_not_by_proximity` failing on 71f1507 (two far players hidden 3 s, swapped). One-factor: the sharp body fallback (0.635 s / 0.638); with the tail from 5 s a 1–5 s gap has only the body.
+- New key `l2_gap_tail_min_s` 1.0 (the short / mid class edge); the body is fitted (session and fallback) on gaps below it. Same data and method: body ML median 0.491 s, σ 0.378, held at the 0.5 floor; **weight 0.2708** (share ≥ 1 s 0.305). This choice was made after seeing the unit test, not a gate scene; disclosed.
+- **P2 at 5cbcb7f** (obs / null_p95; gate max(0.1, null)):
+  - end_change@8: short total 0.086 / 0.195, motion 0.071 / 0.168; mid total 0.002 / 0.031, motion 0.003 / 0.170; **long total 0.160 / 0.255 (pass), motion 0.379 / 0.246 (FAIL), ordering total 0.733 (gate ≥ 0.9: FAIL; motion 1.0)**;
+  - crossings@8: short total 0.0 / 0.004, motion 0.065 / 0.089; long 8 pairs (no bin ≥ 10);
+  - end_change 2 px: short total 0.046 / 0.079, motion 0.044 / 0.074.
+- Panel 5cbcb7f: crossings 1.0 / 0; crossings@8 0.9997 / 0; end_change 2 px 0.9979 / 0; end_change@8 0.7447 / 5 / 4 ids / 0.995; singles 1.0; maxside 2; **own1_a 4 ids / 0.821; own1_b 5 / 0.747**.
+
 ### 2026-11-08 builder — M2 round 15: S2 fallbacks re-derived, S3, S4, S5 built (cut off); S6 not started; origin/main 375c629 merged
 **State.**
 - Commits on `m2-redesign`: 6731cdb (merge), 867005c (step 1), df8c3c2 (S3), c0336fe (S4), 9e37fc9 (S5), f810c0e (S5 prior-odds correction), then this log.
