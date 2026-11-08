@@ -50,7 +50,6 @@ class L3Params:
     tie_per_bin: float = 1e-4
     line_w: float = 0.05
     session_s: float = float("inf")
-    floor: float = 0.0  # meas_sigma_min_m: the isotropic floor of every sample covariance (not systematic)
 
     @classmethod
     def from_config(cls, cfg: Config, per_side: int, session_s: float = float("inf")) -> L3Params:
@@ -70,7 +69,6 @@ class L3Params:
             float(pc.l3_tie_per_bin),
             float(pc.court_line_width_m),
             session_s,
-            float(pc.meas_sigma_min_m),
         )
 
     @property
@@ -90,11 +88,9 @@ class Bins:
     side: np.ndarray
 
 
-def samples(p: Person, floor: float = 0.0) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """(frames, t, xy, sigma, systematic sigma) of a person, one sample per frame (the earlier tracklet wins an
-    overlap). Systematic = the part of a cut box's covariance from its ground ray (height / width priors: the same
-    error in every frame of a person), i.e. cov - pixel part - the `floor`^2 isotropic floor; 0 for other boxes."""
-    f, t, xy, s, sy = [], [], [], [], []
+def samples(p: Person) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """(frames, t, xy, sigma) of a person, one sample per frame (the earlier tracklet wins an overlap)."""
+    f, t, xy, s = [], [], [], []
     seen: set[int] = set()
     for tr in p.tracklets:
         for k, fr in enumerate(tr.frames):
@@ -105,48 +101,20 @@ def samples(p: Person, floor: float = 0.0) -> tuple[np.ndarray, np.ndarray, np.n
             t.append(tr.times[k])
             xy.append(tr.xy[k])
             s.append(tr.sigma(k))
-            cp = tr.covpx[k] if k < len(tr.covpx) else None
-            ray = 0.0
-            if cp is not None and tr.cuts[k]:
-                ray = float(np.max(np.linalg.eigvalsh(np.asarray(tr.cov[k]) - np.asarray(cp)))) - floor**2
-            sy.append(np.sqrt(max(ray, 0.0)))
     o = np.argsort(f, kind="stable")
-    return (
-        np.asarray(f)[o],
-        np.asarray(t)[o],
-        np.asarray(xy, float).reshape(-1, 2)[o],
-        np.asarray(s)[o],
-        np.asarray(sy, float)[o],
-    )
+    return np.asarray(f)[o], np.asarray(t)[o], np.asarray(xy, float).reshape(-1, 2)[o], np.asarray(s)[o]
 
 
 def _phi(z: np.ndarray) -> np.ndarray:
     return np.array([0.5 * (1.0 + erf(v / sqrt(2.0))) for v in np.atleast_1d(z)])
 
 
-def emissions(
-    t: np.ndarray,
-    xy: np.ndarray,
-    sig: np.ndarray,
-    rallies,
-    step: float,
-    prm: L3Params,
-    sys_sig: np.ndarray | None = None,
-) -> Bins:
-    """Per 1 s bin: median position and its sigma; the independent part of the sample noise averages over the bin
-    (/ sqrt n), the systematic part of cut boxes (`samples`) does not."""
+def emissions(t: np.ndarray, xy: np.ndarray, sig: np.ndarray, rallies, step: float, prm: L3Params) -> Bins:
     b = np.floor(t / BIN_S).astype(np.int64)
     ub, start = np.unique(b, return_index=True)
     ends = np.r_[start[1:], len(b)]
     med = np.array([np.median(xy[i:j], axis=0) for i, j in zip(start, ends, strict=True)])
-    sy = np.zeros(len(sig)) if sys_sig is None else np.asarray(sys_sig, float)
-    ind = np.sqrt(np.maximum(np.asarray(sig, float) ** 2 - sy**2, 0.0))
-    smed = np.array(
-        [
-            np.hypot(prm.med_k * np.median(ind[i:j]) / sqrt(j - i), np.median(sy[i:j]))
-            for i, j in zip(start, ends, strict=True)
-        ]
-    )
+    smed = np.array([prm.med_k * np.median(sig[i:j]) / sqrt(j - i) for i, j in zip(start, ends, strict=True)])
     smed = np.maximum(smed, 1e-3)
     cover = np.minimum(1.0, (ends - start) * step / BIN_S)
     x, y = med[:, 0], med[:, 1]
@@ -255,10 +223,10 @@ def assign_roles(persons: list[Person], rallies, step: float, prm: L3Params) -> 
     first_bin: dict[int, int] = {}
     carry = int(round(prm.min_stint / BIN_S))
     for p in persons:
-        _, t, xy, sig, sy = samples(p, prm.floor)
+        _, t, xy, sig = samples(p)
         if not len(t):
             continue
-        bins = emissions(t, xy, sig, rallies, step, prm, sy)
+        bins = emissions(t, xy, sig, rallies, step, prm)
         all_bins[p.pid] = bins
         if bins.b[-1] - bins.b[0] + 1 >= prm.min_stint / BIN_S:  # neutral start only for persons who stay
             first_bin[p.pid] = int(bins.b[0])
