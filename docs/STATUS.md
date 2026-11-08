@@ -1513,12 +1513,12 @@ own_loss before step 1 (aea3eb9), far / near:
 | OUT | 109 / 6 | 16 / 2 |
 | all-4 | 0.821 | 0.747 |
 
-**Step 1: F-M2-56, loose pieces as optional L2 nodes (STEP1). Target: L1-loose far, predicted 32 / 16 → ≤ 5. Gate met.**
+**Step 1: F-M2-56, loose pieces as optional L2 nodes (017b209). Target: L1-loose far, predicted 32 / 16 → ≤ 5. Gate met.**
 - `persons.insert_loose` replaces `_give_loose`. A piece L goes into a gap a → b of a person when c(a, L) + c(L, b) − c(a, b) < K_L, c = the shared `link_terms` (motion + gap + appearance + side), i.e. the L2 objective with L as an optional node (link into a tracklet − K, into a piece − K_L): posterior odds > 1, no margin. Per gap the best set of pieces is a shortest path through them in time order; a piece wanted by two gaps goes to the one that loses most without it. The chain appearance passes through a descriptor-less piece as in L2 (F-M2-47): without that, splitting a → b dropped the a → b appearance evidence (−5.1 nats at own1_a 51.2 s) and nothing was inserted (first try, 32 → 24).
 - `persons.estimate_stray` (per session, label-free, R15): share = P(stray) of a loose box = (in-court loose boxes > 1.5 m from every confirmed sample, per rally frame with ≥ per_side in-court confirmed samples on each side) / (the same per rally frame); Jeffreys 0.5 on both counts; K_L = log((1 − share) / share). own1_a: 397 all-visible frames, 0 strays → share 0.120, K_L 1.99 (without the 0.5: share 0.001, 32 of 34 pieces inserted); own1_b: 1659 frames, share 0.101, K_L 2.18. Reported in `metrics.tracking.loose`. Config `l2_stray_*`; `l2_loose_margin_lr` deleted.
 - End extensions (a piece before a person's first / after his last tracklet) are built but off (`l2_loose_ends` false): QC specified gap insertion; measured on own1 after seeing it (disclosed): on 0.884 / 0.834 and the L3 bucket grows (own1_b 221.6 s: B2's person 4 is extended into B2's person 5, L3 then gives the far slot to person 4 and drops B1 for 5 s; that is F-M2-57).
 - Unit tests `tests/unit/test_loose_insert.py`: `scenegen.occluded_far(seed)` (new, not a sweep family; `Person.conf` added to the generator): fR hidden 5 s behind nR with bursts of 3–9 frames, conf 0.35–0.65, no descriptor; seeds 11, 23 and 3141 (QC: name your seed and I add it). On the base code the burst frames are covered 0 / 24, 0 / 45, 0 / 24; now ≥ 80 % and `evaluate` passes. Plus the rule (odds > 1; share → 1 leaves the piece alone) and the stray-share arithmetic.
-- own_loss after (STEP1):
+- own_loss after (017b209):
 
   | bucket | own1_a | own1_b |
   |---|---|---|
