@@ -87,6 +87,7 @@ def analyze_detections(
         "end_changes": l2_report.get("end_changes", []),
         "cut_links": len(l2_report.get("cut_links", [])),
         "link_prior": l2_report.get("link_prior"),
+        "loose": l2_report.get("loose"),  # F-M2-56: loose pieces inserted, the session's stray prior
     }
     return match
 

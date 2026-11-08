@@ -1,5 +1,5 @@
-"""S6 (F-M2-55, F-M2-48, AC-2.3 answer): L4 path cover with L2's terms, the overlap invariant, per-frame loose
-assignment, crossing bins on both sides."""
+"""S6 (F-M2-55, AC-2.3 answer): L4 path cover with L2's terms, the overlap invariant, crossing bins on both sides
+(loose pieces: test_loose_insert.py, F-M2-56)."""
 
 from __future__ import annotations
 
@@ -121,19 +121,6 @@ def test_overlap_through_a_long_fragment_is_left_alone() -> None:
     assert n == 0 and len(out) == 2
 
 
-def test_loose_box_goes_to_the_person_in_a_gap_with_margin_and_one_per_frame() -> None:
-    prm = PS.L2Params.from_config(load_config(None))
-    a = PS.Person(0, [_tr(1, 0.0, 5.0, (1.0, 2.0), (1.0, 2.0), None), _tr(2, 6.0, 10.0, (1.0, 2.0), (1.0, 2.0), None)])
-    b = PS.Person(1, [_tr(3, 0.0, 10.0, (5.0, 2.0), (5.0, 2.0), None)])
-    hole = _tr(7, 5.1, 5.9, (1.05, 2.0), (1.05, 2.0), None)  # in a's gap, near a
-    dup = _tr(8, 5.1, 5.9, (1.1, 2.05), (1.1, 2.05), None)  # a second box on a in the same frames
-    far = _tr(9, 2.0, 3.0, (3.0, 2.0), (3.0, 2.0), None)  # between the two, where both have own samples
-    PS._give_loose([a, b], [hole, dup, far], prm, 20.0)
-    got = [tr.tid for tr in a.tracklets]
-    assert got.count(7) + got.count(8) == 1  # one box per person per frame
-    assert all(tr.tid != 9 for p in (a, b) for tr in p.tracklets)  # persons with their own sample are excluded
-
-
 def test_replace_keeps_l2_params_usable_for_l4() -> None:
     prm = replace(PS.L2Params.from_config(load_config(None)), max_gap=float("inf"))
-    assert prm.max_gap == float("inf") and prm.loose_lr == 20.0
+    assert prm.max_gap == float("inf") and prm.stray == PS.L2Params.from_config(load_config(None)).stray

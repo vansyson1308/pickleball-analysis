@@ -15,8 +15,9 @@ compared at mid-gap; new move: a redrawn velocity) against "a new person" (`_mee
 minimised exactly by a min-weight full bipartite matching (LAPJVsp). Windows by the successor's start time (W =
 `l2_window_s`, step W/2, absolute time), links into the first half frozen (I4). A C3 conflict along a solved path
 (evidence X earlier, Y later, nodes without descriptors between) is resolved by re-solving the window once with each
-link of that X..Y chain forbidden and keeping the cheapest feasible solution. Afterwards every loose detection goes
-to the one person whose trajectory explains it within noise (if exactly one does). Pure function of the tracklets.
+link of that X..Y chain forbidden and keeping the cheapest feasible solution. Afterwards the loose pieces (L1 tracklets
+too short to be nodes) are optional nodes: inserted into a person's gap when the same terms beat the stray hypothesis
+(`insert_loose`, F-M2-56). Pure function of the tracklets.
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import min_weight_full_bipartite_matching
 
 from ..config import Config
-from ..geometry import COURT_WIDTH_M, NET_Y_M
+from ..geometry import COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M
 from . import kalman as kf
 from .appearance import hellinger
 from .applr import EmpiricalLR
@@ -74,7 +75,10 @@ class L2Params:
     link: LinkPrior | None = None  # S5: prior odds and gap term (`estimate_link_prior`); None = old reward + log1p
     gap_sigma_min: float = 0.5  # S5: floor of the fitted log-gap sigma
     ambiguity_lr: float = 20.0  # S5: a link stands only if it beats every alternative by this LR
-    loose_lr: float = 20.0  # F-M2-48: a loose box goes to a person who beats the next one and "nobody" by this LR
+    # F-M2-56: (duplicate dist, side margin, back margin (m), min frames, share fallback) of the stray prior
+    stray: tuple = (1.5, 0.5, 1.5, 300, 0.5)
+    loose_ends: bool = False  # F-M2-56: pieces may also extend a person before his first / after his last tracklet
+    per_side: int = 2  # F-M2-56: players per side (the "all players visible" frames of the stray rate)
     mcfg: MotionConfig | None = None  # S2: how the session motion model is estimated
     motion: MotionModel | None = None  # S2: the session's two-regime motion model (`estimate_motion`)
 
@@ -122,7 +126,14 @@ class L2Params:
             ),
             gap_sigma_min=float(pc.l2_gap_sigma_min),
             ambiguity_lr=float(pc.l2_ambiguity_lr),
-            loose_lr=float(pc.l2_loose_margin_lr),
+            stray=(
+                float(pc.l2_stray_dist_m),
+                float(pc.l2_stray_side_m),
+                float(pc.l2_stray_back_m),
+                int(pc.l2_stray_min_frames),
+                float(pc.l2_stray_share_fallback),
+            ),
+            loose_ends=bool(pc.l2_loose_ends),
             mcfg=MotionConfig.from_config(pc),
             motion=MotionConfig.from_config(pc).fallback(),
         )
@@ -679,9 +690,19 @@ def associate(
                 root[b] = b
                 chain_app[b] = _tail(nodes[b], prm)
     persons = _persons(nodes, pred, root, warn, unresolved)
-    _give_loose(persons, list(loose), prm, prm.loose_lr)
+    ctx_f = ctx0.with_ec(decided)
+    stray = estimate_stray([n.tr for n in nodes], list(loose), rl, prm)
+    n_ins = insert_loose(persons, list(loose), prm, model, ctx_f, stray)
     if report is not None:
-        report["_session"] = (prm, model, ctx0.with_ec(decided))  # L4 uses the same terms (not serialised)
+        report["_session"] = (prm, model, ctx_f, stray)  # L4 uses the same terms (not serialised)
+        report["loose"] = {
+            "pieces": len(loose),
+            "inserted": n_ins,
+            "stray_share": round(stray.share, 4),
+            "stray_log_odds": round(stray.log_odds, 3),
+            "stray_rate": round(stray.rate, 5),
+            "frames_all_visible": stray.n_frames,
+        }
         report["end_changes"] = [{"t_start": round(e0, 2), "t_end": round(e1, 2)} for e0, e1 in decided]
         report["cut_links"] = cut
         if prm.link is not None:
@@ -987,62 +1008,190 @@ def _persons(nodes, pred, root, warn, unresolved) -> list[Person]:
     return out
 
 
-def _give_loose(persons: list[Person], loose: list[Tracklet], prm: L2Params, margin_lr: float = 20.0) -> None:
-    """F-M2-48: each loose detection sample (ambiguity fragment, short piece) is assigned per frame. Candidates are
-    the persons alive at that time (between their first and last sample, gaps included) who have no own sample in
-    that frame; each predicts the position by interpolating his path, with covariance = the nearest own samples'
-    + the sample's own + the end-position error + (population sigma_v x time to his nearest own sample)^2 per axis.
-    LR(person) = N(x; prediction, S) / (1 / A). A box goes to its best person only if that beats the second best
-    and "nobody" (LR 1) by `margin_lr`; at most one box per person per frame (best LR first); otherwise it is dropped.
-    Accepted samples of one loose tracklet and person are appended as one sub-tracklet."""
+@dataclass(frozen=True)
+class StrayPrior:
+    """F-M2-56: the prior of the stray hypothesis for a loose piece. A loose detection is either a continuation of a
+    person hidden in a gap (or just before / after his samples) or a stray (a false box, someone passing), spatially
+    uniform (density 1 / A, as "a new person" in `_meet`). `share` = P(stray) of a loose box: the stray rate (in-court
+    loose boxes > `dist` from every confirmed sample, per rally frame in which every player is visible) over the same
+    rate in all rally frames; label-free (counts by frame type, nothing selected on a link), so fitted per session (R15).
+    `log_odds` = log [(1 - share) / share], the K of a loose piece's link (posterior odds > 1 = the L2 rule). Counts
+    carry the Jeffreys 0.5 (a session with no stray seen has a small rate, not none)."""
+
+    log_odds: float
+    share: float
+    rate: float = 0.0  # stray boxes per all-visible rally frame
+    n_frames: int = 0  # all-visible rally frames (0 = fallback)
+    n_boxes: int = 0  # non-duplicate in-court loose boxes in rally frames
+
+    @classmethod
+    def from_share(cls, share: float, **kw) -> StrayPrior:
+        sh = float(np.clip(share, 1e-3, 1.0 - 1e-3))
+        return cls(float(np.log((1.0 - sh) / sh)), sh, **kw)
+
+
+def _in_court(xy: np.ndarray, side_m: float, back_m: float) -> np.ndarray:
+    x, y = xy[:, 0], xy[:, 1]
+    return (x >= -side_m) & (x <= COURT_WIDTH_M + side_m) & (y >= -back_m) & (y <= COURT_LENGTH_M + back_m)
+
+
+def estimate_stray(tracklets: list[Tracklet], loose: list[Tracklet], rallies, prm: L2Params) -> StrayPrior:
+    """The session's stray prior (`StrayPrior`). Players visible = >= `per_side` in-court confirmed samples on each
+    side of the net in that frame (the L2 proxy for "all four players have own samples"); rally frames = samples
+    inside a (provisional) rally, all frames without rallies. Fallback share below `min frames` all-visible frames."""
+    dist, side_m, back_m, min_frames, fallback = prm.stray
+    conf: dict[int, list] = {}
+    when: dict[int, float] = {}
+    for tr in tracklets:
+        for f, t, xy in zip(tr.frames, tr.times, tr.xy, strict=True):
+            conf.setdefault(f, []).append(xy)
+            when[f] = t
+    lz: dict[int, list] = {}
+    for tr in loose:
+        for f, t, xy in zip(tr.frames, tr.times, tr.xy, strict=True):
+            lz.setdefault(f, []).append(xy)
+            when[f] = t
+    rl = [(float(a), float(b)) for a, b in rallies]
+    n_all = n_vis = f_all = f_vis = 0
+    for f, t in when.items():
+        if rl and not any(a <= t <= b for a, b in rl):
+            continue
+        c = np.asarray(conf.get(f, []), float).reshape(-1, 2)
+        ci = c[_in_court(c, side_m, back_m)] if len(c) else c
+        vis = len(ci) and (ci[:, 1] < NET_Y_M).sum() >= prm.per_side and (ci[:, 1] >= NET_Y_M).sum() >= prm.per_side
+        z = np.asarray(lz.get(f, []), float).reshape(-1, 2)
+        z = z[_in_court(z, side_m, back_m)] if len(z) else z
+        if len(z) and len(c):
+            z = z[np.min(np.hypot(z[:, None, 0] - c[None, :, 0], z[:, None, 1] - c[None, :, 1]), axis=1) > dist]
+        f_all += 1
+        n_all += len(z)
+        if vis:
+            f_vis += 1
+            n_vis += len(z)
+    if f_vis < min_frames or n_all == 0:
+        return StrayPrior.from_share(fallback, n_boxes=n_all)
+    rate = (n_vis + 0.5) / f_vis  # Jeffreys: no stray seen in f_vis frames is not a zero rate
+    return StrayPrior.from_share(rate / ((n_all + 0.5) / f_all), rate=rate, n_frames=f_vis, n_boxes=n_all)
+
+
+def insert_loose(
+    persons: list[Person], loose: list[Tracklet], prm: L2Params, model: AppModel | None, ctx, stray: StrayPrior
+) -> int:
+    """F-M2-56: loose pieces (L1 tracklets too short to be nodes) as optional nodes of L2's path cover. A piece L
+    inserted into a gap a -> b of a person (or after his last / before his first tracklet) replaces the link
+    a -> b by a -> L -> b; costs = the shared `link_terms` (motion, gap, appearance, side), each link minus its prior
+    log odds (K = `l2_link_reward` into a tracklet, K_L = `StrayPrior.log_odds` into a piece), so the change is
+    c(a, L) + c(L, b) - c(a, b) - K_L: posterior odds > 1 against the stray hypothesis, the L2 rule, no margin. Per gap
+    the best set of pieces is a shortest path through the pieces in time order (no two share a frame); a piece wanted by
+    several gaps goes to the one that loses most without it, the others are re-solved without it. Pieces are
+    inserted whole. Returns the number inserted."""
     if not loose or not persons:
-        return
-    tracks = []
-    for p in persons:
-        t = np.concatenate([np.asarray(tr.times) for tr in p.tracklets])
-        xy = np.concatenate([np.asarray(tr.xy, float) for tr in p.tracklets])
-        sg = np.concatenate([[tr.sigma(k) for k in range(len(tr))] for tr in p.tracklets])
-        fr = {f for tr in p.tracklets for f in tr.frames}
-        o = np.argsort(t, kind="stable")
-        tracks.append((p, t[o], xy[o], sg[o], fr))
-    m = prm.motion
-    sv = m.sv if m is not None else prm.speed_sigma
-    es = m.end_sigma if m is not None else prm.noise
-    need = float(np.log(margin_lr))
-    by_frame: dict[int, list[tuple[int, int, float, list[tuple[float, int]]]]] = {}
-    for li, lt in enumerate(loose):
-        for k, f in enumerate(lt.frames):
-            t, x, sl = lt.times[k], np.asarray(lt.xy[k], float), lt.sigma(k)
-            scores = []
-            for pi, (_, tt, xy, sg, fr) in enumerate(tracks):
-                if f in fr or not tt[0] <= t <= tt[-1]:
+        return 0
+    pieces = [make_node(i, tr, prm) for i, tr in enumerate(loose)]
+    order = sorted(range(len(pieces)), key=lambda i: (pieces[i].t0, i))
+    t0s = np.array([pieces[i].t0 for i in order])
+    gaps = []  # (person index, a, b, chain appearance at a): a / b = Node or None (before first / after last)
+    for pi, p in enumerate(persons):
+        trs = sorted(p.tracklets, key=lambda tr: (tr.start_t, tr.tid))
+        seq = [None, *(make_node(-1, tr, prm) for tr in trs), None]
+        app: tuple[np.ndarray | None, int] = (None, 0)
+        for a, b in zip(seq[:-1], seq[1:], strict=True):
+            if a is not None:  # L2's chain appearance (F-M2-47): the last block on the path with enough descriptors
+                own = _tail(a, prm)
+                app = own if own[1] >= prm.app_min_n or app[1] < prm.app_min_n else app
+            if prm.loose_ends or (a is not None and b is not None):
+                gaps.append((pi, a, b, app))
+    memo: dict[tuple[int, int, int], tuple[float, bool] | None] = {}
+
+    def cost(x: Node, y: Node, app, end_gap: bool) -> float | None:
+        """Sum of the link terms of y continuing x (x's chain appearance `app`, as L2: a piece without enough
+        descriptors passes the block before it on); None when a hard constraint fails, or for a blind link (C4) at a
+        person's end (inside a linked gap the evidence on both sides is the link L2 already made)."""
+        own = _tail(x, prm)
+        use = own if own[1] >= prm.app_min_n or app[1] < prm.app_min_n else app
+        key = (id(x), id(y), id(use[0]))
+        if key not in memo:
+            t = link_terms(x, y, use, prm, model, ctx)
+            memo[key] = None if t is None else (t.motion + t.gap + t.app + t.side, t.blind)
+        r = memo[key]
+        return None if r is None or (r[1] and end_gap) else r[0]
+
+    def solve(gi: int, banned: set[int]) -> tuple[float, list[int]]:
+        _, a, b, app = gaps[gi]
+        lo = a.t1 if a is not None else (b.t0 - prm.max_gap)
+        hi = b.t0 if b is not None else (a.t1 + prm.max_gap)
+        k0, k1 = int(np.searchsorted(t0s, lo, side="right")), int(np.searchsorted(t0s, hi, side="left"))
+        cand = [order[k] for k in range(k0, k1) if order[k] not in banned and pieces[order[k]].t1 < hi]
+        if not cand:
+            return 0.0, []
+        K, KL = prm.reward, stray.log_odds
+        eg = a is None or b is None
+        base = 0.0
+        if not eg:
+            c_ab = cost(a, b, app, False)
+            base = (K if c_ab is None else c_ab) - K  # L2 linked a -> b; without its terms, neutral
+        # DAG shortest path: best[i] = cheapest cost of a path from the source ending at piece i
+        best: dict[int, tuple[float, int | None]] = {}
+        for i in cand:
+            L = pieces[i]
+            opts = []
+            if a is None:
+                opts.append((0.0, None))
+            else:
+                c = cost(a, L, app, eg)
+                if c is not None:
+                    opts.append((c - KL, None))
+            for j, (cj, _) in best.items():
+                if pieces[j].t1 < L.t0:
+                    c = cost(pieces[j], L, app, eg)
+                    if c is not None:
+                        opts.append((cj + c - KL, j))
+            if opts:
+                best[i] = min(opts, key=lambda o: o[0])
+        end = None
+        for i, (ci, _) in best.items():
+            if b is None:
+                tot = ci
+            else:
+                c = cost(pieces[i], b, app, eg)
+                if c is None:
                     continue
-                j = int(np.clip(np.searchsorted(tt, t), 1, len(tt) - 1))
-                w = 0.0 if tt[j] == tt[j - 1] else (t - tt[j - 1]) / (tt[j] - tt[j - 1])
-                pred = (1 - w) * xy[j - 1] + w * xy[j]
-                dt = min(t - tt[j - 1], tt[j] - t)
-                var = max(sg[j - 1], sg[j]) ** 2 + sl**2 + es**2 + (sv * dt) ** 2
-                d2 = float(np.sum((x - pred) ** 2)) / var
-                scores.append((-0.5 * d2 - float(np.log(2 * np.pi * var)) + float(np.log(prm.area)), pi))
-            scores.sort(reverse=True)
-            if scores:
-                by_frame.setdefault(f, []).append((li, k, scores[0][0], scores))
-    give: dict[tuple[int, int], list[int]] = {}
-    for f in sorted(by_frame):
-        taken: set[int] = set()
-        for li, k, _, scores in sorted(by_frame[f], key=lambda r: -r[2]):
-            free = [sc for sc in scores if sc[1] not in taken]
-            if not free:
-                continue
-            best = free[0][0]
-            second = max(free[1][0] if len(free) > 1 else -np.inf, 0.0)
-            if best - second >= need:
-                taken.add(free[0][1])
-                give.setdefault((li, free[0][1]), []).append(k)
-    for (li, pi), idx in sorted(give.items()):
-        p = tracks[pi][0]
-        p.tracklets.append(slice_tracklet(loose[li], sorted(idx)))
-        p.tracklets.sort(key=lambda tr: tr.start_t)
+                tot = ci + c - (KL if a is None else K)
+            if end is None or tot < end[0]:
+                end = (tot, i)
+        if end is None or end[0] - base >= 0.0:
+            return 0.0, []
+        path, k = [], end[1]
+        while k is not None:
+            path.append(k)
+            k = best[k][1]
+        return end[0] - base, path[::-1]
+
+    banned: dict[int, set[int]] = {gi: set() for gi in range(len(gaps))}
+    sol = {gi: solve(gi, banned[gi]) for gi in range(len(gaps))}
+    for _ in range(4 * len(pieces) + 1):
+        claim: dict[int, list[int]] = {}
+        for gi, (_, path) in sol.items():
+            for i in path:
+                claim.setdefault(i, []).append(gi)
+        bad = sorted(i for i, g in claim.items() if len(g) > 1)
+        if not bad:
+            break
+        i = bad[0]
+        loss = {gi: solve(gi, banned[gi] | {i})[0] - sol[gi][0] for gi in claim[i]}
+        keep = max(claim[i], key=lambda gi: (loss[gi], -gi))
+        for gi in claim[i]:
+            if gi != keep:
+                banned[gi].add(i)
+                sol[gi] = solve(gi, banned[gi])
+    n = 0
+    for gi, (_, path) in sorted(sol.items()):
+        if path:
+            p = persons[gaps[gi][0]]
+            p.tracklets.extend(loose[i] for i in path)
+            p.tracklets.sort(key=lambda tr: tr.start_t)
+            n += len(path)
+    return n
 
 
 def slice_tracklet(tr: Tracklet, idx: list[int]) -> Tracklet:

@@ -218,8 +218,20 @@ players:
                                 # for its successor (or a new person) and its predecessor (or the end) by this LR; 0 =
                                 # off. Off for now: with 20, L4 cannot rejoin the cut fragments (crossings@8 0.9997 ->
                                 # 0.805, end_change 2 px 0.998 -> 0.702, own1 all-4 0.85 -> 0.61); see STATUS Questions
-  l2_loose_margin_lr: 20.0      # F-M2-48: a loose box (per frame) goes to the person whose predicted position explains it
-                                # best only if that beats the second best and "nobody" by this LR. Value: QC round 7
+  # F-M2-56: loose pieces (L1 tracklets < l1_confirm_s) are optional L2 nodes (persons.insert_loose): one goes into a
+  # person's gap (or next to his first / last tracklet) when the shared link terms of a -> L -> b against a -> b beat
+  # the stray hypothesis (posterior odds > 1, no margin). The stray prior is fitted per session, label-free (R15):
+  # share = P(stray) of a loose box = (non-duplicate in-court loose boxes per rally frame in which >= per_side
+  # confirmed samples are in court on each side) / (the same per rally frame); log odds = log((1 - share) / share).
+  l2_stray_dist_m: 1.5          # a loose box closer than this to a confirmed sample of its frame is a duplicate (QC)
+  l2_stray_side_m: 0.5          # "in court" for the stray rate: court + this beside the sidelines ...
+  l2_stray_back_m: 1.5          # ... and + this behind the baselines (the own_loss probe's in-court box)
+  l2_stray_min_frames: 300      # all-visible rally frames needed for the fit (10 s at 30 fps), else the fallback
+  l2_stray_share_fallback: 0.5  # P(stray) without a fit: uninformative (odds 1: the LR alone decides)
+  l2_loose_ends: false          # pieces may also extend a person before his first / after his last tracklet. Off:
+                                # QC specified gap insertion; on own1 the extensions (measured after seeing the gate
+                                # data, disclosed) gave 0.884 / 0.834 against 0.891 / 0.862 off and grew the L3 bucket
+                                # (own1_b 221.6 s: B2 extended into the next B2 person, L3 drops B1 5 s)
   l2_cross_p: 0.005             # P(a person changes side between two sightings) outside an end change: about one
                                 # side change per 200 dead balls of a doubles session (cost -log = 5.3)
   l2_cross_p_end_change: 0.95   # S4: ... for a link whose gap meets an end change (latent hypothesis per dead ball).

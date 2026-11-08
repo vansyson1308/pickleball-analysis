@@ -1498,6 +1498,41 @@ Failing decidable scenes:
     seed 1023 [L4] {'team': 'f', 'gap': 0.47840564929696183}: I1_speed=1
 ```
 
+### 2026-11-08 builder — M2 round 17: F-M2-56, Q1, F-M2-57, Q3, Q4, tests, hand-back (origin/main 870fb23 merged as aea3eb9)
+Scripts and raw outputs: scratchpad `r18/` (`run_eval.sh` = panel + P2, `own_loss_dump.py` = own_loss with a per-box dump, `ldiag.py` = loose-piece terms, `cap.py` / `li.py` = link_identities captures).
+Base (aea3eb9 = 134af83 code) reproduces QC's round-16 numbers: own_loss tables as in the review, panel own1_a 4 / 0.821, own1_b 4 / 0.747.
+
+own_loss before step 1 (aea3eb9), far / near:
+
+| bucket | own1_a | own1_b |
+|---|---|---|
+| M | 0 / 252 | 0 / 56 |
+| L1 | 6 / 7 | 3 / 3 |
+| L1-loose | 32 / 0 | 16 / 3 |
+| L3 | 36 / 101 | 109 / 89 |
+| OUT | 109 / 6 | 16 / 2 |
+| all-4 | 0.821 | 0.747 |
+
+**Step 1: F-M2-56, loose pieces as optional L2 nodes (STEP1). Target: L1-loose far, predicted 32 / 16 → ≤ 5. Gate met.**
+- `persons.insert_loose` replaces `_give_loose`. A piece L goes into a gap a → b of a person when c(a, L) + c(L, b) − c(a, b) < K_L, c = the shared `link_terms` (motion + gap + appearance + side), i.e. the L2 objective with L as an optional node (link into a tracklet − K, into a piece − K_L): posterior odds > 1, no margin. Per gap the best set of pieces is a shortest path through them in time order; a piece wanted by two gaps goes to the one that loses most without it. The chain appearance passes through a descriptor-less piece as in L2 (F-M2-47): without that, splitting a → b dropped the a → b appearance evidence (−5.1 nats at own1_a 51.2 s) and nothing was inserted (first try, 32 → 24).
+- `persons.estimate_stray` (per session, label-free, R15): share = P(stray) of a loose box = (in-court loose boxes > 1.5 m from every confirmed sample, per rally frame with ≥ per_side in-court confirmed samples on each side) / (the same per rally frame); Jeffreys 0.5 on both counts; K_L = log((1 − share) / share). own1_a: 397 all-visible frames, 0 strays → share 0.120, K_L 1.99 (without the 0.5: share 0.001, 32 of 34 pieces inserted); own1_b: 1659 frames, share 0.101, K_L 2.18. Reported in `metrics.tracking.loose`. Config `l2_stray_*`; `l2_loose_margin_lr` deleted.
+- End extensions (a piece before a person's first / after his last tracklet) are built but off (`l2_loose_ends` false): QC specified gap insertion; measured on own1 after seeing it (disclosed): on 0.884 / 0.834 and the L3 bucket grows (own1_b 221.6 s: B2's person 4 is extended into B2's person 5, L3 then gives the far slot to person 4 and drops B1 for 5 s; that is F-M2-57).
+- Unit tests `tests/unit/test_loose_insert.py`: `scenegen.occluded_far(seed)` (new, not a sweep family; `Person.conf` added to the generator): fR hidden 5 s behind nR with bursts of 3–9 frames, conf 0.35–0.65, no descriptor; seeds 11, 23 and 3141 (QC: name your seed and I add it). On the base code the burst frames are covered 0 / 24, 0 / 45, 0 / 24; now ≥ 80 % and `evaluate` passes. Plus the rule (odds > 1; share → 1 leaves the piece alone) and the stray-share arithmetic.
+- own_loss after (STEP1):
+
+  | bucket | own1_a | own1_b |
+  |---|---|---|
+  | M | 0 / 252 | 0 / 56 |
+  | L1 | 5 / 7 | 3 / 3 |
+  | **L1-loose** | **4** / 0 | **0** / 3 |
+  | L3 | 36 / 101 | 109 / 89 |
+  | OUT | 110 / 6 | 19 / 2 |
+  | all-4 | **0.891** | **0.862** |
+
+  - Per-box transitions (`r18/dump_*`): own1_a 28 L1-loose boxes → explained, 1 → OUT; 1 box explained → OUT (frame 3926). own1_b 15 → explained, 1 → OUT; 2 explained → OUT (frames 7773–4: the RTS smoother now bridges B2 at 259.1 s to an inserted piece 2 s and 4 m on, which pulls the last own rows 0.87 m off his box). So OUT grows by 1 / 3 boxes: the moved boxes' next layer and a smoother effect, not lost coverage (all-4 +0.070 / +0.115). Reported, not hidden.
+  - Reference segments left: own1_a 6.7 s 0.7, 45.9 s 1.1, 128.8 s 0.2, 151.6 s 1.4, 182.1 s 1.0, 195.7 s 0.2; own1_b only 325.3 s 3.8 (F-M2-57).
+- Panel STEP1: crossings 1.0 / 0; crossings@8 0.9997 / 0; end_change 2 px 0.9979 / 0; end_change@8 0.7447 → **0.7451** / 5 sw / 4 ids; singles 1.0; maxside 2; **own1_a 4 / 0.891, own1_b 4 / 0.862**. P2: identical in every number (insertion is not an L2 edge; `edge_cost` unchanged). Sweep: at the hand-back.
+
 ### 2026-11-08 builder — M2 round 16: S3 fix, Q2, S5 gap mixture, S6, cut, hand-back (origin/main 5cf2844 merged as 14d18a0)
 Scripts and raw outputs: scratchpad `r17/` (`run_eval.sh` = panel + P2 in parallel, `p2sum.py`, `panelsum.py`, `s3cand.py`).
 Base (14d18a0) reproduces QC's round-15 numbers exactly: PANEL end_change@8 0.7352 / 6 switches / 5 ids, own1_a 4 ids / 0.886, own1_b 4 / 0.747; S3 null table as in QC's block; P2 end_change@8 long total 0.445 / null 0.111, motion 0.351 / 0.226.

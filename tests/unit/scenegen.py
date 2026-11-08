@@ -41,6 +41,7 @@ class Person:
     player: np.ndarray | None = None  # (n,) bool: frames where SPEC says he is a player (must be covered)
     may_play: np.ndarray | None = None  # (n,) bool: frames where an id is allowed (default: `player`)
     miss: np.ndarray | None = None  # (n,) bool: detector misses him there
+    conf: np.ndarray | None = None  # (n,) detection confidence (None = 0.9)
 
     def allowed(self) -> np.ndarray:
         if self.may_play is not None:
@@ -591,6 +592,31 @@ FAMILIES: dict[str, Callable] = {
 }
 
 
+def occluded_far(seed: int, hide_s: float = 5.0) -> Scene:
+    """F-M2-56 test scene (not a sweep family): fR walks behind nR in the image and is hidden for `hide_s`; the
+    detector still sees him intermittently (bursts of 3-9 frames every 0.4-1.2 s, confidence 0.35-0.65, no
+    descriptor: the box overlaps the near player's), as on own1 at 49-55 s."""
+    rng = np.random.default_rng(seed)
+    c = {**_common(rng), "shirts": "distinct", "box_sigma_px": 2.0, "camera_height": 2.5, "low_bottom": None}
+    c["strays"] = False
+    n = int(60 * FPS)
+    ps = four_players(rng, n, c["shirts"])
+    s0, k = int(25 * FPS), int(hide_s * FPS)
+    miss = np.zeros(n, bool)
+    miss[s0 : s0 + k] = True
+    conf = np.full(n, 0.9)
+    f = s0 + int(rng.integers(6, 18))
+    bursts = []
+    while f < s0 + k - 9:
+        m = int(rng.integers(3, 10))
+        miss[f : f + m] = False
+        conf[f : f + m] = rng.uniform(0.35, 0.65)
+        bursts.append((f, m))
+        f += m + int(rng.integers(12, 36))
+    ps["fR"].miss, ps["fR"].conf = miss, conf
+    return _scene("occluded_far", rng, ps, seed, c, bursts=bursts)
+
+
 def generate(family: str, seed: int) -> Scene:
     rng = np.random.default_rng(seed)
     return FAMILIES[family](rng, seed)
@@ -731,6 +757,8 @@ def render(scene: Scene, shuffle: bool = False, extra_strays=()) -> list[FrameDe
                     continue
             if b is None or (p.miss is not None and p.miss[f]):
                 continue
+            if p.conf is not None:
+                b = Box(b.x1, b.y1, b.x2, b.y2, float(p.conf[f]))
             boxes.append(b)
             apps.append(app)
         for x, y in strays.get(f, []):  # before the overlap nulling: a stray may hide a player's descriptor (I5)

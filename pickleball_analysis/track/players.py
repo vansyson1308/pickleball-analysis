@@ -19,7 +19,7 @@ Pipeline (offline, the whole stream is known):
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import pandas as pd
@@ -67,8 +67,9 @@ def link_identities(
     """L2 + L3 + L4: (persons, roles, {pid: player_id}, {pid: player bins}, warnings). Pure. `report` (a dict)
     receives L2's "end_changes"."""
     report = {} if report is None else report
-    persons = associate(tracklets, L2Params.from_config(cfg), list(loose), rallies, report)  # positions are final
-    prm_s, model_s, ctx_s = report.pop("_session", (None, None, None))
+    prm = replace(L2Params.from_config(cfg), per_side=per_side)
+    persons = associate(tracklets, prm, list(loose), rallies, report)  # positions are final
+    prm_s, model_s, ctx_s, _ = report.pop("_session", (None, None, None, None))
     pc = cfg.players
     persons, report["overlap_detached"] = detach_overlap_fragments(
         persons, model_s, int(pc.l2_head_descriptors), int(pc.l2_app_min_n), float(pc.l4_detach_max_s)
