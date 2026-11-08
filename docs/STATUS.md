@@ -6,7 +6,7 @@ Current milestone: **M2 — Players (doubles)**
 |---|---|---|
 | M0 Foundation | done (merged 2026-11-07) | **PASS** AC-0.1–0.7 |
 | M1 Calibration | done (merged 2026-11-07) | **PASS** AC-1.1–1.5 (AC-1.4 interim on own1); F-M1-1/2 fixed |
-| M2 Players | **redesign round 15** (m2-redesign @ 0e0e5d6): S4 accepted; S3 (overfit LR) and S5 (long-gap gap term) returned with causes; R15 rule; next S3 fix → S5 gap mixture → S6 → acceptance |
+| M2 Players | **redesign round 16** (m2-redesign @ 134af83, builder hand-back): S3 fix (gate met), Q2, S5 gap mixture (gate partly), S6 (own1 4 / 4 ids; path cover behind a switch), cut off; acceptance list not met (see Builder log round 16) |
 | M3 Ball / 3-D / events | todo | — |
 | M4 Rallies / shots / rules / score | ScoreEngine merged early (82/82 test_score) | — |
 | M5 Metrics | todo | — |
@@ -1519,6 +1519,66 @@ Base (14d18a0) reproduces QC's round-15 numbers exactly: PANEL end_change@8 0.73
   - end_change 2 px: short total 0.046 / 0.079, motion 0.044 / 0.074.
 - Panel 5cbcb7f: crossings 1.0 / 0; crossings@8 0.9997 / 0; end_change 2 px 0.9979 / 0; end_change@8 0.7447 / 5 / 4 ids / 0.995; singles 1.0; maxside 2; **own1_a 4 ids / 0.821; own1_b 5 / 0.747**.
 
+**Regressions found by the full pytest, fixed (134af83).**
+- `test_rotation_substitute_gets_his_own_id_and_the_player_who_returns_keeps_his` failed from efb6ddd (S3) on: the linear same-person sampling leaves ~700 samples, so the C3 reject (0.999 quantile) was the sample maximum (0.974, one contaminated block) and black vs grey was no longer rejected. The quantile is now used only with ≥ 1 / (1 − q) samples (1000), else mean + 3.1 sd (the existing small-sample rule). One-factor: old sampling passes; mean + 3.1 sd passes.
+- `test_player_picking_balls_out_of_the_net_keeps_his_id[7]` failed from 37b1baa (S6) on: the crossing-bin side rule took the net-picking player's bins (nL 89 %). One-factor: the old side rule passes. `roles.py` is back to 71f1507: **the side-pure sub-bins are not built** (Questions).
+- P2 identical to 5cbcb7f. Panel: **own1_b 5 → 4 ids** (the reject rule; the side rule moved no panel number in the S6 attribution); everything else equal. (The PANEL below ran on f152dc1 plus this uncommitted change, which was then committed unchanged as 134af83.)
+
+**Step 5: the S5 ambiguity cut (`l2_ambiguity_lr` 20), on vs off, on 134af83 (`r17/cutF.panel.txt`, `r17/cutF_counts.txt`, `r17/offF_counts.txt`).**
+
+| | crossings | crossings@8 | end_change 2 px | end_change@8 | own1_a | own1_b |
+|---|---|---|---|---|---|---|
+| cut off | 1.0 / 0 sw | 0.9997 / 0 | 0.9979 / 0 / 4 ids | 0.7447 / 5 / 4 ids | 4 / 0.821 | 4 / 0.747 |
+| cut on | 1.0 / 0 | **0.8044 / 2** | **0.7017 / 10 / 6 ids** | 0.6827 / 9 | 4 / **0.574** | 4 / **0.679** |
+| cut links (on) | 1 | 8 | 14 | 50 | 27 | 10 |
+
+- Neither meets the whole acceptance list; "on" fails crossings@8 and the 2 px items that "off" meets. **Kept off** (cut count 0 everywhere). L4 here is the greedy join; with the S6 path cover it would rejoin less (it is stricter, step 4).
+- P2 with the cut on (5cbcb7f): end_change@8 long total 0.066 / 0.214, ordering 0.733, motion 0.249 / 0.154; short total 0.105 / 0.175.
+
+**Hand-back on 134af83 (acceptance list of round 8 with the round-15 clarification).**
+- `ruff check .` and `ruff format --check .`: clean.
+- Full `pytest -q` (worktree, 43 min): **472 passed, 157 skipped, 6 failed** — the six known since 6731cdb or earlier: `test_cut_feet[standard]`, `[high]`, `test_l2_evidence[0.05]`, `[0.25]`, `test_players_m2::test_identity_follows_players_through_an_end_change`, `test_m2_robustness::…[same-lane-1.75-s42]`. **Not met.**
+- PANEL (2 px 1.0 / 0.9979 / 1.0 with 0 switches; crossings@8 0.9997 / 0; maxside 2 everywhere):
+  `PANEL {"code": {"head": "f152dc1" (+ 134af83's change), …}, "crossings": {"coverage": 1.0, "idf1": 1.0, "ids": 4, "maxside": 2, "switches": 0}, "crossings@8": {"coverage": 1.0, "idf1": 0.9997, "ids": 4, "maxside": 2, "switches": 0}, "end_change_match": {"coverage": 0.996, "idf1": 0.9979, "ids": 4, "maxside": 2, "switches": 0}, "end_change_match@8": {"coverage": 0.995, "idf1": 0.7447, "ids": 4, "maxside": 2, "switches": 5}, "own1_a": {"all4_in_rally": 0.821, "frames": 5998, "ids": 4}, "own1_b": {"all4_in_rally": 0.747, "frames": 3899, "ids": 4}, "singles_game": {"coverage": 1.0, "idf1": 1.0, "ids": 2, "maxside": 1, "switches": 0}}`
+  - met: 2 px (≥ 0.9979, 0 sw), crossings@8, maxside, own1 4 ids each;
+  - **not met**: end_change@8 0.7447 / 5 switches (≤ 4, ≥ 0.891); own1 all-4 0.821 / 0.747 (≥ 0.942 / 0.972); against 7752fa6 end_change@8 IDF1 (0.818) and own1 all-4 (0.881 / 0.857) are worse (switches 9 → 5 and ids 6 / 6 → 4 / 4 are better).
+- P2 lines (obs / null_p95; raw `P2` JSON in `r17/fix1.p2.txt`):
+  - `end_change_match@8 short: order m/t 0.875 / 0.875, total 0.086 / 0.195, motion 0.071 / 0.168 (992 pairs)`
+  - `end_change_match@8 mid: order 0.833 / 0.833, total 0.002 / 0.031, motion 0.003 / 0.170 (36)`
+  - `end_change_match@8 long: order 1.0 / 0.733, total 0.160 / 0.255, motion **0.379 / 0.246 FAIL** (92); ordering 0.733 < 0.9 FAIL`
+  - `crossings@8 short: order 0.923 / 0.923, total 0.0 / 0.004, motion 0.065 / 0.089 (232); long 8 pairs, no bin ≥ 10`
+  - `end_change_match short: order 0.981 / 0.981, total 0.046 / 0.079, motion 0.044 / 0.074 (274)`
+- S3 null lines: as step 1, unchanged (`r17/s3null_final.txt`): all 8 splits ≤ max(0.1, null_p95). Met.
+- S4 end-change list: end_change_match 2 px 481.8–491.8 s; @8 480.22–490.22 s (game 1 ends 474.8, game 2 starts 499.3); crossings none; own1_a / own1_b none. Met.
+- Sweep (40 per family, 4 shards in parallel, merged; `r17/sweep_merged.txt`): **598 / 616 decidable (97.1 %; round 8: 597 / 616)**, 24 undecidable (substitution 9, end_change 12, warmup_coach 3). Not 100 %.
+
+  | family | pass / decidable | undecidable | M | L1 | L2 | L3 | L4 |
+  |---|---|---|---|---|---|---|---|
+  | match | 40/40 | 0 | 0 | 0 | 0 | 0 | 0 |
+  | warmup_coach | 36/37 | 3 | 0 | 0 | 1 | 0 | 0 |
+  | bystander | 40/40 | 0 | 0 | 0 | 0 | 0 | 0 |
+  | drill_behind | 37/40 | 0 | 0 | 1 | 0 | 0 | 2 |
+  | hidden | 39/40 | 0 | 0 | 0 | 1 | 0 | 0 |
+  | net_pick | 38/40 | 0 | 0 | 0 | 0 | 0 | 2 |
+  | substitution | 31/31 | 9 | 0 | 0 | 0 | 0 | 0 |
+  | end_change | 27/28 | 12 | 0 | 1 | 0 | 0 | 0 |
+  | dup_overlap | 37/40 | 0 | 0 | 0 | 0 | 0 | 3 |
+  | stacking | 40/40 | 0 | 0 | 0 | 0 | 0 | 0 |
+  | fetch_break | 40/40 | 0 | 0 | 0 | 0 | 0 | 0 |
+  | drink_break | 39/40 | 0 | 0 | 0 | 1 | 0 | 0 |
+  | handover | 40/40 | 0 | 0 | 0 | 0 | 0 | 0 |
+  | singles | 40/40 | 0 | 0 | 0 | 0 | 0 | 0 |
+  | cut_behind | 34/40 | 0 | 0 | 4 | 0 | 0 | 2 |
+  | no_rallies | 40/40 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+- probe_lowcam (`r17/lowcam_final.txt`): rows equal to the normal scene in every case at bottom row 1.0 and 2.0; **at −0.3 "A1 still at the baseline 12 s" A1 has 1440 / 1800 rows against 1800 in the normal scene** (first row at frame 360): not met. p90 near A1 / A2: −0.3 0.05 / 0.06 m, 1.0 0.06 / 0.11, 2.0 0.05 / 0.14.
+- probe_scaling 108k frames (idle machine): analyze 206 s, **roster 113.8 s** (> 60 s; round 9: 46.1 s), RSS 959 MB. Not met. Profile at 21.6k (`r17/scal.prof`): roster 30.5 s, of which L2 `edge_cost` 124k calls 11.8 s (the S2 motion LR, 36k `_meet`), robust state fits for the nodes 10.1 s, the S3 CV appearance fit 3.5 s, run twice (L2 and `link_identities`). Not optimised this round.
+- **P1 attribution of every panel move this round** (one factor each, measured unless noted):
+  - end_change@8 0.7352 / 6 / 5 ids → 0.7447 / 5 / 4: the S5 tail + body (71f1507, tail-only run).
+  - own1_a 4 / 0.886 → 0.841 (Q2: the degenerate session mixture removed) → 5 / 0.832 (S5: tail −0.009, mid / long temperatures +1 id) → 4 / 0.821 (S5 revision).
+  - own1_b 4 → 5 ids (Q2: the mixture) → 4 (134af83: the C3 reject rule; inferred, the other part of that commit moved nothing in the S6 attribution).
+- Open: the questions below.
+
 ### 2026-11-08 builder — M2 round 15: S2 fallbacks re-derived, S3, S4, S5 built (cut off); S6 not started; origin/main 375c629 merged
 **State.**
 - Commits on `m2-redesign`: 6731cdb (merge), 867005c (step 1), df8c3c2 (S3), c0336fe (S4), 9e37fc9 (S5), f810c0e (S5 prior-odds correction), then this log.
@@ -1985,11 +2045,12 @@ _(builder → QC)_
   - (a) an end-position outlier component in `_meet` (box jump: with probability ε the end / start position carries a large error, so the LR is (1 − ε) LR_m + ε), ε derived — but on what data, since scenegen has no box jumps?
   - (b) the end-position error fitted per session as a noise scale (R15 allows noise scales; I removed its fit in Q2 with the mixture, see step 2), plus a heavier-tailed form;
   - (c) keep L4 without the motion term at gaps where L1 split (g < 1 s) and use it only for 1–5 s.
-  Which? Until then `l4_path_cover` is false (greedy L4, own1_a 4 / own1_b 5 ids).
+  Which? Until then `l4_path_cover` is false (greedy L4; at 134af83 own1_a 4 / own1_b 4 ids).
 - (M2 round 16) **S6 path cover without motion is still worse than greedy** (own1_a 7 vs 5 ids, own1_b 6 vs 5 on 37b1baa): its C3 reject, side prior and P → Q adjacency are stricter than greedy's "any vacant slot whose best block matches". L2 after S5 leaves three concurrent near persons on own1_a (pids 2, 4, 6) and three far ones (3, 5, 9), so the extra ids start in L2. Should L4 compare Q with the best-matching block of the whole slot (greedy's rule) instead of the nearest block of P?
 - (M2 round 16) **S5 long-gap ordering 0.733 < 0.9.** With the derived tail the long total calibration passes (0.160 / 0.255) but competitors at 1–3 s still gain ~2–3 nats over a true 10–30 s link from the gap term, against a motion margin of ~1.7; the derived long temperature 1.19 leaves long motion under-confident (0.379 / 0.246). Options: (a) the gap term only against "new person", not between candidate predecessors (it is the same for all candidates of one b only if their gaps are similar); (b) a class-conditional temperature on the gap term; (c) more scenegen families with long-gap alternatives (only end_change and drink_break have them: 0.84 vs 0.09 pairs per scene).
 - (M2 round 16) **Prior odds with ≥ 100 new persons is not reachable on scenegen**: 33 new persons among 998 feasible starts in 280 scenes (0.03 per scene → ~3000 scenes). The 33 give log odds 3.376 (= 3.38). Accept 3.38 on 52 persons (round 15 + 16), or should the new persons come from a dedicated family (strays near players)?
-- (M2 round 16) **Side-pure sub-bins**: built in the conservative form (a bin in which he crosses the net, by reported y, counts on both sides of the cap; the noise-aware "beside the court" rule is deleted). A sub-bin time resolution inside the joint Viterbi is not built. Enough for AC-2.3 (maxside 2 everywhere), or do you want the split bins in L3?
+- (M2 round 16) **Side-pure sub-bins: not built.** The conservative form (a bin in which he crosses the net counts on both sides of the cap, noise-aware "beside the court" rule deleted) broke `test_player_picking_balls_out_of_the_net_keeps_his_id[7]` (nL 89 %: the net pick took his bins), so `roles.py` is back to 71f1507 (134af83). A true sub-bin time resolution inside the joint Viterbi is the remaining way; AC-2.3 maxside is 2 on every panel scene. Build it, or close it?
+- (M2 round 16) **C3 reject sample size.** The linear same-person sampling (S3) left ~700 samples, so the 0.999 quantile was the sample maximum and `test_rotation_substitute…` failed. 134af83 uses the quantile only with ≥ 1 / (1 − q) samples, else mean + 3.1 sd. OK?
 - (M2 round 15) **S5 ambiguity cut against L4.** Built as specified, it cuts 14–25 links per own1 run and collapses the panel: crossings@8 0.805, end_change 2 px 0.702 with 6 ids, end_change@8 0.683, own1 all-4 0.61 / 0.64. L4 cannot rejoin the fragments: it has only appearance and "blind, same side, last seen", with no motion term. It is committed off (`l2_ambiguity_lr` 0). Options:
   - (a) keep it off until S6's L4 path cover (appearance + motion LR for short gaps + side prior) exists, then switch it on and judge it with S6;
   - (b) cut only where the losing alternative is another person's tracklet with both sides' appearance (so that L4 can decide with appearance), and keep motion-only margins;
