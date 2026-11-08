@@ -87,7 +87,8 @@ def link_identities(
     chains = session is not None and bool(pc.l3_chains)
     if chains:  # F-M2-57: slot chains before L3; loose pieces in the chains' new gaps (F-M2-56)
         hn, mn, cut = int(pc.l2_head_descriptors), int(pc.l2_app_min_n), float(pc.l3_chain_split_s)
-        persons, report["chains"] = chain_persons(persons, session, hn, mn, cut)
+        ses_c = replace(session, join_lr=float(np.exp(pc.l3_chain_log_odds)))
+        persons, report["chains"] = chain_persons(persons, ses_c, hn, mn, cut)
         used = {id(tr) for p in persons for tr in p.tracklets}
         rest = [tr for tr in loose if id(tr) not in used]
         report.setdefault("loose", {})["inserted_chains"] = insert_loose(persons, rest, prm_s, model_s, ctx_s, stray)
@@ -112,7 +113,7 @@ def link_identities(
         prm2.app_min_n,
         (prm2.max_speed, prm2.noise, prm2.sigma_k, prm2.long_gap),
         session,
-        chains,
+        chains and bool(pc.l4_chain_names_only),
     )
     return persons, roles, ids, bins, warnings
 

@@ -1554,6 +1554,25 @@ own_loss before step 1 (39e7f85), far / near:
   - 49→52 (3.39 m in 0.67 s, no appearance in L2's tail) stays negative under every variant.
 - Kept: the code (weight 0), scenegen `add_jumps`, two unit tests (`test_loose_insert.py`: mixture exact at w 0 and explains a 2 m jump; jumps leave the scene's paths unchanged). own_loss, panel, P2: identical to step 1 (verified: own_loss table equal).
 
+**Step 3: F-M2-57, slot chains before L3 (STEP3). Target: the L3 bucket (own1_a 36 / 101, own1_b 109 / 89); predicted: only non-players left in it, ids 4 / 4. Gate NOT met (ids 7 / 7); built behind `l3_chains` (default off).**
+- `ids.chain_persons`: one S6 path cover (`slot_cover`, `persons.link_terms`) over every L2 person; each chain becomes one person for L3 and L4; L4 only names the chains (`assign_ids(chains=True)`: one slot per player chain, a substitute who comes on is a new chain and a new id); remaining loose pieces are inserted into the chains' new gaps (F-M2-56). `l3_min_stint_s` unchanged. Because L2 sometimes links over a long gap past another fragment of the same human (own1_b: pid 5 links 259.25 s → 325.5 s while pid 18 = B2 runs 268–322.3 s), persons are first cut at internal gaps ≥ `l3_chain_split_s` (5 s, motion silent beyond) with appearance on both sides and the cover re-decides those links (`l3_chain_cut_blind` also cuts blind ones: no difference on own1). Config `l3_chains`, `l3_chain_split_s`, `l3_chain_cut_blind`, `l3_chain_log_odds` (3.0 = log l4_join_lr), `l4_chain_names_only`.
+- own_loss, chains on (r18/ownloss_ch3.txt; with the greedy L4 join on top of the chains: r18/ownloss_chg.txt):
+
+  | bucket | own1_a step 1 | own1_a chains | own1_a chains + greedy | own1_b step 1 | own1_b chains (= + greedy) |
+  |---|---|---|---|---|---|
+  | M | 0 / 252 | 0 / 250 | 0 / 250 | 0 / 56 | 0 / 42 |
+  | L1 | 5 / 7 | 5 / 7 | 5 / 7 | 3 / 3 | 3 / 1 |
+  | L1-loose | 4 / 0 | 4 / 0 | 4 / 0 | 0 / 3 | 0 / 0 |
+  | **L3** | 36 / 101 | **34 / 81** | 34 / 70 | 109 / 89 | **109 / 0** |
+  | OUT | 110 / 6 | 110 / 5 | 110 / 5 | 19 / 2 | 19 / 2 |
+  | all-4 | 0.891 | 0.905 | 0.909 | 0.862 | 0.862 |
+  | ids | 4 | **7** | **6** | 4 | **7** (6) |
+
+  - L3 bucket persons, step 1: own1_a pid 0 (6.6–7.3 s, near baseline x 1.0), 1 (16.2–16.4 s far), 4 (128.7–182.9 s near), 6 (31.8–152.8 s near), 11 (151.6–151.8 s far), 12 (166.7–167.5 s at x −0.1, y 7.2: beside the net post, not a player); own1_b pid 5 (B2, 325.4–329.0 s) and 21 (A2, 325.4–329.0 s). Chains: own1_a chains 0, 1 (contains the post person), 2 (143.0–143.3 s), 4; own1_b only chain 4 (B2 at 325.4–329.0 s): A2's 325 s fragment is now chained and played (the near 89 boxes), B2's is not.
+  - Why the ids grow (own1_b, `r18/chdiag.py`, `r18/ids.py`): the cover maximises links (every link with cost < 3 is worth 3 − cost), so a non-player fragment (L2 pid 9, 236.9–244.7 s, overlapping A1 = pid 1 who plays to 247.2 s) is chained 9 → 16 → 17 and takes A1's later part (pid 17) away from pid 1: A1's early part becomes A3. B2: pid 4's late pieces (233.8–244.8 s) overlap B2's middle chain, so B2's 325.5 s segment chains to pid 4 (cost 1.10 − 3.51) and not to B2's 322.3 s end (0.15 + 0.88): the chain with B2's early part is too short to play at 325 s. The motion term at own1 splits (Q1, not fixed) also blocks short joins (own1_a 49 → 52: +21.6).
+  - Prior for chain links (R15 derivation attempt, `r18/gcapch.py`, `r18/chderive.py`): scenegen (16 families × seeds 9000–9004, 80 scenes; the capture was stopped there for time) has only 12 L2 segments with a feasible chain predecessor, all continuations, 0 new persons: scenegen's L2 makes almost no fragments, so the chain prior is not derivable there (needs Q4's family and the Q1 jumps). `l3_chain_log_odds` stays at log 20 (QC's L4 rule).
+- Kept off: own1 ids 4 / 4 is part of the gate; the sweep was not run with chains on. own_loss / panel / P2 at the default are those of step 1.
+
 ### 2026-11-08 builder — M2 round 16: S3 fix, Q2, S5 gap mixture, S6, cut, hand-back (origin/main 5cf2844 merged as 14d18a0)
 Scripts and raw outputs: scratchpad `r17/` (`run_eval.sh` = panel + P2 in parallel, `p2sum.py`, `panelsum.py`, `s3cand.py`).
 Base (14d18a0) reproduces QC's round-15 numbers exactly: PANEL end_change@8 0.7352 / 6 switches / 5 ids, own1_a 4 ids / 0.886, own1_b 4 / 0.747; S3 null table as in QC's block; P2 end_change@8 long total 0.445 / null 0.111, motion 0.351 / 0.226.

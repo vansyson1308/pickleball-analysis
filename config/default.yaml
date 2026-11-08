@@ -288,6 +288,8 @@ players:
   l3_chain_split_s: 5.0         # F-M2-57: L2 persons are cut at internal gaps >= this with appearance on both sides
                                 # and the chain cover re-decides those links (= l2_long_gap_s: motion silent beyond)
   l3_chain_cut_blind: false     # F-M2-57: also cut at long links without appearance on a side
+  l3_chain_log_odds: 3.0        # F-M2-57: log prior odds "same human" of a chain link (edge when cost < this)
+  l4_chain_names_only: true     # F-M2-57: with chains, L4 only names them (one id per chain); false = greedy join
   l3_min_stint_s: 10.0          # a stint in the court shorter than this is not worth entering and leaving
   # output segments
   max_gap_frames: 30            # an identity's segment is bridged (RTS) across gaps up to this many frames
