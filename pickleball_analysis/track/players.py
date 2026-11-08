@@ -108,7 +108,6 @@ def build_players_table(
     cfg: Config,
 ) -> pd.DataFrame:
     """Per player: segments (innovation-gated), RTS-smooth every frame of each segment, speed = |v| (never > max)."""
-    sp = cfg.players
     all_frames = np.asarray(frames, dtype=np.int64)
     all_times = np.asarray(times, dtype=np.float64)
     order = np.argsort(all_frames, kind="stable")
@@ -122,8 +121,8 @@ def build_players_table(
         for o in sorted(obs, key=lambda o: (o.frame, -o.conf)):
             unique.setdefault(o.frame, o)
         obs = list(unique.values())
-        for piece in plan_segments(obs, sp):
-            parts.append(_plausible_rows(pid, piece, all_frames, all_times, sp))
+        for piece in plan_segments(obs, cfg.players, all_frames):
+            parts.append(_plausible_rows(pid, piece, all_frames, all_times, cfg.players))
     df = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
     if len(df):
         df = df.sort_values(["frame", "player_id"], kind="stable")
@@ -134,19 +133,23 @@ def _r(o: Observation, sp: Config) -> np.ndarray:
     return np.eye(2) * float(sp.meas_sigma_min_m) ** 2 if o.cov is None else o.cov
 
 
-def plan_segments(obs: list[Observation], sp: Config) -> list[list[Observation]]:
+def plan_segments(obs: list[Observation], sp: Config, frames: np.ndarray) -> list[list[Observation]]:
     """Split long gaps and jumps outside the measurement uncertainty envelope."""
     if not obs:
         return []
     # L1 already rejects isolated measurement outliers. Re-check physical reach
     # between identity-linked pieces here; never smooth across an impossible jump.
     pieces = [[obs[0]]]
-    for previous, current in zip(obs[:-1], obs[1:], strict=True):
+    gaps = np.diff(np.searchsorted(frames, [o.frame for o in obs])) > 1
+    for previous, current, gap in zip(obs[:-1], obs[1:], gaps, strict=True):
         dt = current.t - previous.t
         distance = np.hypot(current.x - previous.x, current.y - previous.y)
         noise = sp.gate_noise_m + sp.gate_sigma_k * np.sqrt(
             np.linalg.eigvalsh(_r(previous, sp) + _r(current, sp)).max()
         )
+        # No measurement exists inside a gap: uncertainty can re-link an id,
+        # but must not justify inventing motion above the configured speed limit.
+        noise = 0.0 if gap else noise
         if dt > sp.max_gap_s or distance > sp.max_speed_mps * dt + noise:
             pieces.append([])
         if dt > 0:

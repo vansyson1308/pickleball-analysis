@@ -110,7 +110,15 @@ def test_identity_follows_players_through_an_end_change() -> None:
     assert set(pl["player_id"]) == {"A1", "A2", "B1", "B2"}
     last = pl[pl["frame"] == n - 1].set_index("player_id")
     assert (last.loc[["A1", "A2"], "y"] > NET_Y_M).all() and (last.loc[["B1", "B2"], "y"] < NET_Y_M).all()
-    assert pl.groupby("player_id").size().min() >= 0.95 * n
+    # QC's Q2 answer: assess availability only where SPEC emits player rows.
+    from pickleball_analysis.track.candidates import in_play_area
+
+    pc = load_config().players
+    for pid, source in zip(("A1", "A2", "B1", "B2"), starts, strict=True):
+        playing = np.flatnonzero(in_play_area(np.asarray(tracks[source]), pc.play_side_m, pc.play_back_m))
+        rows = pl[pl.player_id == pid].set_index("frame")
+        assert len(set(rows.index) & set(playing)) >= 0.95 * len(playing)
+        np.testing.assert_allclose(rows.loc[n - 1, ["x", "y"]].to_numpy(float), tracks[source][-1], atol=0.15)
 
 
 def test_singles_one_per_side() -> None:
