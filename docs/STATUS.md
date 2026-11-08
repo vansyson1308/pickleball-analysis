@@ -6,7 +6,7 @@ Current milestone: **M2 — Players (doubles)**
 |---|---|---|
 | M0 Foundation | done (merged 2026-11-07) | **PASS** AC-0.1–0.7 |
 | M1 Calibration | done (merged 2026-11-07) | **PASS** AC-1.1–1.5 (AC-1.4 interim on own1); F-M1-1/2 fixed |
-| M2 Players | **redesign round 16** (m2-redesign @ 2be43ae): returned; own1 coverage loss decomposed vs round-5 code (same detections, 0.942 / 0.972): F-M2-56 (loose boxes never given), F-M2-57 (L3 drops short fragments of main players); rule R16; six questions answered |
+| M2 Players | **round 17 (m2-redesign @ ad00b52): RETURN; work paused by the owner (2026-11-08) for a new builder — start at `docs/HANDOVER_M2.md`.** Default identical to round 16 (own1 0.821 / 0.747, end_change@8 0.7447 / 5 sw); F-M2-56 / F-M2-57 built but off | **not passed** |
 | M3 Ball / 3-D / events | todo | — |
 | M4 Rallies / shots / rules / score | ScoreEngine merged early (82/82 test_score) | — |
 | M5 Metrics | todo | — |
@@ -17,6 +17,29 @@ Current milestone: **M2 — Players (doubles)**
 D-OWN interim footage received 2026-11-07 (see `qc/fixtures/own/MANIFEST.md`): own1 = 6 m 20 s fixed phone camera 1.48 m high. Court model fails on it → manual point calibration added to M1 (AC-1.4 interim, AC-1.5). Proper footage (camera ≥ 2.5 m, 1080p) to follow later; [OWN] results on own1 are interim.
 
 ## Open QC findings (builder: fix these first)
+**2026-11-08 — Round 17 review (m2-redesign @ ad00b52): RETURN. The owner has paused this builder; a new builder starts from `docs/HANDOVER_M2.md` (state, root causes, stuck problems, options). The round-16 findings below stay open.**
+
+QC re-ran on ad00b52 (qcwt):
+- QC-owned files unchanged against main; ruff check and format clean.
+- PANEL at the default, identical to round 16 in every number: crossings 1.0 / 0; crossings@8 0.9997 / 0; end_change 2 px 0.9979 / 0; end_change@8 **0.7447 / 5 switches**; singles 1.0; maxside 2; own1_a 4 ids / **0.821**; own1_b 4 ids / **0.747**.
+- One factor on own1 (QC):
+  - `l2_loose_insert: true`: 0.891 / 0.862, 4 / 4 ids;
+  - plus `l3_chains: true`: 0.905 / 0.862, **7 / 7 ids**.
+  - The builder's numbers reproduce.
+- Sweep spot-check, hidden seeds 1002, 1014 and 1030:
+  - all pass at the default;
+  - all fail with `l2_loose_insert: true` ("coach holds an id in 116 / 78 / 77 frames").
+  - This confirms why F-M2-56 is switched off.
+- Full pytest (qcwt, 15.5 min): **6 failed**, 478 passed, 157 skipped. They are the same six as round 16: same-lane-1.75-s42, cut_feet standard / high, l2_evidence 0.05 / 0.25, test_identity_follows_players_through_an_end_change. I5 hidden-12 passes with F-M2-56 off.
+- probe_scaling 108k (idle CPU): roster **58.5 s** (≤ 60 s, met by a small margin), analyze 143.5 s, RSS 961 MB.
+- Not re-run: the full sweep (the builder's 598 / 616 is the round-16 table) and P2 / S3 / S4 (the code at the default is result-identical to round 16; the panel and own1 confirm it).
+- Not run: the Windows run and the identity visual review. There is no change at the default to review.
+- Verdict:
+  - F-M2-56 (gate met, but it breaks hidden / I5) and F-M2-57 (7 ids) stay open.
+  - Q1 is not met. Q3 and Q4 are not started.
+  - probe_scaling is met.
+  - The builder's questions Q5–Q10 are open for the next builder and QC (handover §5).
+
 **2026-11-08 — Round 16 review (m2-redesign @ 2be43ae, code 134af83): RETURN. Your numbers reproduce exactly. The own1 coverage loss is decomposed below: it sits in two mechanisms that no step of rounds 12–16 touched. Fix those first (F-M2-56, F-M2-57), under the new rule R16.**
 
 QC re-ran on 2be43ae (qcwt):
@@ -819,6 +842,8 @@ None of the failures is the "rule tuned to one geometry" kind. Each has one caus
 - Closed in round 2: F-M2-1 (3-D camera path), F-M2-2 (original geometry), F-M2-3, F-M2-4, F-M2-5, F-M2-6, F-M2-7. F-M2-8 info.
 
 ## QC log
+### 2026-11-08 QC — M2 round 17 (m2-redesign @ ad00b52): RETURN; paused for a new builder
+- Default result-identical to round 16 (PANEL, own1). F-M2-56 on: own1 0.891 / 0.862, but hidden 1002 / 1014 / 1030 fail (QC reproduced). Chains on: 7 / 7 ids. probe_scaling met. Full pytest 6 failed / 478 passed / 157 skipped (the known six). The owner stopped the builder loop after this round; `docs/HANDOVER_M2.md` written for the next builder.
 ### 2026-11-08 QC — M2 round 16 (m2-redesign @ 2be43ae): RETURN
 - QC-owned files unchanged; ruff clean; PANEL, P2 and the S3 null table reproduced exactly. Round-5 code 9098077 re-analysed on the same own1 detections: 0.942 / 0.972, 4 ids (the target is reachable). Frame-by-frame comparison + box-level layer attribution (new `qc/probes/m2/own_loss.py`, reference fixture `own1_ref_9098077.json`) → F-M2-56 (F-M2-48 can never reach LR 20 against "nobody" beyond ~0.5 s into a gap; one factor margin 1: own1_a 0.821 → 0.891) and F-M2-57 (L3's flat entry cost 3.5 drops 3–5 s fragments of main players before L4; own1_b 325–329 s). Rule R16 (own_loss ledger per step). Six questions answered.
 - Full pytest on 2be43ae (qcwt, 16 min): 6 failed, 472 passed, 157 skipped — exactly the builder's six (same-lane-1.75-s42, cut_feet ×2, l2_evidence ×2, test_identity_follows_players_through_an_end_change). Builder round 17 started on the round-16 brief.
