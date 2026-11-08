@@ -548,14 +548,15 @@ def appearance_samples(tracklets: list[Tracklet], prm: L2Params) -> tuple[list[f
                 same.append(hellinger(bl[i][1], bl[far][1]))
         if bl:
             blocks.append((tr, bl))
+    blocks.sort(key=lambda b: b[0].start_t)  # sweep over start times: only tracklets that overlap in time
     for x in range(len(blocks)):
         for y in range(x + 1, len(blocks)):
             a, ba = blocks[x]
             b, bb = blocks[y]
+            if b.start_t > a.end_t:
+                break
             if a.end_t < b.start_t or b.end_t < a.start_t:
                 continue
-            t = max(a.start_t, b.start_t)
-            ia, ib = int(np.searchsorted(a.times, t)), int(np.searchsorted(b.times, t))
             for (ta, ma), (tb, mb) in _concurrent_blocks(ba, bb, max(a.start_t, b.start_t), min(a.end_t, b.end_t)):
                 ia, ib = int(np.searchsorted(a.times, ta)), int(np.searchsorted(b.times, tb))
                 if ia < len(a) and ib < len(b) and np.hypot(*(np.subtract(a.xy[ia], b.xy[ib]))) >= 1.0:
@@ -592,7 +593,14 @@ def _short_link_samples(tracklets: list[Tracklet], prm: L2Params, max_gap: float
         tol = prm.noise + prm.sigma_k * float(np.hypot(a[3], b[4]))
         return float(np.hypot(*(b[2] - a[1]))) <= prm.max_speed * g + tol
 
-    succ = {id(a[0]): [b for b in ends if b is not a and reach(a, b)] for a in ends}
+    by_start = sorted(ends, key=lambda e: e[0].start_t)
+    st = np.array([e[0].start_t for e in by_start])
+
+    def after(a):  # starts within (end, end + max_gap): the only ones `reach` can accept
+        lo, hi = np.searchsorted(st, a[0].end_t, side="right"), np.searchsorted(st, a[0].end_t + max_gap, side="left")
+        return by_start[lo:hi]
+
+    succ = {id(a[0]): [b for b in after(a) if b is not a and reach(a, b)] for a in ends}
     pred: dict[int, list] = {}
     for a in ends:
         for b in succ[id(a[0])]:

@@ -311,16 +311,27 @@ def detach_overlap_fragments(
     return [p for p in out if p.tracklets], n
 
 
+def _time_pairs(a: Person, b: Person):
+    """Tracklet pairs (x of a, y of b) that overlap in time, found by a sweep over start times."""
+    ys = sorted(b.tracklets, key=lambda tr: tr.start_t)
+    st = np.array([tr.start_t for tr in ys])
+    me = np.maximum.accumulate([tr.end_t for tr in ys]) if ys else np.array([])
+    for x in a.tracklets:
+        hi = int(np.searchsorted(st, x.end_t, side="right"))
+        lo = int(np.searchsorted(me, x.start_t, side="left"))  # every y before lo ends before x starts
+        for y in ys[lo:hi]:
+            if x.start_t <= y.end_t and y.start_t <= x.end_t:
+                yield x, y
+
+
 def _apart_pairs(a: Person, b: Person) -> list:
     """Tracklet pairs (x of a, y of b) seen apart at the same time (`_overlap`'s rule)."""
     out = []
-    for x in a.tracklets:
-        for y in b.tracklets:
-            if x.start_t <= y.end_t and y.start_t <= x.end_t:
-                fx = {f: k for k, f in enumerate(x.frames)}
-                d = [np.hypot(*(np.subtract(x.xy[fx[f]], y.xy[k]))) for k, f in enumerate(y.frames) if f in fx]
-                if len(d) >= 9 and float(np.mean(d)) > 1.0:
-                    out.append((x, y))
+    for x, y in _time_pairs(a, b):
+        fx = {f: k for k, f in enumerate(x.frames)}
+        d = [np.hypot(*(np.subtract(x.xy[fx[f]], y.xy[k]))) for k, f in enumerate(y.frames) if f in fx]
+        if len(d) >= 9 and float(np.mean(d)) > 1.0:
+            out.append((x, y))
     return out
 
 
@@ -375,13 +386,11 @@ def _reachable(members, p, by_pid, reach) -> bool:
 def _overlap(a: Person, b: Person) -> bool:
     """a and b are seen apart at the same time (mean distance > 1 m at their common frames): two people. Two
     persons on the same spot at once are one person tracked twice (an L1 duplicate), which does not block."""
-    for x in a.tracklets:
-        for y in b.tracklets:
-            if x.start_t <= y.end_t and y.start_t <= x.end_t:
-                fx = {f: k for k, f in enumerate(x.frames)}
-                d = [np.hypot(*(np.subtract(x.xy[fx[f]], y.xy[k]))) for k, f in enumerate(y.frames) if f in fx]
-                if len(d) >= 9 and float(np.mean(d)) > 1.0:  # seen apart together >= 0.3 s (30 fps)
-                    return True
+    for x, y in _time_pairs(a, b):
+        fx = {f: k for k, f in enumerate(x.frames)}
+        d = [np.hypot(*(np.subtract(x.xy[fx[f]], y.xy[k]))) for k, f in enumerate(y.frames) if f in fx]
+        if len(d) >= 9 and float(np.mean(d)) > 1.0:  # seen apart together >= 0.3 s (30 fps)
+            return True
     return False
 
 
