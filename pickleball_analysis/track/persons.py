@@ -117,7 +117,7 @@ class L2Params:
                 float(pc.l2_gap_sigma_fallback),
                 float(np.log(pc.l2_end_rate_fallback_hz)),
                 tail_w=float(pc.l2_gap_tail_weight),
-                tail_lo=float(pc.l2_long_gap_s),
+                tail_lo=float(pc.l2_gap_tail_min_s),
                 tail_hi=float(pc.l2_max_gap_s),
             ),
             gap_sigma_min=float(pc.l2_gap_sigma_min),
@@ -707,7 +707,7 @@ def estimate_link_prior(nodes: list[Node], prm: L2Params, model: AppModel | None
     t_first = min(n.t0 for n in nodes)
     pairs = gap_pairs(nodes, prm, model, until_t)
     mu, sd, n_pairs = lk.gap_mu, lk.gap_sigma, 0
-    body = [p[2] for p in pairs if p[2] < prm.long_gap]  # the body: short gaps (the tail is derived)
+    body = [p[2] for p in pairs if p[2] < lk.tail_lo]  # the body: gaps below the tail (the tail is derived)
     if prm.mcfg is not None and len(body) >= prm.mcfg.min_pairs:
         mu, sd = fit_gap(body, prm.gap_sigma_min)
         n_pairs = len(body)

@@ -21,7 +21,9 @@ def test_gap_mixture_is_normalised_and_gives_long_gaps_a_broad_tail() -> None:
     g = np.linspace(1e-3, 200.0, 2_000_001)[::100]
     dens = np.exp([lp.gap_logpdf(x) for x in g])
     assert np.trapezoid(dens, g) == pytest.approx(1.0, abs=0.01)
-    assert lp.gap_logpdf(30.0) == pytest.approx(np.log(0.1 / (30.0 * np.log(24.0))), abs=5e-3)  # + the body's tiny mass
+    assert lp.gap_logpdf(30.0) == pytest.approx(
+        np.log(0.1 / (30.0 * np.log(24.0))), abs=5e-3
+    )  # tail on [5, 120]  # + the body's tiny mass
     assert lp.gap_cost(30.0) < body.gap_cost(30.0) - 6.0  # the tail keeps a long true link possible
     assert lp.gap_logpdf(0.6) == pytest.approx(np.log(0.9) + body.gap_logpdf(0.6))
 

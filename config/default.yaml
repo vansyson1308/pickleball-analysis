@@ -198,17 +198,20 @@ players:
                                 # Value: log(558 / 19): of 577 starts with an earlier tracklet end, 19 were new persons
                                 # (18 of them stray boxes). Over all 1704 starts the odds are -0.72 (1146 new: the
                                 # people present at the start), which is not the decision prior
-  # S5 gap model p(g | continuation) = (1 - w) log-normal body + w log-uniform tail on [l2_long_gap_s, l2_max_gap_s]
-  # (round 16). Body: fitted per session on the unambiguous first-window pairs (short by construction), else this
-  # fallback; tail and weight derived only (R15). Data: true continuation gaps (owner labels) of tests/unit/scenegen.py
-  # scenes, seeds 5000-5019 (end_change, stacking, net_pick, hidden, handover, fetch_break, drink_break) and 5020-5031
-  # (the same + substitution, warmup_coach, bystander), own noise and 8 px: 365 scenes, 760 continuation gaps, 98 of
-  # them >= 5 s (median 20 s, 10-90 % 5.7-48 s, none > 120 s). Method: body = ML log-normal of the gaps < 5 s; weight =
-  # ML of the mixture with the body held (script r17/tailw.py). Values:
-  l2_gap_median_fallback_s: 0.635  # body median (s) ...
-  l2_gap_sigma_fallback: 0.638  # ... and log sigma (662 gaps < 5 s)
+  # S5 gap model p(g | continuation) = (1 - w) log-normal body + w log-uniform tail on [l2_gap_tail_min_s, l2_max_gap_s]
+  # (round 16). Body: fitted per session on the unambiguous first-window pairs below the tail (short by construction),
+  # else this fallback; tail and weight derived only (R15). Data: true continuation gaps (owner labels) of
+  # tests/unit/scenegen.py scenes, seeds 5000-5019 (end_change, stacking, net_pick, hidden, handover, fetch_break,
+  # drink_break) and 5020-5034 (the same + substitution, warmup_coach, bystander), own noise and 8 px: 365 scenes, 760
+  # continuation gaps (232 >= 1 s, 98 >= 5 s, none > 120 s). Method: body = ML log-normal of the gaps below the tail;
+  # weight = ML of the mixture with the body held (script r17/tailw2.py). The tail starts at the short / mid class
+  # edge (1 s): with it at l2_long_gap_s (5 s; body 0.635 s / 0.638, w 0.1277) a 1-5 s gap had only the sharp body,
+  # and a 3 s occlusion relink failed (test_long_occlusion_relinked_by_appearance_not_by_proximity). Values:
+  l2_gap_tail_min_s: 1.0        # tail lower bound (s)
+  l2_gap_median_fallback_s: 0.491  # body median (s) ...
+  l2_gap_sigma_fallback: 0.5    # ... and log sigma: ML 0.378 (528 gaps < 1 s), held at l2_gap_sigma_min
   l2_gap_sigma_min: 0.5         # floor of a fitted log-gap sigma (a few pairs never make the gap prior sharp)
-  l2_gap_tail_weight: 0.1277    # tail weight (ML; share of gaps >= 5 s: 0.129)
+  l2_gap_tail_weight: 0.2708    # tail weight (ML; share of gaps >= 1 s: 0.305)
   l2_end_rate_fallback_hz: 0.062  # fallback rate of tracklet ends (no end in the first window). Value: median over
                                 # the same scenes (10-90 %: 0.044-0.108 /s)
   l2_ambiguity_lr: 0.0          # S5 ambiguity rule (QC round 8: 20): a link stands only if it beats every alternative

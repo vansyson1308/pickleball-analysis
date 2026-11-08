@@ -11,7 +11,7 @@ reward and log1p(g / 5) are replaced by `log_odds` and `gap_cost(g) = -log p(g) 
 
 p(g | continuation) is a two-part mixture (round 16): a log-normal body, fitted per session (first window, I4) on the
 unambiguous cross-gap pairs (`persons.gap_pairs`: short by construction, they identify the hole / cut process), and a
-broad derived tail for long gaps (log-uniform on [`l2_long_gap_s`, `l2_max_gap_s`]) with a derived weight; neither
+broad derived tail (log-uniform on [`l2_gap_tail_min_s`, `l2_max_gap_s`]) with a derived weight; neither
 the tail nor its weight is identifiable from those pairs (R15). rho = tracklet ends per second in the first window. c is P(continuation | the start has a
 feasible predecessor): not identifiable without labels, so it is the configured value (derived on labelled scenes).
 """
@@ -35,7 +35,7 @@ class LinkPrior:
     n_starts: int = 0  # first-window starts seen
     marginal_odds: float = 0.0  # the session's log odds over all starts (reported; not the decision prior)
     tail_w: float = 0.0  # weight of the long-gap tail component (derived)
-    tail_lo: float = 5.0  # log-uniform tail on [tail_lo, tail_hi] (s)
+    tail_lo: float = 1.0  # log-uniform tail on [tail_lo, tail_hi] (s); the body is fitted on gaps below tail_lo
     tail_hi: float = 120.0
 
     def body_logpdf(self, g: float) -> float:
