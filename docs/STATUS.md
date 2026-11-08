@@ -1449,6 +1449,22 @@ Base (14d18a0) reproduces QC's round-15 numbers exactly: PANEL end_change@8 0.73
 - P2: identical to the base in every number. Panel: identical to the base in every number (PANEL in the commit).
 - Unit tests: 321 passed, 5 failed = the known ones (`test_cut_feet[standard]`, `[high]`, `test_l2_evidence[0.05]`, `[0.25]`, `test_identity_follows_players_through_an_end_change`).
 
+**Step 2: Q2, fallbacks only (cc96a5c).**
+- `fit_gap_motion` is deleted (the label-free ML of cont_q, move_sv, move_t, the end-position error and the per-class temperatures on the first window's unambiguous pairs), with `fit_mixture_pairs` and its test. `estimate_motion` (population σv from within-tracklet velocities, a noise scale) and the S5 gap-body fit stay. Note: the end-position error `l2_end_pos_sigma_m` was also fitted on those pairs (round 13); it is a fallback now too (see Questions).
+- P2: identical in every number (no first-window fit switched on in the three sims).
+- Panel: sims identical; **own1_a 4 ids, 0.886 → 0.841; own1_b 4 → 5 ids, 0.747**.
+- P3 attribution (efb6ddd code with one part of the fit kept at a time, `r17/q2attr.txt`; fitted values: own1_a 11 pairs, cont_q 64, move_sv 0.25, move_t 0.42 s, end σ 0.2; own1_b 16 pairs, cont_q 0.25, move_sv 0.45, move_t 0.25 s, end σ 0.2; no class had 8 pairs for a temperature, so temperatures were fallbacks in both):
+
+  | variant | own1_a | own1_b |
+  |---|---|---|
+  | full fit (efb6ddd) | 4 / 0.886 | 4 / 0.747 |
+  | mixture fitted, end σ fallback | 4 / 0.886 | 4 / 0.747 |
+  | end σ fitted only | 4 / 0.866 | 5 / 0.747 |
+  | temperatures fitted only (= none) | 4 / 0.841 | 5 / 0.747 |
+  | none (cc96a5c) | 4 / 0.841 | 5 / 0.747 |
+
+  - So own1's 4 / 4 ids at efb6ddd leaned on the degenerate mixture (cont_q 64 and 0.25, move_t 0.25–0.42 s), as round 15 found for own1_b.
+
 ### 2026-11-08 builder — M2 round 15: S2 fallbacks re-derived, S3, S4, S5 built (cut off); S6 not started; origin/main 375c629 merged
 **State.**
 - Commits on `m2-redesign`: 6731cdb (merge), 867005c (step 1), df8c3c2 (S3), c0336fe (S4), 9e37fc9 (S5), f810c0e (S5 prior-odds correction), then this log.
