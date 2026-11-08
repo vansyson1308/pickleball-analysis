@@ -9,8 +9,10 @@ background of rate rho per second), the evidence a -> b against "b is new" is
 so a link is worth making when its cost (minus the log-LRs) is below the log prior odds `log_odds`, and the old
 reward and log1p(g / 5) are replaced by `log_odds` and `gap_cost(g) = -log p(g) + log rho`.
 
-p(g | continuation) is log-normal. Per session (first window, I4) it is fitted on the unambiguous cross-gap pairs
-(`persons.gap_pairs`); rho = tracklet ends per second in the first window. c is P(continuation | the start has a
+p(g | continuation) is a two-part mixture (round 16): a log-normal body, fitted per session (first window, I4) on the
+unambiguous cross-gap pairs (`persons.gap_pairs`: short by construction, they identify the hole / cut process), and a
+broad derived tail for long gaps (log-uniform on [`l2_long_gap_s`, `l2_max_gap_s`]) with a derived weight; neither
+the tail nor its weight is identifiable from those pairs (R15). rho = tracklet ends per second in the first window. c is P(continuation | the start has a
 feasible predecessor): not identifiable without labels, so it is the configured value (derived on labelled scenes).
 """
 
@@ -32,11 +34,25 @@ class LinkPrior:
     n_pairs: int = 0  # pairs the gap fit used (0 = fallback)
     n_starts: int = 0  # first-window starts seen
     marginal_odds: float = 0.0  # the session's log odds over all starts (reported; not the decision prior)
+    tail_w: float = 0.0  # weight of the long-gap tail component (derived)
+    tail_lo: float = 5.0  # log-uniform tail on [tail_lo, tail_hi] (s)
+    tail_hi: float = 120.0
 
-    def gap_logpdf(self, g: float) -> float:
+    def body_logpdf(self, g: float) -> float:
         g = max(float(g), 1e-3)
         z = (np.log(g) - self.gap_mu) / self.gap_sigma
         return float(-0.5 * z * z - np.log(self.gap_sigma) - LOG_SQRT_2PI - np.log(g))
+
+    def tail_logpdf(self, g: float) -> float:
+        if not self.tail_lo <= g <= self.tail_hi:
+            return -np.inf
+        return float(-np.log(g) - np.log(np.log(self.tail_hi / self.tail_lo)))
+
+    def gap_logpdf(self, g: float) -> float:
+        body = self.body_logpdf(g)
+        if self.tail_w <= 0.0:
+            return body
+        return float(np.logaddexp(np.log1p(-self.tail_w) + body, np.log(self.tail_w) + self.tail_logpdf(g)))
 
     def gap_cost(self, g: float) -> float:
         """-log [p(g | continuation) / rho]."""

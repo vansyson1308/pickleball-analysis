@@ -115,6 +115,9 @@ class L2Params:
                 float(np.log(pc.l2_gap_median_fallback_s)),
                 float(pc.l2_gap_sigma_fallback),
                 float(np.log(pc.l2_end_rate_fallback_hz)),
+                tail_w=float(pc.l2_gap_tail_weight),
+                tail_lo=float(pc.l2_long_gap_s),
+                tail_hi=float(pc.l2_max_gap_s),
             ),
             gap_sigma_min=float(pc.l2_gap_sigma_min),
             ambiguity_lr=float(pc.l2_ambiguity_lr),
@@ -656,6 +659,7 @@ def associate(
                 "log_odds": round(lk.log_odds, 3),
                 "gap_median_s": round(float(np.exp(lk.gap_mu)), 3),
                 "gap_sigma": round(lk.gap_sigma, 3),
+                "gap_tail_weight": round(lk.tail_w, 4),
                 "end_rate_hz": round(float(np.exp(lk.log_rate)), 3),
                 "pairs": lk.n_pairs,
                 "starts": lk.n_starts,
@@ -675,9 +679,10 @@ def estimate_link_prior(nodes: list[Node], prm: L2Params, model: AppModel | None
     t_first = min(n.t0 for n in nodes)
     pairs = gap_pairs(nodes, prm, model, until_t)
     mu, sd, n_pairs = lk.gap_mu, lk.gap_sigma, 0
-    if prm.mcfg is not None and len(pairs) >= prm.mcfg.min_pairs:
-        mu, sd = fit_gap([p[2] for p in pairs], prm.gap_sigma_min)
-        n_pairs = len(pairs)
+    body = [p[2] for p in pairs if p[2] < prm.long_gap]  # the body: short gaps (the tail is derived)
+    if prm.mcfg is not None and len(body) >= prm.mcfg.min_pairs:
+        mu, sd = fit_gap(body, prm.gap_sigma_min)
+        n_pairs = len(body)
     starts = [b for b in nodes if b.t0 < until_t]
     n_new = 0
     for b in starts:
@@ -691,7 +696,15 @@ def estimate_link_prior(nodes: list[Node], prm: L2Params, model: AppModel | None
     ends = sum(1 for n in nodes if n.t1 < until_t)
     span = min(until_t, max(n.t1 for n in nodes)) - t_first
     log_rate = float(np.log(ends / span)) if ends and span > 0 else lk.log_rate
-    return LinkPrior(lk.log_odds, mu, sd, log_rate, n_pairs, len(starts), prior_odds(len(starts), n_new))
+    return replace(
+        lk,
+        gap_mu=mu,
+        gap_sigma=sd,
+        log_rate=log_rate,
+        n_pairs=n_pairs,
+        n_starts=len(starts),
+        marginal_odds=prior_odds(len(starts), n_new),
+    )
 
 
 def _ambiguity_cut(links, edges, nodes, cols, freeze, t0s, prm: L2Params, cut: list) -> dict[int, int]:

@@ -157,11 +157,15 @@ players:
   l2_end_pos_sigma_m: 0.35      # end / start position error per tracklet end (was gate_noise_m in S). Data: own1_a /
                                 # own1_b / ec@8 panel (round 13). Method: the 7752fa6 value, one factor reverted. Value:
                                 # 0.35 m (own1_a 7 -> 4 ids); not fitted per session (R15: the pairs are selected)
-  l2_motion_temp_fallback: [3.67, 1.0, 1.0]  # S5: motion log-LR temperature per gap class (short / mid / long),
-                                # never fitted per session (R15). Data: as the S5 fallbacks
-                                # (658 / 142 / 22 true-vs-other pairs). Method: ML of sum log sigmoid(T d) (P2 pairwise
-                                # form), kept only where it lowers the pairwise calibration error: short 3.67 (0.254 ->
-                                # 0.098); mid 1.41 (0.188 -> 0.217) and long 3.08 (0.318 -> 0.408) do not, so 1
+  l2_motion_temp_fallback: [3.67, 1.682, 1.189]  # S5: motion log-LR temperature per gap class (short / mid / long),
+                                # never fitted per session (R15). Method: ML of sum log sigmoid(T d) over labelled
+                                # true-vs-other pairs (P2 pairwise form, grid 2^(k/8)), kept where it lowers the pairwise
+                                # calibration error. Short 3.67: seeds 5000-5019 (658 pairs; 0.254 -> 0.098). Mid and long
+                                # (round 16, >= 100 pairs per class): seeds 5020-5034 (10 families, own noise and 8 px)
+                                # + 5060-5121 (end_change, drink_break: the families with long-gap alternatives), 280
+                                # scenes (script r17/s5derive2.py): mid 173 pairs, 1.682 (0.119 -> 0.111); long 152
+                                # pairs, 1.189 (0.090 -> 0.077). The same data give short 640 pairs, ML at the grid
+                                # bound 4.0 (0.205 -> 0.063): consistent with 3.67, kept
   l2_motion_max_tracklets: 20   # longest first-window tracklets used for sv
   l2_motion_min_samples: 100    # velocity samples needed to estimate sv
   l2_motion_min_pairs: 8        # unambiguous first-window cross-gap pairs needed to fit the S5 gap body
@@ -194,9 +198,17 @@ players:
                                 # Value: log(558 / 19): of 577 starts with an earlier tracklet end, 19 were new persons
                                 # (18 of them stray boxes). Over all 1704 starts the odds are -0.72 (1146 new: the
                                 # people present at the start), which is not the decision prior
-  l2_gap_median_fallback_s: 0.96  # fallback log-normal gap of a continuation (< l2_motion_min_pairs pairs): median ...
-  l2_gap_sigma_fallback: 1.2    # ... and log sigma. Value: ML on the 555 true continuation gaps (median 0.96 s, 1.20)
+  # S5 gap model p(g | continuation) = (1 - w) log-normal body + w log-uniform tail on [l2_long_gap_s, l2_max_gap_s]
+  # (round 16). Body: fitted per session on the unambiguous first-window pairs (short by construction), else this
+  # fallback; tail and weight derived only (R15). Data: true continuation gaps (owner labels) of tests/unit/scenegen.py
+  # scenes, seeds 5000-5019 (end_change, stacking, net_pick, hidden, handover, fetch_break, drink_break) and 5020-5031
+  # (the same + substitution, warmup_coach, bystander), own noise and 8 px: 365 scenes, 760 continuation gaps, 98 of
+  # them >= 5 s (median 20 s, 10-90 % 5.7-48 s, none > 120 s). Method: body = ML log-normal of the gaps < 5 s; weight =
+  # ML of the mixture with the body held (script r17/tailw.py). Values:
+  l2_gap_median_fallback_s: 0.635  # body median (s) ...
+  l2_gap_sigma_fallback: 0.638  # ... and log sigma (662 gaps < 5 s)
   l2_gap_sigma_min: 0.5         # floor of a fitted log-gap sigma (a few pairs never make the gap prior sharp)
+  l2_gap_tail_weight: 0.1277    # tail weight (ML; share of gaps >= 5 s: 0.129)
   l2_end_rate_fallback_hz: 0.062  # fallback rate of tracklet ends (no end in the first window). Value: median over
                                 # the same scenes (10-90 %: 0.044-0.108 /s)
   l2_ambiguity_lr: 0.0          # S5 ambiguity rule (QC round 8: 20): a link stands only if it beats every alternative
