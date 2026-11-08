@@ -28,6 +28,22 @@ from qc.sim import metrics_eval as me  # noqa: E402
 from qc.sim import scenarios as S  # noqa: E402
 
 GT_OWN1 = ROOT / "qc" / "fixtures" / "own" / "own1_gt.json"
+ROSTER_OWN1 = ROOT / "qc" / "fixtures" / "own" / "own1_roster.json"
+
+
+def load_roster(path):
+    """roster.json (SPEC §8 v2) -> types.Roster, or None for the automatic mode. QC's own loader."""
+    from pickleball_analysis.types import Box, Roster, RosterEntry
+
+    if path is None or str(path).lower() == "none":
+        return None
+    r = json.loads(Path(path).read_text(encoding="utf-8"))
+    entries = []
+    for e in r["entries"]:
+        box = Box(*e["box"], 1.0) if e.get("box") else None
+        foot = tuple(e["foot_uv"]) if e.get("foot_uv") else None
+        entries.append(RosterEntry(e["player_id"], int(e["frame"]), box, foot, e.get("name"), e.get("handedness")))
+    return Roster(entries=entries, first_server_team=r.get("first_server_team"))
 
 
 def sim(name: str, px: float | None, roster: bool = False) -> dict:

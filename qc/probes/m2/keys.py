@@ -19,9 +19,13 @@ LINE_BUDGET = 900
 
 
 def count_keys(d) -> int:
-    if not isinstance(d, dict):
-        return 1
-    return sum(count_keys(v) for v in d.values())
+    """A scalar = 1. A list of <= 2 numbers = 1 (a prior given as mean/sigma or a range is one concept).
+    Longer lists count per element (packing parameters into lists is not a way around the budget)."""
+    if isinstance(d, dict):
+        return sum(count_keys(v) for v in d.values())
+    if isinstance(d, (list, tuple)):
+        return 1 if len(d) <= 2 else len(d)
+    return 1
 
 
 def main() -> int:
