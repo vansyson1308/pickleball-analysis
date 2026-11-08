@@ -74,12 +74,18 @@ def analyse(run_dir: Path, window=None) -> None:
             boxes = [np.array(json.loads(l)["persons"] or [], float).reshape(-1, 5) for l in fh]
     fps = GT["fps"]
     start, n = int(round(run["start_s"] * fps)), len(boxes)
-    rally = [f for g in GT["rallies"] if g["start_frame"] >= start and g["end_frame"] < start + n
-             for f in range(g["start_frame"], g["end_frame"] + 1)]
+    rally = [
+        f
+        for g in GT["rallies"]
+        if g["start_frame"] >= start and g["end_frame"] < start + n
+        for f in range(g["start_frame"], g["end_frame"] + 1)
+    ]
     per = pl.groupby("frame")["player_id"].nunique()
     ok = {f for f in rally if per.get(f, 0) >= 4}
     name = next((k for k in ("own1_a", "own1_b") if abs(run["start_s"] - (0.0 if k == "own1_a" else 200.0)) < 1), None)
-    print(f"{run_dir.name}: all-4 {len(ok) / len(rally):.3f} ({len(ok)}/{len(rally)}), ids {sorted(pl.player_id.unique())}")
+    print(
+        f"{run_dir.name}: all-4 {len(ok) / len(rally):.3f} ({len(ok)}/{len(rally)}), ids {sorted(pl.player_id.unique())}"
+    )
     if name:
         ref = {f for a, b in REF[name]["ranges"] for f in range(a, b + 1)}
         miss = sorted(ref - ok)
@@ -91,8 +97,10 @@ def analyse(run_dir: Path, window=None) -> None:
             cur.append(f)
         if cur:
             segs.append(cur)
-        print(f"  reference 9098077 covers, this code not: {len(miss)} frames;"
-              f" segments (start s, dur s): {[(round(s[0] / fps, 1), round(len(s) / fps, 1)) for s in segs if len(s) >= 5]}")
+        print(
+            f"  reference 9098077 covers, this code not: {len(miss)} frames;"
+            f" segments (start s, dur s): {[(round(s[0] / fps, 1), round(len(s) / fps, 1)) for s in segs if len(s) >= 5]}"
+        )
     persons, roles, ids, play, _ = CAP["r"]
     pidx: dict = {}
     for p in persons:
@@ -142,8 +150,15 @@ def analyse(run_dir: Path, window=None) -> None:
             if T.max() < t0 or T.min() > t1:
                 continue
             b = roles.bins.get(p.pid)
-            em = {} if b is None else {int(k): (round(float(e), 2), int(s), int(k) in play.get(p.pid, set()))
-                                        for k, e, s in zip(b.b, b.e, b.side) if t0 <= k * BIN_S <= t1}
+            em = (
+                {}
+                if b is None
+                else {
+                    int(k): (round(float(e), 2), int(s), int(k) in play.get(p.pid, set()))
+                    for k, e, s in zip(b.b, b.e, b.side)
+                    if t0 <= k * BIN_S <= t1
+                }
+            )
             print(f"  pid {p.pid} id {ids.get(p.pid)} {T.min():.1f}-{T.max():.1f} s: bins {em}")
 
 
