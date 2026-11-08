@@ -1345,6 +1345,169 @@ Failing decidable scenes:
     seed 1023 [L4] {'team': 'f', 'gap': 0.47840564929696183}: I1_speed=1
 ```
 
+### 2026-11-08 builder — M2 round 15: S2 fallbacks re-derived, S3, S4, S5 built (cut off); S6 not started; origin/main 375c629 merged
+**State.**
+- Commits on `m2-redesign`: 6731cdb (merge), 867005c (step 1), df8c3c2 (S3), c0336fe (S4), 9e37fc9 (S5), f810c0e (S5 prior-odds correction), then this log.
+- **The acceptance list is not met.** S6 is not started: the session budget ran out after S5. One question below (the S5 ambiguity cut) changes what S6 must do.
+- Gates: S3 not met (own1_a 0.149 / 0.115 pooled); S4 met; S5 not met (long gaps); S6 not started.
+- Derivation data for every new fallback: labelled L2 edges of `tests/unit/scenegen.py` scenes with seeds 5000–5019, which no test uses. Families: end_change, stacking, net_pick, hidden, handover, fetch_break, drink_break, each at its own noise and at 8 px (the low camera only at 2 px). Scripts are in the scratchpad `r15/` folder (`gencap.py`, `gencap2.py`, `fallback_fit.py`, `s5derive.py`).
+
+**Step 1: S2 fallbacks re-derived (867005c).**
+- Same method as round 12: grid cont_q {2, 8} × move_t {2, 8}, best short-gap motion ordering. Data: 158 scenes, 2522 edges.
+- Result: **cont_q 2** (short 0.970 / mid 0.904 / long 0.985; cont_q 8: 0.967 / 0.875 / 0.985). move_t stays 8 s. A finer 6 × 6 grid (information only) gives the same choice.
+- P2 effect (motion ordering / motion calibration error; q 8 values in brackets):
+  - end_change@8 short 0.875 / 0.129 (0.887 / 0.260);
+  - crossings@8 short 0.923 / 0.189 (0.962 / 0.280);
+  - end_change 2 px short 0.981 / 0.273 (0.981 / 0.323).
+  - Every class is still ≥ 7752fa6 (0.875 / 0.885 / 0.981).
+- Panel: identical to 6731cdb in every number.
+
+**S3 = F-M2-54 (df8c3c2).**
+- `track/applr.py` holds `EmpiricalLR`:
+  - isotonic regression (PAV) of same / different on h, each class weighted 1/n;
+  - log-LR interpolated between pooled blocks;
+  - capped at log min(n_same, n_diff).
+- `appearance_samples` adds same-person samples across unambiguous short links (< 1 s, mutual only candidate within reach). Different-person samples are now one per concurrent block pair (was one per tracklet pair): own1_a diff 349 (was ~70).
+- **Gate** (own1, 2-fold CV by tracklet parity, pairwise calibration max error, target ≤ 0.1): **not met.**
+
+  | | fold 0 | fold 1 | pooled out-of-fold | old clipped Gaussian, folds |
+  |---|---|---|---|---|
+  | own1_a | **0.149** | 0.092 | **0.115** | 0.091 / 0.112 |
+  | own1_b | 0.100 | **0.102** | 0.088 | 0.283 / 0.106 |
+
+  - Time-half CV (information): own1_a 0.031 / 0.082, own1_b 0.025 / **0.177** (old 0.241 / 0.156, 0.282 / 0.382).
+  - Test folds have 24–73 different-person samples, so a bin near d = 0 rests on ~10 of them (binomial sd ~0.15). The fold numbers are noise-limited.
+  - I compared step / logistic / KDE estimators on own1 and none is ≤ 0.1 in every fold. I did not switch estimator on the gate data; isotonic stays.
+- P2: unchanged (the gate scenes' L2 edges have no appearance pairs that change).
+- **Panel df8c3c2 against 867005c:** sims identical; **own1_a 4 → 6 ids, 0.873 → 0.856; own1_b 5 → 6 ids, 0.774 → 0.857.**
+- **P3 attribution** (own1, one factor reverted at a time, `r15/s3attr.py`):
+  - own1_a: the new LR makes gap_pairs' "LR ≥ 20" condition reachable. The old clip at +2 nats made it impossible.
+    - The first window then has 12 (≥ 8) pairs, the S2 session fit switches on, and the label-free ML gives cont_q 64 and move_t 0.35 s. That is the round-12 degenerate fit again.
+    - Old LR in gap_pairs only: 4 ids. Old LR in L4 only: 6.
+  - own1_b already ran that fit on 867005c (9 pairs: cont_q 0.25, move_t 0.25). Its 5 → 6 ids comes from the new samples: old LR with the new samples gives 6.
+  - With the S2 session fit off (fallbacks): own1_a 4 ids, own1_b 7 ids. So own1_b's 5 ids on 867005c leaned on the degenerate fit.
+
+**S4 = F-M2-53 (c0336fe).**
+- Per window, `associate` solves H_none plus one H_ec(E) per candidate E = [τ − 5 s, τ + 5 s]. It takes the cheapest of these three terms added together:
+  - the solver objective;
+  - the side terms;
+  - −log prior odds.
+- The decided E go to `metrics.tracking.end_changes`.
+- **Candidates:**
+  - τ comes from side-changing candidate links (gap ≤ 4 · 5 s) and from tracklets that cross the net;
+  - a candidate needs support from ≥ 2 different successors / tracklets;
+  - τ must not be inside a rally;
+  - at most `l2_end_change_max_hyp` 6 per window.
+  - Provisional rallies longer than `l2_rally_max_s` 60 s are taken as detector merges. end_change_match yields one 0.1–645 s "rally", and own1 yields 40–75 s ones.
+- **Side term:**
+  - A link changes side when its raw end samples (walk_distance) **or its robust end / start states** (`changes_side`, k σ of the state) are on different sides.
+  - It costs −log `l2_cross_p` 0.005, or −log `l2_cross_p_end_change` **0.95** (was 0.5) when its gap meets an E.
+  - A link that stays on its side costs nothing under either hypothesis: in an end change one of a person's several links crosses.
+  - Tracklet terms: a tracklet crossing inside E counts for the end change, and one seen on one side all through E counts against it (−log 0.05).
+  - Side changes along a solved path that no single link shows surely are charged at the hypothesis' P. This is used only to compare hypotheses.
+- **Prior:** p = (window / `l2_game_s` 900 s) / end-change slots in the window (dead balls, else 10 s pieces). It is local, so I4 holds; the I4 tests pass.
+- SideContext's old rule is deleted: "≥ 2 crossing tracklets or side emptied → 0.5".
+- **Gate: met.**
+  - own1_a and own1_b: 0 end changes.
+  - end_change_match 2 px: found 481.8–491.8; @8: 480.1–490.1 (game 1 ends 474.8, game 2 starts 499.3).
+  - scenegen end_change sweep seeds 1000–1039: 36/40 found, **all 28 decidable scenes**. The 4 misses (1007, 1023, 1031, 1036) are undecidable: the players are out of view together for > 1 s, and they fail tracking on df8c3c2 as well.
+- P2 (c0336fe) differs from df8c3c2 in two numbers: total calibration end_change@8 short 0.188 (0.180) and long **0.217 (0.127)**.
+- **Panel c0336fe:** end_change@8 0.7444 → 0.7447 (5 switches); every other number equals df8c3c2.
+  - The commit message says this PANEL ran before the last edit (when E is committed). That note is wrong: the PANEL line in the message is from the final code.
+
+**S5 = F-M2-52 (9e37fc9).**
+- `track/linkprior.py` holds `LinkPrior`. The link evidence is: log prior odds (replaces the reward) + log p(g | continuation) − log ρ (replaces log1p(g/5)) + the motion, appearance and side log-LRs.
+- `estimate_link_prior` runs on the first window (I4):
+  - gap log-normal by ML on the unambiguous cross-gap pairs (≥ 8, σ ≥ 0.5);
+  - prior odds from the starts with no feasible predecessor (Laplace, ≥ 10 starts);
+  - ρ = tracklet ends per second.
+- **Fallbacks** (scenegen 5000–5019, 245 scenes, code c0336fe, 1704 starts, 555 true continuations):
+  - log odds −0.72;
+  - gap median 0.96 s, σ 1.20;
+  - ρ 0.062 / s;
+  - **motion temperature per gap class 3.67 / 1 / 1.** ML of the pairwise form, kept only where it lowers the pairwise calibration error: short 0.254 → 0.098; mid (1.41: 0.188 → 0.217) and long (3.08: 0.318 → 0.408) get worse, so they stay 1.
+- Session values:
+  - own1_a: log odds 1.79, gap median 0.32 s, σ 1.30, ρ 0.48, from 12 pairs and 33 starts;
+  - own1_b: 2.28, 0.43 s, 1.01, 0.82, from 16 / 52;
+  - end_change@8: log odds 0.54, gap fallback (0 pairs);
+  - crossings@8: 0.76, gap fallback.
+  - They are reported in `metrics.tracking.link_prior`.
+- **Ambiguity rule: built and unit-tested, but OFF** (`l2_ambiguity_lr` 0; see Questions). It uses margin ≥ log 20 against b's alternatives (other predecessor or new person) and a's (other successor or end), after the global solve.
+  - With 20, cut links are reported (own1_a 16–20, own1_b 14–25), and the panel collapses:
+
+    | | crossings@8 | end_change 2 px | end_change@8 | own1_a | own1_b |
+    |---|---|---|---|---|---|
+    | cut on | 0.805, 2 switches | 0.702, 10 switches, 6 ids | 0.683, 11 switches | 4 ids, 0.609 | 4 ids, 0.643 |
+
+  - The cut alone, with the old reward and gap term, gives crossings@8 0.776 and 5 switches.
+  - L4 cannot rejoin the fragments: it joins by appearance or "blind, same side, last seen" and has no motion term.
+- **S5 gate** (P2 total-cost calibration ≤ 0.1 in every class): **not met.**
+
+  | | short | mid | long |
+  |---|---|---|---|
+  | end_change@8 | **0.113** | 0.001 | **0.445** (c0336fe: 0.217) |
+  | crossings@8 | 0.000 | – | 0.000 |
+  | end_change 2 px | 0.046 | – | – |
+
+  - c0336fe's short-gap values were 0.188 / 0.208 / 0.273.
+  - Motion calibration: end_change@8 0.132 / 0.206 / 0.351; crossings@8 0.059; end_change 2 px 0.044.
+  - Long gaps: the log-normal gap term (fallback on the sims, 0 first-window pairs) makes the shorter-gap competitor look more likely, so the true one is cheaper in only 0.696 of long-gap pairs (was 0.872).
+  - With the cut on, the values are 0.113 / 0.0 / 0.046, long 0.369, and crossings@8 long **0.539**.
+- **Panel 9e37fc9:** crossings 1.000, 0 switches; crossings@8 0.9997, 0 switches; end_change 2 px 0.9979, 0 switches; end_change@8 0.7447, 5 switches; singles 1.000; maxside 2; **own1_a 4 ids, 0.847; own1_b 4 ids, 0.747**.
+- **P3 attribution, S5 on own1** (ids / all-4; S4 = 6 / 0.856 and 6 / 0.857):
+
+  | variant | own1_a | own1_b |
+  |---|---|---|
+  | temperature fallback only | 6 / **0.752** | 6 / **0.807** |
+  | + prior odds only | 5 / 0.752 | 6 / 0.807 |
+  | + gap term only (reward 4) | **4 / 0.886** | **4** / 0.807 |
+  | full S5 | 4 / 0.847 | 4 / **0.747** |
+
+  - The coverage drop comes from the short-gap temperature 3.67 and from the prior odds.
+  - The id gain comes from the gap term.
+  - The sims are unchanged in every variant without the cut.
+
+**S5 correction (f810c0e): the decision prior.**
+- 9e37fc9 used the session's marginal odds over all first-window starts, fallback −0.72. That is not the prior a link decision needs: a start with no feasible predecessor is never a link candidate.
+- On the labelled scenegen scenes, 19 of the 577 starts with an earlier tracklet end were new persons (18 of them stray boxes): **log odds 3.38**.
+  - Among feasible starts the new ones cannot be told without labels.
+  - So the decision uses the configured 3.38, and the session's marginal odds are only reported (`link_prior.marginal_odds`).
+  - This is a deviation from QC's "estimate per session"; see Questions.
+- It fixes the S5 unit-test regression `test_long_occlusion_relinked_by_appearance_not_by_proximity`: with 6 starts, the fallback −0.72 made the 3 s relink impossible.
+- **Panel f810c0e:** own1_a 4 ids, **0.886** (0.847); own1_b 4 ids, 0.747 (same); **end_change@8 0.7352, 6 switches, 5 ids, coverage 0.950** (0.7447 / 5 / 4 / 0.995: the session odds there were 0.54, so more links are made now); other sims unchanged.
+- P2: as 9e37fc9, except end_change@8 long ordering 0.643 (0.667) and short motion calibration 0.125 (0.132).
+
+**Panel per commit** (2 px scenes 1.000 / 0.9979 / 1.000 with 0 switches, crossings@8 0.9997 with 0 switches and maxside 2 in every row):
+
+| commit | end_change@8 | own1_a | own1_b |
+|---|---|---|---|
+| 6731cdb (base) | 0.7444, 5 switches | 4 ids, 0.873 | 5 ids, 0.774 |
+| 867005c step 1 | 0.7444, 5 | 4, 0.873 | 5, 0.774 |
+| df8c3c2 S3 | 0.7444, 5 | **6, 0.856** | 6, 0.857 |
+| c0336fe S4 | 0.7447, 5 | 6, 0.856 | 6, 0.857 |
+| 9e37fc9 S5 | 0.7447, 5 | 4, **0.847** | 4, **0.747** |
+| f810c0e S5 prior | **0.7352, 6, 5 ids, coverage 0.950** | 4, 0.886 | 4, 0.747 |
+
+**Against the acceptance list (f810c0e unless stated):**
+- 2 px ≥ 0.998 with 0 switches: end_change 2 px is **0.9979**, as on every commit since 7752fa6 (the 0.998 there was rounded).
+- crossings@8: met. maxside: met.
+- end_change@8: 0.7352 with 6 switches, **not met**.
+- own1: 4 ids each **met**; all-4 0.886 / 0.747 **not met** (≥ 0.942 / 0.972).
+- P2: not met.
+- S3: not met. S4: met. S6: not started.
+- ruff check and format: clean (f810c0e).
+- Full pytest on 9e37fc9: run in a scratch copy, 437 passed, 157 skipped, 24 failed, 4 errors. 20 of the failures and all 4 errors are the copy's missing models / data and pass in the worktree. Real failures:
+  - `test_m2_robustness[same-lane-1.75-s42]`, `test_cut_feet[standard]` and `[high]`, `test_l2_evidence[0.05]` and `[0.25]`, `test_players_m2::test_identity_follows_players_through_an_end_change`: these fail on 6731cdb as well;
+  - `test_players_m2::test_long_occlusion_relinked_by_appearance_not_by_proximity`: new in S5, fixed in f810c0e (re-run there: test_players_m2 16 passed, the end-change test fails).
+  - Full pytest on f810c0e itself: **not run**.
+- Sweep (40 per family): **not measured.** The run on 9e37fc9 was stopped at its time limit after ~450 of 640 scenes and printed nothing.
+- Not measured this round: probe_lowcam, probe_scaling (the end-change hypotheses add up to 6 window solves per window: not timed), and the held-out battery.
+
+**Known gaps / next:**
+- S6 (L4 path cover with motion LR / side prior, the overlap invariant, F-M2-48, side-pure sub-bins) is not started.
+- The own1 S2 session fit is degenerate whenever it switches on.
+- The S5 gap term is too sharp for long gaps.
+
 ### 2026-11-08 builder — M2 round 14: end/start position term + S2 fallback derivations (560c21e); S3–S6 not started; origin/main 6b7a62d merged
 **State.**
 - 560c21e is on `m2-redesign`.
@@ -1644,6 +1807,20 @@ Their likely cause is the near-zero still-q (stiff L1 for people who start movin
 
 ## Questions
 _(builder → QC)_
+- (M2 round 15) **S5 ambiguity cut against L4.** Built as specified, it cuts 14–25 links per own1 run and collapses the panel: crossings@8 0.805, end_change 2 px 0.702 with 6 ids, end_change@8 0.683, own1 all-4 0.61 / 0.64. L4 cannot rejoin the fragments: it has only appearance and "blind, same side, last seen", with no motion term. It is committed off (`l2_ambiguity_lr` 0). Options:
+  - (a) keep it off until S6's L4 path cover (appearance + motion LR for short gaps + side prior) exists, then switch it on and judge it with S6;
+  - (b) cut only where the losing alternative is another person's tracklet with both sides' appearance (so that L4 can decide with appearance), and keep motion-only margins;
+  - (c) another rule.
+
+  Which should S6 be built against?
+- (M2 round 15) **S2 session fit on own1 is degenerate whenever it switches on.** S3's LR lets gap_pairs reach ≥ 8 pairs (own1_a 12), and the label-free ML then gives cont_q 64 / move_t 0.35 s. own1_b had cont_q 0.25 / move_t 0.25 already on 867005c. Both are the round-12 collapse. Options:
+  - (a) fit (cont_q, move_t) discriminatively on the same pairs: the pairwise likelihood against their negatives, the P2 form, as the temperature already is;
+  - (b) use the fallbacks only (they are derived on unseen scenegen data now);
+  - (c) keep the ML.
+
+  With the fit off, S3 gives own1_a 4 ids and own1_b 7 ids.
+- (M2 round 15) **S5 prior odds per session.** The decision needs P(continuation | the start has a feasible predecessor). Label-free, the only per-session estimate counts starts with no feasible predecessor as new (the marginal odds: own1 1.8 / 2.3, sims 0.5–0.8, fallback −0.72). That estimate cannot see the new persons among feasible starts, and it mixes in the people present at the start. f810c0e therefore uses the value derived on labelled scenegen scenes (3.38) and reports the session's marginal odds only. Is a configured, derived prior acceptable here, or do you want a different per-session estimator?
+- (M2 round 15) **S5 gap term at long gaps.** The first-window unambiguous pairs are short (median 0.3–0.4 s on own1), and the scenegen true-continuation gaps have a 99 % quantile of 44 s. So a log-normal makes long true links lose to shorter-gap competitors: end_change@8 long total calibration is 0.445, and the true link is cheaper in 0.70 of pairs. Should the gap model get a heavy tail (e.g. a log-normal + uniform-on-[0, max_gap] mixture with its weight from the scenegen derivation), or be class-conditional?
 - (M2 round 13) **`gate_noise` in `_meet`.** QC asked for it to be removed. On own1_a, removing it is the whole S2 id regression: 4 ids / 0.882 with it back against 7 / 0.814 without, and it is neutral on end_change@8.
   - My reading: on real footage the end / start positions carry box-jump error that `Tracklet.cov` (L1, kept at 7752fa6) does not describe, and `gate_noise` stands in for that.
   - Options: keep it as a fitted end-position term (estimated on the S2 pairs), or keep the configured 0.35 m until S5.
