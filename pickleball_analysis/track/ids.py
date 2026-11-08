@@ -13,10 +13,26 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, replace
+
 import numpy as np
 
-from .persons import Person
+from .appearance import hellinger
+from .persons import AppModel, L2Params, Person, _solve, link_terms, make_node
 from .roles import BIN_S, Roles
+
+
+@dataclass(frozen=True)
+class L4Session:
+    """L2's session state for L4 (S6): the same motion, appearance and side terms (`persons.link_terms`) with the
+    session's motion model, appearance LR and decided end changes; `join_lr` = the LR a slot join needs (F-M2-49: a
+    new slot only when the evidence says "different" by 1 / join_lr)."""
+
+    prm: L2Params
+    model: AppModel | None
+    ctx: object | None
+    join_lr: float = 20.0
+    tie_per_s: float = 1e-3  # tie-break per second of gap (the most recently seen slot first)
 
 
 def assign_ids(
@@ -29,6 +45,7 @@ def assign_ids(
     head_n: int = 40,
     min_n: int = 10,
     reach: tuple[float, float, float, float] = (8.0, 0.35, 3.0, 5.0),
+    session: L4Session | None = None,
 ) -> tuple[dict[int, str], dict[int, set[int]], list[dict]]:
     """({pid: player_id}, {pid: player bins}, warnings). `app_lr(h)` = appearance likelihood ratio same / different
     for a Hellinger distance h (L2's session calibration), None without one.
@@ -37,7 +54,8 @@ def assign_ids(
     the vacant slot (no member seen while he is) whose nearest earlier appearance block matches best (LR >= 1/20); without
     appearance on either side the vacant slot seen last on the same side if the gap <= `l2_blind_gap_s`; else he
     opens a new slot. Then the 2 x per_side slots with the most playing time are A1/A2/B1/B2 (SPEC rule), the
-    others substitutes of the team owning their side."""
+    others substitutes of the team owning their side. With `session` (S6) the slots are a min-cost path cover of the
+    player-persons instead (`slot_cover`)."""
     play = {pid: set(b) for pid, b in roles.player.items() if b}
     if not play:
         return {}, {}, []
@@ -46,7 +64,10 @@ def assign_ids(
     xpos = {pid: dict(zip(roles.bins[pid].b.tolist(), roles.bins[pid].xy[:, 0].tolist(), strict=True)) for pid in play}
     slots: list[list[int]] = []
     slot_of: dict[int, int] = {}
-    for p in sorted(play, key=lambda p: (min(play[p]), p)):
+    if session is not None:  # S6: team-level path cover with L2's terms
+        slots = slot_cover(sorted(play), by_pid, session, head_n, min_n)
+        slot_of = {p: k for k, mem in enumerate(slots) for p in mem}
+    for p in sorted(play, key=lambda p: (min(play[p]), p)) if session is None else []:
         k = _join(p, slots, play, side, by_pid, app_lr, head_n, min_n, blind_gap, reach)
         if k is None:
             slots.append([p])
@@ -81,9 +102,186 @@ def assign_ids(
     return ids, play, _warnings(persons, ids, play, blind_gap, new_ids)
 
 
-def _join(p, slots, play, side, by_pid, app_lr, head_n, min_n, blind_gap, reach=(8.0, 0.35, 3.0, 5.0)) -> int | None:
-    from .appearance import hellinger
+def slot_cover(pids: list[int], by_pid: dict, ses: L4Session, head_n: int, min_n: int) -> list[list[int]]:
+    """S6 (F-M2-55): roster slots as one min-cost path cover of the player-persons, solved exactly (`persons._solve`).
+    Fragments that are the same person tracked twice (time overlap, never seen apart, within 1 m) are one fragment.
+    An edge P -> Q (P ends before Q starts) is "Q continues P's slot" with cost = L2's terms (`link_terms`, P's last
+    tracklet end vs Q's first tracklet start): the motion LR for gaps < `l2_long_gap_s` (over longer gaps motion says
+    nothing), the appearance LR of Q's first block against P's last block, and the side prior under L2's decided end
+    changes; C2 / C3 hard, no C1 bound (a player may return after any break), C4: a link without appearance on both
+    sides needs gap <= `l2_blind_gap_s`. It exists when cost < log `join_lr`; objective sum(cost - log join_lr) + a
+    tie-break per second of gap."""
+    frags = _dup_groups(pids, by_pid)
+    prm = replace(ses.prm, max_gap=float("inf"))
+    k4 = float(np.log(ses.join_lr))
+    trs = [sorted((tr for p in f for tr in by_pid[p].tracklets), key=lambda tr: tr.start_t) for f in frags]
+    t0 = [tr[0].start_t for tr in trs]
+    t1 = [max(x.end_t for x in tr) for tr in trs]
+    ends, starts = {}, {}
+    edges: dict[tuple[int, int], float] = {}
+    for i in range(len(frags)):
+        for j in range(len(frags)):
+            if i == j or not t0[i] < t0[j] or not t1[i] < t1[j]:
+                continue
+            if t1[i] >= t0[j]:  # a short overlap without being seen apart: a split with a duplicate end
+                c = _overlap_join_cost(frags[i], frags[j], trs[i], trs[j], by_pid, ses, head_n, min_n)
+                if c is not None and c < k4:
+                    edges[(i, j)] = c - k4
+                continue
+            if i not in ends:
+                last = max(trs[i], key=lambda tr: tr.end_t)
+                ends[i] = (make_node(-1, last, prm), _blocks_of(trs[i], head_n))
+            if j not in starts:
+                b = make_node(-1, trs[j][0], prm)
+                b.head, b.head_n = _blocks_of(trs[j], head_n, first=True)
+                starts[j] = b
+            (a, app), b = ends[i], starts[j]
+            t = link_terms(a, b, app, prm, ses.model, ses.ctx)
+            if t is None or t.blind:
+                continue
+            cost = (t.motion if t.g < prm.long_gap else 0.0) + t.app + t.side  # app = 0 without both blocks
+            if cost < k4:
+                edges[(i, j)] = cost - k4 + ses.tie_per_s * t.g
+    links, _ = _solve(sorted({i for i, _ in edges}), sorted({j for _, j in edges}), edges) if edges else ({}, 0.0)
+    nxt = {a: b for b, a in links.items()}
+    out = []
+    for i in range(len(frags)):
+        if i in links:
+            continue  # not a path head
+        chain, k = [], i
+        while k is not None:
+            chain += frags[k]
+            k = nxt.get(k)
+        out.append(sorted(chain))
+    return sorted(out, key=lambda mem: min(by_pid[q].tracklets[0].start_t for q in mem))
 
+
+def _overlap_join_cost(fi, fj, tri, trj, by_pid, ses: L4Session, head_n: int, min_n: int) -> float | None:
+    """Cost of Q continuing P when they overlap in time without being seen apart (`_overlap`) and are within 1 m at
+    their common frames (or, with none, P's last sample before Q starts is within reach noise of Q's first): the
+    appearance LR of Q's first block against P's last block before Q starts (motion says nothing about a split's
+    duplicate end); None when they are apart."""
+    p = Person(-1, [tr for q in fi for tr in by_pid[q].tracklets])
+    q = Person(-1, [tr for r in fj for tr in by_pid[r].tracklets])
+    if _overlap(p, q):
+        return None
+    if not _close_at_common_frames(p, q):
+        t0 = trj[0].start_t
+        prev = [(t, xy) for tr in tri for t, xy in zip(tr.times, tr.xy, strict=True) if t <= t0]
+        if not prev:
+            return None
+        noise = ses.prm.noise + ses.prm.sigma_k * float(np.hypot(trj[0].sigma(0), 0.0))
+        if float(np.hypot(*np.subtract(max(prev)[1], trj[0].xy[0]))) > noise + ses.prm.max_speed * (t0 - max(prev)[0]):
+            return None
+    a, na = _blocks_of([tr for tr in tri if tr.start_t < trj[0].start_t], head_n)
+    b, nb = _blocks_of(trj, head_n, first=True)
+    if ses.model is None or a is None or b is None or na < min_n or nb < min_n:
+        return 0.0
+    h = hellinger(a, b)
+    return None if h > ses.model.reject else ses.model.cost(h)
+
+
+def _blocks_of(trs, head_n: int, first: bool = False):
+    apps = [(t, a) for tr in trs for t, a in zip(tr.times, tr.apps, strict=True) if a is not None]
+    apps.sort(key=lambda x: x[0])
+    sel = apps[:head_n] if first else apps[-head_n:]
+    return (np.mean([a for _, a in sel], axis=0), len(sel)) if sel else (None, 0)
+
+
+def _dup_groups(pids: list[int], by_pid: dict) -> list[list[int]]:
+    """Union of persons that are one person tracked twice: overlapping in time, never seen apart (`_overlap`), and
+    within 1 m on average at their common frames."""
+    parent = {p: p for p in pids}
+
+    def find(x):
+        while parent[x] != x:
+            x = parent[x]
+        return x
+
+    for i, p in enumerate(pids):
+        for q in pids[i + 1 :]:
+            a, b = by_pid[p], by_pid[q]
+            if _span(a)[0] > _span(b)[1] or _span(b)[0] > _span(a)[1] or _overlap(a, b):
+                continue
+            if _close_at_common_frames(a, b):
+                parent[find(q)] = find(p)
+    groups: dict[int, list[int]] = {}
+    for p in pids:
+        groups.setdefault(find(p), []).append(p)
+    return list(groups.values())
+
+
+def _span(p: Person) -> tuple[float, float]:
+    return p.tracklets[0].start_t, max(tr.end_t for tr in p.tracklets)
+
+
+def _close_at_common_frames(a: Person, b: Person) -> bool:
+    fa = {f: xy for tr in a.tracklets for f, xy in zip(tr.frames, tr.xy, strict=True)}
+    d = [
+        np.hypot(*(np.subtract(fa[f], xy)))
+        for tr in b.tracklets
+        for f, xy in zip(tr.frames, tr.xy, strict=True)
+        if f in fa
+    ]
+    return bool(d) and float(np.mean(d)) <= 1.0
+
+
+def detach_overlap_fragments(
+    persons: list[Person], model: AppModel | None, head_n: int, min_n: int, max_s: float = 2.0
+):
+    """S6 invariant: two persons whose appearance says "same" (LR >= 20) but who are seen apart at the same time
+    only through descriptor-less fragments <= `max_s` long are one person with a wrong fragment linked in: each such
+    fragment is detached into a person of its own (no veto of the slot). Returns (persons, detached count)."""
+    if model is None:
+        return persons, 0
+    nxt = max((p.pid for p in persons), default=-1) + 1
+    out = list(persons)
+    n = 0
+    for p in persons:
+        for q in persons:
+            if p.pid >= q.pid or p not in out or q not in out:
+                continue
+            bad = _apart_pairs(p, q)
+            if not bad:
+                continue
+            frag = set()
+            for x, y in bad:
+                cand = [z for z in (x, y) if z.app_n < min_n and z.end_t - z.start_t <= max_s]
+                if not cand:
+                    frag = None
+                    break
+                frag.add(id(cand[0]))
+            if not frag:
+                continue
+            mp, np_ = _blocks_of([t for t in p.tracklets if id(t) not in frag], head_n)
+            mq, nq = _blocks_of([t for t in q.tracklets if id(t) not in frag], head_n)
+            if mp is None or mq is None or np_ < min_n or nq < min_n or model.cost(hellinger(mp, mq)) > -np.log(20.0):
+                continue
+            for owner in (p, q):
+                keep = [t for t in owner.tracklets if id(t) not in frag]
+                for t in owner.tracklets:
+                    if id(t) in frag:
+                        out.append(Person(nxt, [t]))
+                        nxt += 1
+                        n += 1
+                owner.tracklets[:] = keep
+    return [p for p in out if p.tracklets], n
+
+
+def _apart_pairs(a: Person, b: Person) -> list:
+    """Tracklet pairs (x of a, y of b) seen apart at the same time (`_overlap`'s rule)."""
+    out = []
+    for x in a.tracklets:
+        for y in b.tracklets:
+            if x.start_t <= y.end_t and y.start_t <= x.end_t:
+                fx = {f: k for k, f in enumerate(x.frames)}
+                d = [np.hypot(*(np.subtract(x.xy[fx[f]], y.xy[k]))) for k, f in enumerate(y.frames) if f in fx]
+                if len(d) >= 9 and float(np.mean(d)) > 1.0:
+                    out.append((x, y))
+    return out
+
+
+def _join(p, slots, play, side, by_pid, app_lr, head_n, min_n, blind_gap, reach=(8.0, 0.35, 3.0, 5.0)) -> int | None:
     t0 = by_pid[p].tracklets[0].start_t
     head, nh = _blocks(by_pid[p], head_n, first=True)
     b_first = min(play[p])
