@@ -39,7 +39,9 @@ class MotionModel:
     iters: int  # IRLS passes
     speed_sigma: float  # initial velocity sigma of a fit
     temps: tuple[float, float, float] = (1.0, 1.0, 1.0)  # motion log-LR temperature per gap class (short/mid/long)
-    end_sigma: float = 0.0  # m: extra position error of a tracklet's end / start state (box jumps), per end
+    end_sigma: float = 0.0  # m: extra position error of a tracklet's end / start state (Gaussian part), per end
+    out_w: float = 0.0  # Q1: P(an end / start position is a box jump) per end (broad component of the end error)
+    out_sigma: float = 0.0  # Q1: m, per-axis sigma of a box jump
     class_edges: tuple[float, float] = (1.0, 5.0)  # s: short < 1 <= mid < 5 <= long
 
     def pi(self, g: float) -> float:
@@ -50,6 +52,19 @@ class MotionModel:
 
     def temp(self, g: float) -> float:
         return self.temps[self.gap_class(g)]
+
+    def end_combos(self) -> list[tuple[float, float]]:
+        """(log weight, extra position variance per axis) of the two ends' errors (Q1): each end is a box jump with
+        probability `out_w` (sigma `out_sigma`), else Gaussian (`end_sigma`); without jumps one exact component."""
+        e0, e1 = self.end_sigma**2, self.out_sigma**2
+        w = self.out_w
+        if w <= 0.0:
+            return [(0.0, 2.0 * e0)]
+        return [
+            (2.0 * float(np.log1p(-w)), 2.0 * e0),
+            (float(np.log(2.0 * w * (1.0 - w))), e0 + e1),
+            (2.0 * float(np.log(w)), 2.0 * e1),
+        ]
 
 
 def predict_back(s: np.ndarray, p: np.ndarray, dt: float, q: float) -> tuple[np.ndarray, np.ndarray]:
@@ -126,6 +141,8 @@ class MotionConfig:
     move_sv0: float
     move_t0: float
     end_sigma0: float
+    out_w0: float
+    out_sigma0: float
     nu: float
     iters: int
     speed_sigma: float
@@ -150,6 +167,8 @@ class MotionConfig:
             float(pc.l2_move_sigma_v_fallback_mps),
             float(pc.l2_move_t_fallback_s),
             float(pc.l2_end_pos_sigma_m),
+            float(pc.l2_end_jump_weight),
+            float(pc.l2_end_jump_sigma_m),
             float(pc.l2_robust_nu),
             int(pc.l2_robust_iters),
             float(pc.init_speed_sigma_mps),
@@ -178,6 +197,8 @@ class MotionConfig:
             self.speed_sigma,
             class_edges=self.class_edges,
             end_sigma=self.end_sigma0,
+            out_w=self.out_w0,
+            out_sigma=self.out_sigma0,
             temps=self.temps0,
         )
 

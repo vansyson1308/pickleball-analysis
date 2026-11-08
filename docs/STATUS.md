@@ -1498,11 +1498,11 @@ Failing decidable scenes:
     seed 1023 [L4] {'team': 'f', 'gap': 0.47840564929696183}: I1_speed=1
 ```
 
-### 2026-11-08 builder — M2 round 17: F-M2-56, Q1, F-M2-57, Q3, Q4, tests, hand-back (origin/main 870fb23 merged as aea3eb9)
+### 2026-11-08 builder — M2 round 17: F-M2-56, Q1, F-M2-57, Q3, Q4, tests, hand-back (origin/main 870fb23 merged as 39e7f85)
 Scripts and raw outputs: scratchpad `r18/` (`run_eval.sh` = panel + P2, `own_loss_dump.py` = own_loss with a per-box dump, `ldiag.py` = loose-piece terms, `cap.py` / `li.py` = link_identities captures).
-Base (aea3eb9 = 134af83 code) reproduces QC's round-16 numbers: own_loss tables as in the review, panel own1_a 4 / 0.821, own1_b 4 / 0.747.
+Base (39e7f85 = 134af83 code) reproduces QC's round-16 numbers: own_loss tables as in the review, panel own1_a 4 / 0.821, own1_b 4 / 0.747.
 
-own_loss before step 1 (aea3eb9), far / near:
+own_loss before step 1 (39e7f85), far / near:
 
 | bucket | own1_a | own1_b |
 |---|---|---|
@@ -1532,6 +1532,27 @@ own_loss before step 1 (aea3eb9), far / near:
   - Per-box transitions (`r18/dump_*`): own1_a 28 L1-loose boxes → explained, 1 → OUT; 1 box explained → OUT (frame 3926). own1_b 15 → explained, 1 → OUT; 2 explained → OUT (frames 7773–4: the RTS smoother now bridges B2 at 259.1 s to an inserted piece 2 s and 4 m on, which pulls the last own rows 0.87 m off his box). So OUT grows by 1 / 3 boxes: the moved boxes' next layer and a smoother effect, not lost coverage (all-4 +0.070 / +0.115). Reported, not hidden.
   - Reference segments left: own1_a 6.7 s 0.7, 45.9 s 1.1, 128.8 s 0.2, 151.6 s 1.4, 182.1 s 1.0, 195.7 s 0.2; own1_b only 325.3 s 3.8 (F-M2-57).
 - Panel STEP1: crossings 1.0 / 0; crossings@8 0.9997 / 0; end_change 2 px 0.9979 / 0; end_change@8 0.7447 → **0.7451** / 5 sw / 4 ids; singles 1.0; maxside 2; **own1_a 4 / 0.891, own1_b 4 / 0.862**. P2: identical in every number (insertion is not an L2 edge; `edge_cost` unchanged). Sweep: at the hand-back.
+
+**Step 2: Q1, end-position jump component (STEP2). Target: own1 L1-split joins and P2 short; predicted: the joins positive, P2 short unchanged, own1 ids 4. Gate NOT met; values not adopted (code kept, weight 0 = the round-16 model exactly).**
+- Label-free inputs checked against own1 first (R16.4, `r18/jumps.py`):
+  - **Within-tracklet innovations carry no jumps**: own1_a 20668 / own1_b 13824 innovations, NIS > 25: 0 and 0 (> 9.21: 0.13 %, below the χ² 1 %); EM of a two-scale mixture: weight 0.0026, sigma 0.05 m (degenerate). L1's gate ends a tracklet at a jump, so the jump process shows only at splits; QC's per-session route is not identifiable with this L1.
+  - Splits (an end followed ≤ 0.7 s later by the only start within 4 m, unique both ways): own1_a 45 in 692 tracklet-s (0.065 /s), own1_b 26 in 465 s (0.056 /s); |d| median 0.46 / 0.49 m, 90 % 1.52 / 2.29 m, > 1 m 22 % / 19 %, mostly along y; scenegen (match, 4 scenes): **0 splits**.
+- scenegen: `add_jumps` / `generate(family, seed, jumps=True)` (own random stream; off by default, so every existing scene and the sweep are unchanged): misses of 2–15 frames at 0.06 /s, box jumps (offset N(0, (0.3, 1.2)) m for 0.5–3 s) at 0.008 /s. Set label-free to own1 (seeds 7000–7007, same script): 0.050 splits /s, |d| median 0.48, 90 % 1.53 m, > 1 m 19.9 %.
+- Code: `MotionModel.end_combos` / `persons._meet_parts`: each end is a jump with weight w (sigma σ_o), else Gaussian (σ_e); the LR is the mixture over the two ends (the mid-gap predictions are shared). Config `l2_end_jump_weight` (0), `l2_end_jump_sigma_m`.
+- Derivation (R15; 300 scenegen scenes with jumps, seeds 8000–8014 × 10 families own noise, 8000–8007 × 10 at 8 px, 8100–8139 end_change / drink_break; 7919 successors with a labelled true predecessor; owner labels follow the drawn box, else every jumped tracklet was unlabelled — my first capture had that bug, ML weight 0): ML of the true continuations' motion likelihood over σ_e × w × σ_o: **σ_e 0.1 (grid edge), w 0.01, σ_o 0.75 m** (log-lik 26200 vs 22357 for σ_e 0.35, w 0); with σ_e held at 0.35 the ML w is 0. Temperatures (ML, kept where they lower the pairwise error): under the ML model short 1.0 (18217 pairs; T 1 err 0.029, ML 1.414 → 0.120), mid 3.084 (2032), long 1.682 (605); under σ_e 0.35 short 1.834 (0.164 → 0.081), mid 3.084, long 1.682.
+- Variants measured (panel, P2 obs / null_p95, own1 joins = −(motion + gap + app + side) of own1_a 30→33 / 49→52 / 84→90; base +(−8.65) / −22.27 / −4.61):
+
+  | variant | P2 short ec@8 total / motion | P2 short cr@8 motion | P2 short ec 2 px total / motion | ec@8 panel | own1_a | own1_b | joins |
+  |---|---|---|---|---|---|---|---|
+  | base (round 16 values) | 0.086 / 0.195, 0.071 / 0.168 | 0.065 / 0.089 | 0.046 / 0.079, 0.044 / 0.074 | 0.7451 / 5 sw | 4 / 0.891 | 4 / 0.862 | −8.65 / −22.27 / −4.61 |
+  | V1: ML model + temps 1.0 / 3.084 / 1.682 | **0.173 / 0.141**, **0.201 / 0.123** | 0.258 / 0.258 | **0.234 / 0.19**, **0.234 / 0.19** | **0.6847 / 6** | **5** / 0.918 | **5** / 0.862 | **+0.77** / −7.95 / **+4.60** |
+  | V0: σ_e 0.35, temps 1.834 / 3.084 / 1.682 | 0.102 / 0.176, 0.131 / 0.14 | 0.196 / 0.196 | **0.176 / 0.157**, **0.176 / 0.157** | **0.6847 / 6** | **5** / 0.918 | 4 / 0.862 | −2.12 / −11.44 / +0.32 |
+  | V0s: σ_e 0.35, temps 1.834 / 1.682 / 1.189 | 0.099 / 0.174, 0.021 / 0.131 | **0.187 / 0.181** | **0.176 / 0.157**, **0.168 / 0.134** | 0.745 / 5 | 4 / 0.893 | 4 / 0.862 | — |
+
+  - P1: the ec@8 drop (0.7451 → 0.6847) is the mid / long temperatures (V0 → V0s restores it, one factor); the P2 short failures are the short temperature / end model (V0s fails with only T_short changed).
+  - So the short-gap model that calibrates QC's clean sims (σ_e 0.35 at T 3.67: under-confident at T 1, sharpened) and the one that tolerates own1's jumps pull opposite ways, and a derived constant cannot serve both. A per-session jump weight would (sims ≈ 0, own1 > 0), but it is not identifiable from within-tracklet innovations (above), and from split pairs it is the R15-banned selection; offline on the Q1 scenes the split-pair fit gives w = 0 in 298 / 300 scenes at σ_e 0.35 (`r18/q1sess.py`). Question Q5 below.
+  - 49→52 (3.39 m in 0.67 s, no appearance in L2's tail) stays negative under every variant.
+- Kept: the code (weight 0), scenegen `add_jumps`, two unit tests (`test_loose_insert.py`: mixture exact at w 0 and explains a 2 m jump; jumps leave the scene's paths unchanged). own_loss, panel, P2: identical to step 1 (verified: own_loss table equal).
 
 ### 2026-11-08 builder — M2 round 16: S3 fix, Q2, S5 gap mixture, S6, cut, hand-back (origin/main 5cf2844 merged as 14d18a0)
 Scripts and raw outputs: scratchpad `r17/` (`run_eval.sh` = panel + P2 in parallel, `p2sum.py`, `panelsum.py`, `s3cand.py`).

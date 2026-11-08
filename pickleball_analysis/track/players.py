@@ -35,9 +35,9 @@ from .candidates import (
     ground_covariances,
     in_play_area,
 )
-from .ids import L4Session, assign_ids, detach_overlap_fragments
+from .ids import L4Session, assign_ids, chain_persons, detach_overlap_fragments
 from .interp import interpolate_gaps
-from .persons import L2Params, Person, associate, calibrate_appearance
+from .persons import L2Params, Person, associate, calibrate_appearance, insert_loose
 from .roles import BIN_S, L3Params, Roles, assign_roles
 from .tracklets import Tracklet, TrackletBuilder, foot_noise_px, split_on_appearance_change
 
@@ -69,14 +69,30 @@ def link_identities(
     report = {} if report is None else report
     prm = replace(L2Params.from_config(cfg), per_side=per_side)
     persons = associate(tracklets, prm, list(loose), rallies, report)  # positions are final
-    prm_s, model_s, ctx_s, _ = report.pop("_session", (None, None, None, None))
+    prm_s, model_s, ctx_s, stray = report.pop("_session", (None, None, None, None))
     pc = cfg.players
     persons, report["overlap_detached"] = detach_overlap_fragments(
         persons, model_s, int(pc.l2_head_descriptors), int(pc.l2_app_min_n), float(pc.l4_detach_max_s)
     )
     session = None
-    if prm_s is not None and bool(pc.l4_path_cover):  # S6 path cover; else the greedy slot join (config comment)
-        session = L4Session(prm_s, model_s, ctx_s, float(pc.l4_join_lr), float(pc.l4_motion_gap_s))
+    if prm_s is not None:
+        session = L4Session(
+            prm_s,
+            model_s,
+            ctx_s,
+            float(pc.l4_join_lr),
+            float(pc.l4_motion_gap_s),
+            cut_blind=bool(pc.l3_chain_cut_blind),
+        )
+    chains = session is not None and bool(pc.l3_chains)
+    if chains:  # F-M2-57: slot chains before L3; loose pieces in the chains' new gaps (F-M2-56)
+        hn, mn, cut = int(pc.l2_head_descriptors), int(pc.l2_app_min_n), float(pc.l3_chain_split_s)
+        persons, report["chains"] = chain_persons(persons, session, hn, mn, cut)
+        used = {id(tr) for p in persons for tr in p.tracklets}
+        rest = [tr for tr in loose if id(tr) not in used]
+        report.setdefault("loose", {})["inserted_chains"] = insert_loose(persons, rest, prm_s, model_s, ctx_s, stray)
+    if not bool(pc.l4_path_cover):
+        session = None  # greedy slot join (config comment)
     if session_s is None:
         ts = [t for tr in tracklets for t in (tr.start_t, tr.end_t)]
         session_s = max(ts) - min(ts) + step if ts else 0.0
@@ -96,6 +112,7 @@ def link_identities(
         prm2.app_min_n,
         (prm2.max_speed, prm2.noise, prm2.sigma_k, prm2.long_gap),
         session,
+        chains,
     )
     return persons, roles, ids, bins, warnings
 

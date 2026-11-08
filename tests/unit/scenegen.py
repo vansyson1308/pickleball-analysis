@@ -62,6 +62,8 @@ class Scene:
     low_bottom: float | None = None  # low club camera: ground Y seen by the bottom image row (None = standard camera)
     mode: str = "doubles"
     dups: list[tuple[str, int, int, int]] = field(default_factory=list)  # (person, start, both until, dup only until)
+    # (person, first frame, missed frames, offset frames, dx, dy): detector misses and box jumps (`add_jumps`)
+    jumps: list[tuple[str, int, int, int, float, float]] = field(default_factory=list)
 
     @property
     def n(self) -> int:
@@ -617,9 +619,43 @@ def occluded_far(seed: int, hide_s: float = 5.0) -> Scene:
     return _scene("occluded_far", rng, ps, seed, c, bursts=bursts)
 
 
-def generate(family: str, seed: int) -> Scene:
+# Detector misses and box jumps at the own1 rate (QC round 16, R16.4; `add_jumps`). Label-free own1 statistics of L1
+# splits (a tracklet end followed <= 0.7 s later by the only start within 4 m, unique both ways; scratchpad
+# r18/jumps.py): own1_a 45 splits in 692 tracklet-s (0.065 /s), own1_b 26 in 465 s (0.056 /s); jump |d| median 0.46 /
+# 0.49 m, 90 % 1.52 / 2.29 m, > 1 m in 22 % / 19 %, mostly along depth (y); gaps median 0.2 / 0.3 s. Rates below were
+# set so that scenegen's split statistics (same script) match those (see STATUS round 17, Q1).
+MISS_RATE_HZ = 0.06  # short misses (2-15 frames) per second a person is in view
+JUMP_RATE_HZ = 0.008  # box jumps per second in view: the foot point is off by (dx, dy) for 0.5-3 s (two splits)
+JUMP_SIGMA_M = (0.3, 1.2)  # (x, y) sigma of a jump
+
+
+def add_jumps(scene: Scene, seed: int) -> Scene:
+    """Detector misses and box jumps (partial / cut boxes) for every person, from their own random stream."""
+    rng = np.random.default_rng(seed + 6)
+    for name in sorted(scene.persons):
+        seen = np.flatnonzero(np.isfinite(scene.persons[name].path).all(axis=1))
+        if not len(seen):
+            continue
+        for rate, jump in ((MISS_RATE_HZ, False), (JUMP_RATE_HZ, True)):
+            f = int(seen[0])
+            while True:
+                f += int(rng.exponential(FPS / rate)) + 1
+                if f > seen[-1]:
+                    break
+                if jump:
+                    k, off = int(rng.integers(0, 21)), int(rng.uniform(0.5, 3.0) * FPS)
+                    dx, dy = rng.normal(0, JUMP_SIGMA_M[0]), rng.normal(0, JUMP_SIGMA_M[1])
+                else:
+                    k, off, dx, dy = int(rng.integers(2, 16)), 0, 0.0, 0.0
+                scene.jumps.append((name, f, k, off, float(dx), float(dy)))
+    return scene
+
+
+def generate(family: str, seed: int, jumps: bool = False) -> Scene:
+    """A scene of `family`; `jumps` adds detector misses and box jumps at the own1 rate (derivations, R16.4)."""
     rng = np.random.default_rng(seed)
-    return FAMILIES[family](rng, seed)
+    sc = FAMILIES[family](rng, seed)
+    return add_jumps(sc, seed) if jumps else sc
 
 
 # ------------------------------------------------------------------------------------------------------------ render
@@ -738,6 +774,10 @@ def render(scene: Scene, shuffle: bool = False, extra_strays=()) -> list[FrameDe
     for name, f0, both, only in scene.dups:
         for f in range(f0, only):
             dup[(name, f)] = f < both
+    gone, shift = set(), {}
+    for name, f0, k, off, dx, dy in scene.jumps:
+        gone.update((name, f) for f in range(f0, f0 + k))
+        shift.update(((name, f), (dx, dy)) for f in range(f0 + k, f0 + k + off))
     out = []
     for f in range(scene.n):
         boxes, apps = [], []
@@ -745,8 +785,11 @@ def render(scene: Scene, shuffle: bool = False, extra_strays=()) -> list[FrameDe
             p = scene.persons[name]
             if not np.isfinite(p.path[f]).all():
                 continue
-            b = _box(cam, p.path[f, 0], p.path[f, 1], rng, scene.box_sigma_px, size)
+            dx, dy = shift.get((name, f), (0.0, 0.0))
+            b = _box(cam, p.path[f, 0] + dx, p.path[f, 1] + dy, rng, scene.box_sigma_px, size)
             k = int(rng.integers(6))
+            if (name, f) in gone:
+                b = None
             app = None if p.shirt is None or desc is None else desc[p.shirt][k]
             if (name, f) in dup:
                 b2 = _box(cam, p.path[f, 0], p.path[f, 1], drng, scene.box_sigma_px, size)

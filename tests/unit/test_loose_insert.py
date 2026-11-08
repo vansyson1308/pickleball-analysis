@@ -79,3 +79,28 @@ def test_stray_share_is_the_stray_rate_over_the_loose_rate() -> None:
     n_his, n_stray = sum(len(tr) for tr in loose[:-1]), len(loose[-1])
     assert sp.n_frames == 450 and sp.n_boxes == n_his + n_stray  # all-visible frames: 0-15 s; all: 0-30 s
     assert sp.share == pytest.approx(((n_stray + 0.5) / 450) / ((n_his + n_stray + 0.5) / 900), rel=1e-6)
+
+
+def test_end_jump_mixture_is_exact_without_jumps_and_tolerates_a_jump() -> None:
+    """Q1: the end error mixture (weight 0 = one Gaussian component, exactly the old model)."""
+    prm = PS.L2Params.from_config(load_config(None))
+    m0 = prm.motion
+    assert m0.end_combos() == [(0.0, 2.0 * m0.end_sigma**2)]
+    mj = replace(m0, out_w=0.05, out_sigma=1.0)
+    w = np.exp([c[0] for c in mj.end_combos()])
+    assert w.sum() == pytest.approx(1.0)
+    a = PS.make_node(0, _tr(1, 0.0, 3.0, (2.0, 10.0), (2.0, 10.0), None), prm)
+    b = PS.make_node(1, _tr(2, 3.05, 6.0, (2.0, 12.0), (2.0, 12.0), None), prm)  # a 2 m box jump at a split
+    c0 = PS._meet(a, b, b.t0 - a.t1, prm)
+    cj = PS._meet(a, b, b.t0 - a.t1, replace(prm, motion=mj))
+    assert cj < c0 - 5.0  # the jump component explains what the Gaussian cannot
+
+
+def test_scenegen_jumps_leave_the_scene_and_add_misses_and_offsets() -> None:
+    from scenegen import generate
+
+    plain, jumped = generate("match", 4242), generate("match", 4242, jumps=True)
+    assert not plain.jumps and jumped.jumps
+    for k in plain.persons:
+        assert np.array_equal(plain.persons[k].path, jumped.persons[k].path, equal_nan=True)
+    assert any(off > 0 for _, _, _, off, _, _ in jumped.jumps) and any(k > 0 for _, _, k, _, _, _ in jumped.jumps)

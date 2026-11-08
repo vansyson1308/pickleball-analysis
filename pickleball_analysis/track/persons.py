@@ -244,13 +244,37 @@ def _meet(a: Node, b: Node, g: float, prm: L2Params, walk: float | None = None) 
 def _meet_parts(
     a: Node, b: Node, g: float, prm: L2Params, walk, cont_q: float, move_sv: float, end_sigma: float | None = None
 ) -> tuple[float, float]:
-    """(continue, new move) log-LRs against a new person (`_meet`); a's end and b's start positions each carry the
-    extra error `end_sigma` (`l2_end_pos_sigma_m`)."""
+    """(continue, new move) log-LRs against a new person (`_meet`). a's end and b's start positions each carry an
+    extra error: Gaussian (`l2_end_pos_sigma_m`, or `end_sigma`) or, with probability `l2_end_jump_weight` per end, a
+    box jump (`l2_end_jump_sigma_m`, Q1): the likelihoods are the mixture over the two ends' error components."""
     m = prm.motion
-    e2 = 2.0 * (m.end_sigma if end_sigma is None else end_sigma) ** 2 * np.eye(2)
-    cap = prm.area / (2 * np.pi)
+    combos = [(0.0, 2.0 * end_sigma**2)] if end_sigma is not None else m.end_combos()
+    pred = _meet_pred(a, b, g, cont_q)
+    lc, ln = [], []
+    for lw, e2 in combos:
+        c, n = _meet_parts_e2(a, b, g, prm, walk, cont_q, move_sv, e2, pred)
+        lc.append(lw + c)
+        ln.append(lw + n)
+    if len(combos) == 1:
+        return lc[0], ln[0]
+    return float(np.logaddexp.reduce(lc)), float(np.logaddexp.reduce(ln))
+
+
+def _meet_pred(a: Node, b: Node, g: float, cont_q: float):
+    """a's end state predicted forward and b's start state backward to mid-gap (shared by the error components)."""
     sa, pa = kf.predict(a.end[0], a.end[1], g / 2, cont_q)
     sb, pb = predict_back(b.start[0], b.start[1], g / 2, cont_q)
+    return sa, pa, sb, pb
+
+
+def _meet_parts_e2(
+    a: Node, b: Node, g: float, prm: L2Params, walk, cont_q: float, move_sv: float, e2v: float, pred=None
+):
+    """`_meet_parts` for one end-error component: extra position variance `e2v` per axis (both ends together)."""
+    m = prm.motion
+    e2 = e2v * np.eye(2)
+    cap = prm.area / (2 * np.pi)
+    sa, pa, sb, pb = _meet_pred(a, b, g, cont_q) if pred is None else pred
     s4 = pa + pb
     s4[:2, :2] += e2
     spp, v = _capped(s4[:2, :2], cap)

@@ -154,9 +154,21 @@ players:
                                 # population sigma_v fallback (a new move is at population speed). Value: 1.2 m/s
   l2_move_t_fallback_s: 8.0     # pi(g) = 1 - exp(-g / move_t). Data / method as l2_q_fallback (same grid, same
                                 # scenes). Value: 8 s (move_t 2 s at cont_q 2: short 0.964 / mid 0.885)
-  l2_end_pos_sigma_m: 0.35      # end / start position error per tracklet end (was gate_noise_m in S). Data: own1_a /
-                                # own1_b / ec@8 panel (round 13). Method: the 7752fa6 value, one factor reverted. Value:
-                                # 0.35 m (own1_a 7 -> 4 ids); not fitted per session (R15: the pairs are selected)
+  # Q1 (round 17): end / start position error = Gaussian + box jumps (persons._meet_parts; weight 0 = the round-16
+  # model exactly). Measured, NOT adopted (STATUS round 17, step 2): data = labelled L2 edges of tests/unit/scenegen.py
+  # scenes WITH detector misses and box jumps at the own1 rate (scenegen.add_jumps), seeds 8000-8014 (match,
+  # warmup_coach, bystander, drill_behind, hidden, net_pick, substitution, stacking, fetch_break, handover; own noise)
+  # + 8000-8007 of those at 8 px + 8100-8139 (end_change, drink_break): 300 scenes, 7919 successors with a labelled
+  # true predecessor (scripts r18/gcapq1.py, r18/q1derive.py). ML of the true continuations' motion likelihood: end
+  # sigma 0.1 (grid edge), jump weight 0.01, jump sigma 0.75 m; temperatures under it 1.0 / 3.084 / 1.682 (pairs 18217 /
+  # 2032 / 605). With end sigma 0.35 held the ML jump weight is 0 and the temperatures are 1.834 / 3.084 / 1.682. Every
+  # variant fails P2 short on QC's sims or drops end_change@8, so the round-16 values stay. A per-session fit from
+  # within-tracklet innovations is not identifiable: L1's gate keeps jumps out of tracklets (own1: 0 of 34492
+  # innovations with NIS > 25; EM weight 0.0026, sigma 0.05 m).
+  l2_end_pos_sigma_m: 0.35      # Gaussian part, per end. Data: own1_a / own1_b / ec@8 panel (round 13). Method: the
+                                # 7752fa6 value, one factor reverted. Value: 0.35 m; not fitted per session (R15)
+  l2_end_jump_weight: 0.0       # P(an end / start position is a box jump), per end (0 = off; derivation above)
+  l2_end_jump_sigma_m: 0.75     # per-axis sigma of a box jump (used only with a weight > 0)
   l2_motion_temp_fallback: [3.67, 1.682, 1.189]  # S5: motion log-LR temperature per gap class (short / mid / long),
                                 # never fitted per session (R15). Method: ML of sum log sigmoid(T d) over labelled
                                 # true-vs-other pairs (P2 pairwise form, grid 2^(k/8)), kept where it lowers the pairwise
@@ -165,7 +177,8 @@ players:
                                 # + 5060-5121 (end_change, drink_break: the families with long-gap alternatives), 280
                                 # scenes (script r17/s5derive2.py): mid 173 pairs, 1.682 (0.119 -> 0.111); long 152
                                 # pairs, 1.189 (0.090 -> 0.077). The same data give short 640 pairs, ML at the grid
-                                # bound 4.0 (0.205 -> 0.063): consistent with 3.67, kept
+                                # bound 4.0 (0.205 -> 0.063): consistent with 3.67, kept. Round 17 re-derivation on the
+                                # Q1 jump scenes (see above): not adopted
   l2_motion_max_tracklets: 20   # longest first-window tracklets used for sv
   l2_motion_min_samples: 100    # velocity samples needed to estimate sv
   l2_motion_min_pairs: 8        # unambiguous first-window cross-gap pairs needed to fit the S5 gap body
@@ -270,6 +283,11 @@ players:
   l3_tie_per_bin: 1.0e-4        # tie-break: per bin earlier last sighting in the window (who goes on playing keeps it)
   l3_active_mps: 0.5            # bin-to-bin displacement (above noise) that counts as full activity
   l3_threshold: 0.3             # emission threshold (standing in the court = +0.7)
+  l3_chains: false              # F-M2-57: slot chains (S6 path cover over every L2 person) before L3; L3 on chains,
+                                # L4 names them (one id per chain)
+  l3_chain_split_s: 5.0         # F-M2-57: L2 persons are cut at internal gaps >= this with appearance on both sides
+                                # and the chain cover re-decides those links (= l2_long_gap_s: motion silent beyond)
+  l3_chain_cut_blind: false     # F-M2-57: also cut at long links without appearance on a side
   l3_min_stint_s: 10.0          # a stint in the court shorter than this is not worth entering and leaving
   # output segments
   max_gap_frames: 30            # an identity's segment is bridged (RTS) across gaps up to this many frames

@@ -34,6 +34,7 @@ class L4Session:
     join_lr: float = 20.0
     motion_gap: float = 5.0  # the motion LR counts for gaps shorter than this (`l4_motion_gap_s`)
     tie_per_s: float = 1e-3  # tie-break per second of gap (the most recently seen slot first)
+    cut_blind: bool = False  # F-M2-57: also cut L2 persons at long blind links (no appearance on a side)
 
 
 def assign_ids(
@@ -47,6 +48,7 @@ def assign_ids(
     min_n: int = 10,
     reach: tuple[float, float, float, float] = (8.0, 0.35, 3.0, 5.0),
     session: L4Session | None = None,
+    chains: bool = False,
 ) -> tuple[dict[int, str], dict[int, set[int]], list[dict]]:
     """({pid: player_id}, {pid: player bins}, warnings). `app_lr(h)` = appearance likelihood ratio same / different
     for a Hellinger distance h (L2's session calibration), None without one.
@@ -56,7 +58,8 @@ def assign_ids(
     appearance on either side the vacant slot seen last on the same side if the gap <= `l2_blind_gap_s`; else he
     opens a new slot. Then the 2 x per_side slots with the most playing time are A1/A2/B1/B2 (SPEC rule), the
     others substitutes of the team owning their side. With `session` (S6) the slots are a min-cost path cover of the
-    player-persons instead (`slot_cover`)."""
+    player-persons instead (`slot_cover`); with `chains` (F-M2-57) the persons are already the slot chains
+    (`chain_persons`) and every player chain is its own slot (L4 only names them)."""
     play = {pid: set(b) for pid, b in roles.player.items() if b}
     if not play:
         return {}, {}, []
@@ -65,10 +68,13 @@ def assign_ids(
     xpos = {pid: dict(zip(roles.bins[pid].b.tolist(), roles.bins[pid].xy[:, 0].tolist(), strict=True)) for pid in play}
     slots: list[list[int]] = []
     slot_of: dict[int, int] = {}
-    if session is not None:  # S6: team-level path cover with L2's terms
+    if chains:  # F-M2-57: one slot per chain (a substitute who comes on is a new chain, a new id)
+        slots = [[p] for p in sorted(play, key=lambda p: (min(play[p]), p))]
+        slot_of = {mem[0]: k for k, mem in enumerate(slots)}
+    elif session is not None:  # S6: team-level path cover with L2's terms
         slots = slot_cover(sorted(play), by_pid, session, head_n, min_n)
         slot_of = {p: k for k, mem in enumerate(slots) for p in mem}
-    for p in sorted(play, key=lambda p: (min(play[p]), p)) if session is None else []:
+    for p in sorted(play, key=lambda p: (min(play[p]), p)) if session is None and not chains else []:
         k = _join(p, slots, play, side, by_pid, app_lr, head_n, min_n, blind_gap, reach)
         if k is None:
             slots.append([p])
@@ -101,6 +107,42 @@ def assign_ids(
     ids = {pid: name[k] for pid, k in slot_of.items()}
     new_ids = {slots[k][0] for k in name if k not in main}
     return ids, play, _warnings(persons, ids, play, blind_gap, new_ids)
+
+
+def chain_persons(
+    persons: list[Person], ses: L4Session, head_n: int, min_n: int, split_s: float = float("inf")
+) -> tuple[list[Person], dict]:
+    """F-M2-57: the slot chains before L3. L2 persons are cut at internal gaps >= `split_s` where both sides have
+    appearance (L2 decided those links in its window, with motion silent; the cover re-decides them globally with the
+    same terms; blind links stay as L2 made them). One S6 path cover (`slot_cover`, L2's `link_terms`) over the
+    segments; each chain is a candidate human and becomes one person (pid = its index) for L3 and L4.
+    Returns (chain persons, {chain pid: [L2 pids]})."""
+    segs: list[Person] = []
+    origin: dict[int, int] = {}
+    for p in persons:
+        trs = sorted(p.tracklets, key=lambda tr: (tr.start_t, tr.tid))
+        cur: list = []
+        for tr in trs:
+            if cur and tr.start_t - max(x.end_t for x in cur) >= split_s:
+                _, na = _blocks_of(cur, head_n)
+                _, nb = _blocks_of([x for x in trs if x.start_t >= tr.start_t], head_n, first=True)
+                if (na >= min_n and nb >= min_n) or ses.cut_blind:
+                    segs.append(
+                        Person(len(segs), cur, p.warnings if not any(origin[q] == p.pid for q in origin) else [])
+                    )
+                    origin[segs[-1].pid] = p.pid
+                    cur = []
+            cur.append(tr)
+        segs.append(Person(len(segs), cur, p.warnings if not any(origin[q] == p.pid for q in origin) else []))
+        origin[segs[-1].pid] = p.pid
+    by_pid = {p.pid: p for p in segs}
+    chains = slot_cover(sorted(by_pid), by_pid, ses, head_n, min_n)
+    out, members = [], {}
+    for k, mem in enumerate(chains):
+        trs = sorted((tr for q in mem for tr in by_pid[q].tracklets), key=lambda tr: (tr.start_t, tr.tid))
+        out.append(Person(k, trs, [w for q in mem for w in by_pid[q].warnings]))
+        members[k] = sorted({origin[q] for q in mem})
+    return out, members
 
 
 def slot_cover(pids: list[int], by_pid: dict, ses: L4Session, head_n: int, min_n: int) -> list[list[int]]:
