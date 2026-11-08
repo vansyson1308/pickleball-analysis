@@ -137,6 +137,7 @@ class MotionConfig:
     min_pairs: int  # unambiguous cross-gap pairs needed to fit the gap mixture
     app_lr_min: float  # an unambiguous pair's appearance LR (where both sides have descriptors)
     class_edges: tuple[float, float]
+    temps0: tuple[float, float, float] = (1.0, 1.0, 1.0)  # fallback temperatures per gap class (S5)
 
     @classmethod
     def from_config(cls, pc) -> MotionConfig:
@@ -160,6 +161,7 @@ class MotionConfig:
             int(pc.l2_motion_min_pairs),
             float(pc.l2_motion_pair_app_lr),
             (1.0, float(pc.l2_long_gap_s)),
+            tuple(float(x) for x in pc.l2_motion_temp_fallback),
         )
 
     def fallback(self, cont_q: float | None = None) -> MotionModel:
@@ -175,6 +177,7 @@ class MotionConfig:
             self.speed_sigma,
             class_edges=self.class_edges,
             end_sigma=self.end_sigma0,
+            temps=self.temps0,
         )
 
 

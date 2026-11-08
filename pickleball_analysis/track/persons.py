@@ -32,6 +32,7 @@ from ..geometry import COURT_WIDTH_M, NET_Y_M
 from . import kalman as kf
 from .appearance import hellinger
 from .applr import EmpiricalLR
+from .linkprior import LinkPrior, fit_gap, prior_odds
 from .motion import (
     FLIP,
     MotionConfig,
@@ -71,6 +72,9 @@ class L2Params:
     ec_max_hyp: int = 6  # S4: end-change hypotheses tested per window
     game_s: float = 900.0  # S4: mean length of a game (s): the end-change prior
     rally_max: float = 60.0  # S4: a provisional rally longer than this is a detector merge, not a rally
+    link: LinkPrior | None = None  # S5: prior odds and gap term (`estimate_link_prior`); None = old reward + log1p
+    gap_sigma_min: float = 0.5  # S5: floor of the fitted log-gap sigma
+    ambiguity_lr: float = 20.0  # S5: a link stands only if it beats every alternative by this LR
     mcfg: MotionConfig | None = None  # S2: how the session motion model is estimated
     motion: MotionModel | None = None  # S2: the session's two-regime motion model (`estimate_motion`)
 
@@ -102,6 +106,14 @@ class L2Params:
             ec_max_hyp=int(pc.l2_end_change_max_hyp),
             game_s=float(pc.l2_game_s),
             rally_max=float(pc.l2_rally_max_s),
+            link=LinkPrior(
+                float(pc.l2_link_reward),
+                float(np.log(pc.l2_gap_median_fallback_s)),
+                float(pc.l2_gap_sigma_fallback),
+                float(np.log(pc.l2_end_rate_fallback_hz)),
+            ),
+            gap_sigma_min=float(pc.l2_gap_sigma_min),
+            ambiguity_lr=float(pc.l2_ambiguity_lr),
             mcfg=MotionConfig.from_config(pc),
             motion=MotionConfig.from_config(pc).fallback(),
         )
@@ -340,7 +352,7 @@ def edge_cost(
     if not ok:
         return None
     cost = _meet(a, b, g, prm, dist if crosses else None)
-    cost += float(np.log1p(g / prm.long_gap))
+    cost += prm.link.gap_cost(g) if prm.link is not None else float(np.log1p(g / prm.long_gap))  # S5
     if have_app and h is not None and model is not None:
         cost += model.cost(h)
     # side-of-net prior under the end-change hypothesis (S4)
@@ -411,7 +423,7 @@ def fit_gap_motion(nodes: list[Node], prm: L2Params, model: AppModel | None, unt
     m, mc = prm.motion, prm.mcfg
     pairs = gap_pairs(nodes, prm, model, until_t)
     if len(pairs) < mc.min_pairs:
-        return m
+        return m  # fallbacks (temperatures included)
     gq = [0.25 * 2.0**k for k in range(0, 9)]
     gs = [m.sv * 2.0**k for k in np.arange(-1.0, 2.01, 0.25)]
     g = np.array([p[2] for p in pairs])
@@ -433,7 +445,7 @@ def fit_gap_motion(nodes: list[Node], prm: L2Params, model: AppModel | None, unt
         ct = _meet(a, b, gg, p2)
         for o in neg:
             d[m.gap_class(gg)].append(_meet(o, b, b.t0 - o.t1, p2) - ct)
-    temps = tuple(fit_temperature(d[c]) if len(d[c]) >= mc.min_pairs else 1.0 for c in range(3))
+    temps = tuple(fit_temperature(d[c]) if len(d[c]) >= mc.min_pairs else mc.temps0[c] for c in range(3))
     return replace(m, temps=temps)
 
 
@@ -578,6 +590,10 @@ def associate(
     model = calibrate_appearance([n.tr for n in nodes], prm)
     if prm.mcfg is not None:  # S2: gap mixture + temperatures from the first window's unambiguous cross-gap pairs
         prm = replace(prm, motion=fit_gap_motion(nodes, prm, model, t_first + prm.window))
+    if prm.link is not None:  # S5: link prior odds (the reward) and gap term from the first pass
+        prm = replace(prm, link=estimate_link_prior(nodes, prm, model, t_first + prm.window))
+        prm = replace(prm, reward=prm.link.log_odds)
+    cut: list[dict] = []
     ctx0 = SideContext.build(nodes, prm)
     decided: list[tuple[float, float]] = []  # end-change intervals taken (S4)
     rl = sorted((float(a), float(b)) for a, b in rallies if float(b) - float(a) <= prm.rally_max)  # else a merge
@@ -629,9 +645,11 @@ def associate(
             if hyp is not None:
                 obj += end_change_terms(nodes, ctx0, hyp, prm) + _ec_prior_cost(hyp, lo, hi, rl, prm)
             if best is None or obj < best[0] - 1e-9:
-                best = (obj, hyp, links, info, unres)
-        _, hyp, links, info, unres = best
+                best = (obj, hyp, links, info, unres, edges)
+        _, hyp, links, info, unres, _ = best
         unresolved += unres
+        if prm.link is not None and prm.ambiguity_lr > 0:  # S5: ambiguity rule (after the global solve)
+            links = _ambiguity_cut(links, best[5], nodes, cols, freeze, t0s, prm, cut)
         if hyp is not None:  # decided on this window's data (I4: nothing later changes it)
             decided.append(hyp)
         for b in cols:
@@ -652,7 +670,72 @@ def associate(
     _give_loose(persons, list(loose), prm)
     if report is not None:
         report["end_changes"] = [{"t_start": round(e0, 2), "t_end": round(e1, 2)} for e0, e1 in decided]
+        report["cut_links"] = cut
+        if prm.link is not None:
+            lk = prm.link
+            report["link_prior"] = {
+                "log_odds": round(lk.log_odds, 3),
+                "gap_median_s": round(float(np.exp(lk.gap_mu)), 3),
+                "gap_sigma": round(lk.gap_sigma, 3),
+                "end_rate_hz": round(float(np.exp(lk.log_rate)), 3),
+                "pairs": lk.n_pairs,
+                "starts": lk.n_starts,
+            }
     return persons
+
+
+def estimate_link_prior(nodes: list[Node], prm: L2Params, model: AppModel | None, until_t: float) -> LinkPrior:
+    """S5 first pass (first window, I4): the log-normal gap of continuations from the unambiguous cross-gap pairs
+    (`gap_pairs`, >= `l2_motion_min_pairs` of them, else the fallback); the log prior odds of a continuation from the
+    starts with no feasible predecessor at all (surely new, Laplace-smoothed; fallback with < 10 starts); the rate of
+    tracklet ends (fallback with none)."""
+    lk = prm.link
+    t_first = min(n.t0 for n in nodes)
+    pairs = gap_pairs(nodes, prm, model, until_t)
+    mu, sd, n_pairs = lk.gap_mu, lk.gap_sigma, 0
+    if prm.mcfg is not None and len(pairs) >= prm.mcfg.min_pairs:
+        mu, sd = fit_gap([p[2] for p in pairs], prm.gap_sigma_min)
+        n_pairs = len(pairs)
+    starts = [b for b in nodes if b.t0 < until_t]
+    n_new = 0
+    for b in starts:
+        feasible = False
+        for a in nodes:
+            g = b.t0 - a.t1
+            if 0.0 < g <= prm.max_gap and reach_ok(a, b, g, prm)[0]:
+                feasible = True
+                break
+        n_new += not feasible
+    log_odds, n_starts = lk.log_odds, 0
+    if len(starts) >= 10:
+        log_odds, n_starts = prior_odds(len(starts), n_new), len(starts)
+    ends = sum(1 for n in nodes if n.t1 < until_t)
+    span = min(until_t, max(n.t1 for n in nodes)) - t_first
+    log_rate = float(np.log(ends / span)) if ends and span > 0 else lk.log_rate
+    return LinkPrior(log_odds, mu, sd, log_rate, n_pairs, n_starts)
+
+
+def _ambiguity_cut(links, edges, nodes, cols, freeze, t0s, prm: L2Params, cut: list) -> dict[int, int]:
+    """S5: a solved link a -> b stands only if it beats b's best alternative (another predecessor, or a new person)
+    and a's (another successor, or the end) by >= log `l2_ambiguity_lr`; otherwise it is cut and reported (L4
+    decides with appearance). Links into the frozen half only (the rest is decided in the next window)."""
+    need = float(np.log(prm.ambiguity_lr))
+    out = {}
+    for b, a in links.items():
+        e = edges[(a, b)]
+        alt_b = min([0.0, *(v for (x, y), v in edges.items() if y == b and x != a)])
+        alt_a = min([0.0, *(v for (x, y), v in edges.items() if x == a and y != b)])
+        if t0s[b] < freeze and min(alt_b, alt_a) - e < need:
+            cut.append(
+                {
+                    "frame_start": int(nodes[a].tr.frames[-1]),
+                    "frame_end": int(nodes[b].tr.frames[0]),
+                    "margin": round(float(min(alt_b, alt_a) - e), 2),
+                }
+            )
+            continue
+        out[b] = a
+    return out
 
 
 def _hyp_edges(opts, nodes, ctx, ctx_h, prm: L2Params):

@@ -157,7 +157,11 @@ players:
   l2_end_pos_sigma_m: 0.35      # end / start position error per tracklet end (was gate_noise_m in S). Data: own1_a /
                                 # own1_b / ec@8 panel (round 13). Method: the 7752fa6 value, one factor reverted. Value:
                                 # 0.35 m (own1_a 7 -> 4 ids); fitted on S2 pairs when the session has >= the minimum
-  # S2 temperature fallback is 1 (no rescaling): with < l2_motion_min_pairs pairs the per-class fit is not identified
+  l2_motion_temp_fallback: [3.67, 1.0, 1.0]  # S5: motion log-LR temperature per gap class (short / mid / long) when
+                                # the session has < l2_motion_min_pairs pairs in that class. Data: as the S5 fallbacks
+                                # (658 / 142 / 22 true-vs-other pairs). Method: ML of sum log sigmoid(T d) (P2 pairwise
+                                # form), kept only where it lowers the pairwise calibration error: short 3.67 (0.254 ->
+                                # 0.098); mid 1.41 (0.188 -> 0.217) and long 3.08 (0.318 -> 0.408) do not, so 1
   l2_motion_max_tracklets: 20   # longest first-window tracklets used for sv
   l2_motion_min_samples: 100    # velocity samples needed to estimate sv
   l2_motion_min_pairs: 8        # unambiguous first-window cross-gap pairs needed to fit the gap mixture / a temperature
@@ -175,7 +179,20 @@ players:
   l2_long_gap_s: 5.0            # gap cost scale; links this long without appearance are reported (tracking.warnings)
   l2_app_max: 0.35              # C3 fallback when the session has too few pairs to calibrate appearance
   l2_app_min_n: 10              # ... judged when both sides have at least this many descriptors
-  l2_link_reward: 4.0           # a link is made when its cost is below this (and the global optimum takes it)
+  # S5: the link decision as a likelihood ratio (track/linkprior.py), estimated per session on the first window
+  # S5 fallbacks. Data: labelled scenegen scenes, seeds 5000-5019 (in no test), families as l2_q_fallback, own noise
+  # and 8 px, code c0336fe (245 scenes, 1704 confirmed tracklet starts, 555 true continuations). Method: ML.
+  l2_link_reward: -0.72         # fallback log prior odds continuation : new person of a tracklet start (< 10 starts in
+                                # the first window). Value: log(558 continuations / 1146 new persons) = -0.72
+  l2_gap_median_fallback_s: 0.96  # fallback log-normal gap of a continuation (< l2_motion_min_pairs pairs): median ...
+  l2_gap_sigma_fallback: 1.2    # ... and log sigma. Value: ML on the 555 true continuation gaps (median 0.96 s, 1.20)
+  l2_gap_sigma_min: 0.5         # floor of a fitted log-gap sigma (a few pairs never make the gap prior sharp)
+  l2_end_rate_fallback_hz: 0.062  # fallback rate of tracklet ends (no end in the first window). Value: median over
+                                # the same scenes (10-90 %: 0.044-0.108 /s)
+  l2_ambiguity_lr: 0.0          # S5 ambiguity rule (QC round 8: 20): a link stands only if it beats every alternative
+                                # for its successor (or a new person) and its predecessor (or the end) by this LR; 0 =
+                                # off. Off for now: with 20, L4 cannot rejoin the cut fragments (crossings@8 0.9997 ->
+                                # 0.805, end_change 2 px 0.998 -> 0.702, own1 all-4 0.85 -> 0.61); see STATUS Questions
   l2_cross_p: 0.005             # P(a person changes side between two sightings) outside an end change: about one
                                 # side change per 200 dead balls of a doubles session (cost -log = 5.3)
   l2_cross_p_end_change: 0.95   # S4: ... for a link whose gap meets an end change (latent hypothesis per dead ball).

@@ -50,7 +50,7 @@ def analyze_detections(
     rallies = rallies_from_ball(ball, cfg, clip_end_t=clip_end_t)
     events = rally_end_events(rallies, fps)
 
-    players, tracking_warnings, margins, sample_inv, end_changes = track_players(
+    players, tracking_warnings, margins, sample_inv, l2_report = track_players(
         frames, timeline, image_size, cfg, meta, rallies, fps
     )
 
@@ -84,7 +84,9 @@ def analyze_detections(
             **sample_inv,  # I1 on the linked samples with their covariances, I3 on the L3 solution
         },
         "role_margins": margins,
-        "end_changes": end_changes,
+        "end_changes": l2_report.get("end_changes", []),
+        "cut_links": len(l2_report.get("cut_links", [])),
+        "link_prior": l2_report.get("link_prior"),
     }
     return match
 
@@ -107,7 +109,7 @@ def track_players(frames, timeline, image_size, cfg: Config, meta: MatchMeta, ra
         intervals = list(zip(starts, ends, strict=True))
     tracker.finish(ref_frames, intervals)
     df = tracker.to_frame()
-    return df, tracker.warnings(), tracker.role_margins(), tracker.sample_invariants(), tracker.end_changes()
+    return df, tracker.warnings(), tracker.role_margins(), tracker.sample_invariants(), dict(tracker.l2_report)
 
 
 def analyze_video(
