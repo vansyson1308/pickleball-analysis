@@ -68,6 +68,7 @@ class L2Params:
     app_fallback: float
     speed_sigma: float
     area: float = 70.0
+    app_lr: tuple = (5, 4, (0.05, 0.1, 0.2))  # S3: (folds, knots_max, min block shares) of the LR model choice
     ec_half: float = 5.0  # S4: half-length of an end-change interval (s)
     ec_max_hyp: int = 6  # S4: end-change hypotheses tested per window
     game_s: float = 900.0  # S4: mean length of a game (s): the end-change prior
@@ -102,6 +103,11 @@ class L2Params:
             app_fallback=float(pc.l2_app_max),
             speed_sigma=float(pc.init_speed_sigma_mps),
             area=float(pc.l2_side_area_m2),
+            app_lr=(
+                int(pc.l2_app_lr_folds),
+                int(pc.l2_app_lr_knots_max),
+                tuple(float(x) for x in pc.l2_app_lr_min_block),
+            ),
             ec_half=float(pc.l2_end_change_half_s),
             ec_max_hyp=int(pc.l2_end_change_max_hyp),
             game_s=float(pc.l2_game_s),
@@ -145,8 +151,8 @@ class Person:
 @dataclass
 class AppModel:
     """Per-session appearance calibration (S3, F-M2-54): the empirical log LR(same / different) of the Hellinger
-    distance between descriptor blocks (`track.applr`), fitted on this session's same-person samples (blocks within a
-    tracklet, adjacent or >= 10 s apart, and across unambiguous short links) and different-person samples (tracklets
+    distance between descriptor blocks (`track.applr`, a smooth monotone model chosen by CV), fitted on this session's
+    same-person samples (blocks within a tracklet: next and >= 10 s later, and across unambiguous short links) and different-person samples (tracklets
     seen together >= 1 m apart), capped at log of the scarce side's sample count."""
 
     lr: EmpiricalLR
@@ -456,14 +462,20 @@ def calibrate_appearance(tracklets: list[Tracklet], prm: L2Params) -> AppModel |
         return None
     s = np.asarray(same)
     reject = float(np.quantile(s, prm.app_reject_q)) if len(s) >= 100 else float(np.mean(s) + 3.1 * np.std(s))
+    folds, knots, blocks = prm.app_lr
     return AppModel(
-        EmpiricalLR.fit(same, diff), max(reject, float(np.mean(s) + 3.1 * max(np.std(s), 0.02))), len(same), len(diff)
+        EmpiricalLR.fit(same, diff, folds, knots, blocks),
+        max(reject, float(np.mean(s) + 3.1 * max(np.std(s), 0.02))),
+        len(same),
+        len(diff),
     )
 
 
 def appearance_samples(tracklets: list[Tracklet], prm: L2Params) -> tuple[list[float], list[float]]:
     """Label-free Hellinger distance samples between `head_n`-descriptor blocks. Same person: blocks of one confirmed
-    tracklet (adjacent, or >= 10 s apart), and a's last block against b's first block across an unambiguous short link
+    tracklet (each block once with the next and once with the first block >= 10 s later: linear in the tracklet's
+    length, so one long tracklet does not dominate), and a's last block against b's first block across an unambiguous
+    short link
     (b is the only tracklet starting < 1 s after a ends within reach of a, and a the only one ending < 1 s before b
     within reach of b). Different people: the first blocks of tracklets visible at the same time >= 1 m apart."""
     same, diff = [], []
@@ -476,10 +488,11 @@ def appearance_samples(tracklets: list[Tracklet], prm: L2Params) -> tuple[list[f
             (tr.times[idx[i]], np.mean([tr.apps[k] for k in idx[i : i + n]], axis=0))
             for i in range(0, len(idx) - n + 1, n)
         ]
-        for i in range(len(bl)):
-            for j in range(i + 1, len(bl)):
-                if j == i + 1 or bl[j][0] - bl[i][0] >= 10.0:  # adjacent blocks (local) and >= 10 s apart
-                    same.append(hellinger(bl[i][1], bl[j][1]))
+        for i in range(len(bl) - 1):  # each block once with the next one, once with the first >= 10 s later
+            same.append(hellinger(bl[i][1], bl[i + 1][1]))
+            far = next((j for j in range(i + 2, len(bl)) if bl[j][0] - bl[i][0] >= 10.0), None)
+            if far is not None:
+                same.append(hellinger(bl[i][1], bl[far][1]))
         if bl:
             blocks.append((tr, bl))
     for x in range(len(blocks)):

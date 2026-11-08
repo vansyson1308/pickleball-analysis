@@ -52,6 +52,54 @@ def test_a_miscalibrated_llr_fails_the_measure() -> None:
     assert res["max_err"] > 0.1
 
 
+def test_module_defaults_are_the_config_values() -> None:
+    from pickleball_analysis.config import load_config
+    from pickleball_analysis.track import applr
+
+    pc = load_config(None).players
+    assert applr.FOLDS == pc.l2_app_lr_folds and applr.KNOTS_MAX == pc.l2_app_lr_knots_max
+    assert tuple(applr.MIN_BLOCKS) == tuple(pc.l2_app_lr_min_block)
+
+
+def test_every_candidate_is_non_increasing() -> None:
+    from pickleball_analysis.track import applr
+
+    rng = np.random.default_rng(5)
+    s, d = _samples(rng, 300, 60)
+    for name, f in applr._candidates(4, (0.05, 0.1, 0.2)).items():
+        v = f(s, d)
+        assert np.all(np.diff(v) <= 1e-9), name
+
+
+def test_isotonic_blocks_respect_the_minimum_weight() -> None:
+    from pickleball_analysis.track import applr
+
+    rng = np.random.default_rng(6)
+    s, d = _samples(rng, 300, 60)
+    x, y, w = applr._weights(s, d)
+    o = np.argsort(x, kind="stable")
+    p, xc, wb = applr._pav_decreasing(x[o], y[o], w[o])
+    p2, _ = applr._merge_small(p, xc, wb, 0.2 * w.sum())
+    assert len(p2) <= 10 and np.all(np.diff(p2) <= 1e-12)
+
+
+def test_one_se_rule_prefers_the_simplest_model_within_noise() -> None:
+    from pickleball_analysis.track.applr import _one_se_choice
+
+    folds = {"logistic": [0.295, 0.315, 0.275, 0.305, 0.285], "spline1": [0.29, 0.31, 0.28, 0.30, 0.28]}
+    assert _one_se_choice(folds) == "logistic"
+    folds["spline1"] = [0.20, 0.21, 0.19, 0.20, 0.20]
+    assert _one_se_choice(folds) == "spline1"
+
+
+def test_a_step_shaped_lr_is_followed_when_the_data_demand_it() -> None:
+    rng = np.random.default_rng(7)  # same mostly < 0.3, different flat over [0.2, 1]: llr drops steeply near 0.3
+    s = rng.uniform(0.0, 0.3, 3000)
+    d = rng.uniform(0.2, 1.0, 3000)
+    lr = EmpiricalLR.fit(s, d)
+    assert lr.kind != "logistic" and lr(0.1) > 1.0 and lr(0.5) < -3.0
+
+
 def _tracklet(tid, t0, t1, x, desc):
     from pickleball_analysis.track.tracklets import Tracklet
 
@@ -86,3 +134,5 @@ def test_samples_use_short_unambiguous_links_and_every_concurrent_block() -> Non
     n_blocks = int(10.0 * 30) // prm.head_n
     assert min(diff) > 0.9 and len(diff) >= 2 * n_blocks - 2  # one sample per concurrent block, not one per pair
     assert len(same) > 0 and max(same) < 1e-9
+    blocks = sum(int(round((t.end_t - t.start_t) * 30)) // prm.head_n for t in (a, b, c))
+    assert len(same) <= 2 * blocks + 1  # linear in the tracklets' lengths, not quadratic

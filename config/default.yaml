@@ -179,6 +179,13 @@ players:
   l2_long_gap_s: 5.0            # gap cost scale; links this long without appearance are reported (tracking.warnings)
   l2_app_max: 0.35              # C3 fallback when the session has too few pairs to calibrate appearance
   l2_app_min_n: 10              # ... judged when both sides have at least this many descriptors
+  # S3 (track/applr.py): the appearance LR's model is chosen per session by K-fold CV log loss on its own label-free
+  # samples (one-SE rule, simplest first): logistic in h, monotone splines with 1..knots_max interior knots, isotonic
+  # with a minimum block weight. Method values, not fitted: 5 folds (standard), <= 4 knots and block shares 0.05-0.2
+  # (QC round 15). The probe API EmpiricalLR.fit(same, diff) uses the same values as module defaults (unit-tested)
+  l2_app_lr_folds: 5
+  l2_app_lr_knots_max: 4
+  l2_app_lr_min_block: [0.05, 0.1, 0.2]
   # S5: the link decision as a likelihood ratio (track/linkprior.py), estimated per session on the first window
   # S5 fallbacks. Data: labelled scenegen scenes, seeds 5000-5019 (in no test), families as l2_q_fallback, own noise
   # and 8 px, code c0336fe (245 scenes, 1704 confirmed tracklet starts, 555 true continuations). Method: ML.
