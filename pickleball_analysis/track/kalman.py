@@ -26,9 +26,23 @@ def process_noise(dt: float, q: float) -> np.ndarray:
     return q * np.array([[a, 0, b, 0], [0, a, 0, b], [b, 0, c, 0], [0, b, 0, c]], dtype=float)
 
 
+_FQ: dict[tuple[float, float], tuple[np.ndarray, np.ndarray]] = {}
+
+
+def _fq(dt: float, q: float) -> tuple[np.ndarray, np.ndarray]:
+    """(transition, process noise) for (dt, q), cached (frame steps repeat); never mutated."""
+    v = _FQ.get((dt, q))
+    if v is None:
+        if len(_FQ) > 4096:
+            _FQ.clear()
+        v = (transition(dt), process_noise(dt, q))
+        _FQ[(dt, q)] = v
+    return v
+
+
 def predict(s: np.ndarray, p: np.ndarray, dt: float, q: float) -> tuple[np.ndarray, np.ndarray]:
-    f = transition(dt)
-    return f @ s, f @ p @ f.T + process_noise(dt, q)
+    f, qn = _fq(float(dt), float(q))
+    return f @ s, f @ p @ f.T + qn
 
 
 def update(s: np.ndarray, p: np.ndarray, z: np.ndarray, r: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -37,7 +51,7 @@ def update(s: np.ndarray, p: np.ndarray, z: np.ndarray, r: np.ndarray) -> tuple[
     det = sm[0, 0] * sm[1, 1] - sm[0, 1] * sm[1, 0]
     k = p[:, :2] @ (np.array([[sm[1, 1], -sm[0, 1]], [-sm[1, 0], sm[0, 0]]]) / det)
     s2 = s + k @ innov
-    p2 = (np.eye(4) - k @ H) @ p
+    p2 = p - k @ p[:2, :]  # (I - K H) P
     return s2, 0.5 * (p2 + p2.T)
 
 
