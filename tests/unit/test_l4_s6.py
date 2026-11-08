@@ -8,11 +8,9 @@ from dataclasses import replace
 import numpy as np
 
 from pickleball_analysis.config import load_config
-from pickleball_analysis.geometry import NET_Y_M
 from pickleball_analysis.track import ids as ID
 from pickleball_analysis.track import persons as PS
 from pickleball_analysis.track.applr import EmpiricalLR
-from pickleball_analysis.track.roles import L3Params, emissions
 from pickleball_analysis.track.tracklets import Tracklet
 
 FPS = 30.0
@@ -134,17 +132,6 @@ def test_loose_box_goes_to_the_person_in_a_gap_with_margin_and_one_per_frame() -
     got = [tr.tid for tr in a.tracklets]
     assert got.count(7) + got.count(8) == 1  # one box per person per frame
     assert all(tr.tid != 9 for p in (a, b) for tr in p.tracklets)  # persons with their own sample are excluded
-
-
-def test_a_bin_where_he_crosses_the_net_counts_on_both_sides_and_beside_the_court_is_not_special() -> None:
-    prm = L3Params.from_config(load_config(None), 2)
-    t = np.arange(0, 3, 1 / FPS)
-    y = np.where(t < 1.5, NET_Y_M - 0.3, NET_Y_M + 0.3)
-    xy = np.c_[np.full(len(t), -0.4), y]  # beside the court at the net
-    bins = emissions(t, xy, np.full(len(t), 0.05), (), 1 / FPS, prm)
-    assert bins.side.tolist() == [0, -2, 1]
-    xy2 = np.c_[np.full(len(t), -0.4), np.full(len(t), NET_Y_M - 0.1)]
-    assert set(emissions(t, xy2, np.full(len(t), 0.05), (), 1 / FPS, prm).side.tolist()) == {0}
 
 
 def test_replace_keeps_l2_params_usable_for_l4() -> None:

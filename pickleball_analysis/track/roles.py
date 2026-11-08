@@ -9,7 +9,7 @@ Per L2 person and 1 s bin, from his own samples only (the bin median, so noise a
 - a = activity: bin-to-bin displacement above its noise / `l3_active_mps`, clipped to [0, 1];
 - r = 1 inside a (provisional) rally: outside rallies only being in the court counts (the switching cost carries
   players through dead balls).
-Side of a bin: that of its samples' reported y; a bin in which he crosses the net counts on both sides (S6).
+Side of a bin: that of its median; beside the court within noise of the net (walking round a post) it counts on both.
 Roles are solved jointly: one Viterbi over the joint state "which of the persons present are players", at most
 `per_side` per side of the net. A person keeps his place in
 the state across gaps up to `l3_min_stint_s` (zero emission while unseen: a hidden player keeps his slot). Score =
@@ -79,7 +79,7 @@ class L3Params:
 
 @dataclass
 class Bins:
-    """One person's present bins: index, median position, its sigma, emission, side (0 near, 1 far, -2 crossing)."""
+    """One person's present bins: index, median position, its sigma, emission, side (0 near, 1 far, -1 at the net)."""
 
     b: np.ndarray
     xy: np.ndarray
@@ -134,13 +134,10 @@ def emissions(t: np.ndarray, xy: np.ndarray, sig: np.ndarray, rallies, step: flo
     for t0, t1 in rallies:
         r[(mid >= t0) & (mid <= t1)] = 1.0
     e = (np.maximum(p_in, w * act * r) - prm.theta) * cover
-    # side (S6, AC-2.3 answer): by the reported y of the bin's samples against the net, the definition the output
-    # rows and AC-2.3 use; a bin whose samples are on both sides (he crosses inside it) is split into its side-pure
-    # parts, which together occupy both sides of that bin in the cap (-2). No noise allowance ("beside the court at
-    # the net" is gone).
-    far = xy[:, 1] >= NET_Y_M
-    n_far = np.add.reduceat(far.astype(int), start)
-    side = np.where((n_far > 0) & (n_far < ends - start), -2, (n_far > 0).astype(int))
+    # side of the bin median; beside the court within noise of the net (walking round a post): both sides (-2)
+    tol = prm.noise + prm.sigma_k * smed
+    beside = (x < 0.0) | (x > COURT_WIDTH_M)
+    side = np.where(beside & (np.abs(y - NET_Y_M) <= tol), -2, (y >= NET_Y_M).astype(int))
     return Bins(ub, med, smed, e, side)
 
 

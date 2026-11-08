@@ -457,7 +457,10 @@ def calibrate_appearance(tracklets: list[Tracklet], prm: L2Params) -> AppModel |
     if len(same) < 10 or len(diff) < 3:
         return None
     s = np.asarray(same)
-    reject = float(np.quantile(s, prm.app_reject_q)) if len(s) >= 100 else float(np.mean(s) + 3.1 * np.std(s))
+    # the empirical q-quantile needs >= 1 / (1 - q) samples (else it is the sample maximum: one contaminated block
+    # sets C3); below that the Gaussian equivalent mean + 3.1 sd (round 16)
+    enough = len(s) >= 1.0 / max(1.0 - prm.app_reject_q, 1e-9)
+    reject = float(np.quantile(s, prm.app_reject_q)) if enough else float(np.mean(s) + 3.1 * np.std(s))
     folds, knots, blocks = prm.app_lr
     return AppModel(
         EmpiricalLR.fit(same, diff, folds, knots, blocks),
