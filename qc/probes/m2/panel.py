@@ -30,13 +30,18 @@ from qc.sim import scenarios as S  # noqa: E402
 GT_OWN1 = ROOT / "qc" / "fixtures" / "own" / "own1_gt.json"
 
 
-def sim(name: str, px: float | None) -> dict:
+def sim(name: str, px: float | None, roster: bool = False) -> dict:
     sc = S.ALL[name]()
     if px is not None:
         sc = S.with_noise(sc, person_sigma_px=float(px))
     t0 = time.time()
-    md = pa.analyze_detections(sc.stream(), sc.fps, sc.image_size, None, sc.match_meta())
+    try:
+        md = pa.analyze_detections(sc.stream(), sc.fps, sc.image_size, None, sc.match_meta(roster=roster))
+    except NotImplementedError as e:
+        return {"not_implemented": str(e)[:60]}
     el = time.time() - t0
+    if md.players is None or len(md.players) == 0:
+        return {"idf1": 0.0, "switches": None, "coverage": 0.0, "ids": 0, "maxside": 0, "t_s": round(el, 1)}
     pl, gt = md.players, sc.gt.players
     cols = ["frame", "player_id", "x", "y"]
     r = me.idf1(gt[cols], pl[cols])
@@ -54,7 +59,7 @@ def sim(name: str, px: float | None) -> dict:
     }
 
 
-def own(run_dir: str) -> dict:
+def own(run_dir: str, roster_path=None) -> dict:
     from pickleball_analysis.config import load_config
     from pickleball_analysis.pipeline import reanalyze_dir
     from pickleball_analysis.types import MatchMeta
@@ -66,7 +71,10 @@ def own(run_dir: str) -> dict:
         for f in ("detections.jsonl.gz", "calibration.json", "run.json"):
             if (Path(run_dir) / f).exists():
                 shutil.copy(Path(run_dir) / f, d / f)
-        match = reanalyze_dir(str(d), load_config(None), MatchMeta(mode="doubles"))
+        try:
+            match = reanalyze_dir(str(d), load_config(None), MatchMeta(mode="doubles", roster=load_roster(roster_path)))
+        except NotImplementedError as e:
+            return {"not_implemented": str(e)[:60]}
         pl = pd.read_csv(d / "players.csv").dropna(subset=["player_id"])
         info = json.loads((d / "run.json").read_text()) if (d / "run.json").exists() else {}
         start = int(round(float(info.get("start_s", 0.0)) * float(gt["fps"])))
@@ -87,18 +95,23 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--fast", action="store_true")
     ap.add_argument("--own", nargs="*", default=[])
+    ap.add_argument("--roster", default=str(ROSTER_OWN1), help='roster.json for --own dirs, or "none"')
     a = ap.parse_args()
     cases = [("crossings", 8), ("end_change_match", 8)]
     if not a.fast:
         cases = [("crossings", None), ("end_change_match", None), ("singles_game", None)] + cases
     out = {}
     for name, px in cases:
-        key = f"{name}@{px}" if px else name
-        out[key] = sim(name, px)
-        print(key, out[key], flush=True)
+        for roster in (False, True):
+            if roster and name == "singles_game":
+                continue
+            key = (f"{name}@{px}" if px else name) + ("+roster" if roster else "")
+            out[key] = sim(name, px, roster)
+            print(key, out[key], flush=True)
     for d in a.own:
-        out[Path(d).name] = own(d)
-        print(Path(d).name, out[Path(d).name], flush=True)
+        key = Path(d).name + ("" if str(a.roster).lower() == "none" else "+roster")
+        out[key] = own(d, None if str(a.roster).lower() == "none" else a.roster)
+        print(key, out[key], flush=True)
     import subprocess
 
     head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True)

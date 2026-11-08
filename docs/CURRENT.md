@@ -1,6 +1,6 @@
 # CURRENT — project state (keep ≤ 2 pages; older entries go to docs/archive/)
 
-Updated: 2026-11-08 (Builder; QC pending). Branch: `v2`. Builder: Codex (`AGENTS.md`). QC: Claude (`docs/QC_PROTOCOL.md`).
+Updated: 2026-11-09 (QC verdict on Phase 0). Branch: `v2`. Builder: Codex (`AGENTS.md`). QC: Claude (`docs/QC_PROTOCOL.md`).
 Owner decisions: `docs/DECISIONS.md`. Plan: `docs/prompts/BUILD_BRIEF.md`. Gates: `docs/ACCEPTANCE.md` v2.
 
 ## Milestones
@@ -18,7 +18,24 @@ Owner decisions: `docs/DECISIONS.md`. Plan: `docs/prompts/BUILD_BRIEF.md`. Gates
 `qc/CURRENT_MILESTONE` = 2.
 
 ## Open QC findings (builder: fix these first)
-Phase 0 submitted; QC verdict pending. Identity now follows the roster/review reset (SPEC §5.4 v2).
+**Phase 0 (`fa9eb32`): ACCEPTED by QC (2026-11-09).** Scope matched BUILD_BRIEF §1.1 exactly; no QC-owned path touched; ruff clean;
+API_CONTRACT names present with the contracted signatures; `players:` 25 keys, identity 984 lines (probe OK); M0/M1 green; roster and
+non-empty corrections raise `NotImplementedError` (acceptance reports them as skipped, as intended). Next hand-back = **M2a**
+(BUILD_BRIEF §2). Findings to carry into M2a:
+- **F-v2-1 (builder, minor).** `tests/unit/test_cut_feet.py::test_cut_box_foot_point_is_unbiased_on_every_camera[standard|high]`
+  fail on `495e8c7` and on Phase 0 (0.9659 / 0.9747 outside the test's own 0.85–0.95 band). Builder-owned test: fix the cut-foot bias
+  or re-derive the band with the derivation written in the test — never just widen it. Cut-foot points feed AC-2.2.
+- **F-v2-2 (builder, nit).** The rewrite stripped the "why" docstrings from `candidates.py` / `tracklets.py` (rationale of the cut-ray
+  search, when a tracklet ends, what the duplicate test is). Put the rationale back in one paragraph each; AGENTS "keep code readable".
+- **Fixed by QC (was the builder's Q1):** `qc/sim/scenarios.py::Scenario.player_ids` read `MatchSim.players` (does not exist) → 20
+  setup errors in roster mode. Now derived from `MatchSim.persons` (kind == "player").
+- **Done by QC (was Q2):** `qc/probes/m2/probe_scaling.py` rewritten on the public API only (roster mode by default, `--auto`), no
+  archived imports, `resource` optional; `own_loss.py`, `p2_terms.py`, `s3_null.py` archived (they decomposed the retired L2–L4 layers);
+  `panel.py` now runs every sim case in auto **and** roster mode and `--own` dirs in roster mode (`--roster own1_roster.json` default,
+  `none` for auto). `own1_roster.json` has 4 more entries at frame 6214 so the 200–330 s half can be re-anchored on its own.
+- **Data rule for M2 (QC):** the detections Codex regenerated on W (`runs/phase0-own1-before`, 9 897 frames, GTX 1650 FP32) are the
+  fixed input for every M2 own1 comparison; record their sha256 in the Builder log once and never regenerate them mid-milestone.
+  The round-5 reference 0.942 / 0.972 was measured on *different* detections — comparable in spirit, not byte for byte.
 
 ## Backlog (not current gates - ACCEPTANCE P1)
 Coach/bystander auto families if at-spec footage warrants; second camera; optional audio timing; QC PB Vision comparison.
@@ -30,10 +47,7 @@ Coach/bystander auto families if at-spec footage warrants; second camera; option
 - D-OWN-GT labels are human-made with `pba label` (BUILD_BRIEF §4).
 
 ## Questions (builder → QC/owner)
-- QC: 20 setup errors precede builder code: `qc/sim/scenarios.py:49` reads `MatchSim.players`, but
-  `qc/sim/rally.py:92` defines `persons`. Reproduce with the AGENTS M2 smoke command; please fix the fixture.
-- QC: port `own_loss.py` / `probe_scaling.py` from retired APIs (scaling also imports an archived test and Unix `resource`).
-  Builder replay below provides interim coverage. No owner decision blocks Phase 0.
+_(Phase 0 questions answered in Open QC findings above: fixture fixed, probes ported/archived. None open.)_
 
 ## Builder log
 - **Phase 0, 2026-11-08. Hypothesis:** retire the identity stack within budget, preserve M0/M1, expose v2 inputs.
@@ -61,6 +75,13 @@ Coach/bystander auto families if at-spec footage warrants; second camera; option
   M2a/M2b and at-spec footage/ground truth remain outstanding. No QC-owned files changed; stop for QC.
 
 ## QC log
+- 2026-11-09 QC: **Phase 0 `fa9eb32` ACCEPTED.** Static: QC-owned paths untouched, ruff clean, API names/signatures per contract,
+  budget probe OK (25 keys / 984 lines). M2 smoke on L with the fixed fixture: **8 failed, 11 passed, 39 skipped, 0 errors** —
+  the 8 are the auto-mode identity tests (IDF1 / position / distance) that must fail until M2a; roster mode skips on the builder's
+  `NotImplementedError`. QC fixes: `Scenario.player_ids` (persons, not players); `probe_scaling.py` API-only + roster mode;
+  `panel.py` auto+roster and `--roster`; `own_loss/p2_terms/s3_null` archived; `own1_roster.json` +4 entries at frame 6214.
+  Findings F-v2-1 (cut-foot tests), F-v2-2 (docstrings) carried into M2a. Full suite on L not re-run (builder's W numbers are
+  consistent with the smoke set; QC runs the full suite at the M2a hand-back).
 - 2026-11-08 QC: v2 setup — merged `m2-redesign` code into `main` docs on branch `v2`; archived STATUS/HANDOVER; wrote DECISIONS, SPEC v2
   edits (§1, §2, §4.1, §4.2, §5.4, §5.7, §5.8, §5.10, §7, §8), ACCEPTANCE v2, API_CONTRACT (Roster, corrections), AGENTS.md, BUILD_BRIEF,
   QC_PROTOCOL, CAMERA_SETUP v2, digest corrections; new `tests/acceptance/test_m2_regression.py` (14 families, roster mode; runs: 2 passed

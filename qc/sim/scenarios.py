@@ -46,7 +46,8 @@ class Scenario:
         return to_stream(self.raw)
 
     def player_ids(self) -> list[str]:
-        return [p for ps in self.match.players.values() for p in ps]
+        """GT player ids (A1, A2, B1, B2 / A1, B1), from the simulated persons of kind "player"."""
+        return sorted(p for p, i in self.match.persons.items() if i["kind"] == "player")
 
     def roster(self):
         """The owner's workflow (DECISIONS.md D2): each player is tagged once, on a frame where his detection box is

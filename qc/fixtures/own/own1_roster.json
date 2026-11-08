@@ -2,12 +2,104 @@
   "schema_version": "1.0",
   "video": "own1.mp4",
   "source_name": "1793987094768_354781666945749923_6806682150865539897.mp4",
-  "note": "QC hand-made roster (2026-11-08) for the interim clip own1 (camera 1.48 m, below spec). Frame 457 = first rally start with all four players in view (sequential decode, 0-based). Boxes read by eye from the frame at 1.5x / 4x zoom; the product matches them by IoU >= 0.3 (SPEC 5.4 v2). Team convention: team A = near end, X1 = right-hand court seen from that team facing the net (near: larger image x; far: smaller image x).",
+  "note": "QC hand-made roster (2026-11-08) for the interim clip own1 (camera 1.48 m, below spec). Frame 457 = first rally start with all four players in view (sequential decode, 0-based). Boxes read by eye from the frame at 1.5x / 4x zoom; the product matches them by IoU >= 0.3 (SPEC 5.4 v2). Team convention: team A = near end, X1 = right-hand court seen from that team facing the net (near: larger image x; far: smaller image x). Second set of entries at frame 6214 (~207 s, start of the first all-4 rally of the 200-330 s half; the near players have swapped courts within their team, no end change): re-anchors so that a run on the 200-330 s half alone can also match the roster. Multiple entries per id are allowed (SPEC 5.4 v2: a later entry re-anchors from its frame).",
   "first_server_team": null,
   "entries": [
-    {"player_id": "A1", "frame": 457, "box": [910, 330, 1218, 716], "name": "near, black shirt, black shorts", "handedness": null},
-    {"player_id": "A2", "frame": 457, "box": [362, 248, 600, 716], "name": "near, white shirt with blue print, blue shorts", "handedness": null},
-    {"player_id": "B1", "frame": 457, "box": [540, 312, 602, 411], "name": "far left, red shirt, blue cap", "handedness": null},
-    {"player_id": "B2", "frame": 457, "box": [752, 312, 800, 388], "name": "far right, black tank top", "handedness": null}
+    {
+      "player_id": "A1",
+      "frame": 457,
+      "box": [
+        910,
+        330,
+        1218,
+        716
+      ],
+      "name": "near, black shirt, black shorts",
+      "handedness": null
+    },
+    {
+      "player_id": "A2",
+      "frame": 457,
+      "box": [
+        362,
+        248,
+        600,
+        716
+      ],
+      "name": "near, white shirt with blue print, blue shorts",
+      "handedness": null
+    },
+    {
+      "player_id": "B1",
+      "frame": 457,
+      "box": [
+        540,
+        312,
+        602,
+        411
+      ],
+      "name": "far left, red shirt, blue cap",
+      "handedness": null
+    },
+    {
+      "player_id": "B2",
+      "frame": 457,
+      "box": [
+        752,
+        312,
+        800,
+        388
+      ],
+      "name": "far right, black tank top",
+      "handedness": null
+    },
+    {
+      "player_id": "A1",
+      "frame": 6214,
+      "box": [
+        295,
+        283,
+        475,
+        712
+      ],
+      "name": "near, black shirt, black shorts",
+      "handedness": null
+    },
+    {
+      "player_id": "A2",
+      "frame": 6214,
+      "box": [
+        765,
+        265,
+        905,
+        690
+      ],
+      "name": "near, white shirt with blue print, blue shorts",
+      "handedness": null
+    },
+    {
+      "player_id": "B1",
+      "frame": 6214,
+      "box": [
+        520,
+        305,
+        573,
+        413
+      ],
+      "name": "far left, red shirt, blue cap",
+      "handedness": null
+    },
+    {
+      "player_id": "B2",
+      "frame": 6214,
+      "box": [
+        747,
+        307,
+        777,
+        390
+      ],
+      "name": "far right, black tank top",
+      "handedness": null
+    }
   ]
 }
