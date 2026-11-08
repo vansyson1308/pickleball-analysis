@@ -1426,6 +1426,29 @@ Failing decidable scenes:
     seed 1023 [L4] {'team': 'f', 'gap': 0.47840564929696183}: I1_speed=1
 ```
 
+### 2026-11-08 builder — M2 round 16: S3 fix, Q2, S5 gap mixture, S6, cut, hand-back (origin/main 5cf2844 merged as 14d18a0)
+Scripts and raw outputs: scratchpad `r17/` (`run_eval.sh` = panel + P2 in parallel, `p2sum.py`, `panelsum.py`, `s3cand.py`).
+Base (14d18a0) reproduces QC's round-15 numbers exactly: PANEL end_change@8 0.7352 / 6 switches / 5 ids, own1_a 4 ids / 0.886, own1_b 4 / 0.747; S3 null table as in QC's block; P2 end_change@8 long total 0.445 / null 0.111, motion 0.351 / 0.226.
+
+**Step 1: S3 fix (78312af). Gate met.**
+- `EmpiricalLR.fit(same, diff)` (same API) fits the candidates QC listed: logistic in h; monotone piecewise-linear splines with 1–4 interior knots at pooled quantiles; isotonic with minimum block weight 0.2 / 0.1 / 0.05 of the total. 5-fold CV, contiguous runs of each class (samples of one tracklet stay together), class-balanced log loss. The simplest candidate within one standard error of the best is refitted on all samples (one-SE rule). Cap kept. Config `l2_app_lr_*`.
+- Sample design fix, found while diagnosing: `appearance_samples` paired every two blocks of a tracklet ≥ 10 s apart, quadratic in its length. In own1_a one 53-s far-side tracklet (tid 54) gave 382 of the odd fold's 780 same samples and 109 of its 160 above h 0.4, so the folds saw different same-person distributions. Now each block is paired once with the next block and once with the first block ≥ 10 s later (linear). Different-person samples unchanged (already one per concurrent block pair).
+- Disclosure, how I got here (all on own1, the gate data; the procedure is QC's, the two choices below were mine):
+  - min-CV choice with the old samples: own1_a parity 0 0.225 / null 0.065, own1b parity 0 0.270 / 0.585: fails;
+  - min-CV with the linear samples: only own1_a parity 0 fails (0.169 / 0.126; spline1 chosen, CV losses 0.275–0.278 for logistic and splines, inside the folds' noise);
+  - a CV temperature on top (Platt on out-of-fold predictions) changed nothing (T 0.92–1.0);
+  - with the one-SE rule logistic is chosen in all 8 splits and on both full sessions.
+- **Gate** (`python qc/probes/m2/s3_null.py r15/own1a.pkl r15/own1b.pkl`, obs / null_p95, gate ≤ max(0.1, null_p95)):
+
+  | | parity 0 | parity 1 | time first | time second |
+  |---|---|---|---|---|
+  | own1_a | 0.026 / 0.144 | 0.060 / 0.121 | 0.124 / 0.148 | 0.037 / 0.093 |
+  | own1_b | 0.071 / 0.478 | 0.107 / 0.356 | 0.127 / 0.407 | 0.069 / 0.254 |
+
+  (round 15: own1_a parity 0 0.149 / 0.079 failed.)
+- P2: identical to the base in every number. Panel: identical to the base in every number (PANEL in the commit).
+- Unit tests: 321 passed, 5 failed = the known ones (`test_cut_feet[standard]`, `[high]`, `test_l2_evidence[0.05]`, `[0.25]`, `test_identity_follows_players_through_an_end_change`).
+
 ### 2026-11-08 builder — M2 round 15: S2 fallbacks re-derived, S3, S4, S5 built (cut off); S6 not started; origin/main 375c629 merged
 **State.**
 - Commits on `m2-redesign`: 6731cdb (merge), 867005c (step 1), df8c3c2 (S3), c0336fe (S4), 9e37fc9 (S5), f810c0e (S5 prior-odds correction), then this log.
