@@ -1465,6 +1465,26 @@ Base (14d18a0) reproduces QC's round-15 numbers exactly: PANEL end_change@8 0.73
 
   - So own1's 4 / 4 ids at efb6ddd leaned on the degenerate mixture (cont_q 64 and 0.25, move_t 0.25–0.42 s), as round 15 found for own1_b.
 
+**Step 3: S5 gap mixture + temperatures re-derived (71f1507). Gate not met (long-gap ordering; long total calibration marginal).**
+- `LinkPrior`: p(g | continuation) = (1 − w) · log-normal body + w · log-uniform on [`l2_long_gap_s` 5, `l2_max_gap_s` 120]. The body is fitted per session on the unambiguous first-window pairs with g < 5 s (else the fallback); tail and weight are derived only.
+- Derivations (labelled scenegen, seeds in no test; light capture `r17/gencap3.py`, scripts `r17/tailw.py`, `r17/s5derive2.py`, output `r17/s5derive2.txt`):
+  - gap: seeds 5000–5019 (7 families, round 15) + 5020–5034 (10 families: + substitution, warmup_coach, bystander), own noise and 8 px, 365 scenes, 760 continuation gaps, 98 ≥ 5 s (median 20 s, 10–90 % 5.7–48 s, none > 120 s). Body fallback = ML log-normal of gaps < 5 s: median 0.635 s, σ 0.638 (was 0.96 / 1.20 over all gaps). Tail weight = ML with the body held: **0.1277** (share ≥ 5 s: 0.129).
+  - temperatures (≥ 100 pairs per class): seeds 5020–5034 (10 families) + 5060–5121 (end_change, drink_break: the only families with long-gap alternatives; 0.84 long pairs per scene against 0.09 elsewhere), 280 scenes. Same method as round 15 (ML of Σ log σ(T d), kept where it lowers the pairwise calibration error): **mid 1.682** (173 pairs, 0.119 → 0.111), **long 1.189** (152 pairs, 0.090 → 0.077). Short stays 3.67 (these data: 640 pairs, ML at the grid bound 4.0, 0.205 → 0.063).
+  - prior odds: 33 new persons among 998 feasible starts (a start with an L2 edge) → log odds 3.376, the same as 3.38. Fewer than 100 new persons (the rate is 0.03 per scene, so 100 would need ~3000 scenes): 3.38 kept.
+- **Gate** (`p2_terms.py`, obs / null_p95):
+
+  | | short total / motion | mid total / motion | long total / motion | long ordering total (motion) |
+  |---|---|---|---|---|
+  | base (b8f7f81) | 0.113 / 0.215, 0.125 / 0.165 | 0.001 / 0.001, 0.206 / 0.211 | **0.445 / 0.111**, **0.351 / 0.226** | 0.643 (1.0) |
+  | tail only (temps 3.67 / 1 / 1) | 0.097 / 0.204, 0.132 / 0.162 | 0.001 / 0.032, 0.206 / 0.211 | 0.198 / 0.199, **0.351 / 0.240** | **0.733** |
+  | S5 (tail + temps) | 0.088 / 0.207, 0.075 / 0.168 | 0.001 / 0.001, 0.003 / 0.170 | **0.272 / 0.256**, **0.379 / 0.246** | **0.733** |
+
+  - crossings@8: short total 0.0 / 0.004, motion 0.065 / 0.089; end_change 2 px: short 0.046 / 0.079, motion 0.044 / 0.074. Both pass.
+  - So: end_change@8 long total calibration passes with the tail alone and fails by 0.016 with the derived long temperature; long ordering 0.733 < 0.9 either way; long motion stays under-confident (right in 100 %, claims ~0.65–0.7) and the derived 1.19 does not reach it.
+  - Remaining cause (from the bins): competitors at 1–3 s still get ~3 nats more from the gap term than a true 10–30 s link (body density vs w / (g ln 24)), against a motion margin of ~1.7.
+- **Panel** 71f1507: crossings 1.0 / 0; crossings@8 0.9997 / 0; end_change 2 px 0.9979 / 0; **end_change@8 0.7447 / 5 switches / 4 ids / coverage 0.995** (0.7352 / 6 / 5 / 0.950); singles 1.0; maxside 2; **own1_a 5 ids / 0.832** (4 / 0.841); own1_b 5 / 0.747.
+- P3 attribution (one factor): tail + body fallback alone: end_change@8 0.7447 / 5 / 4, own1_a 4 / 0.832, own1_b 5 / 0.747; then the mid / long temperatures: own1_a 4 → 5 ids, nothing else moves.
+
 ### 2026-11-08 builder — M2 round 15: S2 fallbacks re-derived, S3, S4, S5 built (cut off); S6 not started; origin/main 375c629 merged
 **State.**
 - Commits on `m2-redesign`: 6731cdb (merge), 867005c (step 1), df8c3c2 (S3), c0336fe (S4), 9e37fc9 (S5), f810c0e (S5 prior-odds correction), then this log.
