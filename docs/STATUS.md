@@ -6,7 +6,7 @@ Current milestone: **M2 — Players (doubles)**
 |---|---|---|
 | M0 Foundation | done (merged 2026-11-07) | **PASS** AC-0.1–0.7 |
 | M1 Calibration | done (merged 2026-11-07) | **PASS** AC-1.1–1.5 (AC-1.4 interim on own1); F-M1-1/2 fixed |
-| M2 Players | **redesign round 16** (m2-redesign @ 2be43ae): returned; own1 coverage loss decomposed vs round-5 code (same detections, 0.942 / 0.972): F-M2-56 (loose boxes never given), F-M2-57 (L3 drops short fragments of main players); rule R16; six questions answered |
+| M2 Players | **redesign round 17** (m2-redesign, builder hand-back): F-M2-56 built (own1 0.891 / 0.862 on) but off (sweep hidden, I5); Q1 measured, not adopted; F-M2-57 built, off (ids 7 / 7); probe_scaling met; acceptance list not met (Builder log round 17) |
 | M3 Ball / 3-D / events | todo | — |
 | M4 Rallies / shots / rules / score | ScoreEngine merged early (82/82 test_score) | — |
 | M5 Metrics | todo | — |
@@ -1513,7 +1513,7 @@ own_loss before step 1 (39e7f85), far / near:
 | OUT | 109 / 6 | 16 / 2 |
 | all-4 | 0.821 | 0.747 |
 
-**Step 1: F-M2-56, loose pieces as optional L2 nodes (017b209). Target: L1-loose far, predicted 32 / 16 → ≤ 5. Gate met.**
+**Step 1: F-M2-56, loose pieces as optional L2 nodes (017b209). Target: L1-loose far, predicted 32 / 16 → ≤ 5. Own_loss gate met; switched OFF at the hand-back (62f5051, `l2_loose_insert` false) because the sweep's hidden family falls 39 → 36 / 40 and I5 hidden-12 breaks with it on (hand-back below).**
 - `persons.insert_loose` replaces `_give_loose`. A piece L goes into a gap a → b of a person when c(a, L) + c(L, b) − c(a, b) < K_L, c = the shared `link_terms` (motion + gap + appearance + side), i.e. the L2 objective with L as an optional node (link into a tracklet − K, into a piece − K_L): posterior odds > 1, no margin. Per gap the best set of pieces is a shortest path through them in time order; a piece wanted by two gaps goes to the one that loses most without it. The chain appearance passes through a descriptor-less piece as in L2 (F-M2-47): without that, splitting a → b dropped the a → b appearance evidence (−5.1 nats at own1_a 51.2 s) and nothing was inserted (first try, 32 → 24).
 - `persons.estimate_stray` (per session, label-free, R15): share = P(stray) of a loose box = (in-court loose boxes > 1.5 m from every confirmed sample, per rally frame with ≥ per_side in-court confirmed samples on each side) / (the same per rally frame); Jeffreys 0.5 on both counts; K_L = log((1 − share) / share). own1_a: 397 all-visible frames, 0 strays → share 0.120, K_L 1.99 (without the 0.5: share 0.001, 32 of 34 pieces inserted); own1_b: 1659 frames, share 0.101, K_L 2.18. Reported in `metrics.tracking.loose`. Config `l2_stray_*`; `l2_loose_margin_lr` deleted.
 - End extensions (a piece before a person's first / after his last tracklet) are built but off (`l2_loose_ends` false): QC specified gap insertion; measured on own1 after seeing it (disclosed): on 0.884 / 0.834 and the L3 bucket grows (own1_b 221.6 s: B2's person 4 is extended into B2's person 5, L3 then gives the far slot to person 4 and drops B1 for 5 s; that is F-M2-57).
@@ -1580,6 +1580,27 @@ own_loss before step 1 (39e7f85), far / near:
 - **probe_scaling 108k: roster 58.4 s (≤ 60 s; round 16 113.8 s), analyze 142.1 s, RSS 961 MB** (`r18/scaling108k_c.txt`; measured while the other CPU ran pytest). 21.6k: 11.5 s. Changes, all result-identical (own_loss table identical after each; unit tests): closed-form 2 × 2 eigen / inverse / Gaussian in `_meet` and the Kalman update; cached Kalman transition / process noise; `insert_loose` reuses L2's nodes (it re-fitted every tracklet: half of all robust fits); L4 reuses L2's appearance model (the second CV fit; same samples, same order); time sweeps instead of all-pairs loops in `appearance_samples`, `_short_link_samples` and the overlap tests of L4 (these were quadratic: 81.2 s → 58.4 s at 108k).
 - Tried and reverted (did not fix the test): `test_cut_feet` counts the bottom row's pixel noise only across the ray: 96.6 / 97.5 % → 95.5 / 97.0 % within 2.146 (gate ≤ 95 %).
 - The other failing tests (`test_cut_feet[standard]`, `[high]`, `test_l2_evidence[0.05]` 98.3 % / `[0.25]` 96.0 % (gate 99 %), `test_identity_follows_players_through_an_end_change`, acceptance `[same-lane-1.75-s42]`) were not worked on; status in the hand-back.
+
+**Hand-back (62f5051 + the test fix in the next commit; acceptance list of round 8 with the round-15 / 16 clarifications).**
+- **F-M2-56 is off by default** (R16 rule 2, found by the sweep and the full pytest, both run with it on):
+  - sweep hidden 39 → **36** / 40 (seeds 1002, 1014, 1030: "coach holds an id"; one factor: with `l2_loose_insert` false all three pass). nR stands 0.2–0.4 m from the static coach and is hidden behind him; L1 cuts both into ambiguity pieces, and those pieces (coach's included, 90–141 inserted per scene) go into nR's gap. A duplicate hypothesis (a piece seen with another person's own samples may be his second box) was tried and did not help: the coach himself is mostly in loose pieces there. Reverted.
+  - I5 `test_i5_box_order_and_strays_do_not_change_the_players[hidden-12]`: 201 rows moved. The added strays raise the session's stray share 0.048 → 0.264 (K_L 2.98 → 1.03), so 16 instead of 31 pieces go in. A per-session stray prior and I5 conflict by construction (Q10).
+  - The step-1 unit tests run with the mechanism switched on explicitly.
+- ruff check / format --check: clean. **Met.**
+- Full pytest (e9f067c, F-M2-56 on; 15.6 min): 7 failed, 477 passed, 157 skipped: the six known (`test_cut_feet[standard]`, `[high]`, `test_l2_evidence[0.05]`, `[0.25]`, `test_identity_follows_players_through_an_end_change`, acceptance `[same-lane-1.75-s42]`) + I5 hidden-12. Re-run with it off (62f5051) of the affected modules (test_m2_invariants I5, test_loose_insert, test_cut_feet, test_l2_evidence, test_players_m2, acceptance test_m2_robustness): I5 hidden-12 passes, the six known fail. **Not met.**
+- PANEL (62f5051, default): crossings 1.0 / 0; crossings@8 0.9997 / 0; end_change 2 px 0.9979 / 0 / 4 ids; **end_change@8 0.7447 / 5 sw / 4 ids**; singles 1.0; maxside 2; **own1_a 4 / 0.821, own1_b 4 / 0.747** = round 16 exactly. With F-M2-56 on: end_change@8 0.7451, own1 0.891 / 0.862 (still below 0.942 / 0.972). Met: 2 px, crossings@8, maxside, own1 4 / 4 ids. Not met: end_change@8 (≤ 4 sw, ≥ 0.891), own1 all-4.
+- P2 (obs / null_p95; ordering with binomial p of k / n under a 0.9-right term): identical to round 16 in every number.
+  - end_change@8 short: total 0.086 / 0.195, motion 0.071 / 0.168; ordering 70 / 80 (p 0.277).
+  - end_change@8 mid: total 0.002 / 0.031, motion 0.003 / 0.170; 5 / 6 (p 0.469).
+  - end_change@8 long: total 0.160 / 0.255 (pass), **motion 0.379 / 0.246 (FAIL)**; **ordering total 11 / 15 = 0.733 (gate 0.9: FAIL, p 0.056)**, motion 15 / 15.
+  - crossings@8 short: total 0.0 / 0.004, motion 0.065 / 0.089; 24 / 26 (p 0.749). end_change 2 px short: total 0.046 / 0.079, motion 0.044 / 0.074; 51 / 52 (p 0.996).
+- s3_null (r15 captures, current code; `r18/s3null.txt`): identical to round 16, all 8 splits ≤ max(0.1, null_p95). **Met.**
+- S4 end-change list: not re-run (L2's end-change code and inputs are unchanged at the default; round 16: met).
+- Sweep (40 per family; shards 1 and 3 and net_pick / substitution measured with F-M2-56 on and equal to round 16 in every family; hidden, end_change and shard 4 re-measured with it off; `r18/sweep_*.txt`, `r18/sweepoff_*.txt`): **598 / 616 decidable (97.1 %)**, the round-16 table exactly (match 40 / 40, warmup_coach 36 / 37, bystander 40, drill_behind 37 / 40, hidden 39 / 40, net_pick 38 / 40, substitution 31 / 31, end_change 27 / 28, dup_overlap 37 / 40, stacking 40, fetch_break 40, drink_break 39 / 40, handover 40, singles 40, cut_behind 34 / 40, no_rallies 40). **Not met.**
+- probe_lowcam: at the default as round 16 (the fix was reverted): −0.3 "A1 still at the baseline" 1440 / 1800. **Not met** (Q9).
+- probe_scaling 108k: **roster 58.4 s** (ba62d98; ≤ 60 s; round 16 113.8 s), analyze 142.1 s, RSS 961 MB. **Met** (measured with the other CPU busy).
+- P1 attribution of every panel move: at the default, none (the hand-back panel is round 16's in every number). With F-M2-56 on: end_change@8 +0.0004 and own1 +0.070 / +0.115 are F-M2-56 alone (steps 2–5 move no panel number, verified per step); inside it, one factor at a time on own1: first form (no chain appearance through pieces, end extensions on) 0.815 / 0.834 → chain appearance 0.884 / 0.834 → end extensions off 0.891 / 0.862.
+- Q2 (round 16, greedy vs cover): greedy stays the default; the chain cover does not beat it on own_loss + ids (step 3).
 
 ### 2026-11-08 builder — M2 round 16: S3 fix, Q2, S5 gap mixture, S6, cut, hand-back (origin/main 5cf2844 merged as 14d18a0)
 Scripts and raw outputs: scratchpad `r17/` (`run_eval.sh` = panel + P2 in parallel, `p2sum.py`, `panelsum.py`, `s3cand.py`).
@@ -2196,6 +2217,7 @@ Their likely cause is the near-zero still-q (stiff L1 for people who start movin
 
 ## Questions
 _(builder → QC)_
+- (M2 round 17) **Q10, F-M2-56 against I5 and the hidden family.** (1) A per-session stray prior moves when strays are added, so it changes real players' rows (I5 hidden-12): should the stray prior be a derived constant (R15 route), or local (strays near the person's path only)? (2) In hidden, L1's ambiguity pieces of a player and the person he stands next to are inserted wholesale into the player's gap; should pieces from an L1 ambiguity split (two boxes within the L1 gate) be excluded from insertion, or does L1 have to resolve those first?
 - (M2 round 17) **Q5, the short-gap model (Q1 not met).** Within-tracklet innovations cannot identify the jump component: L1's gate ends a tracklet at a jump (own1: 0 of 34492 innovations with NIS > 25). Derived on scenegen with own1-rate jumps, every variant fails P2 short on your clean sims (σ_e 0.1 + jumps at T 1: ec 2 px 0.234 / 0.19; σ_e 0.35 at T 1.834: 0.176 / 0.157) or drops end_change@8 (mid / long temperatures 3.084 / 1.682: 0.6847). A derived constant cannot serve clean sims and own1 at once. Options:
   - (a) a per-session jump weight from the session's split pairs (label-free; selected only by uniqueness within 4 m and gap ≤ 0.7 s, truncation modelled) — it is the S2 pair selection R15 banned, but for a noise rate, not a motion parameter; on the Q1 scenes it gives w = 0 in 298 / 300 at σ_e 0.35;
   - (b) add box jumps at the own1 rate to the P2 / panel sims too (they are clean now), so that one derived model is judged where it is derived;

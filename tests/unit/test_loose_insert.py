@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from scenegen import FPS, evaluate, occluded_far, run_match
+from scenegen import FPS, builder_camera, evaluate, occluded_far, render, scene_camera
 
 from pickleball_analysis.config import load_config
 from pickleball_analysis.track import persons as PS
@@ -38,8 +38,13 @@ def _tr(tid, t0, t1, xy0, xy1, desc, rng=None):
 
 @pytest.mark.parametrize("seed", [11, 23, 3141])  # two builder seeds and QC's (3141: placeholder until QC names one)
 def test_far_player_hidden_behind_near_one_keeps_his_intermittent_boxes(seed: int) -> None:
+    from pickleball_analysis import analyze_detections
+    from pickleball_analysis.types import MatchMeta
+
     scene = occluded_far(seed)
-    md = run_match(scene)
+    cam, size = scene_camera(scene)
+    on = {"players": {"l2_loose_insert": True}}  # the mechanism under test (off by default, see config)
+    md = analyze_detections(render(scene), FPS, size, on, MatchMeta(mode=scene.mode), builder_camera(cam, size))
     df = md.players.dropna(subset=["x", "y"])
     path = scene.persons["fR"].path
     hit = tot = 0
@@ -54,7 +59,7 @@ def test_far_player_hidden_behind_near_one_keeps_his_intermittent_boxes(seed: in
 
 
 def test_insertion_is_the_l2_rule_and_a_stray_is_left_alone() -> None:
-    prm = PS.L2Params.from_config(load_config(None))
+    prm = replace(PS.L2Params.from_config(load_config(None)), loose_insert=True)
     rng = np.random.default_rng(5)
     a = _tr(1, 0.0, 20.0, (4.5, 10.5), (4.4, 10.8), RED, rng)
     b = _tr(2, 25.0, 45.0, (4.0, 10.9), (4.5, 10.5), RED, rng)
