@@ -80,4 +80,6 @@ except Exception:
     pass
 pl = md.players
 ids = sorted(pl["player_id"].dropna().unique()) if pl is not None and len(pl) else []
-print(f"{n} frames ({'auto' if auto else 'roster'}): analyze {dt:.1f} s, rows {0 if pl is None else len(pl)}, ids {ids}{rss}")
+print(
+    f"{n} frames ({'auto' if auto else 'roster'}): analyze {dt:.1f} s, rows {0 if pl is None else len(pl)}, ids {ids}{rss}"
+)
