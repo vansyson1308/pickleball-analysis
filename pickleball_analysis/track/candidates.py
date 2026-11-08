@@ -1,19 +1,6 @@
-"""Player candidates: foot points on the ground with uncertainty (SPEC §5.4, first step).
+"""Court-gated foot points with camera-projected noise and head/width priors for cut boxes.
 
-A person is a candidate only if its foot point maps inside the court + `margin_back_m` / `margin_side_m`; points
-outside are dropped, never clipped onto the court (upstream bug #2). Every candidate carries the 2x2 ground
-covariance of its foot point, split into the pixel-noise part (`cov_px`: `meas_sigma_px` mapped through the camera
-Jacobian, rescaled if the measured noise is larger, see `players.PlayerTracker`) and fixed parts (floor, cut ray).
-
-Boxes cut by the bottom image edge have their feet below the frame. With a 3-D camera the feet are searched along
-the ground ray of the box column below the edge: only positions inside the candidate area where a person of
-plausible height (`cut_person_height_m`) would have the head at the visible box top are kept (a bystander between
-the camera and the court has none -> no candidate). The foot point is the maximum-likelihood position on that ray
-under a height prior (`cut_height_mean_m`, `cut_height_sigma_m`, + the head row's pixel noise) fused with a box-width
-prior (`cut_width_mean_m`, `cut_width_sigma_m`); its along-ray variance is that posterior's. The posterior grid is kept
-on the ray so L1 can replace the population width prior by the person's own width-depth constant once learned
-(causally, `ray_estimate`). Without a 3-D camera (homography fallback) a cut box gets the prior offset
-`cut_offset_m` (sigma `cut_sigma_m`) and may only continue a tracklet, never start one.
+Without a 3-D camera a cut box may continue a tracklet, never start one.
 """
 
 from __future__ import annotations
@@ -23,6 +10,7 @@ from dataclasses import dataclass
 from typing import NamedTuple
 
 import numpy as np
+from scipy.special import ndtr
 
 from ..geometry import COURT_LENGTH_M, COURT_WIDTH_M, in_court_mask
 from .appearance import sanitize
@@ -30,14 +18,10 @@ from .appearance import sanitize
 
 @dataclass
 class CutRay:
-    """Where the hidden feet of a bottom-cut box can be: g0 + d * toward, d in [d_min, d_max]; camera depth along
-    the ray is z0 + d * dz (for the width-depth refinement). `side_cut`: the box also touches the left/right image
-    edge, so its width is only a lower bound of the person's width (depth from width is an upper bound)."""
+    """Head-consistent ground ray and its depth likelihood for a bottom-cut box."""
 
     g0: np.ndarray
     toward: np.ndarray
-    d_min: float
-    d_max: float
     z0: float
     dz: float
     side_cut: bool = False
@@ -60,15 +44,6 @@ class Candidate:
     app: np.ndarray | None = None  # appearance descriptor (track.appearance) or None
     cut: bool = False  # feet below the image (box cut by the bottom edge): pseudo foot point
     can_start: bool = True  # False: may only continue a tracklet (cut box without a 3-D camera)
-    cov_px: np.ndarray | None = None  # pixel-noise part of `cov` (at `meas_sigma_px`)
-    width: float = float("nan")  # box width (px)
-    depth: float = float("nan")  # camera depth (m) of the foot point (feet visible, 3-D camera)
-    ray: CutRay | None = None  # cut boxes with a 3-D camera
-
-    @property
-    def sigma(self) -> float:
-        """Largest standard deviation of the ground position (m); 0 without a covariance."""
-        return 0.0 if self.cov is None else float(np.sqrt(np.max(np.linalg.eigvalsh(self.cov))))
 
 
 def filter_candidates(
@@ -139,10 +114,19 @@ def camera_depth(mapper, xy: np.ndarray) -> np.ndarray:
 def cut_box_ray(mapper, box, g0: np.ndarray, toward: np.ndarray, pc) -> CutRay | None:
     """Head-consistent part of the ground ray below a bottom-cut box, or None if no position is plausible.
 
-    Positions g0 + d * toward (d >= 0, up to `cut_search_m`) inside the candidate area are kept where a person of
-    height in `cut_person_height_m` standing there has the head row within `cut_head_tol_px` of the box top (if the
+    Positions g0 + d * toward inside the candidate area are kept where a person of
+    height in `cut_person_height_m` standing there has the head row within `meas_sigma_px` of the box top (if the
     box top touches the image top, the head must be above the image)."""
-    ds = np.arange(0.0, float(pc.cut_search_m) + 1e-9, float(pc.cut_search_step_m))
+    corners = np.array(
+        [
+            [-pc.margin_side_m, -pc.margin_back_m],
+            [COURT_WIDTH_M + pc.margin_side_m, -pc.margin_back_m],
+            [-pc.margin_side_m, COURT_LENGTH_M + pc.margin_back_m],
+            [COURT_WIDTH_M + pc.margin_side_m, COURT_LENGTH_M + pc.margin_back_m],
+        ]
+    )
+    reach = float(np.linalg.norm(corners - g0, axis=1).max())
+    ds = np.arange(0.0, reach + float(pc.cut_search_step_m), float(pc.cut_search_step_m))
     pts = g0[None, :] + ds[:, None] * toward[None, :]
     ok = in_court_mask(pts, float(pc.margin_side_m), float(pc.margin_back_m))
     h_lo, h_hi = (float(h) for h in pc.cut_person_height_m)
@@ -150,7 +134,7 @@ def cut_box_ray(mapper, box, g0: np.ndarray, toward: np.ndarray, pc) -> CutRay |
     v_hi = mapper.project(np.c_[pts, np.full(len(pts), h_hi)])[:, 1]  # tallest person: head highest
     tol = float(pc.cut_head_tol_px)
     lo, hi = np.minimum(v_lo, v_hi), np.maximum(v_lo, v_hi)
-    if box.y1 <= float(pc.cut_border_px):  # head above the image: only the upper bound is known
+    if box.y1 <= float(pc.meas_sigma_px):  # head above the image: only the upper bound is known
         ok &= lo <= box.y1 + tol
     else:
         ok &= (lo - tol <= box.y1) & (box.y1 <= hi + tol)
@@ -163,17 +147,15 @@ def cut_box_ray(mapper, box, g0: np.ndarray, toward: np.ndarray, pc) -> CutRay |
     dv = v_hi[ok] - v_lo[ok]
     dh_dv = (h_hi - h_lo) / np.where(np.abs(dv) > 1e-9, dv, -1e-9)
     s_eff = np.sqrt(sh**2 + (dh_dv * float(pc.meas_sigma_px)) ** 2)
-    if box.y1 <= float(pc.cut_border_px):  # head above the image: P(height >= height with the head at row 0)
+    if box.y1 <= float(pc.meas_sigma_px):  # head above the image: P(height >= height with the head at row 0)
         h_top = h_lo + (0.0 - v_lo[ok]) * dh_dv
-        ll = np.log(np.clip(1.0 - _ndtr((h_top - mu) / s_eff), 1e-300, None))
+        ll = np.log(np.clip(1.0 - ndtr((h_top - mu) / s_eff), 1e-300, None))
     else:
         h_star = h_lo + (box.y1 - v_lo[ok]) * dh_dv
         ll = -0.5 * ((h_star - mu) / s_eff) ** 2 - np.log(s_eff)
     ray = CutRay(
         np.asarray(g0, float),
         np.asarray(toward, float),
-        float(sel.min()),
-        float(sel.max()),
         z[0],
         z[1] - z[0],
         grid=sel,
@@ -185,24 +167,13 @@ def cut_box_ray(mapper, box, g0: np.ndarray, toward: np.ndarray, pc) -> CutRay |
     return ray
 
 
-def _ndtr(x: np.ndarray) -> np.ndarray:
-    from scipy.special import ndtr
-
-    return ndtr(x)
-
-
-def ray_estimate(ray: CutRay, pc, k_width: float | None = None) -> tuple[float, float]:
-    """(ML position d on the ray, its sigma) from the height likelihood fused with the width likelihood: the person's
-    own width x depth constant `k_width` if known (relative sigma `cut_width_rel_sigma`), else the population box
-    width prior. A box also cut at a side has only a lower bound on its width: no width term."""
+def ray_estimate(ray: CutRay, pc) -> tuple[float, float]:
+    """Cut-foot depth from population height and width priors (no identity-specific learned state)."""
     ll = np.array(ray.loglik_h, float)
     zd = ray.z0 + ray.grid * ray.dz
     w = ray.width_px
     if not ray.side_cut and np.isfinite(w) and w > 0:
-        if k_width is not None:
-            z_w = k_width / w
-            ll = ll - 0.5 * ((zd - z_w) / (float(pc.cut_width_rel_sigma) * z_w)) ** 2
-        elif np.isfinite(ray.focal) and ray.focal > 0:
+        if np.isfinite(ray.focal) and ray.focal > 0:
             width_m = w * zd / ray.focal
             ll = ll - 0.5 * ((width_m - float(pc.cut_width_mean_m)) / float(pc.cut_width_sigma_m)) ** 2
     p = np.exp(ll - ll.max())
@@ -212,19 +183,12 @@ def ray_estimate(ray: CutRay, pc, k_width: float | None = None) -> tuple[float, 
     return d, max(sd, float(pc.cut_search_step_m))
 
 
-def ray_point(ray: CutRay, d: float) -> np.ndarray:
-    return ray.g0 + float(np.clip(d, ray.d_min, ray.d_max)) * ray.toward
-
-
 class FootObs(NamedTuple):
     uv: np.ndarray  # (N, 2) foot pixels (cut boxes: bottom row)
     xy: np.ndarray  # (N, 2) ground points (NaN = not a candidate)
     cov: np.ndarray  # (N, 2, 2) total covariance
     cut: np.ndarray  # (N,) bool
-    cov_px: np.ndarray  # (N, 2, 2) pixel-noise part of cov
     can_start: np.ndarray  # (N,) bool
-    depth: np.ndarray  # (N,) camera depth of visible feet (NaN otherwise)
-    rays: list  # CutRay | None per box
     side: np.ndarray  # (N,) bool: box touches the left/right image edge (its width is cut)
 
 
@@ -236,8 +200,8 @@ def foot_observations(boxes, mapper, image_size: tuple[int, int], pc) -> FootObs
     uv = np.array([b.foot for b in boxes], dtype=float).reshape(-1, 2)
     x1 = np.array([b.x1 for b in boxes], dtype=float)
     x2 = np.array([b.x2 for b in boxes], dtype=float)
-    cut = uv[:, 1] >= float(h) - float(pc.cut_border_px)
-    side = (x1 <= float(pc.side_border_px)) | (x2 >= float(w) - 1.0 - float(pc.side_border_px))
+    cut = uv[:, 1] >= float(h) - float(pc.meas_sigma_px)
+    side = (x1 <= float(pc.meas_sigma_px)) | (x2 >= float(w) - 1.0 - float(pc.meas_sigma_px))
     uv[cut, 1] = float(h) - 1.0
     sig = float(pc.meas_sigma_px)
     su = np.where(side, np.maximum(sig, 0.5 * (x2 - x1)), sig)
@@ -245,11 +209,6 @@ def foot_observations(boxes, mapper, image_size: tuple[int, int], pc) -> FootObs
     cov_px = ground_covariances(mapper, uv, su, 0.0, sig)
     cov = cov_px + float(pc.meas_sigma_min_m) ** 2 * np.eye(2)[None]
     is3d = hasattr(mapper, "project") and hasattr(mapper, "R")
-    depth = np.full(n, np.nan)
-    if is3d:
-        ok = ~cut & ~side & np.isfinite(xy).all(axis=1)
-        if ok.any():
-            depth[ok] = camera_depth(mapper, xy[ok])
     rays: list = [None] * n
     can_start = ~cut | is3d
     idx = np.flatnonzero(cut)
@@ -265,20 +224,20 @@ def foot_observations(boxes, mapper, image_size: tuple[int, int], pc) -> FootObs
                     continue
                 rays[i].side_cut = bool(side[i])
                 rays[i].d_ml, rays[i].sd = ray_estimate(rays[i], pc)
-                xy[i] = ray_point(rays[i], rays[i].d_ml)
+                xy[i] = rays[i].g0 + rays[i].d_ml * rays[i].toward
                 cov[i] = cov[i] + rays[i].sd ** 2 * np.outer(d, d)
             else:
                 xy[i] = xy[i] + float(pc.cut_offset_m) * d
                 cov[i] = cov[i] + float(pc.cut_sigma_m) ** 2 * np.outer(d, d)
-    return FootObs(uv, xy, cov, cut, cov_px, can_start, depth, rays, side)
+    return FootObs(uv, xy, cov, cut, can_start, side)
 
 
 def inside_with_uncertainty(xy: np.ndarray, cov: np.ndarray, pc) -> np.ndarray:
     """Candidate area test that accounts for each foot point's own uncertainty: the point must lie inside the court
-    + margins shrunk by `candidate_sigma_k` standard deviations (along x for the sidelines, along y for the
+    + margins shrunk by `gate_sigma_k` standard deviations (along x for the sidelines, along y for the
     baselines), so a bystander standing just outside the area does not enter it on foot-point noise. Never clips."""
     xy = np.asarray(xy, dtype=float).reshape(-1, 2)
-    k = float(pc.candidate_sigma_k)
+    k = float(pc.gate_sigma_k)
     sx = k * np.sqrt(np.maximum(cov[:, 0, 0], 0.0))
     sy = k * np.sqrt(np.maximum(cov[:, 1, 1], 0.0))
     side, back = float(pc.margin_side_m), float(pc.margin_back_m)
@@ -289,7 +248,7 @@ def inside_with_uncertainty(xy: np.ndarray, cov: np.ndarray, pc) -> np.ndarray:
 
 def make_candidates(boxes, mapper, image_size: tuple[int, int], pc, apps=None) -> list[Candidate]:
     """Player candidates of one frame: `foot_observations` inside the candidate area (court + margins). A point that
-    is inside only because of its own uncertainty (outside the area shrunk by `candidate_sigma_k` sigma,
+    is inside only because of its own uncertainty (outside the area shrunk by `gate_sigma_k` sigmas,
     `inside_with_uncertainty`) may continue a tracklet but never start one: a bystander just outside the area does
     not enter it on foot-point noise, and a player walking along the edge of the area keeps his tracklet."""
     if mapper is None or not boxes:
@@ -298,27 +257,20 @@ def make_candidates(boxes, mapper, image_size: tuple[int, int], pc, apps=None) -
     keep = in_play_area(fo.xy, float(pc.margin_side_m), float(pc.margin_back_m)) & np.isfinite(fo.xy).all(axis=1)
     sure = inside_with_uncertainty(fo.xy, fo.cov, pc)
     # no descriptor from a box cut by any image border: it shows part of a body (F-M2-38)
-    border = fo.cut | fo.side | np.array([b.y1 <= float(pc.cut_border_px) for b in boxes], dtype=bool)
-    out = []
-    for i in np.flatnonzero(keep):
-        b = boxes[i]
-        out.append(
-            Candidate(
-                float(fo.xy[i, 0]),
-                float(fo.xy[i, 1]),
-                float(fo.uv[i, 0]),
-                float(fo.uv[i, 1]),
-                float(b.conf),
-                fo.cov[i],
-                None if apps is None or i >= len(apps) or border[i] else sanitize(apps[i]),
-                bool(fo.cut[i]),
-                bool(fo.can_start[i] and sure[i]),
-                fo.cov_px[i],
-                float(b.x2 - b.x1),
-                float(fo.depth[i]),
-                fo.rays[i],
-            )
-        )
+    border = fo.cut | fo.side | np.array([b.y1 <= float(pc.meas_sigma_px) for b in boxes], dtype=bool)
+    descriptors = [None if apps is None or i >= len(apps) or border[i] else apps[i] for i in range(len(boxes))]
+    out = filter_candidates(
+        fo.uv,
+        fo.xy,
+        [b.conf for b in boxes],
+        float(pc.margin_side_m),
+        float(pc.margin_back_m),
+        fo.cov,
+        descriptors,
+        fo.cut,
+    )
+    for c, i in zip(out, np.flatnonzero(keep), strict=True):
+        c.can_start = bool(fo.can_start[i] and sure[i])
     return out
 
 

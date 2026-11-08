@@ -56,12 +56,31 @@ class FrameDetections:
 
 
 @dataclass
+class RosterEntry:
+    """A human identity anchored to a detection box or a clicked foot point."""
+
+    player_id: str
+    frame: int
+    box: Box | None = None
+    foot_uv: tuple[float, float] | None = None
+    name: str | None = None
+    handedness: Literal["right", "left"] | None = None
+
+
+@dataclass
+class Roster:
+    entries: list[RosterEntry]
+    first_server_team: Literal["A", "B"] | None = None
+
+
+@dataclass
 class MatchMeta:
     mode: Mode = "doubles"
     first_server_team: Literal["A", "B"] | None = None
     scoring: Scoring = "sideout"
     game_to: int = 11
     team_names: dict[str, str] | None = None
+    roster: Roster | None = None
 
     def teams(self) -> dict[str, list[str]]:
         if self.mode == "singles":

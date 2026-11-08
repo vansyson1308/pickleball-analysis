@@ -14,7 +14,6 @@ from pickleball_analysis.track.appearance import DIM, frame_descriptors, helling
 from pickleball_analysis.track.players import (
     Candidate,
     TrackletBuilder,
-    link_identities,
 )
 from pickleball_analysis.types import Box
 
@@ -90,64 +89,6 @@ def _run_builder(tracks: dict[str, list], n: int, apps: dict[str, np.ndarray] | 
         b.update(f, f / FPS, cands)
     conf, loose = b.finish()
     return conf, cfg
-
-
-def _link(tls, cfg):
-    """L2-L4: (persons, {pid: player_id})."""
-    persons, _, ids, _, _ = link_identities(tls, cfg, 2, (), 1 / FPS)
-    return persons, ids
-
-
-def test_referee_outside_the_sideline_never_gets_an_identity() -> None:
-    n = 120
-    tracks = {
-        "p1": _static(1.5, 2.0, n),
-        "p2": _static(4.5, 2.0, n),
-        "p3": _static(1.5, 11.0, n),
-        "p4": _static(4.5, 11.0, n),
-        "ref": _static(7.6, NET_Y_M, n),  # inside the 1.8 m candidate margin, outside the playing area
-    }
-    tls, prm = _run_builder(tracks, n)
-    persons, ids = _link(tls, prm)
-    assert len(persons) == 5 and len(ids) == 4  # everyone is somebody; the referee is no player
-    for p in persons:
-        if p.pid in ids:
-            assert all(abs(x - 7.6) > 1.0 for tr in p.tracklets for x, _ in tr.xy)
-
-
-def test_long_occlusion_relinked_by_appearance_not_by_proximity() -> None:
-    """Two far players are hidden for 3 s; when they reappear swapped in x, appearance keeps the identities."""
-    n = 240
-    red, blue = np.zeros(DIM), np.zeros(DIM)
-    red[0], blue[10] = 1.0, 1.0
-    a = _static(1.5, 11.0, 60) + [None] * 90 + _static(4.5, 11.0, 90)
-    b = _static(4.5, 11.0, 60) + [None] * 90 + _static(1.5, 11.0, 90)
-    tracks = {"red": a, "blue": b, "n1": _static(1.5, 2.0, n), "n2": _static(4.5, 2.0, n)}
-    tls, prm = _run_builder(
-        tracks, n, apps={"red": red, "blue": blue, "n1": red * 0 + 1 / DIM, "n2": red * 0 + 1 / DIM}
-    )
-    persons, _ = _link(tls, prm)
-    far = [idn for idn in persons if idn.tracklets[0].xy[0][1] > NET_Y_M]
-    assert len(far) == 2
-    for idn in far:
-        assert len(idn.tracklets) == 2
-        x0, x1 = idn.tracklets[0].xy[0][0], idn.tracklets[1].xy[0][0]
-        assert abs(x0 - x1) > 2.0  # followed the person to the other court half
-
-
-def test_teams_near_end_is_a_and_right_court_is_number_one() -> None:
-    n = 60
-    tracks = {
-        "nl": _static(1.5, 2.0, n),
-        "nr": _static(4.5, 2.0, n),
-        "fl": _static(4.5, 11.0, n),  # far team's right court is at small X (they face -Y)
-        "fr": _static(1.5, 11.0, n),
-    }
-    tls, prm = _run_builder(tracks, n)
-    persons, ids = _link(tls, prm)
-    names = {ids[p.pid]: p.tracklets[0].xy[0] for p in persons if p.pid in ids}
-    assert names["A1"] == (4.5, 2.0) and names["A2"] == (1.5, 2.0)
-    assert names["B1"] == (1.5, 11.0) and names["B2"] == (4.5, 11.0)
 
 
 def test_identity_follows_players_through_an_end_change() -> None:

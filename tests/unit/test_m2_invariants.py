@@ -24,13 +24,14 @@ def _canon(df: pd.DataFrame) -> pd.DataFrame:
 @pytest.mark.parametrize("family", sorted(FAMILIES))
 def test_i1_i3_hold_on_random_scenes(family: str, seed: int) -> None:
     """I1 on the linked samples (their own covariances), I2 one place per id and frame, I3 <= per_side player ids
-    per side on the L3 solution and per side / team on the rows."""
+    per side / team on the emitted rows (the L3 role solver is retired)."""
     scene = generate(family, seed)
     md = run_match(scene)
     per_side = 1 if scene.mode == "singles" else 2
     inv = md.metrics["tracking"]["invariants"]
     rows = invariant_violations(md.players, per_side=per_side)
-    assert inv["I1_speed"] == 0 and inv["I3_roles"] == 0, inv
+    assert set(inv) >= {"I1_speed", "I2_two_places", "I3_per_side", "I3_per_team"}
+    assert all(count == 0 for count in inv.values()), inv
     assert rows["I2_two_places"] == 0 and rows["I3_per_team"] == 0, rows
 
 

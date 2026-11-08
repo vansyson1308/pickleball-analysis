@@ -72,7 +72,11 @@ def compute_metrics(match: MatchData, config: Config | None = None) -> dict[str,
         speeds = track["speed"].to_numpy(dtype=float)
         finite = speeds[np.isfinite(speeds)]
         block["K15_distance_m"] = scalar(
-            player_distance_m(track, float(cfg.players.max_speed_mps), int(cfg.players.max_gap_frames))
+            player_distance_m(
+                track,
+                float(cfg.players.max_speed_mps),
+                int(round(float(cfg.players.max_gap_s) * float(match.info.get("fps") or 0.0))),
+            )
         )
         block["K16_max_speed_mps"] = scalar(float(finite.max()) if len(finite) else None)
         if len(rallies):

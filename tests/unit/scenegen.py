@@ -825,9 +825,8 @@ def render(scene: Scene, shuffle: bool = False, extra_strays=()) -> list[FrameDe
 
 def run_match(scene: Scene, shuffle: bool = False, extra_strays=(), n_frames: int | None = None, capture=None):
     """MatchData of the scene through `analyze_detections`, always with the same fixed camera (R4). `capture`: a
-    dict that receives the L2-L4 result (persons, roles, ids, bins, warnings) for attribution."""
+    reserved for future identity attribution (the retired L2-L4 hook has been removed)."""
     from pickleball_analysis import analyze_detections
-    from pickleball_analysis.track import players as PL
     from pickleball_analysis.types import MatchMeta
 
     cam, size = scene_camera(scene)
@@ -835,18 +834,7 @@ def run_match(scene: Scene, shuffle: bool = False, extra_strays=(), n_frames: in
     if n_frames is not None:
         stream = stream[:n_frames]
     meta = MatchMeta(mode=scene.mode)
-    orig = PL.link_identities
-    if capture is not None:
-
-        def wrap(*a, **k):
-            capture["r"] = orig(*a, **k)
-            return capture["r"]
-
-        PL.link_identities = wrap
-    try:
-        return analyze_detections(stream, FPS, size, match_meta=meta, camera=builder_camera(cam, size))
-    finally:
-        PL.link_identities = orig
+    return analyze_detections(stream, FPS, size, match_meta=meta, camera=builder_camera(cam, size))
 
 
 def run(scene: Scene, shuffle: bool = False, extra_strays=(), n_frames: int | None = None):

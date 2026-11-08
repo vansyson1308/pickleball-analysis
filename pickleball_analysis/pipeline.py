@@ -33,6 +33,7 @@ def analyze_detections(
     config: Config | Mapping[str, Any] | None = None,
     match_meta: MatchMeta | None = None,
     camera: Camera | None = None,
+    corrections: list[dict] | None = None,
 ) -> MatchData:
     """Turn a FrameDetections stream into MatchData (tables + metrics). Never touches video or models.
 
@@ -40,6 +41,10 @@ def analyze_detections(
     checked against it. Otherwise the camera comes from the court keypoints (`calib.timeline`)."""
     cfg = ensure_config(config)
     meta = match_meta or MatchMeta()
+    if meta.roster is not None:
+        raise NotImplementedError("Roster assignment is scheduled for M2a; Phase 0 only exposes the input contract")
+    if corrections:
+        raise NotImplementedError("Identity corrections are scheduled for M2b; operations have not been applied")
     frames = sorted(stream, key=lambda fd: fd.frame)
     timeline = build_timeline(frames, image_size, cfg, manual=camera)
 
@@ -50,9 +55,7 @@ def analyze_detections(
     rallies = rallies_from_ball(ball, cfg, clip_end_t=clip_end_t)
     events = rally_end_events(rallies, fps)
 
-    players, tracking_warnings, margins, sample_inv, l2_report = track_players(
-        frames, timeline, image_size, cfg, meta, rallies, fps
-    )
+    players = track_players(frames, timeline, image_size, cfg, meta, rallies, fps)
 
     t0 = frames[0].t if frames else 0.0
     match = MatchData(
@@ -76,18 +79,12 @@ def analyze_detections(
         },
     )
     match.metrics = compute_metrics(match, cfg)
-    per_side = int(cfg.players.per_side_singles if meta.mode == "singles" else cfg.players.per_side_doubles)
+    per_side = 1 if meta.mode == "singles" else 2
     match.metrics["tracking"] = {
-        "warnings": tracking_warnings,
-        "invariants": {
-            **invariant_counts(players, float(cfg.players.max_speed_mps), per_side),
-            **sample_inv,  # I1 on the linked samples with their covariances, I3 on the L3 solution
-        },
-        "role_margins": margins,
-        "end_changes": l2_report.get("end_changes", []),
-        "cut_links": len(l2_report.get("cut_links", [])),
-        "link_prior": l2_report.get("link_prior"),
-        "loose": l2_report.get("loose"),  # F-M2-56: loose pieces inserted, the session's stray prior
+        "warnings": [{"reason": "Phase 0: continuous tracklets only; persistent identity is not implemented"}],
+        "invariants": invariant_counts(
+            players, float(cfg.players.max_speed_mps), per_side, float(cfg.players.gate_noise_m)
+        ),
     }
     return match
 
@@ -98,19 +95,11 @@ def player_candidates(fd: FrameDetections, ground, image_size: tuple[int, int], 
 
 
 def track_players(frames, timeline, image_size, cfg: Config, meta: MatchMeta, rallies, fps: float):
-    """M2 tracker over the whole stream; team reference = first provisional rally start (else first full frame)."""
+    """Keep the headless foundation usable while M2 identity is rebuilt."""
     tracker = PlayerTracker(cfg, mode=meta.mode)
     for fd in frames:
-        tracker.update(fd.frame, fd.t, player_candidates(fd, timeline.at(fd.frame), image_size, cfg), fd.persons)
-    ref_frames: list[int] = []
-    intervals: list[tuple[float, float]] = []
-    if rallies is not None and len(rallies):
-        ref_frames = [int(round(t * fps)) for t in rallies["t_start"].to_numpy(dtype=float)]
-        starts, ends = rallies["t_start"].to_numpy(dtype=float), rallies["t_end"].to_numpy(dtype=float)
-        intervals = list(zip(starts, ends, strict=True))
-    tracker.finish(ref_frames, intervals)
-    df = tracker.to_frame()
-    return df, tracker.warnings(), tracker.role_margins(), tracker.sample_invariants(), dict(tracker.l2_report)
+        tracker.update(fd.frame, fd.t, player_candidates(fd, timeline.at(fd.frame), image_size, cfg))
+    return tracker.to_frame()
 
 
 def analyze_video(
