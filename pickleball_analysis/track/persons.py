@@ -74,6 +74,7 @@ class L2Params:
     link: LinkPrior | None = None  # S5: prior odds and gap term (`estimate_link_prior`); None = old reward + log1p
     gap_sigma_min: float = 0.5  # S5: floor of the fitted log-gap sigma
     ambiguity_lr: float = 20.0  # S5: a link stands only if it beats every alternative by this LR
+    loose_lr: float = 20.0  # F-M2-48: a loose box goes to a person who beats the next one and "nobody" by this LR
     mcfg: MotionConfig | None = None  # S2: how the session motion model is estimated
     motion: MotionModel | None = None  # S2: the session's two-regime motion model (`estimate_motion`)
 
@@ -121,6 +122,7 @@ class L2Params:
             ),
             gap_sigma_min=float(pc.l2_gap_sigma_min),
             ambiguity_lr=float(pc.l2_ambiguity_lr),
+            loose_lr=float(pc.l2_loose_margin_lr),
             mcfg=MotionConfig.from_config(pc),
             motion=MotionConfig.from_config(pc).fallback(),
         )
@@ -340,11 +342,25 @@ def end_change_terms(nodes: list[Node], ctx: SideContext, e: tuple[float, float]
     return out
 
 
-def edge_cost(
+@dataclass(frozen=True)
+class LinkTerms:
+    """The evidence terms of "b continues a" (costs = -log LR), shared by L2 (`edge_cost`) and L4 (`ids`): one motion
+    LR, one gap term, one appearance LR and one side prior, each computed once here."""
+
+    g: float
+    motion: float
+    gap: float
+    app: float
+    side: float
+    have_app: bool
+    blind: bool
+    crosses: bool
+
+
+def link_terms(
     a: Node, b: Node, app: tuple[np.ndarray | None, int], prm: L2Params, model: AppModel | None, ctx=None
-) -> tuple[float, bool, bool] | None:
-    """(cost, unverified, blind) of b continuing a, or None when a hard constraint fails. `app` = a's chain
-    appearance."""
+) -> LinkTerms | None:
+    """The terms of b continuing a, or None when a hard constraint (C1-C3) fails. `app` = a's chain appearance."""
     g = b.t0 - a.t1
     if g <= 0 or g > prm.max_gap:
         return None
@@ -358,14 +374,25 @@ def edge_cost(
     ok, dist, crosses = reach_ok(a, b, g, prm)
     if not ok:
         return None
-    cost = _meet(a, b, g, prm, dist if crosses else None)
-    cost += prm.link.gap_cost(g) if prm.link is not None else float(np.log1p(g / prm.long_gap))  # S5
-    if have_app and h is not None and model is not None:
-        cost += model.cost(h)
+    motion = _meet(a, b, g, prm, dist if crosses else None)
+    gap = prm.link.gap_cost(g) if prm.link is not None else float(np.log1p(g / prm.long_gap))  # S5
+    app_c = model.cost(h) if have_app and h is not None and model is not None else 0.0
     # side-of-net prior under the end-change hypothesis (S4)
-    side = crosses or changes_side(a, b, prm)
-    cost += ctx.side_cost(a, b, side, prm) if ctx is not None else (-float(np.log(prm.cross_p)) if side else 0.0)
-    return cost, (g >= prm.long_gap and not have_app and not blind), blind
+    side_ch = crosses or changes_side(a, b, prm)
+    side = ctx.side_cost(a, b, side_ch, prm) if ctx is not None else (-float(np.log(prm.cross_p)) if side_ch else 0.0)
+    return LinkTerms(g, motion, gap, app_c, side, have_app, blind, side_ch)
+
+
+def edge_cost(
+    a: Node, b: Node, app: tuple[np.ndarray | None, int], prm: L2Params, model: AppModel | None, ctx=None
+) -> tuple[float, bool, bool] | None:
+    """(cost, unverified, blind) of b continuing a, or None when a hard constraint fails. `app` = a's chain
+    appearance. Cost = the sum of `link_terms`."""
+    t = link_terms(a, b, app, prm, model, ctx)
+    if t is None:
+        return None
+    cost = t.motion + t.gap + t.app + t.side
+    return cost, (t.g >= prm.long_gap and not t.have_app and not t.blind), t.blind
 
 
 def changes_side(a: Node, b: Node, prm: L2Params) -> bool:
@@ -649,8 +676,9 @@ def associate(
                 root[b] = b
                 chain_app[b] = _tail(nodes[b], prm)
     persons = _persons(nodes, pred, root, warn, unresolved)
-    _give_loose(persons, list(loose), prm)
+    _give_loose(persons, list(loose), prm, prm.loose_lr)
     if report is not None:
+        report["_session"] = (prm, model, ctx0.with_ec(decided))  # L4 uses the same terms (not serialised)
         report["end_changes"] = [{"t_start": round(e0, 2), "t_end": round(e1, 2)} for e0, e1 in decided]
         report["cut_links"] = cut
         if prm.link is not None:
@@ -669,8 +697,8 @@ def associate(
 
 
 def estimate_link_prior(nodes: list[Node], prm: L2Params, model: AppModel | None, until_t: float) -> LinkPrior:
-    """S5 first pass (first window, I4): the log-normal gap of continuations from the unambiguous cross-gap pairs
-    (`gap_pairs`, >= `l2_motion_min_pairs` of them, else the fallback) and the rate of tracklet ends (fallback with
+    """S5 first pass (first window, I4): the log-normal body of the continuation gap from the unambiguous cross-gap
+    pairs (`gap_pairs`, >= `l2_motion_min_pairs` of them, else the fallback; the derived tail is kept) and the rate of tracklet ends (fallback with
     none). The prior odds a link decision needs are those of a start that has a feasible predecessor: a start with none
     is new for sure and never a link candidate. Among the feasible starts the new persons cannot be told without
     labels, so the odds are the configured value (derived on labelled scenes); the session's marginal odds over all
@@ -956,34 +984,73 @@ def _persons(nodes, pred, root, warn, unresolved) -> list[Person]:
     return out
 
 
-def _give_loose(persons: list[Person], loose: list[Tracklet], prm: L2Params) -> None:
-    """A loose detection (ambiguity fragment, short piece) goes to the person whose trajectory explains all of its
-    samples within noise (interpolated between his samples around it, <= 1 s away), if exactly one does."""
-    if not loose:
+def _give_loose(persons: list[Person], loose: list[Tracklet], prm: L2Params, margin_lr: float = 20.0) -> None:
+    """F-M2-48: each loose detection sample (ambiguity fragment, short piece) is assigned per frame. Candidates are
+    the persons alive at that time (between their first and last sample, gaps included) who have no own sample in
+    that frame; each predicts the position by interpolating his path, with covariance = the nearest own samples'
+    + the sample's own + the end-position error + (population sigma_v x time to his nearest own sample)^2 per axis.
+    LR(person) = N(x; prediction, S) / (1 / A). A box goes to its best person only if that beats the second best
+    and "nobody" (LR 1) by `margin_lr`; at most one box per person per frame (best LR first); otherwise it is dropped.
+    Accepted samples of one loose tracklet and person are appended as one sub-tracklet."""
+    if not loose or not persons:
         return
     tracks = []
     for p in persons:
         t = np.concatenate([np.asarray(tr.times) for tr in p.tracklets])
         xy = np.concatenate([np.asarray(tr.xy, float) for tr in p.tracklets])
+        sg = np.concatenate([[tr.sigma(k) for k in range(len(tr))] for tr in p.tracklets])
+        fr = {f for tr in p.tracklets for f in tr.frames}
         o = np.argsort(t, kind="stable")
-        tracks.append((p, t[o], xy[o]))
-    for lt in loose:
-        tl = np.asarray(lt.times)
-        xl = np.asarray(lt.xy, float)
-        sig = np.array([lt.sigma(k) for k in range(len(lt))])
-        hits = []
-        for p, t, xy in tracks:
-            i0 = int(np.searchsorted(t, tl[0])) - 1
-            i1 = int(np.searchsorted(t, tl[-1], side="right"))
-            if i0 < 0 or i1 >= len(t) or tl[0] - t[i0] > 1.0 or t[i1] - tl[-1] > 1.0:
+        tracks.append((p, t[o], xy[o], sg[o], fr))
+    m = prm.motion
+    sv = m.sv if m is not None else prm.speed_sigma
+    es = m.end_sigma if m is not None else prm.noise
+    need = float(np.log(margin_lr))
+    by_frame: dict[int, list[tuple[int, int, float, list[tuple[float, int]]]]] = {}
+    for li, lt in enumerate(loose):
+        for k, f in enumerate(lt.frames):
+            t, x, sl = lt.times[k], np.asarray(lt.xy[k], float), lt.sigma(k)
+            scores = []
+            for pi, (_, tt, xy, sg, fr) in enumerate(tracks):
+                if f in fr or not tt[0] <= t <= tt[-1]:
+                    continue
+                j = int(np.clip(np.searchsorted(tt, t), 1, len(tt) - 1))
+                w = 0.0 if tt[j] == tt[j - 1] else (t - tt[j - 1]) / (tt[j] - tt[j - 1])
+                pred = (1 - w) * xy[j - 1] + w * xy[j]
+                dt = min(t - tt[j - 1], tt[j] - t)
+                var = max(sg[j - 1], sg[j]) ** 2 + sl**2 + es**2 + (sv * dt) ** 2
+                d2 = float(np.sum((x - pred) ** 2)) / var
+                scores.append((-0.5 * d2 - float(np.log(2 * np.pi * var)) + float(np.log(prm.area)), pi))
+            scores.sort(reverse=True)
+            if scores:
+                by_frame.setdefault(f, []).append((li, k, scores[0][0], scores))
+    give: dict[tuple[int, int], list[int]] = {}
+    for f in sorted(by_frame):
+        taken: set[int] = set()
+        for li, k, _, scores in sorted(by_frame[f], key=lambda r: -r[2]):
+            free = [sc for sc in scores if sc[1] not in taken]
+            if not free:
                 continue
-            px = np.interp(tl, t, xy[:, 0])
-            py = np.interp(tl, t, xy[:, 1])
-            j = np.clip(np.searchsorted(t, tl), 1, len(t) - 1)
-            gap = np.minimum(np.abs(tl - t[j - 1]), np.abs(t[j] - tl))  # time to his nearest own sample
-            tol = prm.noise + prm.sigma_k * sig + 0.5 * prm.max_accel * gap**2  # off a straight walk
-            if np.all(np.hypot(xl[:, 0] - px, xl[:, 1] - py) <= tol):
-                hits.append(p)
-        if len(hits) == 1:
-            hits[0].tracklets.append(lt)
-            hits[0].tracklets.sort(key=lambda tr: tr.start_t)
+            best = free[0][0]
+            second = max(free[1][0] if len(free) > 1 else -np.inf, 0.0)
+            if best - second >= need:
+                taken.add(free[0][1])
+                give.setdefault((li, free[0][1]), []).append(k)
+    for (li, pi), idx in sorted(give.items()):
+        p = tracks[pi][0]
+        p.tracklets.append(slice_tracklet(loose[li], sorted(idx)))
+        p.tracklets.sort(key=lambda tr: tr.start_t)
+
+
+def slice_tracklet(tr: Tracklet, idx: list[int]) -> Tracklet:
+    """A tracklet holding only the samples `idx` of `tr` (same tid; no filtered end state)."""
+    out = Tracklet(tr.tid, tr.s, tr.p, tr.times[idx[-1]])
+    for name in ("frames", "times", "xy", "uv", "conf", "cov", "apps", "cuts", "widths", "depths", "rays", "covpx"):
+        src = getattr(tr, name)
+        if len(src) == len(tr.frames):
+            setattr(out, name, [src[k] for k in idx])
+    apps = [a for a in out.apps if a is not None]
+    out.app_sum = np.sum(apps, axis=0) if apps else None
+    out.app_n = len(apps)
+    out.n_cut = int(sum(bool(c) for c in out.cuts))
+    return out

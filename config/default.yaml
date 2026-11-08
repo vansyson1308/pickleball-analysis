@@ -215,6 +215,8 @@ players:
                                 # for its successor (or a new person) and its predecessor (or the end) by this LR; 0 =
                                 # off. Off for now: with 20, L4 cannot rejoin the cut fragments (crossings@8 0.9997 ->
                                 # 0.805, end_change 2 px 0.998 -> 0.702, own1 all-4 0.85 -> 0.61); see STATUS Questions
+  l2_loose_margin_lr: 20.0      # F-M2-48: a loose box (per frame) goes to the person whose predicted position explains it
+                                # best only if that beats the second best and "nobody" by this LR. Value: QC round 7
   l2_cross_p: 0.005             # P(a person changes side between two sightings) outside an end change: about one
                                 # side change per 200 dead balls of a doubles session (cost -log = 5.3)
   l2_cross_p_end_change: 0.95   # S4: ... for a link whose gap meets an end change (latent hypothesis per dead ball).
@@ -230,6 +232,19 @@ players:
                                 # merge, not a rally: no dead balls are known there. Data: own1 GT rallies <= 20 s, sim
                                 # rallies <= 30 s; the provisional detector returns 40-645 s. Value 60 s
   l2_window_s: 60.0             # solver window (step W/2, aligned to absolute time); I4 horizon; also L3
+  # L4 ids (S6): roster slots = one min-cost path cover of the player-persons with L2's terms (track/ids.py)
+  l4_join_lr: 20.0              # a fragment joins a slot when the evidence (motion < l2_long_gap_s, appearance, side
+                                # prior) beats "a new player" by this LR. Data: QC round 7 (F-M2-49). Method: a new
+                                # slot only when appearance says "different" by 1 / 20. Value 20
+  l4_path_cover: false          # S6 path cover (true) or the round-7 greedy slot join (false, default for now). Measured
+                                # (71f1507 + S6): greedy own1_a 5 ids / 0.832, own1_b 5 / 0.747, end_change@8 4 ids;
+                                # path cover with l4_motion_gap_s 5: 8 / 0.817, 6 / 0.747, end_change@8 0.7352 / 6 sw /
+                                # 5 ids; with 0: 7 / 0.821, 6 / 0.747, end_change@8 4 ids. See STATUS Questions
+  l4_motion_gap_s: 5.0          # path cover: L2's motion LR (persons.link_terms) counts for gaps shorter than this (QC
+                                # spec: l2_long_gap_s). On own1 the shared short-gap LR (temperature 3.67) vetoes true
+                                # joins at L1 splits (g 0-0.7 s: +9.9 to +21.6 nats against appearance -3.1 to -4.2)
+  l4_detach_max_s: 2.0          # S6 invariant: persons with appearance LR >= 20 seen apart only through
+                                # descriptor-less fragments this short: the fragments are detached. Value: QC round 8
   # L3 roles: per person and 1 s bin, graded play score + Viterbi + side cap
   l3_back_edge_m: 1.2           # "just behind" a baseline: up to this far, judged with the bin's noise (SPEC §5.4)
   l3_side_edge_m: 0.15          # "just beside" a sideline: up to this far

@@ -35,7 +35,7 @@ from .candidates import (
     ground_covariances,
     in_play_area,
 )
-from .ids import assign_ids
+from .ids import L4Session, assign_ids, detach_overlap_fragments
 from .interp import interpolate_gaps
 from .persons import L2Params, Person, associate, calibrate_appearance
 from .roles import BIN_S, L3Params, Roles, assign_roles
@@ -66,7 +66,16 @@ def link_identities(
 ):
     """L2 + L3 + L4: (persons, roles, {pid: player_id}, {pid: player bins}, warnings). Pure. `report` (a dict)
     receives L2's "end_changes"."""
+    report = {} if report is None else report
     persons = associate(tracklets, L2Params.from_config(cfg), list(loose), rallies, report)  # positions are final
+    prm_s, model_s, ctx_s = report.pop("_session", (None, None, None))
+    pc = cfg.players
+    persons, report["overlap_detached"] = detach_overlap_fragments(
+        persons, model_s, int(pc.l2_head_descriptors), int(pc.l2_app_min_n), float(pc.l4_detach_max_s)
+    )
+    session = None
+    if prm_s is not None and bool(pc.l4_path_cover):  # S6 path cover; else the greedy slot join (config comment)
+        session = L4Session(prm_s, model_s, ctx_s, float(pc.l4_join_lr), float(pc.l4_motion_gap_s))
     if session_s is None:
         ts = [t for tr in tracklets for t in (tr.start_t, tr.end_t)]
         session_s = max(ts) - min(ts) + step if ts else 0.0
@@ -85,6 +94,7 @@ def link_identities(
         prm2.head_n,
         prm2.app_min_n,
         (prm2.max_speed, prm2.noise, prm2.sigma_k, prm2.long_gap),
+        session,
     )
     return persons, roles, ids, bins, warnings
 
@@ -204,7 +214,11 @@ class PlayerTracker:
                 sb = float(np.sqrt(np.max(np.linalg.eigvalsh(b.cov)))) if b.cov is not None else 0.05
                 if np.hypot(b.x - a.x, b.y - a.y) > vmax * (b.t - a.t) + noise + k * np.hypot(sa, sb):
                     n += 1
-        return {"I1_speed": n, "I3_roles": int(self.roles.over_cap) if self.roles else 0}
+        return {
+            "I1_speed": n,
+            "I3_roles": int(self.roles.over_cap) if self.roles else 0,
+            "overlap_detached": int(self.l2_report.get("overlap_detached", 0)),  # S6: fragments detached (repairs)
+        }
 
     def end_changes(self) -> list[dict]:
         """End changes L2 took (S4): [{"t_start", "t_end"}]."""
