@@ -11,7 +11,6 @@ from pickleball_analysis.track.motion import (
     MotionConfig,
     MotionModel,
     estimate_motion,
-    fit_mixture_pairs,
     fit_temperature,
     predict_back,
     robust_fit,
@@ -43,20 +42,6 @@ def test_robust_fit_resists_an_outlier() -> None:
     s_rob, _ = robust_fit(t, zo, cov, M)
     s_plain, _ = robust_fit(t, zo, cov, MotionModel(25.0, 2.0, 1.0, 1.5, 4.0, 4.0, 0, 2.0))
     assert abs(s_rob[1] - s_clean[1]) < 0.5 * abs(s_plain[1] - s_clean[1])
-
-
-def test_fit_mixture_pairs_recovers_the_move_rate() -> None:
-    # per-pair log-LRs from the model itself: continue fits only the pairs that did not move
-    rng = np.random.default_rng(0)
-    g = rng.choice([0.5, 2.0, 8.0, 30.0], 3000)
-    true_t = 4.0
-    move = rng.random(len(g)) < -np.expm1(-g / true_t)
-    base = np.where(move, -8.0, 2.0) + 0.1 * rng.normal(size=len(g))
-    lc = {1.0: base, 2.0: base - 0.5}  # q = 2 explains every pair worse
-    ln = {1.0: np.full(len(g), -1.0)}
-    q, sv, mt = fit_mixture_pairs(lc, ln, g, 2.0 ** np.arange(-1, 6.01, 0.25))
-    assert q == 1.0 and sv == 1.0
-    assert 2.8 < mt < 5.7, mt
 
 
 def test_fit_temperature_recovers_the_scale() -> None:

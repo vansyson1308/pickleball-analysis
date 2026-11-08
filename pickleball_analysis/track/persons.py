@@ -38,8 +38,6 @@ from .motion import (
     MotionConfig,
     MotionModel,
     estimate_motion,
-    fit_mixture_pairs,
-    fit_temperature,
     predict_back,
     robust_fit,
 )
@@ -385,7 +383,7 @@ def reach_ok(a: Node, b: Node, g: float, prm: L2Params) -> tuple[bool, float, bo
 
 
 def gap_pairs(nodes: list[Node], prm: L2Params, model: AppModel | None, until_t: float):
-    """Label-free cross-gap pairs of the first window (S2 fit), chosen without the motion term: (a, b) is
+    """Label-free cross-gap pairs of the first window (S5 gap-body fit), chosen without the motion term: (a, b) is
     unambiguous when b is the first tracklet to start within C2 reach of a on the same side of the net after a ends,
     a is the only tracklet whose first such successor is b, and the appearance LR is >= the configured minimum where
     both sides have descriptors. Negatives: tracklets seen together with a at its end (someone else) that also reach
@@ -421,38 +419,6 @@ def gap_pairs(nodes: list[Node], prm: L2Params, model: AppModel | None, until_t:
                 neg.append(o)
         out.append((a, b, b.t0 - a.t1, neg))
     return out
-
-
-def fit_gap_motion(nodes: list[Node], prm: L2Params, model: AppModel | None, until_t: float) -> MotionModel:
-    """S2: the gap mixture (cont_q, move_sv, move_t) by ML on the first window's unambiguous cross-gap pairs, then one
-    temperature per gap class on the pairwise log-LR difference against the negatives. Fallbacks when too few."""
-    m, mc = prm.motion, prm.mcfg
-    pairs = gap_pairs(nodes, prm, model, until_t)
-    if len(pairs) < mc.min_pairs:
-        return m  # fallbacks (temperatures included)
-    gq = [0.25 * 2.0**k for k in range(0, 9)]
-    gs = [m.sv * 2.0**k for k in np.arange(-1.0, 2.01, 0.25)]
-    g = np.array([p[2] for p in pairs])
-    lc = {q: np.array([_meet_parts(a, b, gg, prm, None, q, gs[0])[0] for a, b, gg, _ in pairs]) for q in gq}
-    ln = {sv: np.array([_meet_parts(a, b, gg, prm, None, gq[0], sv)[1] for a, b, gg, _ in pairs]) for sv in gs}
-    q, sv, mt = fit_mixture_pairs(lc, ln, g, 0.25 * 2.0 ** np.arange(0, 10.01, 0.25))
-    best = (-np.inf, m.end_sigma)  # then the end / start position error, the mixture held
-    for es in (0.0, 0.05, 0.1, 0.2, 0.35, 0.5, 0.75):
-        parts = [_meet_parts(a, b, gg, prm, None, q, sv, es) for a, b, gg, _ in pairs]
-        pi = -np.expm1(-g / mt)
-        ll = float(np.sum(np.logaddexp(np.log1p(-pi) + [x[0] for x in parts], np.log(pi) + [x[1] for x in parts])))
-        best = max(best, (ll, es))
-    m = replace(
-        m, cont_q=float(q), move_sv=float(sv), move_t=float(mt), end_sigma=float(best[1]), temps=(1.0, 1.0, 1.0)
-    )
-    p2 = replace(prm, motion=m)
-    d: dict[int, list[float]] = {0: [], 1: [], 2: []}
-    for a, b, gg, neg in pairs:
-        ct = _meet(a, b, gg, p2)
-        for o in neg:
-            d[m.gap_class(gg)].append(_meet(o, b, b.t0 - o.t1, p2) - ct)
-    temps = tuple(fit_temperature(d[c]) if len(d[c]) >= mc.min_pairs else mc.temps0[c] for c in range(3))
-    return replace(m, temps=temps)
 
 
 def calibrate_appearance(tracklets: list[Tracklet], prm: L2Params) -> AppModel | None:
@@ -601,8 +567,8 @@ def associate(
     if not nodes:
         return []
     model = calibrate_appearance([n.tr for n in nodes], prm)
-    if prm.mcfg is not None:  # S2: gap mixture + temperatures from the first window's unambiguous cross-gap pairs
-        prm = replace(prm, motion=fit_gap_motion(nodes, prm, model, t_first + prm.window))
+    # S2 gap mixture (cont_q, move_sv, move_t, end_sigma) and the motion temperatures: derived fallbacks only (R15,
+    # round 15 Q2): the first window's unambiguous pairs are selected on the very quantity being estimated
     if prm.link is not None:  # S5: link prior odds (the reward) and gap term from the first pass
         prm = replace(prm, link=estimate_link_prior(nodes, prm, model, t_first + prm.window))
         prm = replace(prm, reward=prm.link.log_odds)

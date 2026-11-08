@@ -7,9 +7,10 @@ a new move. Per gap g:
 - "new move", probability pi(g) = 1 - exp(-g / move_t): from the end position with a velocity redrawn from the
   session's move-speed distribution N(0, move_sv^2 I) per axis.
 `sv`, the population velocity sigma (the velocity of "a new person"), is fitted to the velocity autocovariance of the
-first-window tracklets at lags where the foot-point noise has decorrelated (`estimate_motion`). `cont_q`, `move_sv` and
-`move_t`, and one temperature per gap class on the motion log-LR, are fitted by `persons.fit_gap_motion` on pairs
-across real gaps (round 12: within-tracklet horizons are selection-biased towards visible slow motion).
+first-window tracklets at lags where the foot-point noise has decorrelated (`estimate_motion`). `cont_q`, `move_sv`,
+`move_t`, the end-position error and one temperature per gap class on the motion log-LR are derived fallbacks (config,
+labelled scenegen scenes with unseen seeds): a per-session fit on the first window's unambiguous pairs is selected on
+the very quantity being estimated and collapses (rule R15, QC round 15). `fit_temperature` is the derivation tool.
 
 State fits are robust: per-sample covariance `Tracklet.cov`, Student-t IRLS on the one-step innovations (real foot
 points are a peaked, heavy-tailed mixture).
@@ -134,7 +135,7 @@ class MotionConfig:
     diff_s: float  # finite-difference span of the velocities (s)
     max_tracklets: int
     min_samples: int  # velocity samples needed to estimate sv
-    min_pairs: int  # unambiguous cross-gap pairs needed to fit the gap mixture
+    min_pairs: int  # unambiguous cross-gap pairs needed to fit the S5 gap body
     app_lr_min: float  # an unambiguous pair's appearance LR (where both sides have descriptors)
     class_edges: tuple[float, float]
     temps0: tuple[float, float, float] = (1.0, 1.0, 1.0)  # fallback temperatures per gap class (S5)
@@ -183,7 +184,7 @@ class MotionConfig:
 
 def estimate_motion(trs, mc: MotionConfig, until_t: float) -> MotionModel:
     """The fallback model with the session's population velocity sigma from confirmed tracklets >= `min_track_s`
-    starting before `until_t` (the gap mixture is fitted afterwards on cross-gap pairs, `persons.fit_gap_motion`)."""
+    starting before `until_t` (every other parameter is a derived fallback, R15)."""
     m = mc.fallback()
     trs = [tr for tr in trs if tr.duration >= mc.min_track_s and tr.start_t < until_t]
     trs = sorted(trs, key=lambda tr: (-tr.duration, tr.start_t))[: mc.max_tracklets]
@@ -199,20 +200,6 @@ def estimate_motion(trs, mc: MotionConfig, until_t: float) -> MotionModel:
         if slope < 0:
             sv = float(np.sqrt(np.exp(icpt)))
     return replace(m, sv=sv)
-
-
-def fit_mixture_pairs(lc: dict[float, np.ndarray], ln: dict[float, np.ndarray], g: np.ndarray, grid_t) -> tuple:
-    """ML (cont_q, move_sv, move_t) of the mixture over pairs: lc[q] / ln[sv] = per-pair log-LR of continue / new
-    move (vs a new person) for each grid value."""
-    best = (-np.inf, None, None, None)
-    for mt in grid_t:
-        pi = -np.expm1(-g / mt)
-        for q, c in lc.items():
-            for sv, n in ln.items():
-                ll = float(np.sum(np.logaddexp(np.log1p(-pi) + c, np.log(pi) + n)))
-                if ll > best[0]:
-                    best = (ll, q, sv, float(mt))
-    return best[1], best[2], best[3]
 
 
 def fit_temperature(d: np.ndarray, grid=None) -> float:

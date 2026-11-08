@@ -140,7 +140,7 @@ players:
   appearance_weight: 8.0        # tracklet cost: + weight * Hellinger distance (chi2 units)
   # L2 persons: global min-cost path cover (hard constraints C1-C4)
   l2_max_accel_mps2: 5.0        # C2 reach: min(v g + a g^2 / 2, max_speed g) + noise
-  # S2 fallbacks (used when the first window has < l2_motion_min_pairs unambiguous cross-gap pairs); derivations:
+  # S2 gap-mixture values (derived; no per-session fit since round 16, rule R15); derivations:
   l2_q_fallback: 2.0            # continue gap noise. Data: labelled L2 edges of tests/unit/scenegen.py scenes, seeds
                                 # 5000-5019 (in no test), families end_change / stacking / net_pick / hidden / handover /
                                 # fetch_break / drink_break, at their own noise and at 8 px (158 scenes, 2522 edges).
@@ -156,15 +156,15 @@ players:
                                 # scenes). Value: 8 s (move_t 2 s at cont_q 2: short 0.964 / mid 0.885)
   l2_end_pos_sigma_m: 0.35      # end / start position error per tracklet end (was gate_noise_m in S). Data: own1_a /
                                 # own1_b / ec@8 panel (round 13). Method: the 7752fa6 value, one factor reverted. Value:
-                                # 0.35 m (own1_a 7 -> 4 ids); fitted on S2 pairs when the session has >= the minimum
-  l2_motion_temp_fallback: [3.67, 1.0, 1.0]  # S5: motion log-LR temperature per gap class (short / mid / long) when
-                                # the session has < l2_motion_min_pairs pairs in that class. Data: as the S5 fallbacks
+                                # 0.35 m (own1_a 7 -> 4 ids); not fitted per session (R15: the pairs are selected)
+  l2_motion_temp_fallback: [3.67, 1.0, 1.0]  # S5: motion log-LR temperature per gap class (short / mid / long),
+                                # never fitted per session (R15). Data: as the S5 fallbacks
                                 # (658 / 142 / 22 true-vs-other pairs). Method: ML of sum log sigmoid(T d) (P2 pairwise
                                 # form), kept only where it lowers the pairwise calibration error: short 3.67 (0.254 ->
                                 # 0.098); mid 1.41 (0.188 -> 0.217) and long 3.08 (0.318 -> 0.408) do not, so 1
   l2_motion_max_tracklets: 20   # longest first-window tracklets used for sv
   l2_motion_min_samples: 100    # velocity samples needed to estimate sv
-  l2_motion_min_pairs: 8        # unambiguous first-window cross-gap pairs needed to fit the gap mixture / a temperature
+  l2_motion_min_pairs: 8        # unambiguous first-window cross-gap pairs needed to fit the S5 gap body
   l2_motion_pair_app_lr: 20.0   # an unambiguous pair's appearance LR where both sides have descriptors
   l2_robust_nu: 4.0             # Student-t dof of the robust state fit (IRLS on the innovations)
   l2_robust_iters: 2            # IRLS passes
