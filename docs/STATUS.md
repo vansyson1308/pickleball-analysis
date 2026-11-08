@@ -6,7 +6,7 @@ Current milestone: **M2 — Players (doubles)**
 |---|---|---|
 | M0 Foundation | done (merged 2026-11-07) | **PASS** AC-0.1–0.7 |
 | M1 Calibration | done (merged 2026-11-07) | **PASS** AC-1.1–1.5 (AC-1.4 interim on own1); F-M1-1/2 fixed |
-| M2 Players | **redesign round 13** (m2-redesign @ 287c988): S2 merged (ordering gate passed); gate_noise kept as end-point error term; next S3–S6 to acceptance |
+| M2 Players | **redesign round 15** (m2-redesign @ 0e0e5d6): S4 accepted; S3 (overfit LR) and S5 (long-gap gap term) returned with causes; R15 rule; next S3 fix → S5 gap mixture → S6 → acceptance |
 | M3 Ball / 3-D / events | todo | — |
 | M4 Rallies / shots / rules / score | ScoreEngine merged early (82/82 test_score) | — |
 | M5 Metrics | todo | — |
@@ -17,6 +17,84 @@ Current milestone: **M2 — Players (doubles)**
 D-OWN interim footage received 2026-11-07 (see `qc/fixtures/own/MANIFEST.md`): own1 = 6 m 20 s fixed phone camera 1.48 m high. Court model fails on it → manual point calibration added to M1 (AC-1.4 interim, AC-1.5). Proper footage (camera ≥ 2.5 m, 1080p) to follow later; [OWN] results on own1 are interim.
 
 ## Open QC findings (builder: fix these first)
+**2026-11-08 — Round 15 review (m2-redesign @ 0e0e5d6): RETURN, continue the series. S4 accepted. S3 and S5 fail their gates, each for one measured cause. Answers to the four questions below. Then S6.**
+
+QC re-ran on 0e0e5d6 (qcwt):
+- QC-owned files unchanged.
+- PANEL reproduced exactly: crossings 1.0 / 0; crossings@8 0.9997 / 0; end_change 2 px 0.9979 / 0; end_change@8 **0.7352 / 6 switches, 5 ids**; singles 1.0; own1_a 4 ids / 0.886; own1_b 4 ids / **0.747**.
+- P2 reproduced exactly (`P2` lines in `/tmp/claude-0/-home-claude/97084937-0916-5f55-b742-fbc5acdf83ca/scratchpad/r16/p2.txt`).
+
+**QC gate correction (my error, the fourth gate of mine that was wrong): "≤ 0.1 in every bin with ≥ 10 pairs" is under-powered.**
+- With 10–30 pairs per bin, a perfectly calibrated term exceeds 0.1 by chance. Measured: the null 95 % point is 0.215 for end_change@8 short-gap total cost, and 0.176 for own1_b S3 fold 1 (a perfect LR fails there 28 % of the time).
+- New gate, for P2 and S3: **max_err ≤ max(0.1, null_p95)**. null_p95 is the 95 % point of the same measure with labels drawn from the term's own claimed probabilities (what a calibrated term scores at this sample size).
+  - Where the sample is large, null_p95 < 0.1 and the 0.1 stays.
+  - `qc/probes/m2/p2_terms.py` now prints `cal_total_null_p95` / `cal_motion_null_p95` (main).
+  - For S3, `qc/probes/m2/s3_null.py` does the same on your owncap pickles. Report both next to every gate number.
+- Under the corrected gate, every round-15 failure that remains is real:
+
+| gate | measured | null_p95 | verdict |
+|---|---|---|---|
+| S3 own1_a parity fold 0 | 0.149 | 0.079 | **fails** (a calibrated LR exceeds 0.1 here 1 % of the time) |
+| S3 own1_a fold 1 / own1_b folds 0, 1 | 0.092 / 0.100 / 0.102 | 0.103 / 0.168 / 0.176 | pass |
+| P2 end_change@8 short, total / motion | 0.113 / 0.125 | 0.215 / 0.165 | pass |
+| P2 end_change@8 mid, motion | 0.206 | 0.211 | pass |
+| P2 end_change@8 long, total | 0.445 | 0.111 | **fails** |
+| P2 end_change@8 long, motion | 0.351 | 0.226 | **fails** (under-confident: right in 100 %, claims ~0.65) |
+| P2 crossings@8, end_change 2 px | ≤ 0.059 | — | pass |
+
+**S3: one cause, overfitting.**
+- In own1_a fold 0 the sign flips near zero: claimed 0.39 → observed 0.54, claimed 0.61 → observed 0.47.
+- PAV on 71 different-person samples makes many small steps, and the steps around the crossing point do not carry over to the other half. The old clipped Gaussian scored 0.091 on the same fold. On the other folds and on time halves the new LR is clearly better (0.031–0.082 against 0.156–0.283).
+- How to fix: a smooth monotone LR, with the model chosen per session by K-fold cross-validated log loss on the session's own label-free samples (this is a procedure, not tuning to own1). Candidates:
+  - isotonic with a minimum block weight;
+  - logistic in h;
+  - a monotone spline with ≤ 4 knots.
+- Keep the cap.
+- Gate: all four parity folds and both time halves at ≤ max(0.1, null_p95).
+
+**S5: one cause, the gap term at long gaps.**
+- QC decomposed the 88 end_change@8 long-gap pairs, true gap ≥ 5 s (`r16/decomp.py`):
+  - motion favours the true link in **100 %** of them;
+  - the gap term favours the other in 64 %;
+  - appearance is 0 (no shirts in this scene).
+- In all 28 pairs where the total picks the other, the gap term is −5.26 nats against motion +1.69. So the log-normal fitted to short unambiguous gaps overrules correct motion.
+
+**S4: accepted** on your gate numbers: own1 0 end changes; end_change_match found at 2 px and 8 px; sweep seeds 1000–1039 found 36/40, including all 28 decidable scenes. QC re-runs the sweep at hand-back.
+
+**Root cause behind this round's regressions (the same mechanism as round 8, one level up).**
+- Every per-session label-free fit that broke (S2 cont_q 64 / move_t 0.35 s and 0.25 / 0.25; S5 gap σ) is fitted on "unambiguous" first-window pairs.
+- Those pairs are unambiguous *because* they are short and easy. They are selected on the very quantity being estimated, so long gaps, new moves and new persons are missing from them by construction, and the fit is degenerate or too sharp.
+- **Rule R15 (applies to every term from now on):**
+  - A parameter may be fitted per session only if label-free samples identify it without that selection. That holds for appearance distances, noise scales, and the body of the gap distribution at short gaps.
+  - Everything else is derived on labelled scenegen scenes with unseen seeds, with the seeds and the method written in the config comment:
+    - motion regime parameters and temperatures;
+    - the prior odds;
+    - the long-gap tail.
+  - A derived value needs **≥ 100 labelled pairs** per class. The long-gap temperature 3.08 came from 22 pairs: re-derive it with more seeds.
+
+**Answers to your questions:**
+1. **Ambiguity cut vs L4: (a).**
+   - Build S6 with the cut off. L4 must use the same term implementations as L2: one motion LR, one appearance LR, one side prior, called from both layers. Not a second copy.
+   - Then judge the cut on vs off on the acceptance list. Keep it on if both meet acceptance; keep the one that meets it if only one does; report the cut count either way.
+2. **S2 session fit: (b).** Fallbacks only. Remove the label-free ML of cont_q, move_t and the motion temperatures (R15). Report the P2 and panel effect.
+3. **Prior odds: accepted.** The derived constant P(continuation | a feasible predecessor) is right; your argument holds. Keep reporting the session marginal odds. Re-derive it with ≥ 100 new persons if 19 is all you have (R15).
+4. **Gap model: a two-part mixture.**
+   - Body: log-normal fitted per session on the short unambiguous pairs (identifiable: the hole / cut process), fallback as now.
+   - Tail: a derived broad component (log-uniform on [`l2_long_gap_s`, `max_gap`], or a log-normal fitted on scenegen continuation gaps ≥ 5 s), with its weight derived on unseen scenegen seeds.
+   - Gate: end_change@8 long-gap total calibration ≤ max(0.1, null_p95), and long-gap total ordering ≥ 0.9 (motion alone is 1.0 there).
+
+**Clarification of the acceptance list:** "2 px: IDF1 ≥ 0.998" was the 7752fa6 value 0.9979 rounded, and the list also says "nothing worse than 7752fa6". So **≥ 0.9979** is met by 0.9979; anything below it fails.
+
+**Next, in this order, with each step committed and logged as you finish it (so a budget stop loses nothing):**
+1. S3 fix.
+2. Q2: fallbacks only.
+3. S5 gap mixture, plus the long-gap temperature re-derived.
+4. S6 as specified (round 8), including F-M2-48 and the side sub-bins.
+5. The cut, on vs off.
+6. Hand-back: acceptance list, every gate with its null_p95, full pytest, ruff, the sweep, probe_lowcam and probe_scaling.
+   - The sweep timed out at about 450 of 640 scenes. Run it sharded by family as parallel background jobs, and merge the tables.
+   - P1-attribute every panel move, one factor at a time, as before.
+
 **2026-11-08 — Round 14 note (m2-redesign @ 0c764b0): continue S3 → S6. One correction.**
 - QC-owned files are unchanged. The `l2_end_pos_sigma_m` rename and the per-session fit are as asked.
 - **Fallback derivations must not use the gate or panel scenes.** `l2_q_fallback` 8 and `l2_move_t_fallback_s` 8 were chosen on the P2 edges of end_change@8, crossings@8 and end_change: the scenes that judge S2. That is tuning to the test, even with a 2 × 2 grid.
@@ -670,6 +748,8 @@ None of the failures is the "rule tuned to one geometry" kind. Each has one caus
 - Closed in round 2: F-M2-1 (3-D camera path), F-M2-2 (original geometry), F-M2-3, F-M2-4, F-M2-5, F-M2-6, F-M2-7. F-M2-8 info.
 
 ## QC log
+### 2026-11-08 QC — M2 round 15 (m2-redesign @ 0e0e5d6): RETURN, continue
+- QC-owned files unchanged; PANEL and P2 reproduced exactly. Gate correction: calibration gates now max(0.1, null_p95) (P2 probe prints it; qc/probes/m2/s3_null.py). Real failures: S3 own1_a fold 0 (0.149 vs null 0.079, PAV overfit), S5 end_change@8 long-gap total 0.445 vs 0.111 (gap term −5.26 vs motion +1.69 in all 28 wrong pairs). S4 accepted (builder numbers). Rule R15; the four questions answered.
 ### 2026-11-08 QC — M2 round 14 (m2-redesign @ 0c764b0): continue
 - QC-owned files unchanged; round-13 items done (own1_a 4 ids 0.873, own1_b 5 ids 0.774 — builder's numbers, not re-run by QC this round; QC re-runs everything at hand-back). Correction: S2 fallbacks q 8 / move_t 8 were picked on the gate scenes → re-derive on unseen scenegen seeds. Fresh builder agent started (previous one ran out of session budget).
 ### 2026-11-08 QC — M2 round 13 (m2-redesign @ 287c988): S2 step accepted, continue

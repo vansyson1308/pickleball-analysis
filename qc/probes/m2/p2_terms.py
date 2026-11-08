@@ -12,6 +12,8 @@ Reports, per gap class (short < 1 s, mid 1-5 s, long >= 5 s):
 - pairwise calibration of the total cost and of the motion term: for each b, d = cost(other person's a) - cost(true a)
   is the claimed log-LR "true vs other"; symmetrised pairs (d, 1), (-d, 0) binned by d, empirical share vs sigmoid(d)
   (P2: within 0.1 in every bin with >= 10 pairs). This tests p(b | a) itself; the "new person" term cancels.
+- null_p95 (round 15): the 95 % point of the same max error for a perfectly calibrated term at this sample size
+  (labels drawn from sigmoid(d)). Gate: max_err <= max(0.1, null_p95).
 
 Usage: python qc/probes/m2/p2_terms.py end_change_match@8 crossings@8 [...]
 Prints one `P2 {json}` line per scenario.
@@ -135,7 +137,21 @@ def run(key: str) -> dict:
                             "emp": round(float(y[m].mean()), 3),
                         }
                     )
+            # null reference (round 15): the same measure on labels drawn from the claimed probabilities, i.e. what a
+            # perfectly calibrated term would score at this sample size. A bin error is significant only above it.
+            rng = np.random.default_rng(0)
+            nulls = []
+            for _ in range(500 if len(d) else 0):
+                ys = (rng.random(len(d)) < 1 / (1 + np.exp(-d))).astype(float)
+                yn = np.r_[ys, 1 - ys]
+                errs = [
+                    abs(float(np.mean(1 / (1 + np.exp(-x[m])))) - float(yn[m].mean()))
+                    for lo_, hi_ in zip(edges_, edges_[1:])
+                    if (m := (x >= lo_) & (x < hi_)).sum() >= 10
+                ]
+                nulls.append(max(errs, default=0.0))
             cal[term] = {
+                "null_p95": round(float(np.percentile(nulls, 95)), 3) if nulls else 0.0,
                 "pairs": len(d),
                 "share_true_cheaper": round(float(np.mean(d > 0)), 3) if len(d) else None,
                 "bins": rows_,
@@ -149,6 +165,8 @@ def run(key: str) -> dict:
             "order_motion": round(mot / n, 3) if n else None,
             "cal_total_max_err": cal["total"]["max_err"],
             "cal_motion_max_err": cal["motion"]["max_err"],
+            "cal_total_null_p95": cal["total"]["null_p95"],
+            "cal_motion_null_p95": cal["motion"]["null_p95"],
             "pairs_true_cheaper_total": cal["total"]["share_true_cheaper"],
             "calibration": cal,
         }
