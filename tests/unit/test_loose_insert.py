@@ -104,3 +104,21 @@ def test_scenegen_jumps_leave_the_scene_and_add_misses_and_offsets() -> None:
     for k in plain.persons:
         assert np.array_equal(plain.persons[k].path, jumped.persons[k].path, equal_nan=True)
     assert any(off > 0 for _, _, _, off, _, _ in jumped.jumps) and any(k > 0 for _, _, k, _, _, _ in jumped.jumps)
+
+
+def test_cut_box_ray_error_does_not_average_in_a_bin() -> None:
+    """probe_lowcam -0.3 m: a server standing 0.3 m behind the baseline seen only through bottom-cut boxes. The
+    height-prior error of his ground ray is the same in every frame, so the bin median keeps it (no / sqrt n)."""
+    from pickleball_analysis.track import roles as RL
+
+    prm = RL.L3Params.from_config(load_config(None), 2)
+    tr = _tr(1, 0.0, 1.0, (4.6, -0.3), (4.6, -0.3), None)
+    ray = np.diag([0.0, 0.3**2])
+    tr.cov = [np.eye(2) * 0.03**2 + np.eye(2) * 0.01**2 + ray for _ in tr.frames]
+    tr.covpx = [np.eye(2) * 0.01**2 for _ in tr.frames]
+    tr.cuts = [True for _ in tr.frames]
+    _, t, xy, sig, sy = RL.samples(PS.Person(0, [tr]), prm.floor)
+    assert np.allclose(sy, 0.3)
+    e_sys = RL.emissions(t, xy, sig, [], 1 / FPS, prm, sy).e[0]
+    e_old = RL.emissions(t, xy, sig, [], 1 / FPS, prm).e[0]
+    assert e_old < -0.29 and e_sys > -0.15  # in-court probability ~0.2 instead of ~0

@@ -293,24 +293,43 @@ def _meet_parts_e2(
 
 
 def _capped(s: np.ndarray, cap: float) -> tuple[np.ndarray, np.ndarray]:
-    """s with its eigenvalues capped at `cap`, and its eigenvectors (columns, ascending)."""
-    w, v = np.linalg.eigh(s)
+    """s (2 x 2 symmetric) with its eigenvalues capped at `cap`, and its eigenvectors (columns, ascending)."""
+    w, v = _eigh2(s)
     return (v * np.minimum(w, cap)) @ v.T, v
 
 
+def _eigh2(s: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Eigen-decomposition of a symmetric 2 x 2 matrix in closed form (ascending, as numpy.linalg.eigh)."""
+    a, b, c = float(s[0, 0]), 0.5 * float(s[0, 1] + s[1, 0]), float(s[1, 1])
+    m, r = 0.5 * (a + c), float(np.hypot(0.5 * (a - c), b))
+    if r < 1e-15 * max(abs(m), 1e-300):
+        return np.array([m, m]), np.eye(2)
+    th = 0.5 * float(np.arctan2(2.0 * b, a - c))  # angle of the larger eigenvalue's eigenvector
+    co, si = float(np.cos(th)), float(np.sin(th))
+    return np.array([m - r, m + r]), np.array([[-si, co], [co, si]])
+
+
+def _inv2(s: np.ndarray) -> np.ndarray:
+    det = s[0, 0] * s[1, 1] - s[0, 1] * s[1, 0]
+    return np.array([[s[1, 1], -s[0, 1]], [-s[1, 0], s[0, 0]]]) / det
+
+
 def _nll(d: np.ndarray, s: np.ndarray) -> float:
-    return 0.5 * float(d @ np.linalg.solve(s, d)) + 0.5 * float(np.log(np.linalg.det(2 * np.pi * s)))
+    """-log N(d; 0, s) for a 2-vector (closed form)."""
+    det = float(s[0, 0] * s[1, 1] - s[0, 1] * s[1, 0])
+    q = float(s[1, 1] * d[0] ** 2 - (s[0, 1] + s[1, 0]) * d[0] * d[1] + s[0, 0] * d[1] ** 2) / det
+    return 0.5 * q + 0.5 * float(np.log((2 * np.pi) ** 2 * det))
 
 
 def _velocity_cost(delta: np.ndarray, s4: np.ndarray, vb: np.ndarray, pbvv: np.ndarray, sv: float) -> float:
     """-log [N(Delta_v; conditional) / N(v_b; 0, sv^2 I + P_b,vv)] with the conditional covariance capped at H0's."""
-    k = s4[2:, :2] @ np.linalg.inv(s4[:2, :2])
+    k = s4[2:, :2] @ _inv2(s4[:2, :2])
     mu = k @ delta[:2]
     sc = s4[2:, 2:] - k @ s4[:2, 2:]
     h0 = sv * sv * np.eye(2) + pbvv
     lo = np.linalg.cholesky(h0)
-    li = np.linalg.inv(lo)
-    w, v = np.linalg.eigh(li @ sc @ li.T)
+    li = _inv2(lo)
+    w, v = _eigh2(li @ sc @ li.T)
     sc = lo @ ((v * np.clip(w, 1e-9, 1.0)) @ v.T) @ lo.T
     return _nll(delta[2:] - mu, sc) - _nll(vb, h0)
 
@@ -716,7 +735,7 @@ def associate(
     persons = _persons(nodes, pred, root, warn, unresolved)
     ctx_f = ctx0.with_ec(decided)
     stray = estimate_stray([n.tr for n in nodes], list(loose), rl, prm)
-    n_ins = insert_loose(persons, list(loose), prm, model, ctx_f, stray)
+    n_ins = insert_loose(persons, list(loose), prm, model, ctx_f, stray, {id(n.tr): n for n in nodes})
     if report is not None:
         report["_session"] = (prm, model, ctx_f, stray)  # L4 uses the same terms (not serialised)
         report["loose"] = {
@@ -1099,7 +1118,13 @@ def estimate_stray(tracklets: list[Tracklet], loose: list[Tracklet], rallies, pr
 
 
 def insert_loose(
-    persons: list[Person], loose: list[Tracklet], prm: L2Params, model: AppModel | None, ctx, stray: StrayPrior
+    persons: list[Person],
+    loose: list[Tracklet],
+    prm: L2Params,
+    model: AppModel | None,
+    ctx,
+    stray: StrayPrior,
+    nodes: dict[int, Node] | None = None,
 ) -> int:
     """F-M2-56: loose pieces (L1 tracklets too short to be nodes) as optional nodes of L2's path cover. A piece L
     inserted into a gap a -> b of a person (or after his last / before his first tracklet) replaces the link
@@ -1108,7 +1133,7 @@ def insert_loose(
     c(a, L) + c(L, b) - c(a, b) - K_L: posterior odds > 1 against the stray hypothesis, the L2 rule, no margin. Per gap
     the best set of pieces is a shortest path through the pieces in time order (no two share a frame); a piece wanted by
     several gaps goes to the one that loses most without it, the others are re-solved without it. Pieces are
-    inserted whole. Returns the number inserted."""
+    inserted whole. `nodes`: L2's nodes by id(tracklet) (reused, not re-fitted). Returns the number inserted."""
     if not loose or not persons:
         return 0
     pieces = [make_node(i, tr, prm) for i, tr in enumerate(loose)]
@@ -1117,7 +1142,7 @@ def insert_loose(
     gaps = []  # (person index, a, b, chain appearance at a): a / b = Node or None (before first / after last)
     for pi, p in enumerate(persons):
         trs = sorted(p.tracklets, key=lambda tr: (tr.start_t, tr.tid))
-        seq = [None, *(make_node(-1, tr, prm) for tr in trs), None]
+        seq = [None, *((nodes or {}).get(id(tr)) or make_node(-1, tr, prm) for tr in trs), None]
         app: tuple[np.ndarray | None, int] = (None, 0)
         for a, b in zip(seq[:-1], seq[1:], strict=True):
             if a is not None:  # L2's chain appearance (F-M2-47): the last block on the path with enough descriptors

@@ -100,7 +100,7 @@ def link_identities(
     roles = assign_roles(persons, rallies, step, L3Params.from_config(cfg, per_side, session_s))
     starts = [float(t0) for t0, _ in rallies]
     prm2 = L2Params.from_config(cfg)
-    model = calibrate_appearance(list(tracklets), prm2)
+    model = model_s if prm_s is not None else calibrate_appearance(list(tracklets), prm2)  # L2's (same samples)
     app_lr = None if model is None else (lambda h: float(np.exp(-model.cost(h))))
     ids, bins, warnings = assign_ids(
         persons,

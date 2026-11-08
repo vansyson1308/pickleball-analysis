@@ -34,7 +34,8 @@ def predict(s: np.ndarray, p: np.ndarray, dt: float, q: float) -> tuple[np.ndarr
 def update(s: np.ndarray, p: np.ndarray, z: np.ndarray, r: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     innov = np.asarray(z, float) - s[:2]
     sm = p[:2, :2] + r
-    k = p[:, :2] @ np.linalg.inv(sm)
+    det = sm[0, 0] * sm[1, 1] - sm[0, 1] * sm[1, 0]
+    k = p[:, :2] @ (np.array([[sm[1, 1], -sm[0, 1]], [-sm[1, 0], sm[0, 0]]]) / det)
     s2 = s + k @ innov
     p2 = (np.eye(4) - k @ H) @ p
     return s2, 0.5 * (p2 + p2.T)
