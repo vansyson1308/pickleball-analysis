@@ -16,11 +16,13 @@ from .calib.camera import Camera
 from .calib.timeline import build_timeline
 from .config import Config, ensure_config
 from .events.rally import rallies_from_ball, rally_end_events
+from .io.roster import roster_dict
 from .io.tables import empty_table
 from .metrics import compute_metrics
+from .report.identity import annotate_identity
 from .track.ball import track_ball_2d
-from .track.candidates import make_candidates
-from .track.players import PlayerTracker, invariant_counts
+from .track.candidates import candidate_frames, make_candidates
+from .track.players import invariant_counts, track_players
 from .types import FrameDetections, MatchData, MatchMeta
 
 log = logging.getLogger(__name__)
@@ -41,10 +43,6 @@ def analyze_detections(
     checked against it. Otherwise the camera comes from the court keypoints (`calib.timeline`)."""
     cfg = ensure_config(config)
     meta = match_meta or MatchMeta()
-    if meta.roster is not None:
-        raise NotImplementedError("Roster assignment is scheduled for M2a; Phase 0 only exposes the input contract")
-    if corrections:
-        raise NotImplementedError("Identity corrections are scheduled for M2b; operations have not been applied")
     frames = sorted(stream, key=lambda fd: fd.frame)
     timeline = build_timeline(frames, image_size, cfg, manual=camera)
 
@@ -55,7 +53,18 @@ def analyze_detections(
     rallies = rallies_from_ball(ball, cfg, clip_end_t=clip_end_t)
     events = rally_end_events(rallies, fps)
 
-    players = track_players(frames, timeline, image_size, cfg, meta, rallies, fps)
+    players, tracker = track_players(
+        frames,
+        candidate_frames(frames, timeline, image_size, cfg.players),
+        cfg,
+        meta.roster,
+        meta.mode,
+        fps,
+        timeline,
+        rallies,
+    )
+    if corrections:
+        players = apply_corrections(players, corrections)
 
     t0 = frames[0].t if frames else 0.0
     match = MatchData(
@@ -78,10 +87,14 @@ def analyze_detections(
             "calibration_detail": timeline.detail(),
         },
     )
+    if meta.roster is None:
+        match.info["roster_proposal"] = {**roster_dict(tracker.proposal), "proposed": True}
+    review_needed = annotate_identity(rallies, players, tracker, fps)
     match.metrics = compute_metrics(match, cfg)
     per_side = 1 if meta.mode == "singles" else 2
     match.metrics["tracking"] = {
-        "warnings": [{"reason": "Phase 0: continuous tracklets only; persistent identity is not implemented"}],
+        "warnings": tracker.warnings,
+        "review_needed": review_needed,
         "invariants": invariant_counts(
             players, float(cfg.players.max_speed_mps), per_side, float(cfg.players.gate_noise_m)
         ),
@@ -94,12 +107,18 @@ def player_candidates(fd: FrameDetections, ground, image_size: tuple[int, int], 
     return make_candidates(fd.persons, ground, image_size, cfg.players, fd.appearance)
 
 
-def track_players(frames, timeline, image_size, cfg: Config, meta: MatchMeta, rallies, fps: float):
-    """Keep the headless foundation usable while M2 identity is rebuilt."""
-    tracker = PlayerTracker(cfg, mode=meta.mode)
-    for fd in frames:
-        tracker.update(fd.frame, fd.t, player_candidates(fd, timeline.at(fd.frame), image_size, cfg))
-    return tracker.to_frame()
+def apply_corrections(players, corrections):
+    players = players.copy()
+    for op in corrections:
+        mask = (players.t >= op["t0"]) & (players.t < op["t1"])
+        if op["op"] == "swap":
+            a, b = op["ids"]
+            players.loc[mask, "player_id"] = players.loc[mask, "player_id"].replace({a: b, b: a})
+        elif op["op"] == "unknown":
+            players = players[~(mask & (players.player_id == op["player_id"]))]
+        else:
+            raise NotImplementedError(op["op"])
+    return players.sort_values(["frame", "player_id"]).reset_index(drop=True)
 
 
 def analyze_video(

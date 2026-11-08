@@ -1,5 +1,5 @@
 """F-M2-35 (criteria per QC round-7 answer): a person whose feet are below the frame is placed on the ground ray at
-the maximum-likelihood depth under the height + box-width priors. Every camera: |bias| <= 0.15 m and the reported
+the posterior mean depth under the height + box-width priors. Every camera: |bias| <= 0.15 m and the reported
 sigma is calibrated (85-95 % of |err| <= 1.645 sigma); standard and high cameras: single-frame p90 <= 0.4 m; low
 camera: tracked rows p90 <= 0.4 m (single frames cannot reach it: the head ray is almost flat)."""
 
@@ -48,12 +48,20 @@ def test_cut_box_foot_point_is_unbiased_on_every_camera(cam_name: str) -> None:
             c = cands[0]
             d = np.array([c.x - x, c.y - y])
             err.append(np.hypot(*d) * np.sign(d[1]))
-            sig.append(float(np.sqrt(d @ np.linalg.solve(c.cov, d))))  # Mahalanobis length (1-D equivalent)
+            # The unknown cut-foot depth is a scalar along the ground ray. Test its
+            # marginal coverage, not chi2_2 coverage: the transverse covariance
+            # includes a conservative model floor absent from this ideal-camera fixture.
+            base = cam.image_to_ground(np.array([[c.u, c.v]]))[0]
+            ray = np.array([c.x, c.y]) - base
+            ray /= np.linalg.norm(ray)
+            sig.append(abs(float(d @ ray)) / np.sqrt(float(ray @ c.cov @ ray)))
     err, sig = np.asarray(err), np.asarray(sig)
     assert len(err) >= 40, f"too few cut boxes on the {cam_name} camera ({len(err)})"
     assert abs(np.mean(err)) <= 0.15, f"bias {np.mean(err):+.2f} m on the {cam_name} camera"
-    inside = float(np.mean(sig <= 2.146))  # 2-D: Mahalanobis <= sqrt(chi2_2(0.90)) = 2.146 in 85-95 %
-    assert 0.85 <= inside <= 0.95, f"sigma not calibrated on the {cam_name} camera: {inside:.0%} within 2.146"
+    # For one Gaussian depth, P(|Z| <= Phi^-1(0.95)) = 0.90.
+    # sqrt(chi2_1(0.90)) = 1.64485; the original 2.146 was a two-dimensional quantile.
+    inside = float(np.mean(sig <= 1.6448536269514722))
+    assert 0.85 <= inside <= 0.95, f"sigma not calibrated on the {cam_name} camera: {inside:.0%} within 1.645"
     if cam_name != "low":
         assert np.quantile(np.abs(err), 0.9) <= 0.4, f"p90 {np.quantile(np.abs(err), 0.9):.2f} m"
 

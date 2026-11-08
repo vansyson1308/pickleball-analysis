@@ -1,50 +1,40 @@
 """Pure short tracklets: Kalman/Hungarian in metres, split at ambiguous assignments.
 
 No player selection, global links or team decisions belong here. Appearance is local;
-ambiguous or short fragments remain available to the future roster assignment stage.
+ambiguous or short fragments remain available to roster assignment. A tracklet ends
+when its coast expires or two nearby tracks have an indistinguishable swapped
+assignment. A second box inside the measurement noise radius is a duplicate, not
+a new person; suppress it before creating a tracklet.
 """
 
 from __future__ import annotations
 
 import itertools
-from dataclasses import dataclass, field
+from bisect import bisect_left
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from ..config import Config
 from . import kalman as kf
-from .appearance import hellinger
 from .candidates import Candidate
 
 BIG = 1e9
-_SAMPLE_FIELDS = ("frames", "times", "xy", "uv", "conf", "cov", "apps", "cuts")
+_SAMPLE_FIELDS = ("frames", "times", "xy", "uv", "conf", "cov", "apps", "cuts", "boxes", "filtered")
 
 
-@dataclass(eq=False)
 class Tracklet:
-    tid: int
-    s: np.ndarray
-    p: np.ndarray
-    last_t: float
-    frames: list[int] = field(default_factory=list)
-    times: list[float] = field(default_factory=list)
-    xy: list[tuple[float, float]] = field(default_factory=list)
-    uv: list[tuple[float, float]] = field(default_factory=list)
-    conf: list[float] = field(default_factory=list)
-    cov: list[np.ndarray] = field(default_factory=list)
-    apps: list[np.ndarray | None] = field(default_factory=list)
-    cuts: list[bool] = field(default_factory=list)
+    """One Kalman state and an aligned column store; splitting slices every sample column together."""
+
+    def __init__(self, tid: int, s: np.ndarray, p: np.ndarray, last_t: float):
+        self.tid, self.s, self.p, self.last_t = tid, s, p, last_t
+        for name in _SAMPLE_FIELDS:
+            setattr(self, name, [])
 
     def add(self, frame: int, t: float, c: Candidate, r: np.ndarray) -> None:
-        self.frames.append(int(frame))
-        self.times.append(float(t))
-        self.xy.append((c.x, c.y))
-        self.uv.append((c.u, c.v))
-        self.conf.append(c.conf)
-        self.cov.append(r)
-        self.apps.append(c.app)
-        self.cuts.append(c.cut)
+        values = (int(frame), float(t), (c.x, c.y), (c.u, c.v), c.conf, r, c.app, c.cut, c.box, self.s.copy())
+        for name, value in zip(_SAMPLE_FIELDS, values, strict=True):
+            getattr(self, name).append(value)
         self.last_t = float(t)
 
     @property
@@ -89,36 +79,50 @@ class TrackletBuilder:
         self.default_r = np.eye(2) * float(self.pc.meas_sigma_min_m) ** 2
 
     def _costs(self, t: float, cands: list[Candidate], rs: list[np.ndarray], preds: list) -> np.ndarray:
+        if not preds or not cands:
+            return np.empty((len(preds), len(cands)))
         pc = self.pc
-        cost = np.full((len(self.active), len(cands)), BIG)
-        for i, (tr, (sp, pp)) in enumerate(zip(self.active, preds, strict=True)):
-            start = len(tr)
-            while start > 0 and tr.times[start - 1] >= t - pc.appearance_window_s:
-                start -= 1
+        z = np.array([[c.x, c.y] for c in cands])
+        state, cov = np.array([p[0] for p in preds]), np.array([p[1] for p in preds])
+        rs = np.asarray(rs)
+        delta = z[None] - state[:, None, :2]
+        sm = cov[:, None, :2, :2] + rs[None]
+        det = sm[..., 0, 0] * sm[..., 1, 1] - sm[..., 0, 1] * sm[..., 1, 0]
+        cost = (
+            sm[..., 1, 1] * delta[..., 0] ** 2
+            + sm[..., 0, 0] * delta[..., 1] ** 2
+            - 2 * sm[..., 0, 1] * delta[..., 0] * delta[..., 1]
+        ) / det
+        sigma = np.sqrt(np.linalg.eigvalsh(rs)[:, -1])
+        reach = pc.max_speed_mps * (t - np.array([tr.last_t for tr in self.active])) + pc.gate_noise_m
+        invalid = (np.linalg.norm(delta, axis=2) > reach[:, None] + pc.gate_sigma_k * sigma) | (
+            cost > pc.gate_mahal_sigma**2
+        )
+        for i, tr in enumerate(self.active):
+            start = bisect_left(tr.times, t - pc.appearance_window_s)
             recent = [a for a in tr.apps[start:] if a is not None]
-            app = np.mean(recent, axis=0) if recent else None
-            reach = pc.max_speed_mps * (t - tr.last_t) + pc.gate_noise_m
-            for j, c in enumerate(cands):
-                z = np.array([c.x, c.y])
-                sigma = float(np.sqrt(np.max(np.linalg.eigvalsh(rs[j]))))
-                if np.linalg.norm(z - sp[:2]) > reach + pc.gate_sigma_k * sigma:
-                    continue
-                d2 = kf.mahalanobis2(sp, pp, z, rs[j])
-                if d2 > pc.gate_mahal_sigma**2:
-                    continue
-                cost[i, j] = d2
-                if app is not None and c.app is not None:
-                    cost[i, j] += (hellinger(app, c.app) / pc.appearance_sigma) ** 2
-        return cost
+            if recent:
+                app = np.sqrt(np.maximum(np.mean(recent, axis=0), 0))
+                for j, c in enumerate(cands):
+                    if c.app is not None:
+                        cost[i, j] += max(0, 1 - app @ np.sqrt(np.maximum(c.app, 0))) / pc.appearance_sigma**2
+        return np.where(invalid, BIG, cost)
 
     def _ambiguous(self, pairs: list[tuple[int, int]], cost: np.ndarray) -> set[int]:
         out: set[int] = set()
-        for (i, j), (k, m) in itertools.combinations(pairs, 2):
-            if np.linalg.norm(self.active[i].s[:2] - self.active[k].s[:2]) > 2 * self.pc.gate_noise_m:
-                continue
-            swap = cost[i, m] + cost[k, j]
-            if swap < BIG and swap - cost[i, j] - cost[k, m] < self.pc.gate_sigma_k**2:
-                out.update((i, k))
+        # A single shared box can be ambiguous too: never let an occlusion splice two people.
+        for i, j in pairs:
+            for k, tr in enumerate(self.active):
+                if k == i:
+                    continue
+                radius = self.pc.gate_noise_m + self.pc.gate_sigma_k * np.sqrt(
+                    np.linalg.eigvalsh(tr.p[:2, :2] + self.active[i].p[:2, :2]).max()
+                )
+                if (
+                    np.linalg.norm(tr.s[:2] - self.active[i].s[:2]) <= radius
+                    and cost[k, j] < self.pc.gate_mahal_sigma**2
+                ):
+                    out.update((i, k))
         return out
 
     def update(self, frame: int, t: float, cands: list[Candidate]) -> None:
@@ -155,7 +159,9 @@ class TrackletBuilder:
             # Merge duplicate boxes before starting a second tracklet for one person.
             if any(np.hypot(c.x - other.x, c.y - other.y) < self.pc.gate_noise_m for other in taken):
                 continue
-            state, cov = kf.initial_state(np.array([c.x, c.y]), rs[j], float(self.pc.init_speed_sigma_mps))
+            state, cov = kf.initial_state(
+                np.array([c.x, c.y]), rs[j], float(self.pc.max_speed_mps / self.pc.gate_mahal_sigma)
+            )
             tr = Tracklet(next(self._ids), state, cov, t)
             tr.add(frame, t, c, rs[j])
             self.active.append(tr)
@@ -188,10 +194,9 @@ def split_on_appearance_change(tr: Tracklet, window: int, threshold: float, ids)
     a = np.array([tr.apps[k] for k in idx])
     csum = np.vstack([np.zeros(a.shape[1]), np.cumsum(a, axis=0)])
     score = np.zeros(len(idx))
-    for j in range(window, len(idx) - window + 1):
-        before = (csum[j] - csum[j - window]) / window
-        after = (csum[j + window] - csum[j]) / window
-        score[j] = hellinger(before, after)
+    j = np.arange(window, len(idx) - window + 1)
+    before, after = (csum[j] - csum[j - window]) / window, (csum[j + window] - csum[j]) / window
+    score[j] = np.sqrt(np.maximum(0, 1 - np.sqrt(np.maximum(before, 0) * np.maximum(after, 0)).sum(axis=1)))
     cuts: list[int] = []
     for j in np.argsort(-score, kind="stable"):
         if score[j] <= threshold:

@@ -20,6 +20,7 @@ def main() -> None:
     parser.add_argument("run", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--roster", type=Path)
     parser.add_argument("--repeat", action="store_true", help="verify byte-identical tables and metrics on replay")
     args = parser.parse_args()
     root, run_dir, out = args.source.resolve(), args.run.resolve(), args.output.resolve()
@@ -35,13 +36,25 @@ def main() -> None:
     run = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     frames = list(load_detections(run_dir / "detections.jsonl.gz"))
     gt = json.loads((root / "qc/fixtures/own/own1_gt.json").read_text(encoding="utf-8"))
+    meta = None
+    if args.roster:
+        from pickleball_analysis.types import Box, MatchMeta, Roster, RosterEntry
+
+        data = json.loads(args.roster.read_text(encoding="utf-8"))
+        entries = [RosterEntry(**{**e, "box": Box(*e["box"], 1.0) if e.get("box") else None}) for e in data["entries"]]
+        meta = MatchMeta(roster=Roster(entries, data.get("first_server_team")))
+    print("detections_sha256", hashlib.sha256((run_dir / "detections.jsonl.gz").read_bytes()).hexdigest(), flush=True)
     report = {}
     for name, start, end in [("own1_a", 0, 200), ("own1_b", 200, 330)]:
         chunk = [fd for fd in frames if start <= fd.t < end]
         if not chunk:
             parser.error(f"source run has no frames in {name}")
         md = analyze_detections(
-            chunk, run["fps_source"], tuple(run["image_size"]), camera=Camera.from_dict(run["manual_camera"])
+            chunk,
+            run["fps_source"],
+            tuple(run["image_size"]),
+            camera=Camera.from_dict(run["manual_camera"]),
+            match_meta=meta,
         )
         dest = out / name
         md.info["video"] = md.metrics["meta"]["video"] = run["video"]
@@ -72,7 +85,11 @@ def main() -> None:
             paths.append(dest / "metrics.json")
             hashes = [hashlib.sha256(p.read_bytes()).hexdigest() for p in paths]
             other = analyze_detections(
-                chunk, run["fps_source"], tuple(run["image_size"]), camera=Camera.from_dict(run["manual_camera"])
+                chunk,
+                run["fps_source"],
+                tuple(run["image_size"]),
+                camera=Camera.from_dict(run["manual_camera"]),
+                match_meta=meta,
             )
             other.info["video"] = other.metrics["meta"]["video"] = run["video"]
             write_match(other, dest / "repeat")

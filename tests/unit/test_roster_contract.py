@@ -1,4 +1,4 @@
-"""The Phase 0 public input seam; assignment and correction semantics come in M2."""
+"""Roster anchors, exact correction windows and physical output units."""
 
 from dataclasses import asdict
 from inspect import signature
@@ -47,14 +47,46 @@ def test_empty_corrections_preserve_all_tables_exactly() -> None:
     assert plain.metrics == repeated.metrics
 
 
-def test_roster_is_never_silently_ignored_in_phase_zero() -> None:
-    with pytest.raises(NotImplementedError, match="M2a"):
-        analyze_detections([], 30.0, IMAGE_SIZE, match_meta=MatchMeta(roster=Roster([])))
+def test_explicit_empty_roster_never_creates_players() -> None:
+    stream, _ = make_stream({"near": [(1.5, 2.0)] * 60, "far": [(4.5, 11.0)] * 60}, 60, 30.0)
+    result = analyze_detections(stream, 30.0, IMAGE_SIZE, match_meta=MatchMeta(roster=Roster([])))
+    assert result.players.empty
+    assert "roster_proposal" not in result.info
 
 
-def test_nonempty_corrections_are_never_silently_ignored_in_phase_zero() -> None:
-    with pytest.raises(NotImplementedError, match="M2b"):
-        analyze_detections([], 30.0, IMAGE_SIZE, corrections=[{"op": "unknown", "player_id": "A1", "t0": 0, "t1": 1}])
+def test_roster_ids_are_verbatim_and_unknown_preserves_other_rows() -> None:
+    stream, _ = make_stream({"near": [(1.5, 2.0)] * 90, "far": [(4.5, 11.0)] * 90}, 90, 30.0, shuffle_seed=None)
+    meta = MatchMeta(
+        roster=Roster([RosterEntry("A7", 0, stream[0].persons[0]), RosterEntry("B9", 0, stream[0].persons[1])])
+    )
+    base = analyze_detections(stream, 30.0, IMAGE_SIZE, match_meta=meta)
+    assert set(base.players.player_id) == {"A7", "B9"}
+    ops = [{"op": "unknown", "player_id": "A7", "t0": 1, "t1": 2}]
+    result = analyze_detections(stream, 30.0, IMAGE_SIZE, match_meta=meta, corrections=ops)
+    keep = ~((base.players.player_id == "A7") & (base.players.t >= 1) & (base.players.t < 2))
+    pd.testing.assert_frame_equal(result.players, base.players[keep].reset_index(drop=True), check_exact=True)
+
+
+def test_missing_roster_anchor_warns_without_inventing_an_id() -> None:
+    stream, _ = make_stream({"near": [(1.5, 2.0)] * 60}, 60, 30.0)
+    meta = MatchMeta(roster=Roster([RosterEntry("A7", 0, Box(-500, -500, -490, -490, 1.0))]))
+    result = analyze_detections(stream, 30.0, IMAGE_SIZE, match_meta=meta)
+    assert result.players.empty
+    assert result.metrics["tracking"]["warnings"] == [
+        {"player_id": "A7", "frame_start": 0, "reason": "roster entry unmatched"}
+    ]
+
+
+def test_foot_anchor_fallback_matches_nearby_frame() -> None:
+    stream, _ = make_stream({"near": [(1.5, 2.0)] * 60}, 60, 30.0, shuffle_seed=None)
+    foot = stream[2].persons[0].foot
+    stream[2].persons = []
+    result = analyze_detections(
+        stream, 30.0, IMAGE_SIZE, match_meta=MatchMeta(roster=Roster([RosterEntry("A7", 2, foot_uv=foot)]))
+    )
+    assert set(result.players.player_id) == {"A7"}
+    assert result.players.frame.min() >= 2
+    assert len(result.players) >= 55
 
 
 @pytest.mark.parametrize("fps", [15, 60])

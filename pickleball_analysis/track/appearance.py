@@ -1,53 +1,27 @@
-"""Appearance descriptors for player re-identification (SPEC §5.4).
-
-A descriptor is a pair of colour histograms of the shirt (torso) and shorts regions of a person box, computed on
-the video frame during detection and carried in `FrameDetections.appearance` (aligned with `persons`). The tracker
-only ever sees the vectors, so the simulator / test seam works without images (appearance = None).
-
-Histogram per region: hue x saturation bins over chromatic pixels plus a value histogram over achromatic pixels
-(white, grey, black shirts have no reliable hue). Each region is L1-normalised and weighted by its share, so the
-Hellinger distance between two descriptors is in [0, 1]. All parameters come from the `appearance:` config section.
+"""Local shirt/shorts histograms, carried beside detections so tracking needs no images.
+Chromatic pixels use hue/saturation; achromatic pixels use value (white/grey/black).
+Each region has unit mass before weighting; Hellinger distance lies in [0, 1].
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 
 import numpy as np
 
+from ..config import Config, load_config
 from ..types import Box
 
 
-@dataclass(frozen=True)
-class AppearanceParams:
-    regions: tuple[tuple[float, float], ...] = ((0.18, 0.48), (0.48, 0.66))
-    region_weights: tuple[float, ...] = (0.7, 0.3)
-    width_frac: float = 0.5
-    h_bins: int = 8
-    s_bins: int = 3
-    v_bins: int = 6
-    sat_min: int = 60
-    val_min: int = 40
-    min_region_px: int = 24
-    max_occlusion: float = 0.25
+class AppearanceParams(Config):
+    """Descriptor dimensions and settings, sourced only from the default configuration."""
+
+    def __init__(self, section: Mapping | None = None):
+        super().__init__(load_config().appearance if section is None else section)
 
     @classmethod
     def from_config(cls, section: Mapping | None) -> AppearanceParams:
-        if section is None:
-            return cls()
-        return cls(
-            regions=tuple((float(a), float(b)) for a, b in section["regions"]),
-            region_weights=tuple(float(w) for w in section["region_weights"]),
-            width_frac=float(section["width_frac"]),
-            h_bins=int(section["h_bins"]),
-            s_bins=int(section["s_bins"]),
-            v_bins=int(section["v_bins"]),
-            sat_min=int(section["sat_min"]),
-            val_min=int(section["val_min"]),
-            min_region_px=int(section["min_region_px"]),
-            max_occlusion=float(section["max_occlusion"]),
-        )
+        return cls(section)
 
     @property
     def region_dim(self) -> int:
@@ -129,13 +103,7 @@ def frame_descriptors(
 ) -> list[np.ndarray | None]:
     """Descriptors for all person boxes of one frame; None for boxes whose torso is occluded by a nearer person."""
     limit = prm.max_occlusion if max_occlusion is None else float(max_occlusion)
-    out: list[np.ndarray | None] = []
-    for b in boxes:
-        if occluded_fraction(b, boxes, prm) > limit:
-            out.append(None)
-        else:
-            out.append(person_descriptor(image_bgr, b, prm))
-    return out
+    return [None if occluded_fraction(b, boxes, prm) > limit else person_descriptor(image_bgr, b, prm) for b in boxes]
 
 
 def sanitize(desc) -> np.ndarray | None:

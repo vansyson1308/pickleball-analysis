@@ -5,14 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import pytest
 from synth_helpers import IMAGE_SIZE, linear_path, make_stream
 
 import pickleball_analysis
 from pickleball_analysis import analyze_detections, load_config
 from pickleball_analysis.geometry import NET_Y_M
-from pickleball_analysis.track.players import filter_candidates, moving_average, smoothed_speed
+from pickleball_analysis.track.players import filter_candidates
 
 N = 90
 FPS = 30.0
@@ -127,25 +126,6 @@ def test_short_dropouts_interpolated_and_flagged() -> None:
     assert a["frame"].tolist() == list(range(N))
     assert a["interpolated"].sum() == 5
     assert a.loc[a["interpolated"], "conf"].isna().all()
-
-
-def test_smoothing_helpers() -> None:
-    t = np.arange(10) / 10.0
-    xy = np.stack([t * 2.0, np.zeros(10)], axis=1)
-    assert np.allclose(smoothed_speed(t, xy, 5), 2.0)
-    assert np.allclose(moving_average(xy, 3)[1:-1], xy[1:-1])
-    assert np.isnan(smoothed_speed(t[:1], xy[:1], 5)).all()
-    assert isinstance(pd.DataFrame(), pd.DataFrame)
-
-
-def test_split_implausible_breaks_tracks_at_impossible_steps() -> None:
-    from pickleball_analysis.track.players import Observation, split_implausible
-
-    obs = [Observation(f, f / FPS, "A1", 0, 0, 0, 1.0 + 0.05 * f, 2.0, 0.9) for f in range(10)]
-    obs += [Observation(15, 15 / FPS, "A1", 0, 0, 0, 3.5, 2.0, 0.9)]  # 3 m in 6 frames = 15 m/s
-    pieces = split_implausible(obs, 8.0)
-    assert [len(p) for p in pieces] == [10, 1]
-    assert split_implausible([], 8.0) == []
 
 
 def test_gap_with_implausible_jump_is_not_interpolated() -> None:

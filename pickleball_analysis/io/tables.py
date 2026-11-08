@@ -78,6 +78,9 @@ TABLE_SCHEMAS: dict[str, dict[str, str]] = {
         "score_before": "str",
         "score_after": "str",
         "parity_ok": "boolean",
+        "identity_conf": "str",
+        "review_flags": "str",
+        "clip_path": "str",
     },
     "pose": {
         "frame": "int64",

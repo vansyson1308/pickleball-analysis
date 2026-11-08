@@ -78,7 +78,7 @@ objects:
   tile: false           # optional tiling for 4K (M3)
 
 players:
-  # Phase 0: candidate geometry, pure tracklets and output smoothing only.
+  # M2a: candidate geometry, local tracklets, roster assignment and output smoothing.
   # Shared uncertainty gates are standard deviations; durations are seconds, independent of FPS.
   margin_back_m: 3.5
   margin_side_m: 1.8
@@ -90,21 +90,21 @@ players:
   meas_sigma_min_m: 0.03
   kalman_q: 8.0              # white-acceleration spectral density, m^2/s^3
   smooth_q: 0.5              # output RTS process noise, m^2/s^3
-  init_speed_sigma_mps: 2.0
   l1_max_coast_s: 0.2
   appearance_window_s: 0.6666666666666666  # local appearance block duration
   appearance_sigma: 0.45     # standard deviation in Hellinger descriptor space
-  cut_search_step_m: 0.05
-  cut_head_tol_px: 6.0       # retained head-row uncertainty for truncated boxes
-  cut_person_height_m: [1.35, 2.05]
   cut_height_mean_m: 1.75
   cut_height_sigma_m: 0.08
-  cut_width_mean_m: 0.7
-  cut_width_sigma_m: 0.10
-  cut_offset_m: 0.4           # homography-only cut box: continuation only
-  cut_sigma_m: 0.6
+  cut_width_m: [0.7, 0.10]   # body-width prior: mean and standard deviation, metres
+  cut_ground_m: [0.4, 0.6]   # homography-only ray displacement prior: mean / sigma, metres
   max_gap_s: 1.0             # output interpolation ends beyond this gap
-  jump_s: 0.1                # persistent innovation failures start a new segment
+  play_side_m: 0.15
+  play_back_m: 1.2
+  segment_s: 10.0
+  blind_gap_s: 30.0
+  review_conf: 0.7
+  anchor_iou: 0.3
+  anchor_distance_m: 0.5
 
 appearance:
   max_occlusion: 0.25           # torso covered by a nearer box above this fraction -> no descriptor

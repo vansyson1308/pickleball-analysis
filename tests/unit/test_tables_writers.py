@@ -22,7 +22,8 @@ SPEC_COLUMNS = {
         "landing_y landing_zone speed_out apex_z net_clearance outcome confidence"
     ),
     "rallies": (
-        "rally_id t_start t_end server_id receiver_id n_shots winner_team end_reason score_before score_after parity_ok"
+        "rally_id t_start t_end server_id receiver_id n_shots winner_team end_reason score_before score_after parity_ok "
+        "identity_conf review_flags clip_path"
     ),
     "pose": "frame player_id kp source",
     "technique": "shot_id player_id check value unit verdict keyframe_path",

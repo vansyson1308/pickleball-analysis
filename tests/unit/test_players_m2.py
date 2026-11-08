@@ -143,23 +143,10 @@ def test_cut_box_becomes_pseudo_foot_towards_the_camera() -> None:
     xy, cov, cut = fo.xy, fo.cov, fo.cut
     assert fo.can_start.tolist() == [False, True, True]  # no 3-D camera: a cut box may only continue a tracklet
     assert cut.tolist() == [True, False, False]
-    assert xy[0][1] == pytest.approx(0.01 - pc.cut_offset_m)  # bottom edge moved towards the camera
-    assert cov[0][1, 1] > pc.cut_sigma_m**2 and cov[0][0, 0] < 0.01  # vague in depth, sharp sideways
+    assert xy[0][1] == pytest.approx(0.01 - pc.cut_ground_m[0])  # bottom edge moved towards the camera
+    assert cov[0][1, 1] > pc.cut_ground_m[1] ** 2 and cov[0][0, 0] < 0.01  # vague in depth, sharp sideways
     assert xy[1].tolist() == pytest.approx([3.3, 1.2])
     assert cov[2][0, 0] > 10 * cov[1][0, 0]  # box touching the left edge: horizontal centre unreliable
-
-
-def test_occlusion_bridge_only_when_hidden_behind_a_box() -> None:
-    from pickleball_analysis.track.players import Observation, _occlusion_bridge
-
-    a = Observation(0, 0.0, "B1", 0, 500.0, 400.0, 2.0, 10.0, 0.9)
-    b = Observation(60, 2.0, "B1", 0, 520.0, 400.0, 2.2, 10.0, 0.9)
-    hide = {f: np.array([[450.0, 200.0, 600.0, 700.0]]) for f in range(1, 60)}
-    assert _occlusion_bridge(hide, 4.0, 0.5)(a, b)
-    assert not _occlusion_bridge({}, 4.0, 0.5)(a, b)
-    behind = {f: np.array([[450.0, 200.0, 600.0, 380.0]]) for f in range(1, 60)}  # box ends above the feet
-    assert not _occlusion_bridge(behind, 4.0, 0.5)(a, b)
-    assert not _occlusion_bridge(hide, 1.0, 0.5)(a, b)  # too long
 
 
 def test_noisy_jump_never_reported_above_max_speed() -> None:
