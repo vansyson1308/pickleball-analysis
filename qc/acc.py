@@ -28,14 +28,20 @@ def require(module: str, *attrs: str):
 _ANALYZED: dict = {}
 
 
-def analyzed(scenario):
-    """Run the builder's analyze_detections on a QC scenario (cached per scenario name + full config;
-    QC fix 2026-11-07: the key used to be the name only, so variants made by `with_noise` collided)."""
+def analyzed(scenario, roster: bool = False):
+    """Run the builder's analyze_detections on a QC scenario (cached per scenario name + full config + mode;
+    QC fix 2026-11-07: the key used to be the name only, so variants made by `with_noise` collided).
+
+    roster=False: fully automatic mode (no roster given). roster=True: the semi-automatic mode of DECISIONS.md D2 —
+    the scenario's players are tagged once each (`Scenario.roster()`); skipped until the builder ships
+    `types.Roster` / `types.RosterEntry` (API_CONTRACT)."""
     pa = require("pickleball_analysis", "analyze_detections")
-    key = (scenario.name, repr(scenario.sim), repr(scenario.det))
+    if roster:
+        require("pickleball_analysis.types", "Roster", "RosterEntry")
+    key = (scenario.name, repr(scenario.sim), repr(scenario.det), bool(roster))
     if key not in _ANALYZED:
         _ANALYZED[key] = pa.analyze_detections(
-            scenario.stream(), scenario.fps, scenario.image_size, None, scenario.match_meta()
+            scenario.stream(), scenario.fps, scenario.image_size, None, scenario.match_meta(roster=roster)
         )
     return _ANALYZED[key]
 

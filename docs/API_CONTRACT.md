@@ -7,17 +7,23 @@ Builder must implement these names/signatures. Internals are free. Additions all
 from pickleball_analysis import analyze_detections, analyze_video, load_config
 
 # types
-from pickleball_analysis.types import Box, FrameDetections, MatchData, MatchMeta
+from pickleball_analysis.types import Box, FrameDetections, MatchData, MatchMeta, Roster, RosterEntry
 #   Box(x1, y1, x2, y2, conf)                       — pixels
 #   FrameDetections(frame, t, court_kps, persons, balls, paddles, pose=None, appearance=None)   (SPEC §4.1)
 #     appearance: list aligned with persons of np.ndarray | None (added 2026-11-07, M2 round 3)
+#   RosterEntry(player_id: str, frame: int, box: Box | None = None, foot_uv: tuple[float, float] | None = None,
+#               name: str | None = None, handedness: "right"|"left"|None = None)              (added 2026-11-08, v2, SPEC §5.4)
+#   Roster(entries: list[RosterEntry], first_server_team: "A"|"B"|None = None)
 #   MatchMeta(mode="doubles"|"singles", first_server_team="A"|"B"|None, scoring="sideout"|"rally", game_to=11,
-#             team_names: dict[str,str] | None = None)
+#             team_names: dict[str,str] | None = None, roster: Roster | None = None)         (roster added 2026-11-08, v2)
 #   MatchData: attributes players, ball, events, shots, rallies, pose, technique (pandas.DataFrame, columns per SPEC §4.2),
 #              camera (Camera | None), metrics (dict, SPEC §7 layout), meta (MatchMeta)
 
-analyze_detections(stream, fps: float, image_size: tuple[int, int], config=None, match_meta=None, camera=None) -> MatchData
+analyze_detections(stream, fps: float, image_size: tuple[int, int], config=None, match_meta=None, camera=None,
+                   corrections: list[dict] | None = None) -> MatchData
 #   camera: a calibrated Camera (e.g. from calibrate_from_points); when given, court_kps are not needed (added 2026-11-07)
+#   corrections: ordered ops {"op": "tag"|"swap"|"unknown"|"rally"|"score", ...} per SPEC §5.4 v2 (added 2026-11-08, v2);
+#   deterministic: same inputs → identical tables (acceptance R15 compares rows outside the corrected windows)
 from pickleball_analysis.track.appearance import person_descriptor   # added 2026-11-07 (M2 round 3)
 person_descriptor(image_bgr: np.ndarray, box: Box) -> np.ndarray | None   # appearance vector of one person box
 analyze_video(path, out_dir, config=None, match_meta=None, device="auto", start_s=None, end_s=None) -> MatchData

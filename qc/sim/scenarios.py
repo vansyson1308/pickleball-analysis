@@ -45,10 +45,34 @@ class Scenario:
     def stream(self):
         return to_stream(self.raw)
 
-    def match_meta(self):
+    def player_ids(self) -> list[str]:
+        return [p for ps in self.match.players.values() for p in ps]
+
+    def roster(self):
+        """The owner's workflow (DECISIONS.md D2): each player is tagged once, on a frame where his detection box is
+        visible, with the id the coach chose. Here: the first frame in which the player's (noisy) box exists.
+        Returns `pickleball_analysis.types.Roster` (API_CONTRACT); skips are the caller's business."""
+        from pickleball_analysis.types import Box, Roster, RosterEntry
+
+        ids = self.player_ids()
+        seen: dict = {}
+        for fr in self.raw["frames"]:
+            for b, pid in zip(fr["persons"], fr["person_ids"], strict=True):
+                if pid in ids and pid not in seen:
+                    seen[pid] = RosterEntry(player_id=pid, frame=int(fr["frame"]), box=Box(*b))
+            if len(seen) == len(ids):
+                break
+        return Roster(entries=[seen[p] for p in ids if p in seen])
+
+    def match_meta(self, roster: bool = False):
+        """MatchMeta for analyze_detections. roster=True adds the tagged roster (semi-automatic mode, DECISIONS D2);
+        roster=False is the fully automatic mode (the product proposes the roster itself)."""
         from pickleball_analysis.types import MatchMeta
 
-        return MatchMeta(**self.meta_kwargs)
+        kw = dict(self.meta_kwargs)
+        if roster:
+            kw["roster"] = self.roster()
+        return MatchMeta(**kw)
 
 
 def make(name: str, sim: SimConfig, det: DetConfig | None = None) -> Scenario:

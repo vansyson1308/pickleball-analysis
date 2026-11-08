@@ -1,0 +1,50 @@
+# QC protocol (Claude as QC, from 2026-11-08)
+
+QC verifies; it does not design (ACCEPTANCE P4). Every verdict is reproducible from this document.
+
+## 1. Inputs QC owns
+`docs/ACCEPTANCE.md`, `docs/API_CONTRACT.md`, `tests/acceptance/**`, `qc/sim/**`, `qc/fixtures/**`, `qc/probes/**`, this file.
+QC never edits `pickleball_analysis/`; to reproduce a finding QC runs the builder's code in a scratch worktree.
+
+## 2. Per hand-back (same order every time)
+1. **Scope check**: `git log v2` since the last verdict; the builder log names exactly one hypothesis (P3) and the AC list. More than one
+   unrelated change → return without measuring ("split the hand-back").
+2. **Static**: `ruff check . && ruff format --check .`; `python -c "import pickleball_analysis"`; `players:` key count ≤ 25 (`qc/probes/m2/keys.py`);
+   identity line count ≤ ~900 (`cloc`-style count of `track/` minus ball); no edits in QC-owned paths (`git diff --stat` on them is empty).
+3. **Tests**: `pytest -q` (full, ~15 min) → every failure classified: builder bug / QC test bug / undecidable. QC test bugs are fixed by QC and
+   recorded in the QC log.
+4. **Simulation gates**: the AC numbers of the milestone from the acceptance tests; `probe_scaling` for M2.
+5. **Real footage** (`PBA_OWN_DIR`): `pba analyze` (GPU on W via the owner's machine, or `pba reanalyze` from saved detections on L);
+   `pba qc`; the [OWN] gates against the human labels (§3); `pba review` opened in a browser and screenshot; the manual-action count (§4).
+6. **Determinism**: `pba reanalyze` twice → hash of every table identical (AC-G.4).
+7. **Code review** of the diff; an independent reviewer agent for identity, rules and score changes (high-stakes).
+8. **Verdict** per AC in `docs/CURRENT.md`: PASS / FAIL (with repro command and numbers) / INTERIM (own1 only) / PENDING (needs D-OWN).
+   P5 stop rule: the third consecutive hand-back without improvement of the primary real metric → QC stops the loop and reports to the owner.
+
+## 3. Human labels (D-OWN-GT) and how QC uses them
+- Labels are made by a person with `pba label`; QC may pre-label with the pipeline, never sign off its own labels as GT.
+- Identity (AC-2.4b): every 5 s inside rallies, the 4 players' foot points with ids → ≥ 200 player-frames/session. Metric: share of labelled
+  player-frames where the output id within 0.5 m is the labelled id. QC re-checks 50 random labels by eye before using the set.
+- Rally boundaries/winner/server (AC-4.4): all rallies, from the video and the audible score calls.
+- Hits/bounces (AC-3.5): ≥ 30 rallies/session, frame ± 1, hitter id. Bounce = first ground contact frame.
+- Ball centres (M3b training): ≥ 2 000 frames, one session, pre-labelled by the detector and corrected.
+- Every label file carries labeller, date, tool version; disagreements between two labellers on a 10 % sample are reported with the gate.
+
+## 4. Manual-action count (DECISIONS D11)
+For each D-OWN match QC counts, in `pba review`: roster clicks (assign/confirm), identity ops, rally/score ops, and the wall-clock minutes a
+person needs for a clean result. Reported per hand-back as a trend; target ≤ 2 minutes per clean match. Not a gate, but a regression here is
+a finding.
+
+## 5. Coach review form (AC-7.5)
+Five questions answered by the owner/coach on one report: (1) which three numbers would you act on this week? (2) which number do you not
+believe, and why? (3) which clip link was wrong? (4) what is missing that you look for after a match? (5) how long did reading take?
+Every "do not believe" and every wrong clip is a finding.
+
+## 6. External baseline (DECISIONS D9, informational)
+Once, on one at-spec clip: run PB Vision (owner's account) and compare rally count, serve/return stats and the clip list with ours. Reported in
+CURRENT › QC log; never a gate.
+
+## 7. QC's own error budget
+QC made four wrong gates in rounds 8–15 of 2026-11-08. Rules to avoid repeating it: a new gate is written as a test with a passing control
+scene before it is applied to the builder's code; thresholds come with the sample size and a binomial/normal CI; a gate that the frozen set
+of the milestone does not contain is not applied (P1); QC's own labels are audited (§3).

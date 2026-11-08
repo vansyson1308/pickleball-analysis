@@ -1,3 +1,5 @@
+> **RETIRED 2026-11-08** (DECISIONS D2, SPEC §5.4 v2): the global L2–L4 design below is no longer the target. Only its L1 tracklets, cut-box foot points, local appearance blocks and the invariants I1–I5 survive. Kept for history.
+
 # M2 identity — design (builder, Phase A, 2026-11-07)
 
 This note implements `docs/prompts/M2_identity.md` against SPEC §5.4. There are four layers. Each makes one kind of decision, once. L2 and L3 are pure functions of their inputs. After L2 nothing cuts, drops, releases or re-assigns a sample; L3 and L4 only label.

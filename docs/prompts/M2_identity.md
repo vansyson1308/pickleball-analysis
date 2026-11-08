@@ -1,3 +1,5 @@
+> **SUPERSEDED 2026-11-08** by `docs/prompts/BUILD_BRIEF.md` and SPEC §5.4 v2. The layered design here is retired. Background only.
+
 # M2 — identity redesign brief (QC, 2026-11-07)
 
 Read this before touching `track/roster.py` again. It replaces "fix the next finding" with a design that cannot regress

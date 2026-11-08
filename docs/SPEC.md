@@ -1,37 +1,46 @@
-# Pickleball Performance Analytics — Product & Technical Spec (v1.0)
+# Pickleball Performance Analytics — Product & Technical Spec (v2.0, 2026-11-08)
 
-Owner: Anh Sơn (internal tool). QC: Claude (Cowork session). Builder: Claude Code.
-Status of milestones: `docs/STATUS.md`. Acceptance criteria: `docs/ACCEPTANCE.md`. Domain: `docs/domain/*.md`.
+Owner: Anh Sơn (internal tool). QC: Claude. Builder: Codex (`AGENTS.md`).
+Status: `docs/CURRENT.md`. Owner decisions: `docs/DECISIONS.md` (they override this file where they differ).
+Acceptance criteria: `docs/ACCEPTANCE.md`. Domain: `docs/domain/*.md`. v1.0 → v2.0 changes are marked **[v2]**.
 
 ## 1. Goal and scope
 
-Turn match/training video recorded by the club's **own fixed camera(s)** into reliable, coach-usable data for
+Turn match/training video recorded by the club's **own fixed camera** into reliable, coach-usable data for
 **high-performance doubles players**: per-shot table, per-rally table, score, positioning KPIs, technique
-keyframes with skeleton, and a Vietnamese HTML report + multi-match trends.
+keyframes with skeleton, rally clips, and a Vietnamese HTML report + multi-match trends. **[v2]** The purpose is
+high-performance sport (DECISIONS D1): the coach uses the output to correct technique and tactics in detail, so
+every number must be traceable to the clip it came from.
 
-Priorities (decided by owner, 2026-11-07):
-1. Input: fixed, elevated camera behind a baseline at the club court (PB-Vision-style). **Primary.**
-2. Format: **doubles** first; singles must not crash (2-player mode) but is second priority.
-3. YouTube / broadcast video (moving camera, cuts, replays): **low priority**, later milestone, must not shape the core design.
+Priorities (owner, 2026-11-07, confirmed 2026-11-08):
+1. Input: one fixed camera ~4 m high behind a baseline, framing only the analysed court (`docs/CAMERA_SETUP.md`). **Primary.**
+2. Format: **doubles** first; singles must not crash (2-player mode). Training drills (D4) must work as well as matches.
+3. YouTube / broadcast video (moving camera, cuts, replays): **low priority**, must not shape the core design.
 4. Internal use only (Ultralytics AGPL models are acceptable; nothing is distributed).
+5. **[v2] Semi-automatic by design (D2, D11):** the product proposes, a person confirms or corrects in a review step; every
+   manual action must have an automatic proposal. Fully automatic output is the default when nobody reviews.
 
 Non-goals v1: live/real-time coaching, line-judge-grade calls, multi-court, cloud service, mobile app.
 
 ## 2. Architecture
 
 ```
-video ──► reader ──► detectors (court kps, persons, ball/paddle) ──► FrameDetections stream
+video ──► reader ──► detectors (court kps, persons, ball/paddle) ──► FrameDetections stream  (saved: detections.jsonl.gz)
                                                         │  (this is the TEST SEAM: simulator produces the same stream)
                                                         ▼
-            calib (Camera from court kps, static-camera lock)
+            calib (Camera from court kps, static-camera lock; or calib.json)
                                                         ▼
-  tracking: PlayerTracker (4 IDs) · BallTracker (2-D track + gaps) ──► ball3d (physics fit per segment)
+  tracking: tracklets ──► identity (roster-constrained, per rally) ──► players table   [v2 §5.4]
+            BallTracker (2-D track + gaps) ──► ball3d (physics fit per segment)
                                                         ▼
   events: hits · bounces · net crossings ──► rallies ──► shots (+type) ──► rules (two-bounce, NVZ, in/out) ──► score
                                                         ▼
   pose (on demand around hits) ──► technique checks ──► keyframes
                                                         ▼
-  metrics (KPIs) ──► MatchData (parquet/json) ──► report.html · annotated.mp4 · trends
+  metrics (KPIs) ──► MatchData (parquet/json) ──► report.html · clips/ · annotated.mp4 · trends
+                                                        ▲
+  review step [v2]: roster_proposal.json ──(person confirms)──► roster.json ; review/ ──(person corrects)──► corrections.json
+                    `pba reanalyze DIR --roster roster.json --corrections corrections.json` (no inference re-run)
 ```
 
 Rules:
@@ -96,15 +105,32 @@ class FrameDetections:
 `appearance[i]` is what `pickleball_analysis.track.appearance.person_descriptor(image_bgr, box)` returns for `persons[i]`
 (HSV colour histograms of torso / legs crops, compared with the Hellinger distance); `None` where the box overlaps another
 person too much to be trusted, or when the caller has no image.
+**[v2]** Identity input (SPEC §5.4):
+```python
+@dataclass
+class RosterEntry:
+    player_id: str                       # "A1".."B2", substitutes "A3", …
+    frame: int                           # frame where the person was tagged
+    box: Box | None = None               # the tagged detection box in that frame (pixels)
+    foot_uv: tuple[float, float] | None = None   # alternative to box: clicked foot point
+    name: str | None = None
+    handedness: Literal["right", "left"] | None = None
+@dataclass
+class Roster:
+    entries: list[RosterEntry]
+    first_server_team: Literal["A", "B"] | None = None
+# MatchMeta gains:  roster: Roster | None = None
+```
 Public entry for everything downstream of detection:
 ```python
 def analyze_detections(stream: Iterable[FrameDetections], fps: float, image_size: tuple[int, int],
                        config: Config | dict | None = None, match_meta: MatchMeta | None = None,
-                       camera: Camera | None = None) -> MatchData
+                       camera: Camera | None = None, corrections: list[dict] | None = None) -> MatchData
 ```
 `MatchData` holds the tables below as pandas DataFrames plus `camera`, `metrics: dict`, `meta`. `config` may be a partial
-dict override of `config/default.yaml`; `camera` = a known calibration (manual `calib.json`), else calibrated from `court_kps`.
-`analyze_video(path, out_dir, config)` = reader + detectors + `analyze_detections` + writers.
+dict override of `config/default.yaml`; `camera` = a known calibration (manual `calib.json`), else calibrated from `court_kps`;
+`corrections` = the ops of §5.4 v2. `analyze_video(path, out_dir, config)` = reader + detectors + `analyze_detections` + writers.
+The run is **deterministic**: the same stream, config, roster and corrections give byte-identical tables.
 
 ### 4.2 Output tables (written as Parquet + CSV into `out_dir/`)
 `players` — frame, t, player_id (`A1`,`A2`,`B1`,`B2`; substitutes `A3`, `A4`, … / `B3`, … — §5.4), team (`A`/`B`), u, v
@@ -116,7 +142,8 @@ dict override of `config/default.yaml`; `camera` = a known calibration (manual `
   outcome (`in_play`,`winner`,`error_net`,`error_out`,`error_double_bounce`,`fault_two_bounce`,`fault_nvz`,`unknown`),
   confidence
 `rallies` — rally_id, t_start, t_end, server_id, receiver_id, n_shots, winner_team, end_reason, score_before, score_after,
-  parity_ok (bool|None)
+  parity_ok (bool|None), **[v2]** identity_conf (json: {player_id: conf}), review_flags (json list: `low_identity_conf`,
+  `uncertain_line_call`, `score_mismatch`, `manual_correction`), clip_path
 `pose` — frame, player_id, kp (17×3 flattened), source
 `technique` — shot_id, player_id, check, value, unit, verdict (`ok`/`flag`/`uncertain`), keyframe_path
 `metrics.json` — schema in §7, validated by `schemas/metrics.schema.json`.
@@ -155,31 +182,54 @@ Event semantics:
   `players.margin_back_m` (3.5) behind baselines and `players.margin_side_m` (1.8) beyond sidelines. Never clip outside points onto
   the court (upstream bug #2). A box cut by the image border gets a foot point only where its depth is constrained (head height /
   3-D camera); otherwise it may continue a track but never start one.
-- **Persons and players.** Every tracked person has a continuous identity for as long as he is followed (across occlusions, breaks
-  and end changes, by motion and appearance). A person is a *player* while he plays: judged from his own behaviour — time in the
-  court, movement in the court and just behind/beside it during rallies — never because a slot happens to be free. *Just behind/beside* = up to 1.2 m behind a baseline or 0.15 m beyond a sideline, judged with the foot-point noise (QC 2026-11-07); outside rallies only being in the court counts, and a stint carries a player through dead balls. A person standing on a line is in the court. Coaches,
-  ball-pickers, spectators, the referee, people on adjacent courts are persons, not players, and never get a player_id while they
-  do not play. A warm-up hitter who drills in the court is a player while he drills.
-- **At most 2 players per side of the net in any frame** (1 in singles). Team = side at the reference frame (first rally start with
-  all four present, else the first such frame); identity persists across side switches within a game (stacking, poaching,
-  switches) and across end changes between games (re-ID by appearance + continuity).
-- **Player ids.** The match's main players get `A1`/`A2`/`B1`/`B2`: the four persons with the most total playing time (two of
-  them on each side whenever all four play). Teams are fixed at the reference frame = the first rally start where these four
-  all play (team A = near end there;
-  `X1` = the right-hand court from that team's view facing the net). Anyone else who plays at some time — a warm-up hitter
-  before the match, a substitute, a player rotating in — gets the next free number of the team on whose side he plays
-  (`A3`, `A4`, …, in order of first play; after an end change the near side is team B's). Without any appearance evidence a
-  re-entry after a long blind gap may get a new id; it is then reported in `tracking.warnings` ("possible returning player"). A player who leaves and comes back (drink break, ball fetch, rotation)
-  keeps his id. Two people never share an id; one person never has two. At most 2 player ids per team in any frame.
+- **[v2] Two modes, one pipeline.** Identity is solved in three steps: (1) *tracklets* — short, pure pieces of one person
+  (frame-to-frame Kalman + Hungarian in metres, ended at any ambiguity; duplicates of one person merged here); (2) *identity* —
+  tracklets are assigned to player ids **rally by rally** (the game resets every 10–20 s: at each rally start the four players are
+  at known places, so an error never propagates past one rally); (3) *rows* — smoothed positions per id. Two modes:
+  - **Roster mode (the club's workflow, DECISIONS D2).** A `Roster` (API_CONTRACT) names the players: one `RosterEntry` per player
+    = `player_id` + the `frame` and `box` where a person tagged him (+ optional `name`, `handedness`). Semantics: *the person whose
+    detection box in `frame` best overlaps `box` (IoU ≥ 0.3; else nearest foot point ≤ 0.5 m on the ground within ±5 frames) is
+    `player_id` from that frame on, for the whole session* — across breaks, ball fetches and end changes, by continuity and
+    appearance. Ids are used verbatim (no re-lettering by the team convention; team = the letter). Only roster ids appear in the
+    output. An entry that matches no detection → `tracking.warnings` "roster entry unmatched" and is ignored. A substitute is a
+    later entry with a new id (`A3`, …, D12). Anyone not in the roster is a non-player and never gets an id.
+  - **Automatic mode (no roster).** The product builds the roster itself: the four persons with the most playing time, two per
+    side at the *reference frame* = the first rally start where all four play (team A = near end there; `X1` = the right-hand court
+    from that team's view facing the net). The result is written as `roster_proposal.json` (same schema as `roster.json`, plus a
+    thumbnail per entry) so that one click in `pba review` turns it into the roster. Who is a *player* follows the behaviour rule
+    below. Anyone else who plays later (substitute) gets the next free number of his team.
+  - A person is a *player* while he plays: in the court, or up to 1.2 m behind a baseline / 0.15 m beyond a sideline during rallies
+    (judged with foot-point noise); outside rallies only being in the court counts; a stint carries a player through dead balls;
+    a person standing on a line is in the court. **Rows of an id are emitted only while he is a player** (plus short gaps ≤ 1 s,
+    interpolated) — in both modes: a tagged player walking to the bench keeps his identity but has no rows there.
+- **At most 2 players per side of the net in any frame** (1 in singles) and ≤ 2 player ids per team in any frame. Identity
+  persists across side switches within a game (stacking, poaching) and across end changes between games (continuity +
+  appearance + the known end change from the score or the review step).
 - **Physical consistency (hard):** an id's consecutive rows never imply a speed above `players.max_speed_mps` (beyond foot-point
   noise); an id is never in two places at once; no later event deletes or reassigns rows already explained by continuous tracking
-  of that person.
+  of that person. Runtime self-check: `metrics.json › tracking.invariants` with counts of violations (must be 0).
+- **[v2] Per-rally identity confidence.** For every rally and id: `confidence ∈ [0,1]` from the assignment margin (second-best
+  cost / best cost), appearance agreement and coverage. Rallies with any id below `players.review_conf` (0.7) are listed first in
+  `pba review`. Written to `rallies.identity_conf` (json) and `metrics.json › tracking.review_needed`.
+- **[v2] Corrections.** `analyze_detections(..., corrections=[...])` applies, after tracking and before events/metrics, an ordered
+  list of ops from `corrections.json` (written by `pba review`):
+  - `{"op":"tag","player_id":"A1","frame":f,"box":[x1,y1,x2,y2]}` — a roster entry added later (re-anchor from `f`);
+  - `{"op":"swap","ids":["A1","A2"],"t0":s,"t1":s}` — exchange two ids of one team inside [t0,t1);
+  - `{"op":"unknown","player_id":"A1","t0":s,"t1":s}` — identity unknown: drop the id's rows inside [t0,t1) (KPIs use availability);
+  - `{"op":"rally","rally_id":k,"t_start":s,"t_end":s,"winner_team":"A"}` and `{"op":"score","rally_id":k,"score_after":[a,b]}` (M4).
+  Ops are exact: rows outside their windows are byte-identical to the uncorrected run (the pipeline is deterministic).
 - Uncertain identity decisions (a re-link after a long gap without appearance on both sides) are kept and reported in
   `metrics.json › tracking.warnings` (`player_id`, `frame_start`, `frame_end`, `reason`).
 - Motion model: constant-velocity Kalman in world metres, Hungarian assignment, gating by max speed `players.max_speed_mps` (8.0).
-- Output smoothed positions (RTS smoother or Savitzky–Golay) for speed/distance; distance = sum of smoothed step lengths.
+  Appearance: `track.appearance.person_descriptor` (HSV bands) compared on *local* blocks, never a chain mean; optional OSNet
+  embedding (`players.reid_model`) when a GPU is present. Output smoothed positions (RTS smoother or Savitzky–Golay) for
+  speed/distance; distance = sum of smoothed step lengths.
+- **[v2] Complexity budget:** ≤ 25 identity/role keys under `players:` in `config/default.yaml`, every one in metres / seconds /
+  sigmas; identity code (tracklets + assignment + ids + corrections) ≤ ~900 lines. The global min-cost path cover / joint Viterbi
+  design of 2026-11-07 (`docs/design/M2_identity.md`, layers L2–L4) is **retired**: keep its L1 tracklets, cut-box foot points,
+  local appearance blocks and invariants; delete `persons.py`, `roles.py`, `ids.py`, `applr.py`, `motion.py`, `linkprior.py`,
+  `roster.py` and their config keys and tests.
 - Singles mode: 1 per side.
-- Implementation design: `docs/prompts/M2_identity.md`.
 
 ### 5.5 Ball tracking & 3-D
 - 2-D tracker over detections: candidate gating by plausible pixel speed, track scoring, short-gap interpolation (`ball.max_gap_frames`).
@@ -198,40 +248,83 @@ Event semantics:
 
 ### 5.7 Rallies, shots, rules, score
 - Rally start = serve: first hit after a dead-ball period (≥ `rally.min_dead_s`) whose hitter is behind the baseline inside a serving
-  area. Rally end = ball dead (double bounce, out landing, net/no cross, lost > `rally.lost_ball_s`), set end_reason accordingly.
-- Shot index within rally; serve legality and two-bounce checks: shot 2 must be after a bounce on receiver side, shot 3 after a bounce on
-  server side → else `fault_two_bounce`.
-- NVZ volley check: on a volley hit, hitter's feet (pose ankles if available, else foot point) inside NVZ → `fault_nvz` if clearly inside
-  (> `rules.nvz_clear_margin_m`), else `uncertain`.
-- In/out at bounce: distance to nearest relevant line vs ball radius + position uncertainty → `in`/`out`/`uncertain`.
+  area. **[v2]** A drop serve may bounce anywhere before it is hit (USAP 7.D.3–7.D.4): bounces before the serve contact are not
+  rally events. Rally end = ball dead (double bounce, out landing, net/no cross, lost > `rally.lost_ball_s`), set end_reason
+  accordingly; **[v2]** end reasons also include `replay` (hinder / disagreement / ball caught in the net, USAP 9.C, 9.B.3.b, 13.A.1:
+  no point, no server change) and `stoppage` (players stop without a visible fault).
+- Shot index within rally; two-bounce checks: shot 2 must be after a bounce on the receiver's end, shot 3 after a bounce on the
+  server's end → else `fault_two_bounce` (USAP 10.A).
+- NVZ volley check (USAP 11.A): on a volley hit, hitter's feet (pose ankles if available, else foot point) inside the NVZ **from
+  contact until his momentum stops** (window `rules.nvz_momentum_s`, 0.7 s) → `fault_nvz` if clearly inside
+  (> `rules.nvz_clear_margin_m`), else `uncertain`. The NVZ boundary is the **outer edge** of the line (3.A.2); the court keypoints
+  mark the same edge, verify on real frames (M1) and record the offset in `calibration.json`.
+- In/out at bounce (USAP 8.B–8.E): distance to the nearest relevant line (serve: NVZ line is out, other lines in) vs ball radius +
+  position uncertainty → `in`/`out`/`uncertain`. **[v2]** `uncertain` scores as **in** (8.D: benefit of the doubt), is never a replay,
+  and is flagged for review. A ball that hits an opponent before landing is a legal return, never out (10.C). A serve that hits the
+  receiver before landing is a fault on the receiver (7.E.3–7.E.5).
+- **[v2]** Net crossing: `net_cross` = the ball passes the plane Y = 6.7056 *between the posts*; a ball that bounces and returns over
+  the net by itself (13.I.2) is not a hit, and a shot around the post (13.C) has no `net_clearance` (NaN, attr `atp=true`).
+  Hit attribution never relies on "nearest player on the correct side" alone: the ball's direction change and the paddle/wrist
+  position decide; the side rule is a prior.
 - `ScoreEngine` (pure, no CV): side-out doubles (0-0-2 start, server 1/2, side out, side switching), rally scoring option, singles,
-  game to N win by 2, end-change triggers, `parity_check(team_score, starting_server_side)`. Rally winner derived from rally end reason
-  and which side committed the fault.
+  game to N win by 2 (N and win-by configurable: 11/15/21, win-by-1 allowed, USAP 4.B/15.C), end-change triggers,
+  `parity_check(team_score, starting_server_side)`, `replay()`. **[v2]** The first server after a side out is the player positioned on
+  the **right** for his team's score (5.B.2) — a strong parity check. Rally winner derived from rally end reason and which side
+  committed the fault; **[v2]** reconciled with the next serve (same server from the other box = point; partner serves = server 2;
+  other team serves = side out) and the discrepancy flagged for review. `first_server_team` is auto-detected from the first serve
+  (DECISIONS D7) unless given.
 - Shot type classifier (rules first, thresholds in config, ML later): `serve`, `return`, `drive`, `drop`, `dink`, `lob`, `overhead`,
-  `volley` flag orthogonal (`is_volley`), `reset`, `speedup`. Definitions from `COACHING_DIGEST.md §1`, numeric defaults:
+  `volley` flag orthogonal (`is_volley`), `reset`, `speedup`. Definitions from `COACHING_DIGEST.md §1`; numeric defaults are
+  **project thresholds, not from the books** (digest §1 note):
   - dink: contact within 1.0 m of own NVZ line (either side of it), landing in opponent NVZ, speed_out < 8 m/s
   - drop: contact > 1.5 m behind own NVZ line, landing in opponent NVZ or within 1.0 m beyond, apex_z < 2.5 m, speed_out < 12 m/s
   - drive: speed_out ≥ 12 m/s and apex_z < 2.2 m
   - lob: apex_z ≥ 3.0 m
   - overhead: contact_z ≥ 2.0 m and descending launch
-  - reset: soft (speed_out < 8 m/s) shot landing in NVZ while the incoming shot was fast (≥ 10 m/s) or contact_z < 0.5 m in transition/back
-  - speedup: during a dink exchange (previous ≥ 2 shots dinks), speed_out ≥ 10 m/s
-  - pop-up (outcome attr): soft shot with net_clearance ≥ 0.6 m landing outside NVZ
+  - reset **[v2]** (Mark Price §4 only; AoP has no such shot): a soft shot (speed_out < 8 m/s) landing in the opponent NVZ hit from
+    the transition/back zone **while under attack** = the incoming shot had speed ≥ 10 m/s or contact_z < 0.5 m
+  - speedup: during a dink exchange (previous ≥ 2 shots dinks), speed_out ≥ 10 m/s; **[v2]** attr `attack_height` = incoming ball
+    height at contact relative to the net (above/below) — the books judge the decision by height (AoP p.46, 89, 112, 118)
+  - pop-up **[v2]** (outcome attr, AoP p.57, 87; MP p.17): a soft shot (speed_out < 10 m/s) whose height when it reaches the opponent
+    is attackable — apex over the opponent's side ≥ `shots.popup_height_m` (1.1 m above ground) **wherever it lands**, including
+    high dinks inside the NVZ; `popup_converted` = the opponent's next shot was a speedup/overhead/drive that won or forced an error.
+  - **[v2]** every third shot carries `receivers_at_line` (both receivers within `kitchen.at_line_max_m` of their NVZ line at contact):
+    the books rank drive first when the receivers are still back and drop first when they are at the line (AoP p.102–106).
 
 ### 5.8 Pose & technique
 - Pose model: Ultralytics COCO-17 pose (internal use) run top-down on player crops only in windows around hits
   (`pose.window_s` before/after) and at opponent-contact frames. Map persons ↔ player_id via box IoU.
-- Checks (§3 of COACHING_DIGEST): ready_position (paddle/wrist height, knee angle), set_at_opponent_contact (speed), early_prep
-  (prep_lead_ms), contact_in_front, knee_vs_waist_bend, stationary_at_contact, backpedal, serve_legality (FAULT/UNCERTAIN/OK).
+- Checks (§3 of COACHING_DIGEST): ready_position (paddle/wrist height, knee angle), set_at_opponent_contact (speed + paddle up),
+  early_prep (prep_lead_ms, groundstrokes only), contact_in_front (forehand: level with the front hip; backhand: ahead of it, AoP p.29),
+  knee_vs_waist_bend, stationary_at_contact, backpedal, serve_legality (FAULT/UNCERTAIN/OK; FAULT only for clear placement / foot
+  violations, 7.C rules carry "clearly" so the serve gets the benefit of the doubt), **[v2]** `stroke_side` (forehand/backhand from
+  wrist vs body and `RosterEntry.handedness`, D8).
+- **[v2] Camera-honest limits (D1 vs one camera at ~4 m behind the baseline):** near-side players (3–8 m from the camera, ≥ 350 px
+  tall at 1080p) get all checks; far-side players (14–18 m, ~120–160 px) get only ready_position, set_at_contact, backpedal and
+  stroke_side; every other far-side check returns `uncertain`. Knee/waist angles are reported with a ± band from keypoint confidence.
+  A side camera at the net post (CAMERA_SETUP, optional second camera) lifts these limits; until then the report says so.
 - Keyframes: for each shot of the near-side players (far side best-effort): JPEG crop at contact with skeleton, joint angles, and a
-  short caption in Vietnamese; saved under `keyframes/<shot_id>.jpg` and referenced from `technique`.
+  short caption in Vietnamese; saved under `keyframes/<shot_id>.jpg` and referenced from `technique`. **[v2]** Every keyframe links
+  to its rally clip (§5.10).
 
 ### 5.9 Metrics (KPIs) — see §7.
-### 5.10 Report & trends
-- `report.html`: self-contained (inline CSS/JS/images as base64 or relative `keyframes/`), works offline, Vietnamese labels.
-  Sections: match summary & score progression; per-player cards; team positioning (kitchen arrival, split, partner distance);
-  shot mix & outcomes; serve/return depth maps; error map; heatmaps; rally list with timestamps; technique keyframes & flags.
-- `annotated.mp4`: original video with boxes, IDs, ball trail, court overlay, minimap, current score.
+### 5.10 Report, clips, review & trends
+- **[v2] Clips first.** `clips/<rally_id>.mp4` (ffmpeg stream copy, ±1 s padding) for every rally, plus `clips/index.json`
+  (rally_id, t_start, t_end, server, winner, shots, flags). Every number in the report that comes from rallies links to the clips
+  behind it (e.g. "A1 third-shot errors: 4" → the 4 clips). Coaches coach with video (DECISIONS D6).
+- `report.html`: self-contained (inline CSS/JS/images as base64 or relative `keyframes/`, `clips/`), works offline, Vietnamese labels.
+  Sections in this order: **"3 điều cần sửa"** (the three largest deviations from the player's own rolling mean or from the MVP
+  targets, each with evidence clips); match summary & score progression; per-player cards (MVP KPIs vs the player's rolling mean);
+  team positioning (kitchen arrival, line first, split, partner distance); shot mix & outcomes incl. third shot by receivers'
+  position; serve/return depth maps; error map by zone × type; pop-ups and speed-ups by height; heatmaps; rally list with timestamps
+  and clip links; technique keyframes & flags; **data quality** (identity confidence per rally, manual corrections applied,
+  uncertain calls) so the coach knows what to trust.
+- **[v2] `pba review DIR`**: an offline page `review/index.html` (local files only) that shows (1) the roster frame with the proposed
+  boxes → the person assigns A1/A2/B1/B2 (+ name, handedness) or confirms; (2) rallies sorted by identity confidence with one
+  thumbnail strip each → swap / unknown / tag-with-box ops; (3) rally boundaries and winners → rally/score ops. Saving downloads
+  `roster.json` / `corrections.json`; `pba reanalyze DIR --roster … --corrections …` applies them from the saved detections (no
+  inference). Target: ≤ 2 minutes of manual work for a clean match (D11).
+- `annotated.mp4`: original video with boxes, IDs, ball trail, court overlay, minimap, current score (after clips; lowest priority).
 - `pba trends <match_dirs…>`: aggregates metrics across matches per player into `trends.html` + `trends.csv`.
 
 ## 6. Configuration
@@ -239,6 +332,22 @@ Event semantics:
 
 ## 7. KPI definitions (metrics.json)
 Per player (P), per team (T), per match (M). All rates also expose numerator & denominator.
+
+**[v2] MVP first (DECISIONS D6; book evidence in COACHING_DIGEST §2).** Build and show these eight before the rest, in this order:
+1. Kitchen line: K3 + K4 + K20 (time to the line, line first, set at opponent contact) — AoP p.93, 62, 74, 126.
+2. Errors: K11 by type × zone (baseline / transition / line) × shot type, K12 simplified (see below) — AoP p.95–96.
+3. Third shot: K5 split by `receivers_at_line` and by outcome — AoP p.88, 102–106.
+4. Pop-ups: K10 redefined by height (incl. high dinks) + `popup_converted` rate — AoP p.57, 87; MP p.17.
+5. Speed-ups: K8 split by `attack_height` (above / below net) + win rate; overhead opportunities not taken — AoP p.46, 89, 112, 118.
+6. Serve & return: K1, K2 + serve in-rate + server behind the baseline at the return contact — AoP p.31, 86–88, 93.
+7. Partners: K18, K19 at opponent contact — AoP p.126–127, 75.
+8. Transition zone: K6 (% of opponent contacts in transition) — AoP p.56, 62, 94.
+K24 (points on serve / return, progression) is cheap context and comes with M4. Then the rest of the list.
+Redefined **[v2]**: K12 unforced = error on a ball whose incoming shot was a dink / drop / non-attacking return (no speed condition);
+K14 = a 3-band categorical (too low / good / pop-up) instead of a distribution; K21 = distance of the **pair midpoint** from the centre
+of their half at opponent contact plus the pair's spacing (per-player centre distance penalises correct shadowing, AoP p.126);
+K9 reset follows the §5.7 v2 definition (under attack) — low priority. K15–K17 (distance, speeds) are computed but shown only in the
+CSV/trends, not on the report's first page (no coaching basis in the books).
 
 Key layout (fixed — acceptance tests read these paths):
 ```json
@@ -285,13 +394,20 @@ Score
 ## 8. CLI
 ```
 pba analyze VIDEO --out DIR [--config cfg.yaml] [--device auto|cpu|0] [--singles] [--start S --end S] [--no-video]
-pba reanalyze DIR               # re-run analysis from DIR/detections.jsonl.gz (no inference)
+                  [--roster roster.json] [--corrections corrections.json] [--calib calib.json] [--no-score]   # [v2]
+pba reanalyze DIR [--roster …] [--corrections …]   # re-run from DIR/detections.jsonl.gz (no inference)       # [v2]
+pba review DIR                  # [v2] offline review page: roster confirm/assign, identity fixes, rally/score fixes
+pba clips DIR                   # [v2] cut clips/<rally_id>.mp4 + clips/index.json (also run by analyze unless --no-video)
 pba report DIR                  # (re)build report.html from DIR tables
 pba trends DIR [DIR ...] --out DIR
 pba qc DIR                      # runs sanity checks, writes qc.json (see docs/ACCEPTANCE.md §QC)
-pba label VIDEO --out labels.json   # minimal labelling tool (hits/bounces/rally boundaries/ball points) — M3
+pba label VIDEO --out labels.json   # labelling tool for QC ground truth: identity (sparse), rally boundaries, hits, bounces, ball centres
+pba calibrate VIDEO --points points.json --out calib.json   # manual point calibration (M1)
 pba gui                         # optional desktop GUI (existing customtkinter app)
 ```
+`roster.json` schema **[v2]**: `{"schema_version":"1.0","video":"…","entries":[{"player_id":"A1","frame":312,"box":[x1,y1,x2,y2],
+"name":"Minh","handedness":"right"}, …],"first_server_team":null}` — the same file is written by analyze as `roster_proposal.json`
+(with `"proposed": true` and `thumb` paths) and by `pba review` after confirmation.
 
 ## 9. Camera setup (club court)
 See `docs/CAMERA_SETUP.md`.
