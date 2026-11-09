@@ -55,6 +55,7 @@ def test_analyze_qc_report_on_2s_clip(clip_2s: Path, smoke_config: Path, tmp_pat
     for name in TABLE_SCHEMAS:
         assert (out / f"{name}.parquet").exists() and (out / f"{name}.csv").exists()
     assert (out / "metrics.json").exists() and (out / "report.html").exists()
+    assert (out / "roster_proposal.json").exists() and (out / "review/index.html").exists()
     run = json.loads((out / "run.json").read_text(encoding="utf-8"))
     assert run["frames_processed"] == 20 and run["persons_source"] == "object_model"
     assert main(["qc", str(out)]) == 0
@@ -73,7 +74,12 @@ def test_qc_fails_on_missing_tables(tmp_path: Path) -> None:
     assert main(["qc", str(tmp_path)]) == 1
 
 
-@pytest.mark.parametrize("argv", [["trends", "a", "b"], ["label", "x.mp4"]])
+@pytest.mark.parametrize("argv", [["trends", "a", "b"]])
 def test_later_milestone_commands_exit_not_implemented(argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
     assert main(argv) == NOT_IMPLEMENTED_EXIT
     assert "not implemented in M0" in capsys.readouterr().err
+
+
+def test_label_reports_missing_video_without_opening_a_window(capsys):
+    assert main(["label", "missing-label-source.mp4"]) == 1
+    assert "video not found" in capsys.readouterr().err

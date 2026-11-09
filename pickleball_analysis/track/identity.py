@@ -121,20 +121,31 @@ def warning(pid, frames, reason):
 
 
 def _flow(cost: np.ndarray, forced: set[int], named: int) -> tuple[dict[int, int], float]:
-    """Binary labelled paths. An unused node is nobody; overlapping pieces cannot share a path."""
-    k, _, n = cost.shape
-    p, j, i = np.where(np.isfinite(cost))
-    if not len(p):
+    """Solve exclusive labelled paths; see docs/IDENTITY_SOLVER.md for the formulation."""
+    id_count, _, node_count = cost.shape
+    identity, source, target = np.where(np.isfinite(cost))
+    edge_count = len(identity)
+    if not edge_count:
         return {}, 0.0
-    rows = np.r_[i, n + p * n + i, np.where(j == 0, n + k * n + p, n + p * n + j - 1)]
+    # Three row blocks: node exclusivity, outflow <= inflow, one path source per id.
+    flow_start, source_start = node_count, node_count + id_count * node_count
+    rows = np.r_[
+        target,
+        flow_start + identity * node_count + target,
+        np.where(source == 0, source_start + identity, flow_start + identity * node_count + source - 1),
+    ]
     matrix = coo_matrix(
-        (np.r_[np.ones(len(p)), -np.ones(len(p)), np.ones(len(p))], (rows, np.tile(np.arange(len(p)), 3))),
-        shape=(n + k * n + k, len(p)),
+        (
+            np.r_[np.ones(edge_count), -np.ones(edge_count), np.ones(edge_count)],
+            (rows, np.tile(np.arange(edge_count), 3)),
+        ),
+        shape=(source_start + id_count, edge_count),
     ).tocsc()
-    low, high = np.full(n + k * n + k, -np.inf), np.r_[np.ones(n), np.zeros(k * n), np.ones(k)]
+    low = np.full(source_start + id_count, -np.inf)
+    high = np.r_[np.ones(node_count), np.zeros(id_count * node_count), np.ones(id_count)]
     low[list(forced)] = 1
-    values, base = cost[p, j, i], LinearConstraint(matrix, low, high)
-    options = dict(integrality=np.ones(len(p)), bounds=Bounds(0, 1), options={"mip_rel_gap": 0.0})
+    values, base = cost[identity, source, target], LinearConstraint(matrix, low, high)
+    options = dict(integrality=np.ones(edge_count), bounds=Bounds(0, 1), options={"mip_rel_gap": 0.0})
 
     def solve(extra=()):
         return milp(values, constraints=[base, *extra], **options)
@@ -142,9 +153,9 @@ def _flow(cost: np.ndarray, forced: set[int], named: int) -> tuple[dict[int, int
     result = solve()
     if not result.success:
         raise ValueError(f"Roster constraints have no feasible segment assignment: {result.message}")
-    labels = {int(t): int(q) for q, t in zip(p[result.x > 0.5], i[result.x > 0.5], strict=True)}
+    labels = {int(t): int(q) for q, t in zip(identity[result.x > 0.5], target[result.x > 0.5], strict=True)}
     # Exclude this named node/id assignment to obtain a conservative whole-segment margin.
-    alternative = np.array([labels.get(int(t)) == int(q) and q < named for q, t in zip(p, i, strict=True)])
+    alternative = np.array([labels.get(int(t)) == int(q) and q < named for q, t in zip(identity, target, strict=True)])
     count = sum(q < named for q in labels.values())
     second = solve([LinearConstraint(alternative.astype(float), -np.inf, count - 1)]) if count else result
     margin = max(0.0, float(second.fun - result.fun)) if second.success else np.inf
@@ -198,7 +209,11 @@ def assign(tracks: list[Tracklet], roster: Roster, timeline, pc: Config) -> tupl
                 labels[i] = ids[j] if j < len(ids) else labels[j - len(ids)] if j < len(prev) else f"_{batch[i].tid}"
             certainty = 1.0
         else:
-            owners = {s.parent_tid: p for p, s in states.items()}
+            # A later hard tag takes ownership from this segment onward. Release
+            # the tagged id's old parent; keep both galleries for later returns.
+            owners = {s.parent_tid: p for p, s in sorted(states.items(), key=lambda item: item[1].end_t)}
+            reanchored = {anchors[t.tid][0]: t.parent_tid for t in batch if t.tid in anchors}
+            owners = {parent: pid for parent, pid in owners.items() if reanchored.get(pid, parent) == parent}
             newbg = {f"_{t.tid}": i for i, t in enumerate(batch) if t.parent_tid in background - owners.keys()}
             ids = names + sorted((set(states) | set(newbg)) - set(names))
             costs, forced = np.full((len(ids), len(batch) + 1, len(batch)), np.inf), set()

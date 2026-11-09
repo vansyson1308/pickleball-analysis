@@ -29,6 +29,8 @@ def _build_parser() -> argparse.ArgumentParser:
     a.add_argument("--no-video", action="store_true", help="do not write annotated.mp4 (not produced before M7)")
     a.add_argument("--no-report", action="store_true", help="do not write report.html")
     a.add_argument("--calib", default=None, help="calib.json from `pba calibrate` (static camera, court model skipped)")
+    a.add_argument("--roster", help="confirmed roster.json")
+    a.add_argument("--corrections", help="ordered corrections.json")
 
     c = sub.add_parser("calibrate", help="one-time manual camera calibration -> calib.json")
     c.add_argument("video")
@@ -41,6 +43,12 @@ def _build_parser() -> argparse.ArgumentParser:
     ra.add_argument("dir")
     ra.add_argument("--config", default=None)
     ra.add_argument("--singles", action="store_true")
+    ra.add_argument("--roster", help="confirmed roster.json (otherwise retain the run's roster)")
+    ra.add_argument("--corrections", help="corrections.json (otherwise retain the run's operations)")
+
+    review = sub.add_parser("review", help="build and open the offline Vietnamese review page")
+    review.add_argument("dir")
+    review.add_argument("--no-open", action="store_true", help="write the page without opening a browser")
 
     r = sub.add_parser("report", help="(re)build report.html from DIR tables")
     r.add_argument("dir")
@@ -53,9 +61,13 @@ def _build_parser() -> argparse.ArgumentParser:
     q.add_argument("dir")
     q.add_argument("--config", default=None)
 
-    lab = sub.add_parser("label", help="minimal labelling tool (M3)")
+    lab = sub.add_parser("label", help="keyboard-driven ground-truth labelling tool")
     lab.add_argument("video")
     lab.add_argument("--out", default="labels.json")
+    lab.add_argument("--mode", choices=["identity", "rally", "hit", "bounce", "ball"], default="identity")
+    lab.add_argument("--run", help="analysis directory: proposals and rally intervals for sparse sampling")
+    lab.add_argument("--interval", type=float, help="identity sample interval in seconds (default 5)")
+    lab.add_argument("--labeller", help="name of the human annotator (never signs off ground truth)")
 
     sub.add_parser("gui", help="launch the optional desktop GUI (legacy, needs the [gui] extra)")
     return parser
@@ -63,6 +75,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def _cmd_analyze(args: argparse.Namespace) -> int:
     from .config import load_config
+    from .io.roster import load_corrections, load_roster
     from .pipeline import analyze_video
     from .report import write_report
     from .types import MatchMeta
@@ -70,13 +83,23 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
     overrides = {"video": {"frame_stride": int(args.stride)}} if args.stride else None
     cfg = load_config(args.config, overrides=overrides)
     meta = MatchMeta(mode="singles" if args.singles else "doubles")
+    if args.roster:
+        meta.roster = load_roster(args.roster)
     camera = None
     if args.calib:
         from .calib import load_camera
 
         camera = load_camera(args.calib, cfg)
     match = analyze_video(
-        args.video, args.out, cfg, meta, device=args.device, start_s=args.start, end_s=args.end, camera=camera
+        args.video,
+        args.out,
+        cfg,
+        meta,
+        device=args.device,
+        start_s=args.start,
+        end_s=args.end,
+        camera=camera,
+        corrections=load_corrections(args.corrections) if args.corrections else None,
     )
     if not args.no_report:
         write_report(args.out)
@@ -114,12 +137,22 @@ def _cmd_calibrate(args: argparse.Namespace) -> int:
 
 def _cmd_reanalyze(args: argparse.Namespace) -> int:
     from .config import load_config
+    from .io.roster import load_corrections, load_roster, parse_meta
     from .pipeline import reanalyze_dir
     from .report import write_report
-    from .types import MatchMeta
 
-    meta = MatchMeta(mode="singles" if args.singles else "doubles")
-    match = reanalyze_dir(args.dir, load_config(args.config), meta)
+    run = json.loads((Path(args.dir) / "run.json").read_text(encoding="utf-8"))
+    meta = parse_meta(run.get("match_meta", {}))
+    if args.singles:
+        meta.mode = "singles"
+    if args.roster:
+        meta.roster = load_roster(args.roster)
+    match = reanalyze_dir(
+        args.dir,
+        load_config(args.config),
+        meta,
+        corrections=load_corrections(args.corrections) if args.corrections else None,
+    )
     write_report(args.dir)
     print(f"re-analysed {match.info.get('n_frames')} frames -> {args.dir}")
     return 0
@@ -130,6 +163,26 @@ def _cmd_report(args: argparse.Namespace) -> int:
 
     print(write_report(args.dir))
     return 0
+
+
+def _cmd_review(args: argparse.Namespace) -> int:
+    import webbrowser
+
+    from .report.review import write_review
+
+    page = write_review(Path(args.dir))
+    print(page)
+    if not args.no_open:
+        webbrowser.open(page.resolve().as_uri())
+    return 0
+
+
+def _cmd_label(args: argparse.Namespace) -> int:
+    from .label.tool import run_label
+
+    return run_label(
+        args.video, args.out, mode=args.mode, run_dir=args.run, interval_s=args.interval, labeller=args.labeller
+    )
 
 
 def _cmd_qc(args: argparse.Namespace) -> int:
@@ -157,11 +210,7 @@ def _cmd_gui(_args: argparse.Namespace) -> int:
     return int(gui_main([]))
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    args = _build_parser().parse_args(argv)
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO, format="%(levelname)s %(name)s: %(message)s"
-    )
+def _dispatch(args: argparse.Namespace) -> int:
     if args.command == "analyze":
         return _cmd_analyze(args)
     if args.command == "calibrate":
@@ -174,7 +223,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _cmd_qc(args)
     if args.command == "gui":
         return _cmd_gui(args)
+    if args.command == "review":
+        return _cmd_review(args)
+    if args.command == "label":
+        return _cmd_label(args)
     return _cmd_not_implemented(args.command)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _build_parser().parse_args(argv)
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO, format="%(levelname)s %(name)s: %(message)s"
+    )
+    try:
+        return _dispatch(args)
+    except (ValueError, KeyError, OSError, NotImplementedError) as exc:
+        print(f"pba {args.command}: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

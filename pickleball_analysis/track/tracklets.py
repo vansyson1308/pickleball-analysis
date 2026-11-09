@@ -113,15 +113,14 @@ class TrackletBuilder:
         # A single shared box can be ambiguous too: never let an occlusion splice two people.
         for i, j in pairs:
             for k, tr in enumerate(self.active):
-                if k == i:
+                # The pair cannot be ambiguous if the alternate detection cost
+                # already fails. Avoid its eigensolve/distance in that case.
+                if k == i or not cost[k, j] < self.pc.gate_mahal_sigma**2:
                     continue
                 radius = self.pc.gate_noise_m + self.pc.gate_sigma_k * np.sqrt(
                     np.linalg.eigvalsh(tr.p[:2, :2] + self.active[i].p[:2, :2]).max()
                 )
-                if (
-                    np.linalg.norm(tr.s[:2] - self.active[i].s[:2]) <= radius
-                    and cost[k, j] < self.pc.gate_mahal_sigma**2
-                ):
+                if np.linalg.norm(tr.s[:2] - self.active[i].s[:2]) <= radius:
                     out.update((i, k))
         return out
 

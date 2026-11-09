@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -38,7 +39,7 @@ class Observation:
     cov: np.ndarray | None = None
 
 
-def track_players(frames, candidates, cfg, roster, mode, fps, timeline, rallies):
+def track_players(frames, candidates, cfg, roster, mode, fps, timeline, rallies, *, resets=None):
     """The three stages: pure tracklets, bounded roster assignment, and physical rows."""
     from .identity import assign, propose, segment_tracks
 
@@ -53,8 +54,20 @@ def track_players(frames, candidates, cfg, roster, mode, fps, timeline, rallies)
     boundaries += rallies.t_start.tolist() + rallies.t_end.tolist()
     tracks = segment_tracks(tracks + loose, cfg.players, boundaries)
     ids, confidence, warnings = assign(tracks, proposal, timeline, cfg.players)
+    # Only an explicit correction may break an already emitted trajectory.
+    # Repeated roster confirmations retain the ordinary physical continuity.
+    resets = resets or {}
     observations = [
-        Observation(f, tr.times[k], ids[tr.tid][0], 0, *tr.uv[k], *tr.xy[k], tr.conf[k], tr.cov[k])
+        Observation(
+            f,
+            tr.times[k],
+            ids[tr.tid][0],
+            bisect_right(resets.get(ids[tr.tid][0], ()), f),
+            *tr.uv[k],
+            *tr.xy[k],
+            tr.conf[k],
+            tr.cov[k],
+        )
         for tr in tracks
         if tr.tid in ids and not ids[tr.tid][0].startswith("_")
         for k, f in enumerate(tr.frames)
@@ -69,13 +82,16 @@ def track_players(frames, candidates, cfg, roster, mode, fps, timeline, rallies)
         df = df.groupby(["frame", "team"], sort=False).head(per_side)
         df = df.groupby(["frame", "_side"], sort=False).head(per_side).drop(columns="_side")
     for pid, group in df.sort_values("frame").groupby("player_id"):
-        valid = kf.reachable(
-            group[["t", "x", "y"]].to_numpy(float), cfg.players.max_speed_mps, cfg.players.gate_noise_m
-        )
-        if not valid.all():
-            bad = group[~valid]
-            warnings.append(warning(pid, bad.frame.tolist(), "physically inconsistent rows rejected"))
-            df = df.drop(index=bad.index)
+        # A hard re-anchor is an explicit identity boundary, not an automatic
+        # motion link. Keep its rows; invariant_counts still reports any jump.
+        for _, part in group.groupby(np.searchsorted(resets.get(pid, ()), group.frame, side="right")):
+            valid = kf.reachable(
+                part[["t", "x", "y"]].to_numpy(float), cfg.players.max_speed_mps, cfg.players.gate_noise_m
+            )
+            if not valid.all():
+                bad = part[~valid]
+                warnings.append(warning(pid, bad.frame.tolist(), "physically inconsistent rows rejected"))
+                df = df.drop(index=bad.index)
     tracker = SimpleNamespace(
         cfg=cfg, proposal=proposal, tracklets=tracks, ids=ids, confidence=confidence, warnings=warnings
     )

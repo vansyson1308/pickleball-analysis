@@ -195,6 +195,10 @@ metrics:
   unforced_set_max_speed_mps: 1.0
   reset_followup_shots: 2
 
+label:
+  interval_s: 5.0       # sparse identity samples inside rallies
+  step_s: 1.0           # coarse frame-step for other label modes
+
 qc:
   max_player_speed_mps: 8.0
   max_ball_speed_mps: 35.0

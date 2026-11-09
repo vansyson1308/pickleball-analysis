@@ -6,24 +6,27 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import time
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
+
+import pandas as pd
 
 from .calib.camera import Camera
 from .calib.timeline import build_timeline
 from .config import Config, ensure_config
 from .events.rally import rallies_from_ball, rally_end_events
-from .io.roster import roster_dict
+from .io.roster import meta_dict, parse_meta, roster_dict, roster_entry, validate_corrections
 from .io.tables import empty_table
 from .metrics import compute_metrics
 from .report.identity import annotate_identity
 from .track.ball import track_ball_2d
 from .track.candidates import candidate_frames, make_candidates
 from .track.players import invariant_counts, track_players
-from .types import FrameDetections, MatchData, MatchMeta
+from .types import FrameDetections, MatchData, MatchMeta, Roster
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +45,8 @@ def analyze_detections(
     `camera`: a manual calibration (`pba calibrate`); then the camera is static and court keypoints are only
     checked against it. Otherwise the camera comes from the court keypoints (`calib.timeline`)."""
     cfg = ensure_config(config)
+    if corrections is not None:
+        validate_corrections(corrections)
     meta = match_meta or MatchMeta()
     frames = sorted(stream, key=lambda fd: fd.frame)
     timeline = build_timeline(frames, image_size, cfg, manual=camera)
@@ -51,7 +56,6 @@ def analyze_detections(
     )
     clip_end_t = frames[-1].t if frames else None
     rallies = rallies_from_ball(ball, cfg, clip_end_t=clip_end_t)
-    events = rally_end_events(rallies, fps)
 
     players, tracker = track_players(
         frames,
@@ -63,8 +67,38 @@ def analyze_detections(
         timeline,
         rallies,
     )
+
+    manual_warnings = []
+    tag_frames = {}
+
+    def retag(op: dict) -> pd.DataFrame | None:
+        nonlocal tracker
+        from .track.identity import anchor_tracks
+
+        entry = roster_entry(op)
+        matched, warnings = anchor_tracks(tracker.tracklets, Roster([entry]), timeline, cfg.players)
+        if not matched:
+            manual_warnings.extend(warnings)
+            return None
+        roster = Roster([*tracker.proposal.entries, entry], tracker.proposal.first_server_team)
+        tag_frames[entry.player_id] = sorted({*tag_frames.get(entry.player_id, ()), entry.frame})
+        corrected, tracker = track_players(
+            frames,
+            candidate_frames(frames, timeline, image_size, cfg.players),
+            cfg,
+            roster,
+            meta.mode,
+            fps,
+            timeline,
+            rallies,
+            resets=tag_frames,
+        )
+        return corrected
+
     if corrections:
-        players = apply_corrections(players, corrections)
+        players = apply_corrections(players, corrections, retag=retag, rallies=rallies)
+    tracker.warnings.extend(manual_warnings)
+    events = rally_end_events(rallies, fps)
 
     t0 = frames[0].t if frames else 0.0
     match = MatchData(
@@ -85,11 +119,26 @@ def analyze_detections(
             "duration_s": float(clip_end_t - t0) if frames else 0.0,
             "calibration": timeline.summary(),
             "calibration_detail": timeline.detail(),
+            "corrections": corrections or [],
         },
     )
     if meta.roster is None:
         match.info["roster_proposal"] = {**roster_dict(tracker.proposal), "proposed": True}
     review_needed = annotate_identity(rallies, players, tracker, fps)
+    for index, rally in rallies.iterrows():
+        touched = any(
+            op.get("rally_id") == rally.rally_id
+            if op["op"] in ("rally", "score")
+            else (
+                op["frame"] / fps < rally.t_end
+                if op["op"] == "tag"
+                else op["t0"] < rally.t_end and op["t1"] > rally.t_start
+            )
+            for op in corrections or []
+        )
+        if touched:
+            flags = json.loads(rally.review_flags)
+            rallies.at[index, "review_flags"] = json.dumps([*flags, "manual_correction"])
     match.metrics = compute_metrics(match, cfg)
     per_side = 1 if meta.mode == "singles" else 2
     match.metrics["tracking"] = {
@@ -107,9 +156,40 @@ def player_candidates(fd: FrameDetections, ground, image_size: tuple[int, int], 
     return make_candidates(fd.persons, ground, image_size, cfg.players, fd.appearance)
 
 
-def apply_corrections(players, corrections):
+def apply_corrections(
+    players: pd.DataFrame,
+    corrections: list[dict],
+    *,
+    retag: Callable[[dict], pd.DataFrame | None] | None = None,
+    rallies: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Ordered, exact row edits. A tag replaces only the suffix beginning at its frame.
+
+    Smoothing runs on each identity solution before splicing: a manual window
+    must never perturb a previously emitted row on either side of that window.
+    """
     players = players.copy()
     for op in corrections:
+        if op["op"] == "tag":
+            if retag is None:
+                raise ValueError("tag requires the saved detection stream")
+            corrected = retag(op)
+            if corrected is not None:
+                players = pd.concat([players[players.frame < op["frame"]], corrected[corrected.frame >= op["frame"]]])
+            continue
+        if op["op"] in ("rally", "score"):
+            if rallies is None or not (rallies.rally_id == op["rally_id"]).any():
+                raise ValueError(f"unknown rally_id: {op['rally_id']}")
+            mask = rallies.rally_id == op["rally_id"]
+            if op["op"] == "rally":
+                rallies.loc[mask, ["t_start", "t_end", "winner_team"]] = [
+                    op["t_start"],
+                    op["t_end"],
+                    op.get("winner_team"),
+                ]
+            else:
+                rallies.loc[mask, "score_after"] = json.dumps(op["score_after"])
+            continue
         mask = (players.t >= op["t0"]) & (players.t < op["t1"])
         if op["op"] == "swap":
             a, b = op["ids"]
@@ -130,6 +210,7 @@ def analyze_video(
     start_s: float | None = None,
     end_s: float | None = None,
     camera: Camera | None = None,
+    corrections: list[dict] | None = None,
 ) -> MatchData:
     """Read video, run detectors, analyse, and write all tables + metrics.json (+ run.json) into `out_dir`.
 
@@ -155,9 +236,9 @@ def analyze_video(
     )
     stream = list(runner.run(frames_iter))
     t_detected = time.perf_counter()
-    match = analyze_detections(stream, info.fps, image_size, cfg, match_meta, camera=camera)
-    match.info["video"] = str(path)
-    match.metrics["meta"]["video"] = str(path)
+    match = analyze_detections(stream, info.fps, image_size, cfg, match_meta, camera=camera, corrections=corrections)
+    match.info["video"] = str(Path(path).resolve())
+    match.metrics["meta"]["video"] = match.info["video"]
     t_analyzed = time.perf_counter()
     out = Path(out_dir)
     write_match(match, out)
@@ -166,7 +247,9 @@ def analyze_video(
     detect_s = t_detected - t_loaded
     timings = runner.timings
     run_info = {
-        "video": str(path),
+        "video": match.info["video"],
+        "match_meta": meta_dict(match.meta),
+        "corrections": corrections or [],
         "fps_source": info.fps,
         "image_size": list(image_size),
         "start_s": start_s,
@@ -196,6 +279,9 @@ def analyze_video(
     }
     match.info["run"] = run_info
     write_json(run_info, out / "run.json")
+    from .report.review import write_review
+
+    write_review(out, frames=stream, match=match)
     return match
 
 
@@ -203,21 +289,28 @@ def reanalyze_dir(
     out_dir: str | Path,
     config: Config | Mapping[str, Any] | None = None,
     match_meta: MatchMeta | None = None,
+    corrections: list[dict] | None = None,
 ) -> MatchData:
     """Re-run `analyze_detections` from DIR/detections.jsonl.gz (+ run.json) and rewrite tables + metrics."""
     import json
 
     from .io.detections import DETECTIONS_FILE, load_detections
-    from .io.writers import write_match
+    from .io.writers import write_json, write_match
+    from .report.review import write_review
 
     out = Path(out_dir)
     run = json.loads((out / "run.json").read_text(encoding="utf-8"))
     cfg = ensure_config(config)
     size = (int(run["image_size"][0]), int(run["image_size"][1]))
     manual = Camera.from_dict(run["manual_camera"]) if run.get("manual_camera") else None
-    stream = load_detections(out / DETECTIONS_FILE)
-    match = analyze_detections(stream, float(run["fps_source"]), size, cfg, match_meta, camera=manual)
+    meta = match_meta if match_meta is not None else parse_meta(run.get("match_meta", {}))
+    ops = corrections if corrections is not None else run.get("corrections", [])
+    stream = list(load_detections(out / DETECTIONS_FILE))
+    match = analyze_detections(stream, float(run["fps_source"]), size, cfg, meta, camera=manual, corrections=ops)
     match.info["video"] = run.get("video")
     match.metrics["meta"]["video"] = run.get("video")
     write_match(match, out)
+    run.update(match_meta=meta_dict(meta), corrections=ops)
+    write_json(run, out / "run.json")
+    write_review(out, frames=stream, match=match)
     return match
