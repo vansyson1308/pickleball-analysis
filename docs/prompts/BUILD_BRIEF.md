@@ -78,6 +78,14 @@ click the 4 players, keys 1–4 / 5–6 for substitutes), `rally` (mark start/en
 ruff + full pytest; smoke set after identity changes; D-OWN numbers (`PBA_OWN_DIR`); `docs/CURRENT.md › Builder log` with hypothesis,
 before/after numbers, AC list, gaps, questions; ≤ 2 pages; merge to `v2`, push, stop.
 
+## 8. Overlay reference (D15)
+`docs/design/overlay_reference_pbv.jpg` is one frame of a third-party demo (PickleBallVisualizer on a PPA broadcast; the owner's copy is
+`videos/new standard.mp4`, 21 s, 720p30 — **burned-in overlays, no data; never feed it to the pipeline**). What to take from it for the
+overlay clips: court lines drawn from the calibration (shows calibration errors at a glance), a coloured ring under each player's foot point
+in the player's fixed colour, the ball trail as a fading curve with a dot at the current position, a short "HIT" marker at contact frames,
+and a minimap in a corner with the same colours. Ours adds: the player id (A1…) on the ring, landing marks, the live score, and the rally
+clock. Keep it readable at 1280×720 — the coach watches clips on a phone.
+
 ## 7. Public footage (D14) — a small side task inside the M2b hand-back
 The owner wants development footage now. Deliver, inside M2b: (1) a candidate list of 5–10 public pickleball videos filmed from a fixed
 camera behind a baseline (all four corners visible, ≥ 1080p, ≥ 10 min of play, ideally doubles at a decent level), each with URL,
