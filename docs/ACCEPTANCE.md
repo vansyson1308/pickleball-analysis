@@ -25,6 +25,7 @@ Disagreements go to `docs/CURRENT.md › Questions`. Owner decisions in `docs/DE
 | D-REG | 14 frozen club situations as hand-built detection streams (`tests/acceptance/test_m2_regression.py`) | QC-owned | M2 regression (roster mode) |
 | D-BCAST | `data/test.mp4` — 640×360 PPA broadcast highlights (cuts, moving camera) | upstream repo | smoke + "must not crash / no absurd values" |
 | D-OWN | Club fixed-camera footage **at spec** (camera ~4 m, 1080p, one court in frame, CAMERA_SETUP v2): ≥ 3 sessions × ≥ 20 min, ≥ 1 with a substitution or end change. Interim: `own1` (6 m 20 s, 1276×718, camera 1.48 m — below spec) is a smoke clip only. | owner | real-world accuracy (all [OWN] gates) |
+| D-PUB | Public fixed-camera pickleball videos (behind a baseline, 4 corners visible, ≥ 1080p; licence recorded per file; owner-approved list) stored under `PBA_OWN_DIR/pub/`. Camera height/framing unknown → **development set only** (M3 ball labels, rally/shot logic, review-tool trials, informational runs). Never an acceptance gate; never committed. | builder finds, owner approves (D14) | development |
 | D-OWN-GT | Human labels on D-OWN with `pba label`: (a) sparse identity — all visible players every 5 s in rallies (≥ 200 player-frames per session); (b) rally boundaries + winner + server for all rallies; (c) hits (frame, player) and bounces (frame) for ≥ 30 rallies per session; (d) ball centres ≥ 2 000 frames in one session. Labels are made by a person; agents may pre-label, never sign off. | owner + QC | real-world accuracy |
 
 Real-footage criteria are marked **[OWN]** and stay PENDING until D-OWN exists; they do not block starting later milestones,
@@ -98,7 +99,7 @@ Machines: L = Linux CPU (QC container). W = owner's Windows laptop (i5-11400H, G
 - AC-6.4 W: pose adds ≤ 50 % to total processing time (pose only in windows).
 
 ## M7 — Report, clips, review, trends
-- AC-7.0 M7-lite (may ship with M4): `clips/` for every rally + `clips/index.json`; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5).
+- AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.
 - AC-7.1 `pba report` produces a single offline-viewable `report.html` (no external network requests), Vietnamese labels, all sections of SPEC §5.10 v2 in that order, "3 điều cần sửa" with evidence clips; QC screenshot review at 1440 px and 390 px widths shows no broken layout.
 - AC-7.2 `annotated.mp4` plays, overlays correct IDs/score (QC frame review) — lowest priority, after AC-7.1.
 - AC-7.3 `pba trends` over ≥ 2 match dirs produces `trends.html` + `trends.csv`.

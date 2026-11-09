@@ -9,57 +9,27 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M0 Foundation | PASS (2026-11-07) | AC-0.1–0.7 |
 | M1 Calibration | PASS (2026-11-07) | AC-1.4 to re-run on at-spec footage |
 | M2 Players v2 — Phase 0 | ACCEPTED (2026-11-09, `fa9eb32`) | — |
-| M2 Players v2 — **M2a identity** | **current; round 1 `cf7d07c` RETURNED (QC 2026-11-09)** | 2.1b/2.2/2.3 PASS; **2.1a FAIL, 2.6 runtime FAIL**; 2.4 [OWN] pending; interim own1 FAIL |
-| M2 Players v2 — M2b review/reanalyze/label | not started | AC-2.5 |
+| M2 Players v2 — M2a identity | **round 2 `583bd25` ACCEPTED on sim/D-REG (QC 2026-11-09)** | 2.1a/2.1b/2.2/2.3 PASS; 2.6 budget PASS, **2.6 runtime FAIL (67.6 s on L)** → fix inside M2b; interim own1 target met; 2.4 [OWN] pending |
+| M2 Players v2 — **M2b review/reanalyze/label (+ D14 side task)** | **current** | AC-2.5, R15 |
 | M3 → M4 (+clips) → M5 → M6 → M7 | not started (ScoreEngine 82/82 merged) | — |
 
 `qc/CURRENT_MILESTONE` = 2. Earlier state/log: [`archive/CURRENT_phase0_qc_2026-11-09.md`](archive/CURRENT_phase0_qc_2026-11-09.md).
 
-## Open QC findings (builder: fix these first) — M2a round 1 `cf7d07c` RETURNED
-QC reproduced the builder's numbers: own1 all-4 0.595 / 0.571 on the fixed stream (sha256 283ac61d…); M2 smoke on L **5 failed, 50 passed,
-3 skipped** in 10 min 23 s — the 5 are end_change_match IDF1 / switches (both modes) and roster-ids-verbatim; all 14 regression
-families and crossings pass in both modes. Verdict: **not accepted**, as the
-builder itself stated. Closed: F-v2-1 (1-D quantile derivation is right; accepted), F-v2-2 (rationale restored; accepted).
-
-- **F-v2-3 (blocking, AC-2.1a).** Identity is still decided greedily per *start-time batch* (`identity.assign`: Hungarian over the
-  pieces that start in the same frame, states carried forward) — the builder's own gap note says so. SPEC §5.4 v2 asks for a joint
-  assignment per segment (rally / 10 s window) so that a boundary ambiguity is resolved by the whole segment, not by the first frame.
-  Evidence: end_change_match IDF1 0.864 in **both** modes with 6 switches / 43 rallies and an A1↔A2 swap that the roster anchors do
-  not undo; `test_ac_2_1_roster_ids_are_kept_verbatim[end_change_match-roster]` fails. QC located it
-  (`python qc/probes/m2/switch_map.py end_change_match`): the A1↔A2 swap happens in the **dead time before rally 2 (t ≈ 26 s, game 0)**
-  while the partners re-position, and then persists for the whole match; B1↔B2 swap at rallies 24–25 (t ≈ 342–371 s) and are restored
-  at the end change. D-SYN streams carry **no appearance** — identity there is motion continuity alone, and the round-3 code held IDF1
-  ≥ 0.95 on the same scenario, so the crossing is decidable from motion when the pieces around it are solved together. One hypothesis for round 2: *solve each segment
-  jointly* (all pieces overlapping the segment × ids + nobody, continuity from the previous segment's end states, anchors as hard
-  constraints) and measure IDF1/switches before and after on the two D-SYN scenarios and the 14 families.
-- **F-v2-4 (blocking, interim own1).** QC's ledger `python qc/probes/m2/own_decompose.py RUN [--roster none]` on the fixed stream:
-
-  | level (share of in-rally frames with ≥ 4) | 0–200 s | 200–330 s |
-  |---|---|---|
-  | L0 detector boxes | 1.000 | 1.000 |
-  | L1 candidates in play area | 0.681 | 0.771 |
-  | L2 tracklet samples | 0.668 | 0.768 |
-  | L3 pieces eligible for assignment | 0.658 | 0.753 |
-  | L4 assigned to roster ids | 0.594 | 0.535 |
-  | L5 rows (final) | 0.595 | 0.571 |
-
-  L1 is identical on `495e8c7` (QC measured: 0.681 / 0.771) — the 1.48 m camera's ceiling, **not** a regression and not the
-  builder's job (at-spec footage will have L1 ≈ 1). The builder's loss is **L3 → L4: −6 points in the first half, −22 in the second**,
-  concentrated in a few episodes (worst seconds: 16–18, 34, 211–213, 224, 326–328 s). Round-2 interim target on this stream:
-  **L5 ≥ L1 − 0.03 per half** (≈ 0.65 / 0.74), reported with the ledger. The 0.942 / 0.972 reference stays the long-run target on
-  at-spec footage, not on own1.
-- **F-v2-5 (informational, AC-2.6 PASS on L).** QC: `probe_scaling.py 108000` → **52.7 s**, 431 950 rows, peak RSS 1.04 GB on the 2-CPU
-  container (the gate machine); W 114.9 s is slower hardware, not a gate. Watch it: the M2 smoke set now takes 10 min on L (was 4);
-  a joint per-segment solve must not make this worse — profile before optimising.
-- **F-v2-6 (blocking, SPEC hard rule "no box-order dependence").** Four I5 stray-stability unit tests fail (`tests/unit/test_m2_invariants.py`,
-  rows change with box order / strays: 0/276, 0/459, 114/859, 362/940). The builder's own invariant; it must hold before M2a closes.
-- **F-v2-7 (nit).** `cut_width_m`/`cut_ground_m` pack mean+sigma into one key — accepted as one prior each; `qc/probes/m2/keys.py` now
-  counts a list of ≤ 2 as one key and longer lists per element, so this cannot grow further. 990 lines vs ~900: acceptable while M2a is
-  open, not after.
-- **Answers to the builder's questions.** Q1 (own1 denominator / anchors): the gate definition and targets do not change; use the ledger
-  above — the camera-limited ceiling is L1, your number is L1→L5. No manual occlusion data, no change to the ≤ 1 s interpolation rule
-  (SPEC §5.4) without an owner decision. Q2 (legacy end-change unit test expecting rows off court): SPEC §5.4 emits rows only in the play
-  area → that builder-owned test is wrong; replace it with in-play coverage + ids after the walk (say so in the log).
+## Open QC findings (builder: fix these first) — M2a round 2 `583bd25` ACCEPTED (sim/D-REG)
+QC reproduced everything on L: smoke **55 passed, 3 skipped** (11:15); own1 ledger on the fixed stream L5 **0.653 / 0.780** (= builder),
+L4 0.638 / 0.749, L1 unchanged 0.681 / 0.771 → both halves ≥ L1 − 0.03; `switch_map end_change_match` and scaling: see QC log.
+Closed: F-v2-3 (joint per-segment MILP), F-v2-4 (interim target met), F-v2-6 (I5 4/4), F-v2-5 (informational). Carry-overs:
+- **F-v2-7 (nit, still open).** 990 identity lines vs ~900; `identity.py` is dense (one-letter names, `_flow` undocumented beyond one
+  line). Before M2 closes: either trim to ≤ 900 or write the rationale paragraph for `_flow`/`assign` (what the MILP variables and
+  constraints are) — readability is a hard rule in AGENTS.
+- **F-v2-8 (blocking for M2 closure, AC-2.6 runtime).** `probe_scaling.py 108000` on L: **67.6 s** (round 1: 52.7 s; gate ≤ 60 s),
+  peak RSS 997 MB; the smoke set takes 11 min on L. The joint MILP per segment is the new cost. Fix inside the M2b hand-back as its own
+  small hypothesis (profile first — cProfile top 10 in the Builder log — then change one thing); M4 will add rally boundaries, i.e. more
+  segments, so the margin must be real, not 59 s.
+- **F-v2-9 (M2b scope).** Automatic mode still uses the greedy path (`assign` with an empty roster, then `propose`); acceptable because
+  the proposal feeds the joint solve, but the proposal's own quality is what AC-2.4(auto, informational) will measure on at-spec footage.
+- New owner decisions **D14** (public footage as a development set, side task in BUILD_BRIEF §7) and **D15** (overlay clips in M7-lite)
+  — read `docs/DECISIONS.md`; ACCEPTANCE datasets gained **D-PUB** (development only, never a gate); AC-7.0 gained the overlay clips.
 
 ## Data
 `PBA_OWN_DIR` unset; at-spec D-OWN sessions/identity labels still missing. Own1 is **INTERIM**, not AC-2.4 evidence.
@@ -114,6 +84,10 @@ Second-best margin, appearance and coverage feed rally confidence. No config/geo
    The failing assertion is untouched.
 
 ## QC log / backlog
+2026-11-09 QC: **M2a round 2 `583bd25` ACCEPTED (sim/D-REG); AC-2.6 runtime FAIL carried into M2b.** Reproduced on L: smoke 55 P / 3 S
+(11:15); own1 ledger L5 0.653 / 0.780 (L1 0.681 / 0.771, L4 0.638 / 0.749); `switch_map end_change_match`: 2 map changes / 43 rallies
+(A1↔A2 at rally 34, restored at 35; rally-2 swap gone); `probe_scaling 108000`: 67.6 s. Docs: D14/D15 recorded, D-PUB dataset and
+overlay clips added (ACCEPTANCE, BUILD_BRIEF §7). Next: M2b (+ D14 candidate list, + AC-2.6 runtime).
 2026-11-09 QC: **M2a round 1 `cf7d07c` RETURNED** (findings F-v2-3…7 above). Reproduced own1 0.595/0.571 and the smoke set
 (5 F / 50 P / 3 S, 10:23 on L); scaling 52.7 s on L (AC-2.6 PASS); ledger probe `own_decompose.py` and switch locator `switch_map.py`
 added (QC-owned); `panel.py` loader fixed (`load_roster` was missing); `keys.py` counts list keys. Next hand-back = M2a round 2 with

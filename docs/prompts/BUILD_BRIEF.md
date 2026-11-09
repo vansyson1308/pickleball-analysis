@@ -23,8 +23,8 @@ background on sub-steps. Read `AGENTS.md` first.
    `pba label` identity mode (sparse identity labels for QC's D-OWN-GT) — AC-2.5, R15.
 4. **M3 ball** — 2-D tracker, bounces, hits + hitter, 3-D fit; `pba label` hits/bounces/ball-centre modes; `scripts/train_ball.py`
    (TrackNet-style, fine-tune) ready to run when D-OWN-GT ball centres exist; optional audio onsets — AC-3.x.
-5. **M4 rallies/shots/rules/score + M7-lite** — rallies, shot types v2, rules v2, score reconciliation, `clips/`, rally list page,
-   review ops for rallies/score — AC-4.x, AC-7.0.
+5. **M4 rallies/shots/rules/score + M7-lite** — rallies, shot types v2, rules v2, score reconciliation, `clips/` **with overlay
+   variants (ball trail, landing marks, ids, score, minimap — D15)**, rally list page, review ops for rallies/score — AC-4.x, AC-7.0.
 6. **M5 MVP KPIs** (the eight of SPEC §7 v2, each linked to its rally ids) → hand-back → remaining KPIs — AC-5.x.
 7. **M6 pose/technique** with the camera-honest limits of SPEC §5.8 v2 — AC-6.x.
 8. **M7 full report, trends, annotated video, Vietnamese README** — AC-7.x, AC-G.2.
@@ -77,6 +77,14 @@ click the 4 players, keys 1–4 / 5–6 for substitutes), `rally` (mark start/en
 ## 5. Hand-back checklist (also in AGENTS.md)
 ruff + full pytest; smoke set after identity changes; D-OWN numbers (`PBA_OWN_DIR`); `docs/CURRENT.md › Builder log` with hypothesis,
 before/after numbers, AC list, gaps, questions; ≤ 2 pages; merge to `v2`, push, stop.
+
+## 7. Public footage (D14) — a small side task inside the M2b hand-back
+The owner wants development footage now. Deliver, inside M2b: (1) a candidate list of 5–10 public pickleball videos filmed from a fixed
+camera behind a baseline (all four corners visible, ≥ 1080p, ≥ 10 min of play, ideally doubles at a decent level), each with URL,
+duration, resolution, visible camera placement, licence (prefer Creative Commons / explicit permission; otherwise say "standard licence")
+— written to `docs/DATA_PUB_CANDIDATES.md`; (2) a script `scripts/fetch_pub.py` that downloads an **owner-approved** list (yt-dlp, best
+≤ 1080p MP4, no re-encode) into `PBA_OWN_DIR/pub/<id>/source.mp4` with a `LICENCE.txt` per video, and runs `pba analyze` on each.
+Do not download anything before the owner approves the list in `docs/CURRENT.md › Questions`. D-PUB is a development set, not a gate.
 
 ## 6. What *not* to do (lessons of rounds 1–17, so you do not repeat them)
 - Do not build a global, whole-session optimisation of identity; the game resets every rally — use it.
