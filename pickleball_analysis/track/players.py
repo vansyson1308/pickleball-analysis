@@ -39,20 +39,22 @@ class Observation:
     cov: np.ndarray | None = None
 
 
-def track_players(frames, candidates, cfg, roster, mode, fps, timeline, rallies, *, resets=None):
+def track_players(frames, candidates, cfg, roster, mode, fps, timeline, rallies, *, resets=None, source_tracks=None):
     """The three stages: pure tracklets, bounded roster assignment, and physical rows."""
     from .identity import assign, propose, segment_tracks
 
-    builder = TrackletBuilder(cfg)
-    for fd, row in candidates:
-        builder.update(fd.frame, fd.t, row)
-    tracks, loose = builder.finish()
+    if source_tracks is None:
+        builder = TrackletBuilder(cfg)
+        for fd, row in candidates:
+            builder.update(fd.frame, fd.t, row)
+        tracks, loose = builder.finish()
+        source_tracks = tracks + loose
     proposal = roster or propose(
-        segment_tracks(tracks + loose, cfg.players), cfg.players, 1 if mode == "singles" else 2, rallies, timeline
+        segment_tracks(source_tracks, cfg.players), cfg.players, 1 if mode == "singles" else 2, rallies, timeline
     )
     boundaries = [f / fps for e in proposal.entries for f in (e.frame,)]
     boundaries += rallies.t_start.tolist() + rallies.t_end.tolist()
-    tracks = segment_tracks(tracks + loose, cfg.players, boundaries)
+    tracks = segment_tracks(source_tracks, cfg.players, boundaries)
     ids, confidence, warnings = assign(tracks, proposal, timeline, cfg.players)
     # Only an explicit correction may break an already emitted trajectory.
     # Repeated roster confirmations retain the ordinary physical continuity.
@@ -93,7 +95,13 @@ def track_players(frames, candidates, cfg, roster, mode, fps, timeline, rallies,
                 warnings.append(warning(pid, bad.frame.tolist(), "physically inconsistent rows rejected"))
                 df = df.drop(index=bad.index)
     tracker = SimpleNamespace(
-        cfg=cfg, proposal=proposal, tracklets=tracks, ids=ids, confidence=confidence, warnings=warnings
+        cfg=cfg,
+        proposal=proposal,
+        tracklets=tracks,
+        ids=ids,
+        confidence=confidence,
+        warnings=warnings,
+        source_tracks=source_tracks,
     )
     return df.sort_values(["frame", "player_id"]).reset_index(drop=True), tracker
 

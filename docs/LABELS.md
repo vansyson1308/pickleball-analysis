@@ -77,8 +77,12 @@ pba reanalyze runs/MATCH --roster roster.json --corrections corrections.json
 ```
 
 Trang `review/index.html` mở trực tiếp từ đĩa, có ảnh và dữ liệu đóng gói cục bộ. Xác nhận danh sách tải `roster.json`; chỉnh sửa theo pha
-tải `corrections.json` dạng `{"schema_version":"1.0","ops":[...]}`. CLI cũng nhận trực tiếp mảng ops. Các thao tác chạy theo thứ tự:
-swap/unknown chỉ tác động trong `[t0,t1)`; tag thêm neo từ `frame` về sau, không sửa các hàng trước đó. Tag không khớp phát hiện bị bỏ qua
-và có cảnh báo. Dùng swap cho hai mã bị đổi chỗ; dùng mã mới cho người thay vào. Các mốc/đội thắng hoặc điểm được nhập tay là chỉnh sửa
+tải `corrections.json` dạng `{"schema_version":"1.0","ops":[...]}`. CLI cũng nhận trực tiếp mảng ops. Tất cả tag được giải cùng nhau
+trước; các hàng trước tag sớm nhất giữ nguyên. Sau đó swap/unknown chạy theo thứ tự ghi trong `[t0,t1)`, cuối cùng là rally/score.
+Tag không xóa swap/unknown đã ghi trước nó. Tag không khớp phát hiện hoặc không đổi hàng nào có cảnh báo trong CLI và metrics.
+CLI in số hàng thêm/xóa/đổi mã/cập nhật cho từng thao tác. Với tag, số đếm là thay đổi quan sát được của người đó trong kết quả
+chung của mọi tag, từ khung tag đến tag tiếp theo cùng mã (không phải chạy thử riêng từng tag); cùng một đổi mã có thể xuất hiện
+ở số đếm của hai người. `updated` đếm thay đổi vị trí/tốc độ hoặc thuộc tính khác khi mã giữ nguyên.
+Dùng swap cho hai mã bị đổi chỗ; dùng mã mới cho người thay vào. Các mốc/đội thắng hoặc điểm được nhập tay là chỉnh sửa
 metadata, không phải suy luận luật tự động. Sau reanalyze, các lần chạy không cờ giữ nguyên roster/corrections đã dùng; đưa ops rỗng để xóa
 các chỉnh sửa. Chỉ dùng tệp tải xuống sau khi đã kiểm tra chúng; không cần chạy lại detector.

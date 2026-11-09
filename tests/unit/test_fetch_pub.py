@@ -29,9 +29,61 @@ def test_approved_dry_run_does_not_fetch_or_create_files(tmp_path, monkeypatch, 
     assert main([str(path), "--dry-run"]) == 0
     plan = json.loads(capsys.readouterr().out)
     assert "--ignore-config" in plan["download"] and "--recode-video" not in plan["download"]
-    assert "height>=1080" in " ".join(plan["download"])
+    selector = plan["download"][plan["download"].index("--format") + 1]
+    assert selector.count("height>=1080") == selector.count("height<=1080") == 2
     assert not (tmp_path / "footage").exists()
     value["videos"][0]["id"] = "../escape"
     path.write_text(json.dumps(value))
     assert main([str(path), "--dry-run"]) == 1
     assert not (tmp_path / "footage").exists()
+
+
+def test_fetch_stops_before_analysis_when_exact_format_is_unavailable(tmp_path, monkeypatch):
+    import subprocess
+
+    import pytest
+
+    from scripts.fetch_pub import fetch
+
+    calls = []
+
+    def unavailable(command, **kwargs):
+        calls.append(command)
+        raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr("scripts.fetch_pub.subprocess.run", unavailable)
+    manifest = {
+        "approved_by": "test",
+        "approved_on": "2026-11-09",
+        "approval_reference": "fixture",
+        "videos": [{"id": "test", "url": "https://www.youtube.com/watch?v=abcdefghijk", "licence": "test"}],
+    }
+    with pytest.raises(ValueError, match="exactly 1080p MP4 is required"):
+        fetch(manifest, tmp_path, dry_run=False, device="auto")
+    assert len(calls) == 1
+
+
+def test_existing_4k_file_is_never_sent_to_analysis(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+
+    from scripts.fetch_pub import fetch
+
+    calls = []
+
+    def download(command, **kwargs):
+        calls.append(command)
+        (tmp_path / "pub/test/source.mp4").write_bytes(b"placeholder")
+
+    monkeypatch.setattr("scripts.fetch_pub.subprocess.run", download)
+    monkeypatch.setattr("cv2.VideoCapture", lambda path: SimpleNamespace(get=lambda key: 2160, release=lambda: None))
+    manifest = {
+        "approved_by": "test",
+        "approved_on": "2026-11-09",
+        "approval_reference": "fixture",
+        "videos": [{"id": "test", "url": "https://www.youtube.com/watch?v=abcdefghijk", "licence": "test"}],
+    }
+    with pytest.raises(ValueError, match="source is 2160p, expected exactly 1080p"):
+        fetch(manifest, tmp_path, dry_run=False, device="auto")
+    assert len(calls) == 1

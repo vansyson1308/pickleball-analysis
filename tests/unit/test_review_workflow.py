@@ -147,7 +147,7 @@ def test_analyze_cli_passes_confirmed_roster_and_corrections(tmp_path, monkeypat
     assert roster_dict(received["meta"].roster) == roster_dict(roster) and received["corrections"] == ops
 
 
-def test_cli_confirm_reanalyze_keeps_edits_and_writes_offline_page(tmp_path):
+def test_cli_confirm_reanalyze_keeps_edits_and_writes_offline_page(tmp_path, capsys):
     frames, roster = scene()
     save_detections(frames, tmp_path / "detections.jsonl.gz")
     write_json({"fps_source": 30, "image_size": IMAGE_SIZE, "video": "missing.mp4"}, tmp_path / "run.json")
@@ -161,7 +161,11 @@ def test_cli_confirm_reanalyze_keeps_edits_and_writes_offline_page(tmp_path):
         {"op": "unknown", "player_id": "A1", "t0": 1.5, "t1": 2},
     ]
     correction_path = write_json({"schema_version": "1.0", "ops": ops}, tmp_path / "edits.json")
+    capsys.readouterr()
     assert main(["reanalyze", str(tmp_path), "--corrections", str(correction_path)]) == 0
+    output = capsys.readouterr().out
+    assert "op 1 swap: rows added=0, removed=0, relabelled=60" in output
+    assert "op 2 unknown: rows added=0, removed=15, relabelled=0" in output
     changed = read_table(tmp_path, "players")
 
     def outside(df):
@@ -177,3 +181,58 @@ def test_cli_confirm_reanalyze_keeps_edits_and_writes_offline_page(tmp_path):
     data = json.loads(re.search(r'<script id="review-data" type="application/json">(.*?)</script>', html, re.S)[1])
     assert data["corrections"] == ops and len(data["proposal"]["entries"]) == 4
     assert 'lang="vi"' in html and not re.search(r'(?:src|href)=["\']https?://', html)
+
+
+def test_three_tags_share_one_corrected_solve_and_one_tracklet_build(monkeypatch):
+    from pickleball_analysis import pipeline
+    from pickleball_analysis.track.tracklets import TrackletBuilder
+
+    frames, roster = scene()
+    solves, updates = [], []
+    original_solve, original_update = pipeline.track_players, TrackletBuilder.update
+
+    def solve(*args, **kwargs):
+        solves.append(args[3])
+        return original_solve(*args, **kwargs)
+
+    def update(self, frame, *args):
+        updates.append(frame)
+        return original_update(self, frame, *args)
+
+    monkeypatch.setattr(pipeline, "track_players", solve)
+    monkeypatch.setattr(TrackletBuilder, "update", update)
+    tags = []
+    for frame in (20, 40, 60):
+        b = frames[frame].persons[1]
+        tags.append(dict(op="tag", player_id="A1", frame=frame, box=[b.x1, b.y1, b.x2, b.y2]))
+    out = analyze_detections(frames, 30, IMAGE_SIZE, match_meta=MatchMeta(roster=roster), corrections=tags)
+    assert len(solves) == 2 and len(solves[1].entries) == 7
+    assert updates == list(range(90))
+    assert len(out.metrics["tracking"]["corrections"]) == 3
+    base = analyze_detections(frames, 30, IMAGE_SIZE, match_meta=MatchMeta(roster=roster))
+    assert base.players[base.players.frame < 20].to_csv(index=False) == out.players[out.players.frame < 20].to_csv(
+        index=False
+    )
+
+
+def test_redundant_tag_reports_zero_rows_and_a_warning():
+    frames, roster = scene()
+    b = frames[0].persons[0]
+    tag = dict(op="tag", player_id="A1", frame=0, box=[b.x1, b.y1, b.x2, b.y2])
+    out = analyze_detections(frames, 30, IMAGE_SIZE, match_meta=MatchMeta(roster=roster), corrections=[tag])
+    report = out.metrics["tracking"]["corrections"][0]
+    assert [report[k] for k in ("added", "removed", "relabelled", "updated")] == [0, 0, 0, 0]
+    assert report["warning"] == "tag changed no rows"
+    assert out.metrics["tracking"]["warnings"][-1]["reason"] == "tag changed no rows"
+
+
+def test_tag_delta_counts_relabels_without_double_counting_add_remove():
+    from pickleball_analysis.pipeline import tag_row_changes
+
+    before = pd.DataFrame(
+        dict(frame=[0, 1, 2], u=[1.0, 2.0, 3.0], v=[4.0, 5.0, 6.0], player_id=["A1"] * 3, x=[1.0, 2.0, float("nan")])
+    )
+    after = before.copy()
+    after.loc[0, "player_id"] = "A2"
+    after.loc[1, "x"] = 2.5
+    assert tag_row_changes(before, after, "A1") == dict(added=0, removed=0, relabelled=1, updated=1)

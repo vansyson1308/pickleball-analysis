@@ -45,26 +45,31 @@ Fixed source: `runs/phase0-own1-before/detections.jsonl.gz`, 9,897 frames; never
 SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
-## Builder log - M2b, 2026-11-09
-**Hypothesis:** offline roster confirmation and exact corrections can replay saved detections without changing unedited rows.
-Missing review/label/tag workflows → implemented; [usage/schema](LABELS.md).
+## Builder log - M2b round 2, 2026-11-10
+**Hypothesis (F-v2-10/11):** solve all tags together on reused tracklets, preserve the baseline prefix, then apply swap/unknown in
+recorded order and rally/score last. Added per-op counts/warnings (F-v2-12) and the exact-1080p guard before downloads (F-v2-13).
 
-- **Tests:** focused **31/31**, I5 **4/4**, R15, JS unit **2/2**, imports and Ruff PASS. Smoke **55 P/3 S → 55 P/3 S**;
-  full **428 P/159 S → 447 P/159 S** (34:23 W). Logs `runs/m2b-{full,smoke}-final.log`.
-- **Own1:** L5 **.653/.780 → .653/.780** (1773/2717; 813/1042), accepted M2a players byte-identical, I1–I3=0, `pba qc` PASS.
-  L0–L4 unchanged; fixed SHA256 above. Evidence: `runs/m2b-ledger-final.log`.
-- **F-v2-8 authorized runtime hypothesis:** reject impossible alternate costs before covariance/distance work. Paired W **125.8→101.2 s**
-  (-19.5%), 7/7 tables identical; standalone 108k **102.0 s W**, informational. L: **67.6 s → QC pending**.
-  Before profile top 10 (cumulative seconds): analyze 154.8; track_players 126.5; update 73.6; _ambiguous 31.2; assign 28.6;
-  build_timeline 27.3; _costs 27.1; calibrate 24.2; identity.cost 23.7; eigvalsh 23.2.
-- **Review saved-file checks PASS:** 4 proposals/7 boxes, 8 confidence-sorted rallies/49 JPEGs; swap/unknown/tag; **6,671 unedited rows
-  byte-identical**; all 8 hand-drawn anchors remain editable in presentation logic. Confirm/corrected replay **20.8/34.1 s W** (concurrent tests). G.4: auto **74/74**, roster/corrected **15/15** each.
-- `pba review runs/m2b-own1` opened. Browser console/rendering/downloads/screenshot: **not verified by builder**; security policy blocked
-  file access and alternate routes. `runs/m2b-own1/review/selftest.png` **not created**. Label keyboard save/quit PASS;
-  native layout/pointer **not verified by builder** (capture timeout). Manual clicks/minutes belong to QC_PROTOCOL §4.
-- **Budget:** 25 keys; **990→1,011 lines**, probe OVER BUDGET; [written rationale](IDENTITY_SOLVER.md). No QC-owned edits or weakened tests.
-- **AC:** R15/G.4 PASS; 2.1–2.3 regression confirmation running; 2.4 at-spec pending; 2.5 browser/L timing pending;
-  2.6 keys PASS, line rationale submitted, L runtime pending. [Detailed evidence](archive/BUILDER_m2b_2026-11-09.md).
+- R15b **FAIL -> PASS**; R15 PASS. W replay K=0/1/3: **24.7/45.7/87.6 -> 25.4/35.4/36.2 s**. 108k: **81.5 s W**, 431,950 rows;
+  L gates await QC (before: 19.6/33.4/62.5 s; 108k 58.5/56.3 s). Zero-tag solver and thresholds unchanged.
+- Own1 fixed SHA256 above: L5 **.653/.780 -> .653/.780**, warnings 0. B2 window **63 -> 0**; tag/unknown permutations:
+  **7/7 identical tables**, prefix unchanged; G.4 **15/15** files, `pba qc` PASS. Tag 6983 prints its missing-row warning.
+- Full **453 PASS / 159 SKIP**, smoke **56 PASS / 3 SKIP**, under GPU load; Ruff PASS.
+  **25 keys / 1,019 identity lines**, within 1,050 cap; keys probe exits 1 for its legacy ~900 warning. QC-owned files unchanged.
+- D-PUB: three approved IDs; `PBA_OWN_DIR=C:/Users/MSI/Documents/Pickleball/own`. Exact approved provenance saved.
+  All frames processed, CUDA:0, stride 1. Wall times exclude download; women overlaps tests. Media stays untracked.
+
+| Video | Duration / fps / resolution | Calibration | Proposal / review-needed | Analyze wall / video |
+|---|---|---|---|---|
+| pirates-women | 15:08 / 29.97 / 1920x1080 | unlocked; 2 homography fallbacks | **3/4** (A2 background); **15/15** review | **5,314.4 s / 5.85x FAIL** |
+| pirates-orlando-men | 16:14 / 59.94 / 1920x1080 | unlocked; 4 homography fallbacks | **4/4**; **5/5** review | **7,801.1 s / 8.01x FAIL** |
+| pirates-daytona | 15:32 / 59.94 / 1920x1080 | unlocked; 4 homography fallbacks | **3/4** (A1 spectator); **5/5** review | **10,071.7 s / 10.81x FAIL** |
+
+- `pba review`: **3/3 exit 0**. Inspected all proposal crops/full frames (219/142/234); counts mean main-court people selected,
+  not identity accuracy. All lack pinhole lock and exceed D10 3x; calibration/throughput unchanged.
+- Pruned **1,038 files / 658,733,129 bytes**, 217 scratch entries (old replays, probes/pickles, non-final logs); required runs/logs kept.
+  Automatic approval review blocked `phase0-baseline` deletion: **282 files / 68,862,400 bytes remain**, model-cache junction intact.
+- AC: 2.1-2.3, R15/R15b, G.4 PASS; 2.4 at-spec pending; 2.5 replay/2.6 L runtime await QC. No new questions.
+  Evidence: `runs/m2b-r2-*-final.log`; own replay `runs/m2b-own1/round2/replay`; public images/review `$PBA_OWN_DIR/pub/<id>/run/`.
 
 ## Questions - owner/QC
 1. **D14 — answered 2026-11-09 (owner, decision delegated to QC):** approved for download at 1080p, internal development only:
@@ -75,19 +80,5 @@ Missing review/label/tag workflows → implemented; [usage/schema](LABELS.md).
    F-v2-13 is fixed; run `pba analyze` on each on W (GPU) and report the auto-proposal thumbnails + review page for QC.
 
 ## QC log / backlog
-2026-11-09 QC: **M2b round 1 `74afc05` RETURNED** (F-v2-10…13 above). Reproduced on L: smoke 55 P / 3 S (10:38), own1 L5 .653/.780,
-builder unit tests 23/23, full suite 447 P / 159 S (19:30, before R15b was added), scaling 58.5 / 56.3 s; review page tested in Chrome on W (5 clicks, 0:58, roster + tag + downloads +
-replay 19.1 s, prefix byte-identical) and headless Chromium on L (swap/unknown/tag/rally/undo/downloads, 0 console errors). Added
-QC gate R15b (`test_r15b_correction_order_does_not_matter`, fails on 74afc05), `probe_scaling --corrections K` (AC-2.5 replay cost),
-SPEC §5.4 order rule, ACCEPTANCE R15b + AC-2.5 timing method + line cap 1,050, D-PUB approval (3 ids, 1080p). Next hand-back = M2b
-round 2: one-pass tags (F-v2-10/11), per-op report (F-v2-12), fetch_pub 1080p + download/analyse the 3 approved videos, runs/ cleanup.
-2026-11-09 QC: **M2a round 2 `583bd25` ACCEPTED (sim/D-REG); AC-2.6 runtime FAIL carried into M2b.** Reproduced on L: smoke 55 P / 3 S
-(11:15); own1 ledger L5 0.653 / 0.780 (L1 0.681 / 0.771, L4 0.638 / 0.749); `switch_map end_change_match`: 2 map changes / 43 rallies
-(A1↔A2 at rally 34, restored at 35; rally-2 swap gone); `probe_scaling 108000`: 67.6 s. Docs: D14/D15 recorded, D-PUB dataset and
-overlay clips added (ACCEPTANCE, BUILD_BRIEF §7). Next: M2b (+ D14 candidate list, + AC-2.6 runtime).
-2026-11-09 QC: **M2a round 1 `cf7d07c` RETURNED** (findings F-v2-3…7 above). Reproduced own1 0.595/0.571 and the smoke set
-(5 F / 50 P / 3 S, 10:23 on L); scaling 52.7 s on L (AC-2.6 PASS); ledger probe `own_decompose.py` and switch locator `switch_map.py`
-added (QC-owned); `panel.py` loader fixed (`load_roster` was missing); `keys.py` counts list keys. Next hand-back = M2a round 2 with
-one hypothesis (F-v2-3), then M2b.
-2026-11-09: Phase 0 accepted; M2a awaits independent QC. Prior verdict is in the linked archive.
+Prior QC logs and Builder entry are [archived verbatim](archive/CURRENT_m2b_round1_qc_2026-11-09.md).
 Backlog: at-spec footage, coach/bystander auto families if warranted, second camera, optional audio, PB Vision comparison.

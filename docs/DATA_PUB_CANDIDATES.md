@@ -1,6 +1,7 @@
-# D-PUB candidates — awaiting owner approval
+# D-PUB candidates - three approved for development
 
-Checked 2026-11-09. Development only, never an acceptance gate (D14). **No public video file has been downloaded.**
+Checked 2026-11-09. Development only, never an acceptance gate (D14). The owner approved `pirates-women`, `pirates-orlando-men`
+and `pirates-daytona` at exactly 1080p; the other three remain unapproved. Run evidence is recorded in CURRENT.
 The six candidates below come from The Pickleball Pirates. YouTube metadata was read with `yt-dlp --skip-download --dump-json`;
 the actual downloadable MP4 formats include 3840×2160. Duration is the published video duration, not measured active-play time.
 Camera notes are observations of the publisher's representative match-frame thumbnails, viewed in Chrome; links include those frames.
@@ -24,7 +25,7 @@ No messages have been sent to publishers. The list deliberately excludes the sid
 Pickletopia final, and the PPA multi-camera broadcast results. Score graphics in the selected videos are a possible detector confound;
 do not use them as ground truth.
 
-## Fetch only after approval is recorded in CURRENT › Questions
+## Fetch only the approved IDs recorded in CURRENT › Questions
 
 Install the optional downloader with `pip install -e .[pub]`; FFmpeg must be on PATH to merge video/audio streams.
 Create an untracked manifest **only after** the owner approves its exact IDs. Example schema (deliberately unapproved):
@@ -49,6 +50,7 @@ Create an untracked manifest **only after** the owner approves its exact IDs. Ex
 owner's behalf. Once approved, `python scripts/fetch_pub.py approved.json --dry-run` prints commands without network or file writes;
 omit `--dry-run` to fetch. `PBA_OWN_DIR` must be set. Each item produces `pub/<id>/source.mp4`, `source.info.json`, `LICENCE.txt`
 (source URL, licence note and approval provenance), and `pub/<id>/run/` from `pba analyze`.
-The script uses [yt-dlp's format selection](https://github.com/yt-dlp/yt-dlp#format-selection) for the best MP4 video ≥1080p plus M4A audio,
-or a combined MP4 ≥1080p; merging uses stream copy, never re-encoding. It rejects missing approval, path traversal, playlists and
-destination provenance mismatches. An interrupted approved fetch can be resumed with the same manifest. No fallback to lower resolution.
+The script uses [yt-dlp's format selection](https://github.com/yt-dlp/yt-dlp#format-selection) for the best MP4 video at exactly 1080p
+plus M4A audio, or a combined MP4 at exactly 1080p. Both branches enforce `height>=1080` and `height<=1080`; unavailable formats
+fail clearly, with no 720p or 2160p fallback. Merging uses stream copy, never re-encoding. It also checks the saved file's height before
+analysis, including resumed downloads. Missing approval, path traversal, playlists and destination provenance mismatches are rejected.

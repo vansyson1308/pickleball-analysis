@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -68,36 +68,12 @@ def analyze_detections(
         rallies,
     )
 
-    manual_warnings = []
-    tag_frames = {}
-
-    def retag(op: dict) -> pd.DataFrame | None:
-        nonlocal tracker
-        from .track.identity import anchor_tracks
-
-        entry = roster_entry(op)
-        matched, warnings = anchor_tracks(tracker.tracklets, Roster([entry]), timeline, cfg.players)
-        if not matched:
-            manual_warnings.extend(warnings)
-            return None
-        roster = Roster([*tracker.proposal.entries, entry], tracker.proposal.first_server_team)
-        tag_frames[entry.player_id] = sorted({*tag_frames.get(entry.player_id, ()), entry.frame})
-        corrected, tracker = track_players(
-            frames,
-            candidate_frames(frames, timeline, image_size, cfg.players),
-            cfg,
-            roster,
-            meta.mode,
-            fps,
-            timeline,
-            rallies,
-            resets=tag_frames,
-        )
-        return corrected
-
+    correction_report = []
     if corrections:
-        players = apply_corrections(players, corrections, retag=retag, rallies=rallies)
-    tracker.warnings.extend(manual_warnings)
+        players, tracker = apply_tags(
+            players, tracker, corrections, frames, cfg, meta.mode, fps, timeline, rallies, correction_report
+        )
+        players = apply_corrections(players, corrections, rallies=rallies, reports=correction_report)
     events = rally_end_events(rallies, fps)
 
     t0 = frames[0].t if frames else 0.0
@@ -144,6 +120,7 @@ def analyze_detections(
     match.metrics["tracking"] = {
         "warnings": tracker.warnings,
         "review_needed": review_needed,
+        "corrections": sorted(correction_report, key=lambda report: report["index"]),
         "invariants": invariant_counts(
             players, float(cfg.players.max_speed_mps), per_side, float(cfg.players.gate_noise_m)
         ),
@@ -156,31 +133,124 @@ def player_candidates(fd: FrameDetections, ground, image_size: tuple[int, int], 
     return make_candidates(fd.persons, ground, image_size, cfg.players, fd.appearance)
 
 
+def tag_row_changes(before: pd.DataFrame, after: pd.DataFrame, player_id: str) -> dict[str, int]:
+    """Observed joint-tag delta for one id; match rows by source frame and pixel foot.
+
+    Shared observations whose id changed count as relabelled, not add/remove.
+    Other field changes (including smoothing) are reported separately as updated.
+    """
+    keys = ["frame", "u", "v"]
+    rows = before.merge(after, on=keys, how="outer", suffixes=("_before", "_after"), indicator=True)
+    rows = rows[(rows.player_id_before == player_id) | (rows.player_id_after == player_id)]
+    shared = rows["_merge"] == "both"
+    relabelled = rows.player_id_before != rows.player_id_after
+    updated = pd.Series(False, index=rows.index)
+    for column in before.columns.difference([*keys, "player_id", "team"]):
+        a, b = rows[column + "_before"], rows[column + "_after"]
+        updated |= a.ne(b) & ~(a.isna() & b.isna())
+    return dict(
+        added=int((rows["_merge"] == "right_only").sum()),
+        removed=int((rows["_merge"] == "left_only").sum()),
+        relabelled=int((shared & relabelled).sum()),
+        updated=int((shared & ~relabelled & updated).sum()),
+    )
+
+
+def apply_tags(
+    players: pd.DataFrame,
+    tracker: Any,
+    corrections: list[dict],
+    frames: list[FrameDetections],
+    cfg: Config,
+    mode: str,
+    fps: float,
+    timeline: Any,
+    rallies: pd.DataFrame,
+    reports: list[dict],
+) -> tuple[pd.DataFrame, Any]:
+    """One solve for all matched tags, reusing pure tracklets; preserve the original prefix."""
+    from .track.identity import anchor_tracks
+
+    tags, warnings, resets = [], [], {}
+    for index, op in enumerate(corrections):
+        if op["op"] != "tag":
+            continue
+        entry = roster_entry(op)
+        matched, unmatched = anchor_tracks(tracker.tracklets, Roster([entry]), timeline, cfg.players)
+        report = dict(
+            index=index,
+            op="tag",
+            player_id=entry.player_id,
+            frame=entry.frame,
+            added=0,
+            removed=0,
+            relabelled=0,
+            updated=0,
+        )
+        reports.append(report)
+        if not matched:
+            warnings.extend(unmatched)
+            report["warning"] = "roster entry unmatched"
+            continue
+        tags.append((entry, report))
+        resets.setdefault(entry.player_id, set()).add(entry.frame)
+    if tags:
+        entries = sorted((entry for entry, _ in tags), key=lambda e: (e.frame, e.player_id))
+        roster = Roster([*tracker.proposal.entries, *entries], tracker.proposal.first_server_team)
+        corrected, tracker = track_players(
+            frames,
+            (),
+            cfg,
+            roster,
+            mode,
+            fps,
+            timeline,
+            rallies,
+            resets={pid: sorted(values) for pid, values in resets.items()},
+            source_tracks=tracker.source_tracks,
+        )
+        first = entries[0].frame
+        original = players
+        players = pd.concat([original[original.frame < first], corrected[corrected.frame >= first]])
+        for entry, report in tags:
+            stop = min((f for f in resets[entry.player_id] if f > entry.frame), default=frames[-1].frame + 1)
+            before = original[original.frame.between(entry.frame, stop - 1)]
+            after = players[players.frame.between(entry.frame, stop - 1)]
+            report.update(tag_row_changes(before, after, entry.player_id))
+            if not any(report[k] for k in ("added", "removed", "relabelled", "updated")):
+                report["warning"] = "tag changed no rows"
+            elif not ((after.frame == entry.frame) & (after.player_id == entry.player_id)).any():
+                report["warning"] = "tag frame has no emitted row (play-area or availability rule)"
+            if "warning" in report:
+                warnings.append(
+                    dict(
+                        player_id=entry.player_id, frame_start=entry.frame, frame_end=stop - 1, reason=report["warning"]
+                    )
+                )
+    tracker.warnings.extend(warnings)
+    return players, tracker
+
+
 def apply_corrections(
     players: pd.DataFrame,
     corrections: list[dict],
     *,
-    retag: Callable[[dict], pd.DataFrame | None] | None = None,
     rallies: pd.DataFrame | None = None,
+    reports: list[dict] | None = None,
 ) -> pd.DataFrame:
-    """Ordered, exact row edits. A tag replaces only the suffix beginning at its frame.
-
-    Smoothing runs on each identity solution before splicing: a manual window
-    must never perturb a previously emitted row on either side of that window.
-    """
+    """Row edits in recorded order after joint tags, then rally/score metadata."""
     players = players.copy()
-    for op in corrections:
-        if op["op"] == "tag":
-            if retag is None:
-                raise ValueError("tag requires the saved detection stream")
-            corrected = retag(op)
-            if corrected is not None:
-                players = pd.concat([players[players.frame < op["frame"]], corrected[corrected.frame >= op["frame"]]])
-            continue
+    ordered = [(i, op) for i, op in enumerate(corrections) if op["op"] in ("swap", "unknown")]
+    ordered += [(i, op) for i, op in enumerate(corrections) if op["op"] in ("rally", "score")]
+    for index, op in ordered:
+        report = dict(index=index, op=op["op"], added=0, removed=0, relabelled=0, updated=0)
+        if reports is not None:
+            reports.append(report)
         if op["op"] in ("rally", "score"):
             if rallies is None or not (rallies.rally_id == op["rally_id"]).any():
                 raise ValueError(f"unknown rally_id: {op['rally_id']}")
             mask = rallies.rally_id == op["rally_id"]
+            before = rallies.loc[mask].copy()
             if op["op"] == "rally":
                 rallies.loc[mask, ["t_start", "t_end", "winner_team"]] = [
                     op["t_start"],
@@ -189,12 +259,16 @@ def apply_corrections(
                 ]
             else:
                 rallies.loc[mask, "score_after"] = json.dumps(op["score_after"])
+            after = rallies.loc[mask]
+            report["rallies_updated"] = int((before.ne(after) & ~(before.isna() & after.isna())).any(axis=1).sum())
             continue
         mask = (players.t >= op["t0"]) & (players.t < op["t1"])
         if op["op"] == "swap":
             a, b = op["ids"]
+            report["relabelled"] = int((mask & players.player_id.isin([a, b])).sum())
             players.loc[mask, "player_id"] = players.loc[mask, "player_id"].replace({a: b, b: a})
         elif op["op"] == "unknown":
+            report["removed"] = int((mask & (players.player_id == op["player_id"])).sum())
             players = players[~(mask & (players.player_id == op["player_id"]))]
         else:
             raise NotImplementedError(op["op"])

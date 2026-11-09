@@ -32,6 +32,12 @@ above. It does not move identity logic into uncounted files or compress statemen
 arrays and documents all three constraint blocks; this note records the requested formulation. The line exception is submitted for QC
 under the owner's explicit “≤~900 or a written reason” instruction. The parameter budget is unchanged at 25 keys.
 
-The reported 1,011 lines are the QC probe's `track/` count. Correction orchestration remains in the existing `pipeline.py` hook and
+The current 1,019 lines are the QC probe's `track/` count (QC accepted a 1,050 cap for M2). Correction orchestration remains in the existing `pipeline.py` hook and
 adds code beyond that count; it has not been moved out of `track/` to reduce the measurement. All numerical assignment, filtering
 and smoothing code remains in the counted modules.
+
+M2b round 2 retains the pure tracklets for correction replay. The baseline assignment supplies the unchanged prefix and the
+reference for feedback; one additional identity solve includes every matched tag together, reusing those tracklets. No tag builds
+tracklets again or triggers its own solve. Swap/unknown row edits follow the joint result in recorded order; rally/score edits follow
+them. Tag feedback compares the joint result with the baseline for that id until its next tag, rather than claiming an independent
+counterfactual effect that would require another solve per tag. Unmatched/no-change tags remain visible as warnings.

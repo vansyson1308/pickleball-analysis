@@ -61,7 +61,7 @@ def commands(item: dict, directory: Path, device: str) -> tuple[list[str], list[
         "--merge-output-format",
         "mp4",
         "--format",
-        "bestvideo[height>=1080][ext=mp4]+bestaudio[ext=m4a]/best[height>=1080][ext=mp4]",
+        "bestvideo[height>=1080][height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height>=1080][height<=1080][ext=mp4]",
         "--output",
         str(directory / "source.%(ext)s"),
         "--",
@@ -98,9 +98,22 @@ def fetch(manifest: dict, root: Path, *, dry_run: bool, device: str) -> None:
                 raise ValueError(f"existing directory has different or missing provenance: {directory}")
         directory.mkdir(parents=True, exist_ok=True)
         licence.write_text(json.dumps(provenance, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        subprocess.run(download, check=True)
+        try:
+            subprocess.run(download, check=True)
+        except subprocess.CalledProcessError as exc:
+            raise ValueError(
+                f"{item['id']}: exactly 1080p MP4 is required; format unavailable or download failed. "
+                "No lower-resolution or 4K fallback is allowed. See downloader error above."
+            ) from exc
         if not (directory / "source.mp4").is_file():
             raise OSError(f"downloader did not produce {directory / 'source.mp4'}")
+        import cv2
+
+        video = cv2.VideoCapture(str(directory / "source.mp4"))
+        height = int(video.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        video.release()
+        if height != 1080:
+            raise ValueError(f"{item['id']}: source is {height}p, expected exactly 1080p; analysis refused")
         subprocess.run(analyze, check=True)
 
 

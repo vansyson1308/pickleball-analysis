@@ -154,6 +154,12 @@ def _cmd_reanalyze(args: argparse.Namespace) -> int:
         corrections=load_corrections(args.corrections) if args.corrections else None,
     )
     write_report(args.dir)
+    for report in match.metrics["tracking"].get("corrections", []):
+        target = f" {report['player_id']} at frame {report['frame']}" if report["op"] == "tag" else ""
+        counts = ", ".join(f"{key}={report[key]}" for key in ("added", "removed", "relabelled", "updated"))
+        detail = f"; rallies updated={report['rallies_updated']}" if "rallies_updated" in report else ""
+        warning = f"; WARNING: {report['warning']}" if "warning" in report else ""
+        print(f"op {report['index'] + 1} {report['op']}{target}: rows {counts}{detail}{warning}")
     print(f"re-analysed {match.info.get('n_frames')} frames -> {args.dir}")
     return 0
 
