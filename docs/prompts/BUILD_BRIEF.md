@@ -90,9 +90,12 @@ clock. Keep it readable at 1280×720 — the coach watches clips on a phone.
 The owner wants development footage now. Deliver, inside M2b: (1) a candidate list of 5–10 public pickleball videos filmed from a fixed
 camera behind a baseline (all four corners visible, ≥ 1080p, ≥ 10 min of play, ideally doubles at a decent level), each with URL,
 duration, resolution, visible camera placement, licence (prefer Creative Commons / explicit permission; otherwise say "standard licence")
-— written to `docs/DATA_PUB_CANDIDATES.md`; (2) a script `scripts/fetch_pub.py` that downloads an **owner-approved** list (yt-dlp, best
-≤ 1080p MP4, no re-encode) into `PBA_OWN_DIR/pub/<id>/source.mp4` with a `LICENCE.txt` per video, and runs `pba analyze` on each.
+— written to `docs/DATA_PUB_CANDIDATES.md`; (2) a script `scripts/fetch_pub.py` that downloads an **owner-approved** list (yt-dlp, **exactly 1080p** MP4
+— `height<=1080`, never 2160p: the owner's disk and GPU are small — no re-encode) into `PBA_OWN_DIR/pub/<id>/source.mp4` with a `LICENCE.txt` per video, and runs `pba analyze` on each.
 Do not download anything before the owner approves the list in `docs/CURRENT.md › Questions`. D-PUB is a development set, not a gate.
+**Approved 2026-11-09 (owner, via QC):** `pirates-women` (ipCL2y3YhXM), `pirates-orlando-men` (sObgiwTUx58), `pirates-daytona`
+(vTDFmZ6VOJw) — the other three wait until these prove useful. Internal development only; never commit a frame, thumbnail or clip of
+them; `LICENCE.txt` says "Standard YouTube licence — internal R&D use at the owner's club, delete when at-spec club footage exists".
 
 ## 6. What *not* to do (lessons of rounds 1–17, so you do not repeat them)
 - Do not build a global, whole-session optimisation of identity; the game resets every rally — use it.

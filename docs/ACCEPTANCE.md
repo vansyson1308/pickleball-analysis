@@ -15,6 +15,8 @@ Disagreements go to `docs/CURRENT.md › Questions`. Owner decisions in `docs/DE
 - **P5 Stop rule.** Three consecutive rounds without improvement of the milestone's primary real-footage metric → stop, report to
   the owner, and change approach or scope. No fourth round of the same kind.
 - **P6 Complexity budget** (SPEC §5.4 v2): identity keys ≤ 25, identity code ≤ ~900 lines; adding a key means deleting one.
+  2026-11-09: the written rationale `docs/IDENTITY_SOLVER.md` is accepted for 1,011 lines; **hard cap 1,050 until M2 closes**, then the
+  budget is re-set with M3.
 - **P7 Human decisions**: scope of gates, product trade-offs (what stays manual), data collection, stopping a direction,
   KPI definitions. QC and builder propose; the owner decides.
 
@@ -25,7 +27,7 @@ Disagreements go to `docs/CURRENT.md › Questions`. Owner decisions in `docs/DE
 | D-REG | 14 frozen club situations as hand-built detection streams (`tests/acceptance/test_m2_regression.py`) | QC-owned | M2 regression (roster mode) |
 | D-BCAST | `data/test.mp4` — 640×360 PPA broadcast highlights (cuts, moving camera) | upstream repo | smoke + "must not crash / no absurd values" |
 | D-OWN | Club fixed-camera footage **at spec** (camera ~4 m, 1080p, one court in frame, CAMERA_SETUP v2): ≥ 3 sessions × ≥ 20 min, ≥ 1 with a substitution or end change. Interim: `own1` (6 m 20 s, 1276×718, camera 1.48 m — below spec) is a smoke clip only. | owner | real-world accuracy (all [OWN] gates) |
-| D-PUB | Public fixed-camera pickleball videos (behind a baseline, 4 corners visible, ≥ 1080p; licence recorded per file; owner-approved list) stored under `PBA_OWN_DIR/pub/`. Camera height/framing unknown → **development set only** (M3 ball labels, rally/shot logic, review-tool trials, informational runs). Never an acceptance gate; never committed. | builder finds, owner approves (D14) | development |
+| D-PUB | Public fixed-camera pickleball videos (behind a baseline, 4 corners visible, fetched at **exactly 1080p** — never 4K; licence recorded per file; owner-approved list — **approved 2026-11-09: `pirates-women`, `pirates-orlando-men`, `pirates-daytona`**, internal development only, no frame of them in any committed file or report) stored under `PBA_OWN_DIR/pub/`. Camera height/framing unknown → **development set only** (M3 ball labels, rally/shot logic, review-tool trials, informational runs). Never an acceptance gate; never committed. | builder finds, owner approves (D14) | development |
 | D-OWN-GT | Human labels on D-OWN with `pba label`: (a) sparse identity — all visible players every 5 s in rallies (≥ 200 player-frames per session); (b) rally boundaries + winner + server for all rallies; (c) hits (frame, player) and bounces (frame) for ≥ 30 rallies per session; (d) ball centres ≥ 2 000 frames in one session. Labels are made by a person; agents may pre-label, never sign off. | owner + QC | real-world accuracy |
 
 Real-footage criteria are marked **[OWN]** and stay PENDING until D-OWN exists; they do not block starting later milestones,
@@ -56,7 +58,10 @@ Machines: L = Linux CPU (QC container). W = owner's Windows laptop (i5-11400H, G
 - AC-2.1b D-REG (`tests/acceptance/test_m2_regression.py`, FROZEN): all 14 families pass in roster mode — R1 2× noise (auto + roster),
   R3 cut-box bystander, R4 static sideline coach, R5 end change via lanes/bench, R6 end change on the same lane, R7 hidden behind a
   bystander, R8 drink break with a pacing coach, R9 box order (I5), R10 drill from behind the far baseline, R11/R11b substitutes
-  (own id, same-shirt), R12 no jump across the net, R13 quick end change, R14 stacking in team shirts, R15 corrections exact.
+  (own id, same-shirt), R12 no jump across the net, R13 quick end change, R14 stacking in team shirts, R15 corrections exact
+  (swap/unknown rows byte-identical outside [t0,t1); a tag changes nothing before its frame); **R15b order-free**: the result of a
+  corrections list does not depend on the order in which the person recorded the ops — `[unknown, tag]` ≡ `[tag, unknown]`,
+  `[swap, tag]` ≡ `[tag, swap]` (tags are anchors, applied before the row ops; SPEC §5.4 v2).
 - AC-2.2 D-SYN: median foot-position error ≤ 0.15 m; speed RMSE ≤ 0.4 m/s; distance error ≤ 5 %.
 - AC-2.3 D-BCAST: never more than 2 player_ids per side; no player speed > 8 m/s. Invariants I1–I3 counters = 0 on every run.
 - AC-2.4 [OWN] On ≥ 2 D-OWN sessions, roster mode (roster from `roster_proposal.json` confirmed by a person, no other correction):
@@ -66,7 +71,10 @@ Machines: L = Linux CPU (QC container). W = owner's Windows laptop (i5-11400H, G
   `roster_proposal.json` names the 4 players correctly (QC reads the thumbnails) in ≥ 90 % of sessions — INFORMATIONAL (D11 trend).
 - AC-2.5 Review workflow: `pba review DIR` opens offline; a person can confirm/assign the roster (with handedness), swap/unknown/tag
   identities per rally, and fix rally boundaries/winners; saving yields `roster.json` / `corrections.json`; `pba reanalyze DIR --roster
-  --corrections` reproduces the tables with exactly those changes (R15) in ≤ 60 s for a 20-minute match on L. QC measures the manual
+  --corrections` reproduces the tables with exactly those changes (R15, R15b) in ≤ 60 s for a 20-minute match on L **with 3 tags +
+  3 swaps + 3 unknowns** (`qc/probes/m2/probe_scaling.py 36000 --corrections 3`; a replay with corrections must not cost one extra
+  identity pass per tag). `pba reanalyze` prints what each op changed (rows added / removed / relabelled) so a person sees a tag that had
+  no effect. QC measures the manual
   actions needed per D-OWN match and reports them (target ≤ 2 minutes for a clean match).
 - AC-2.6 Scale: identity stage ≤ 60 s for 108 000 frames on L (`qc/probes/m2/probe_scaling.py`); `players:` keys ≤ 25; identity code ≤ ~900 lines.
 - Retired from v1 (archived in `qc/archive/`): low-camera (1.48 m) families, warm-up coach families, same-shirt handover 0.5–1 s,

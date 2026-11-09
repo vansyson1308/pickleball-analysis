@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-09. Branch `v2`. Owner: Anh Sơn. Builder: Codex. QC: Claude.
+Updated: 2026-11-09 (QC, M2b round 1). Branch `v2`. Owner: Anh Sơn. Builder: Codex. QC: Claude.
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -9,27 +9,35 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M0 Foundation | PASS (2026-11-07) | AC-0.1–0.7 |
 | M1 Calibration | PASS (2026-11-07) | AC-1.4 to re-run on at-spec footage |
 | M2 Players v2 — Phase 0 | ACCEPTED (2026-11-09, `fa9eb32`) | — |
-| M2 Players v2 — M2a identity | **round 2 `583bd25` ACCEPTED on sim/D-REG (QC 2026-11-09)** | 2.1a/2.1b/2.2/2.3 PASS; 2.6 budget PASS, **2.6 runtime FAIL (67.6 s on L)** → fix inside M2b; interim own1 target met; 2.4 [OWN] pending |
-| M2 Players v2 — **M2b review/reanalyze/label (+ D14 side task)** | **current** | AC-2.5, R15 |
+| M2 Players v2 — M2a identity | **round 2 `583bd25` ACCEPTED on sim/D-REG (QC 2026-11-09)** | 2.1a/2.1b/2.2/2.3 PASS; 2.6 budget PASS, 2.6 runtime 67.6 s → fixed in M2b (58.5 s); interim own1 target met; 2.4 [OWN] pending |
+| M2 Players v2 — **M2b review/reanalyze/label (+ D14 side task)** | **round 1 `74afc05` RETURNED (QC 2026-11-09)** — see findings | AC-2.5 **partial** (page + roster + swap/unknown/tag + downloads PASS in Chrome on W and headless Chromium on L; R15 PASS; **R15b FAIL**; replay with 3 tags **62.5 s > 60 s on L FAIL**); AC-2.6 runtime **58.5 / 56.3 s PASS** (thin), keys 25 PASS, lines 1,011 accepted with rationale (cap 1,050); D14 list delivered, 3 ids approved |
 | M3 → M4 (+clips) → M5 → M6 → M7 | not started (ScoreEngine 82/82 merged) | — |
 
 `qc/CURRENT_MILESTONE` = 2. Earlier state/log: [`archive/CURRENT_phase0_qc_2026-11-09.md`](archive/CURRENT_phase0_qc_2026-11-09.md).
 
-## Open QC findings (builder: fix these first) — M2a round 2 `583bd25` ACCEPTED (sim/D-REG)
-QC reproduced everything on L: smoke **55 passed, 3 skipped** (11:15); own1 ledger on the fixed stream L5 **0.653 / 0.780** (= builder),
-L4 0.638 / 0.749, L1 unchanged 0.681 / 0.771 → both halves ≥ L1 − 0.03; `switch_map end_change_match` and scaling: see QC log.
-Closed: F-v2-3 (joint per-segment MILP), F-v2-4 (interim target met), F-v2-6 (I5 4/4), F-v2-5 (informational). Carry-overs:
-- **F-v2-7 (nit, still open).** 990 identity lines vs ~900; `identity.py` is dense (one-letter names, `_flow` undocumented beyond one
-  line). Before M2 closes: either trim to ≤ 900 or write the rationale paragraph for `_flow`/`assign` (what the MILP variables and
-  constraints are) — readability is a hard rule in AGENTS.
-- **F-v2-8 (blocking for M2 closure, AC-2.6 runtime).** `probe_scaling.py 108000` on L: **67.6 s** (round 1: 52.7 s; gate ≤ 60 s),
-  peak RSS 997 MB; the smoke set takes 11 min on L. The joint MILP per segment is the new cost. Fix inside the M2b hand-back as its own
-  small hypothesis (profile first — cProfile top 10 in the Builder log — then change one thing); M4 will add rally boundaries, i.e. more
-  segments, so the margin must be real, not 59 s.
-- **F-v2-9 (M2b scope).** Automatic mode still uses the greedy path (`assign` with an empty roster, then `propose`); acceptable because
-  the proposal feeds the joint solve, but the proposal's own quality is what AC-2.4(auto, informational) will measure on at-spec footage.
-- New owner decisions **D14** (public footage as a development set, side task in BUILD_BRIEF §7) and **D15** (overlay clips in M7-lite)
-  — read `docs/DECISIONS.md`; ACCEPTANCE datasets gained **D-PUB** (development only, never a gate); AC-7.0 gained the overlay clips.
+## Open QC findings (builder: fix these first) — M2b round 1 `74afc05` RETURNED
+QC reproduced on L: smoke **55 P / 3 S** (10:38); own1 ledger L5 **0.653 / 0.780** (= builder); builder's new unit tests 23/23, JS 2/2;
+`probe_scaling 108000`: **58.5 s, 56.3 s** (AC-2.6 PASS, margin < 4 s — do not spend it); review page driven end-to-end in Chrome on the
+owner's PC (`runs/m2b-own1`, auto proposal frame 348 named the 4 players correctly) and by headless Chromium on L: 0 console errors,
+roster.json / corrections.json downloads valid, `pba reanalyze` replays them (W 19.1 s, L 7.5 s for own1), swap/unknown rows
+byte-identical outside their windows, tag changes nothing before its frame. **Manual actions on own1: 5 clicks, 0:58** (confirm roster,
+identity tab, select box, tag A1, save) — within the AC-2.5 target. Closed: F-v2-8 (runtime), F-v2-7 (rationale accepted, cap 1,050).
+- **F-v2-10 (blocking, R15b).** Corrections are applied in list order and a `tag` re-runs the whole identity stage and splices rows from
+  its frame — so a tag recorded *after* a swap/unknown in the same window erases them. Reproduced on own1 (`[unknown B2, tag A1]` →
+  B2 keeps 63 rows in the window; `[tag, unknown]` → 0) and on D-SYN (`test_r15b_correction_order_does_not_matter`, QC-owned, now
+  FAILS). Contract: SPEC §5.4 "Order [v2.1]" — tags first as anchors in **one** identity pass, then swap/unknown in list order, then
+  rally/score.
+- **F-v2-11 (blocking, AC-2.5 runtime).** Each tag costs a full identity pass: 20-minute stream on L (`probe_scaling 36000
+  --corrections K`): K=0 **19.6 s**, K=1 **33.4 s**, K=3 **62.5 s** (> 60 s). The one-pass fix of F-v2-10 is also the fix here —
+  one hypothesis, both gates. Report K=0/1/3 on W and L.
+- **F-v2-12 (minor, AC-2.5 feedback).** A tag that matches but produces no new rows (own1 frame 6983: A1's foot is behind the baseline,
+  rows start at 7007 under the play-area rule) is silent. `pba reanalyze` must print per op: rows added / removed / relabelled; a tag
+  with no matched detection or no row change → `tracking.warnings` + printed line.
+- **F-v2-13 (must fix before any download).** `scripts/fetch_pub.py` selects `height>=1080` → it would fetch 2160p. Use exactly 1080p
+  (`bestvideo[height<=1080][height>=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]`), fail if nothing ≥ 1080p exists.
+- **Housekeeping.** `runs/` on the owner's PC holds ~230 scratch files (0.7 GB) from rounds 1–17 and M2a/M2b. Keep
+  `runs/phase0-own1-before/`, `runs/m2b-own1/`, `runs/qc-*/` and the `*-final.log` files; delete the rest (the owner's disk is filling).
+- F-v2-9 (M2b scope, informational) stays: auto mode uses the greedy proposal; on own1 the proposal named all four correctly.
 
 ## Data
 `PBA_OWN_DIR` unset; at-spec D-OWN sessions/identity labels still missing. Own1 is **INTERIM**, not AC-2.4 evidence.
@@ -59,10 +67,20 @@ Missing review/label/tag workflows → implemented; [usage/schema](LABELS.md).
   2.6 keys PASS, line rationale submitted, L runtime pending. [Detailed evidence](archive/BUILDER_m2b_2026-11-09.md).
 
 ## Questions - owner/QC
-1. **D14:** approve all [six candidates](DATA_PUB_CANDIDATES.md), name a subset, or require permission/CC alternatives first.
-   `scripts/fetch_pub.py` requires approval. No public video downloaded; no approved manifest created. D15 stays with M4/M7-lite.
+1. **D14 — answered 2026-11-09 (owner, decision delegated to QC):** approved for download at 1080p, internal development only:
+   `pirates-women` (ipCL2y3YhXM — highest, most centred camera), `pirates-orlando-men` (sObgiwTUx58 — indoor hall like the club),
+   `pirates-daytona` (vTDFmZ6VOJw — outdoor, adjacent courts as a stress case). The other three wait. `approval_reference` =
+   "CURRENT.md › Questions 1, 2026-11-09". Licence note per LICENCE.txt: "Standard YouTube licence — internal R&D use at the owner's
+   club, not redistributed, delete when at-spec club footage exists". Never commit a frame or clip of them. Download only after
+   F-v2-13 is fixed; run `pba analyze` on each on W (GPU) and report the auto-proposal thumbnails + review page for QC.
 
 ## QC log / backlog
+2026-11-09 QC: **M2b round 1 `74afc05` RETURNED** (F-v2-10…13 above). Reproduced on L: smoke 55 P / 3 S (10:38), own1 L5 .653/.780,
+builder unit tests 23/23, full suite 447 P / 159 S (19:30, before R15b was added), scaling 58.5 / 56.3 s; review page tested in Chrome on W (5 clicks, 0:58, roster + tag + downloads +
+replay 19.1 s, prefix byte-identical) and headless Chromium on L (swap/unknown/tag/rally/undo/downloads, 0 console errors). Added
+QC gate R15b (`test_r15b_correction_order_does_not_matter`, fails on 74afc05), `probe_scaling --corrections K` (AC-2.5 replay cost),
+SPEC §5.4 order rule, ACCEPTANCE R15b + AC-2.5 timing method + line cap 1,050, D-PUB approval (3 ids, 1080p). Next hand-back = M2b
+round 2: one-pass tags (F-v2-10/11), per-op report (F-v2-12), fetch_pub 1080p + download/analyse the 3 approved videos, runs/ cleanup.
 2026-11-09 QC: **M2a round 2 `583bd25` ACCEPTED (sim/D-REG); AC-2.6 runtime FAIL carried into M2b.** Reproduced on L: smoke 55 P / 3 S
 (11:15); own1 ledger L5 0.653 / 0.780 (L1 0.681 / 0.771, L4 0.638 / 0.749); `switch_map end_change_match`: 2 map changes / 43 rallies
 (A1↔A2 at rally 34, restored at 35; rally-2 swap gone); `probe_scaling 108000`: 67.6 s. Docs: D14/D15 recorded, D-PUB dataset and

@@ -218,6 +218,11 @@ Event semantics:
   - `{"op":"unknown","player_id":"A1","t0":s,"t1":s}` — identity unknown: drop the id's rows inside [t0,t1) (KPIs use availability);
   - `{"op":"rally","rally_id":k,"t_start":s,"t_end":s,"winner_team":"A"}` and `{"op":"score","rally_id":k,"score_after":[a,b]}` (M4).
   Ops are exact: rows outside their windows are byte-identical to the uncorrected run (the pipeline is deterministic).
+  **Order [v2.1, 2026-11-09]:** the list order is the order the person recorded the ops, not an evaluation order. The pipeline applies
+  them by kind: all `tag` ops first (they are roster anchors; one identity pass with all of them, rows before the earliest tag frame
+  unchanged), then `swap`/`unknown` in list order on the final rows, then `rally`/`score`. A later tag must never erase an earlier
+  swap/unknown (R15b). `pba reanalyze` reports per op how many rows it added / removed / relabelled; a tag that matched no detection
+  or changed no row is a `tracking.warnings` entry and is printed.
 - Uncertain identity decisions (a re-link after a long gap without appearance on both sides) are kept and reported in
   `metrics.json › tracking.warnings` (`player_id`, `frame_start`, `frame_end`, `reason`).
 - Motion model: constant-velocity Kalman in world metres, Hungarian assignment, gating by max speed `players.max_speed_mps` (8.0).

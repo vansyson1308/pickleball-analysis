@@ -1,12 +1,14 @@
 # ruff: noqa  -- QC probe (QC-owned; ACCEPTANCE v2 AC-2.6): identity cost vs session length, public API only.
-"""Usage (repo root): python qc/probes/m2/probe_scaling.py N [--auto]   (e.g. 10800, 21600, 108000)
+"""Usage (repo root): python qc/probes/m2/probe_scaling.py N [--auto] [--corrections K]   (e.g. 10800, 21600, 108000)
 
 A players-only stream (no ball): 4 players with appearance descriptors (the product's own person_descriptor), each
 loses detection 25 of every 90 frames (a tracklet per 3 s), plus a spectator 1.2 m outside the left sideline who
 flickers on/off every 40 frames (adjacent-court people). Default: roster mode (the four players tagged at their first
 visible frame, SPEC §5.4 v2); --auto: no roster. Prints the analyze_detections wall time (= the identity stage on this
 stream), the number of output rows and ids, and peak RSS where the platform reports it. AC-2.6: ≤ 60 s at 108 000
-frames on the 2-CPU QC container; the three sizes must scale about linearly."""
+frames on the 2-CPU QC container; the three sizes must scale about linearly.
+--corrections K (AC-2.5 replay cost): K tag ops (A1 re-tagged at its true box, spread over the session) + K swap + K unknown
+ops are passed to analyze_detections; AC-2.5 asks ≤ 60 s for a 20-minute match (36 000 frames at 30 fps) on L."""
 
 import sys, time
 from pathlib import Path
@@ -22,6 +24,7 @@ from pickleball_analysis.types import Box, FrameDetections, MatchMeta, Roster, R
 
 n = int(sys.argv[1])
 auto = "--auto" in sys.argv[2:]
+n_corr = int(sys.argv[sys.argv.index("--corrections") + 1]) if "--corrections" in sys.argv else 0
 t = np.arange(n) / T.FPS
 P = T._player_paths(t)
 rng = np.random.default_rng(1)
@@ -68,8 +71,20 @@ if not auto:
                 break
     meta = MatchMeta(roster=Roster(entries=entries))
 
+corrections = None
+if n_corr:
+    corrections = []
+    for i in range(n_corr):
+        f = int(n * (i + 1) / (n_corr + 1))
+        while drop("nR", f):
+            f += 1
+        b = T._box(cam, P["nR"][f, 0], P["nR"][f, 1], None, Box, sigma=0.0)
+        corrections.append({"op": "tag", "player_id": "A1", "frame": f, "box": [b.x1, b.y1, b.x2, b.y2]})
+        t_a = (f + 300) / T.FPS
+        corrections.append({"op": "swap", "ids": ["B1", "B2"], "t0": t_a, "t1": t_a + 5.0})
+        corrections.append({"op": "unknown", "player_id": "A2", "t0": t_a + 10.0, "t1": t_a + 15.0})
 t0 = time.perf_counter()
-md = analyze_detections(stream, T.FPS, (T.W, T.H), match_meta=meta)
+md = analyze_detections(stream, T.FPS, (T.W, T.H), match_meta=meta, corrections=corrections)
 dt = time.perf_counter() - t0
 rss = ""
 try:
@@ -81,5 +96,5 @@ except Exception:
 pl = md.players
 ids = sorted(pl["player_id"].dropna().unique()) if pl is not None and len(pl) else []
 print(
-    f"{n} frames ({'auto' if auto else 'roster'}): analyze {dt:.1f} s, rows {0 if pl is None else len(pl)}, ids {ids}{rss}"
+    f"{n} frames ({'auto' if auto else 'roster'}{f', {n_corr} tag+swap+unknown' if n_corr else ''}): analyze {dt:.1f} s, rows {0 if pl is None else len(pl)}, ids {ids}{rss}"
 )

@@ -628,3 +628,44 @@ def test_r15_corrections_swap_and_unknown_are_applied_exactly():
     a = outside(base)[cols].sort_values(cols).reset_index(drop=True)
     b = outside(out)[cols].sort_values(cols).reset_index(drop=True)
     assert a.equals(b), "rows outside the correction windows changed"
+
+
+def test_r15b_correction_order_does_not_matter():
+    """R15b (ACCEPTANCE v2, 2026-11-09): the person records ops in any order; the pipeline applies tags (anchors) first,
+    then swap/unknown. `[unknown, tag]` must give the same rows as `[tag, unknown]`, and the unknown window must be empty
+    of that id in both — a later tag may not erase an earlier swap/unknown (QC found it did in 74afc05)."""
+    pa = require("pickleball_analysis", "analyze_detections")
+    types = _types()
+    import inspect
+
+    if "corrections" not in inspect.signature(pa.analyze_detections).parameters:
+        pytest.skip("analyze_detections(corrections=) not implemented yet")
+    n = 900
+    p = _player_paths(np.arange(n) / FPS)
+    cam = _camera()
+    rng = np.random.default_rng(5)
+    stream = []
+    for f in range(n):
+        boxes = [b for b in (_box(cam, *p[k][f], rng, types.Box) for k in p) if b is not None]
+        kps = court_kps_px(cam, rng=rng) if f % 30 == 0 else None
+        stream.append(types.FrameDetections(f, f / FPS, kps, boxes, [], []))
+    meta = types.MatchMeta(roster=_roster(cam, p))
+    # a tag of A1 on his own true box at frame 450 (inside the unknown/swap windows 14–16 s)
+    tag_box = _box(cam, *p["nR"][450], None, types.Box, sigma=0.0)
+    tag = {"op": "tag", "player_id": "A1", "frame": 450, "box": [tag_box.x1, tag_box.y1, tag_box.x2, tag_box.y2]}
+    unk = {"op": "unknown", "player_id": "B1", "t0": 14.0, "t1": 16.0}
+    swp = {"op": "swap", "ids": ["B1", "B2"], "t0": 17.0, "t1": 18.0}
+    cols = ["frame", "player_id", "x", "y"]
+
+    def rows(corr):
+        out = pa.analyze_detections(stream, FPS, (W, H), match_meta=meta, corrections=corr).players
+        return out, out[cols].sort_values(cols).reset_index(drop=True)
+
+    out_a, a = rows([unk, swp, tag])
+    out_b, b = rows([tag, unk, swp])
+    for name, out in (("[unknown, swap, tag]", out_a), ("[tag, unknown, swap]", out_b)):
+        win = out[(out["t"] >= 14.0) & (out["t"] < 16.0)]
+        assert not (win["player_id"] == "B1").any(), f"{name}: B1 rows survive inside the unknown window"
+        c, ids = _cover(out, p["fL"], range(510, 540))
+        assert c >= 0.9 and _top(ids) == "B2", f"{name}: swap not applied on fL: {ids}"
+    assert a.equals(b), "the result depends on the order in which the ops were recorded"
