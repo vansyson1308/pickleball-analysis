@@ -77,7 +77,7 @@ def track_players(frames, candidates, cfg, roster, mode, fps, timeline, rallies,
     ]
     df = build_players_table(observations, [f.frame for f in frames], [f.t for f in frames], cfg)
     if len(df):
-        keep = in_play_area(df[["x", "y"]].to_numpy(), cfg.players.play_side_m, cfg.players.play_back_m)
+        keep = in_play_area(df[["x", "y"]].to_numpy(), *cfg.players.row_margin_m)
         df = df[keep].assign(_side=lambda d: d.y >= NET_Y_M)
         per_side = 1 if mode == "singles" else 2
         df = df.sort_values(["frame", "conf", "player_id"], ascending=[True, False, True])
@@ -217,6 +217,8 @@ def _segment_rows(
     r[idx] = [_r(o, sp) for o in obs]
     s, _ = kf.rts_smooth(qt, z, r, sp.smooth_q, (sp.max_speed_mps / sp.gate_mahal_sigma))
     uvc = np.array([[o.u, o.v, o.conf] for o in obs], dtype=float)
+    # Ground uncertainty lowers the confidence of an assigned observation, never its row coverage.
+    uvc[:, 2] *= sp.gate_noise_m**2 / (sp.gate_noise_m**2 + np.linalg.eigvalsh(r[idx])[:, -1])
     filled, interp = interpolate_gaps(f, uvc, qf, len(qf))
     speed = np.hypot(s[:, 2], s[:, 3])  # |v| of the smoothed state; distance = sum(speed) * dt
     n = len(qf)

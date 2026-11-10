@@ -81,7 +81,7 @@ objects:
 players:
   # M2a: candidate geometry, local tracklets, roster assignment and output smoothing.
   # Shared uncertainty gates are standard deviations; durations are seconds, independent of FPS.
-  margin_back_m: 3.5
+  margin_back_m: 3.5        # candidate search can continue an identity beyond the row area
   margin_side_m: 1.8
   max_speed_mps: 8.0
   gate_noise_m: 0.35
@@ -94,13 +94,13 @@ players:
   l1_max_coast_s: 0.2
   appearance_window_s: 0.6666666666666666  # local appearance block duration
   appearance_sigma: 0.45     # standard deviation in Hellinger descriptor space
-  cut_height_mean_m: 1.75
-  cut_height_sigma_m: 0.08
+  cut_height_m: [1.75, 0.08] # body-height prior: mean and standard deviation, metres
   cut_width_m: [0.7, 0.10]   # body-width prior: mean and standard deviation, metres
   cut_ground_m: [0.4, 0.6]   # homography-only ray displacement prior: mean / sigma, metres
   max_gap_s: 1.0             # output interpolation ends beyond this gap
-  play_side_m: 0.15
-  play_back_m: 1.2
+  play_side_m: 0.15         # automatic proposal only
+  play_back_m: 1.2          # automatic proposal only
+  row_margin_m: [2.1, 3.0]  # output/tracking area: beyond sidelines, beyond baselines
   segment_s: 10.0
   blind_gap_s: 30.0
   review_conf: 0.7

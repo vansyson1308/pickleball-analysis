@@ -55,3 +55,29 @@ Fixed streams (SHA256 before = after):
 - pirates-women: `d4ec934aadc60f17563d4154f8d6997e284f68d761bc15eebd1b4c54ab41b445`
 
 Logs: `runs/m2c2-a-*-final.log`; structured measurements: `runs/m2c2/a-{before,after,synthetic-after}.json`. Prior run tables and metadata are preserved in `runs/m2c2/before/`.
+
+## Part B: rows follow the identity
+
+The automatic proposal still uses `play_side_m` / `play_back_m` (0.15 / 1.2 m). Output uses `row_margin_m` (2.1 / 3.0 m). Candidate search covers that area while retaining the existing wider continuation buffer behind the baseline; changing that buffer lost own1 tracklets before row emission. The height prior is packed as `[mean, sigma]`, matching the existing width and ground priors, so there are still **25 player keys**. Identity code is **1,023 / 1,050 lines**. Ground covariance lowers row confidence without removing assigned observations; the new unit check retains all 90 noisy rows and gives them lower confidence.
+
+Before values below were measured afresh with Part A's cameras and QC's rosters. QC's earlier reference numbers used its reference calibration. Detection hashes and calibration are identical across the B comparison. The existing Orlando error is at frame 6084 / 101.5 s, in dead time; the labelled A1 has B2's id. No additional wrong-id labels appeared.
+
+Own1 ledger L5: **.653/.780 -> .705/.812**, zero assignment warnings. `pba qc` PASS; repeat replay yields **16/16 byte-identical files** (seven CSV, seven Parquet, metrics, calibration). Women's final auto proposal is byte-equivalent to A's proposal (frame 156, the same four court players); **15 review-needed**, all invariants zero, QC PASS.
+
+R16: **FAIL (0% behind-baseline rows) -> PASS**, R15/R15b PASS. Final full suite **475 passed, 159 skipped in 1,965.02 s**; smoke **57 passed, 3 skipped in 1,293.46 s**, including automatic and roster modes. All four I5 unit tests pass in the full suite. The skips are the existing milestone/data gates and the auto-mode roster-id checks; the fixed own1 stream is measured separately above. Ruff check/format PASS (156 files), keys probe PASS (25 keys / 1,023 identity lines), JS 7/7 PASS. Logs: `runs/m2c2-{full,smoke,js}-final.log`.
+
+W scaling (`probe_scaling.py 108000`): initial baseline **81.9 s**. After both test jobs finished, a sequential comparison of the unchanged Part A commit `c81785c` and final Part B code measured **85.3 -> 84.8 s**, both **431,950 rows** and the same four ids: no slowdown in the paired run. The reference's Numba cache was warmed first with 600 frames; the final code's cache was already warm. All readings are reported rather than selecting the fastest baseline. The normalized L gate remains QC's measurement. Logs: `runs/m2c2-scale-{before,reference,after}-final.log`; harness: `runs/m2c2/scaling_pair.py`.
+
+| Video | Identity correct/wrong/missing before -> after | All four / at least three before -> after | Invariants | Analyze seconds before -> after |
+|---|---|---|---|---|
+| pirates-orlando-men | 128/1/1 -> 129/1/0 | 0.594/0.937 -> 0.852/0.988 | 0 | 41.2 -> 43.2 |
+| pirates-daytona | 51/0/4 -> 55/0/0 | 0.690/0.947 -> 0.904/0.995 | 0 | 40.2 -> 44.0 |
+
+Gap seconds per id, over processed frames outside the QC timeline's insert/outro windows. Each missing processed frame contributes `frame_stride / fps_source` seconds; this is total absent-row time, not a claim that the detector saw that player in every missing frame. Denominators: Orlando **950.53 s**, Daytona **905.50 s**.
+
+| Video | A1 before -> after | A2 | B1 | B2 |
+|---|---|---|---|---|
+| pirates-orlando-men | 158.01 -> 91.06 | 154.02 -> 115.83 | 209.79 -> 103.17 | 209.48 -> 98.10 |
+| pirates-daytona | 111.51 -> 82.68 | 164.21 -> 57.74 | 205.59 -> 119.29 | 198.82 -> 112.86 |
+
+Own1 SHA256 remains `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`. Public hashes match the Part A table. Logs: `runs/m2c2-b-{before,after}-<id>-{identity,coverage,qc,replay}-final.log`; own1 ledger and determinism: `runs/m2c2-own-*-final.log`.

@@ -17,47 +17,13 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 
 `qc/CURRENT_MILESTONE` = 2. Earlier state/log: [`archive/CURRENT_phase0_qc_2026-11-09.md`](archive/CURRENT_phase0_qc_2026-11-09.md).
 
-## Open QC findings (builder: fix these first) — M2c round 1 `4005df1`: AC-1.6 ACCEPTED; round 2 = parts A and B
-**Reproduced on L (2026-11-11).** Ruff PASS; full suite **465 P / 159 S** (23:23); the 5 AC-1.6 tests PASS; `speed_factor.py`:
-HEAD 64.7 / 64.3 s → **57.1 normalised s** (AC-2.6 PASS); keys 25, lines 1,019; own1 L5 **.653 / .780**; QC-owned paths untouched.
-**Panel 0 in Chrome on the owner's PC** (women's clip, the hard case): 7 points placed through canvas → magnifier, court-line
-preview drawn from 4 points on, `points.json` downloaded, 17 actions, no console error; on `pirates-orlando-men` the lines of the
-camera in use are drawn over the frame and follow the court. Failed run → exit 3, `pba qc` FAIL, 2.6 s instead of 2,040 s.
-
-**What the public clips are** (QC survey, `qc/fixtures/pub/<id>_timeline.json`): one fixed corner camera each, 15–16 minutes of
-almost continuous play; one 4–4.5 s full-frame advertisement preceded by a flying ball emoji; intro captions (0–18 s) and promo
-cards burned over live play; 1–2 jump cuts in dead time; an outro with a presenter composited over the court; a burned-in
-scoreboard; `pirates-daytona` changes ends at 6. **Cuts and inserts do not break identity**: ids are correct in the first frame
-after every jump cut and advertisement in which the players are back in view. They are hazards for the ball / rally stages
-(the emoji is "a ball" up to 240 px wide; ball detections in 3–25 % of advertisement frames, 99 % in one outro) and are therefore
-written down as fixtures that M3 / M4 must respect — no separate mechanism is ordered now (P5: no mechanism without a number).
-
-**Identity on real video (first measurement, QC's reference calibration, roster = confirmed proposal).** 57 frames checked by eye
-on contact sheets → `qc/fixtures/pub/<id>_identity_gt.json`; `qc/probes/m2/pub_identity.py`: `pirates-orlando-men` **129 / 130**
-(the one error: dead time at 101.5 s, a near-team player walking on the far side takes B2's id while B2 is hidden behind him),
-`pirates-daytona` **55 / 55** — including the unannounced end change at 6 and a dozen spectators who never get an id.
-
-- **F-v2-16 (blocking, part A, AC-1.7).** All three clips are cropped: the principal point is ≈ 200 px off-centre. With 7 clean
-  clicks (ground homography ≤ 1.5 px) `calibrate_from_points` keeps the principal point at the centre and returns a camera with
-  **23.8 px mean / 71 px max** residual plus "re-click outer_br"; `pba reanalyze --points` accepts it (women's clip, exit 0, status
-  manual). Synthetic twin: 12.4 px, **0.85 m near / 3.2 m far** position error; a free-principal-point pinhole on the same clicks:
-  0.8 px, 0.04 / 0.12 m. The page's preview showed 2.0 px (ground homography) for the same points. Contract: SPEC §5.3 "[v2.3]
-  A manual camera must explain the clicks". Gates: `test_ac_1_7_*` (2 of 5 fail). The women's run on W was restored to `failed`.
-- **F-v2-18 (blocking, part B, R16 + AC-2.4 on D-PUB) — a defect of the spec, found by real footage.** Rows were emitted only inside
-  the 1.2 m / 0.15 m band (SPEC §5.4, written for the automatic proposal). Real players wait 1–2 m behind the baseline and chase
-  wide balls: each id loses 154–218 s of 955 s; all four ids are present in only **0.599** (`orlando`) / **0.740** (`daytona`) of
-  the frames in which the detector offers four people in the tracking area. QC experiment (config only: `play_side_m` 2.1,
-  `play_back_m` 3.0, roster mode): **0.846 / 0.919**, ≥ 3 ids 0.988 / 0.995, identity labels unchanged, invariants 0, own1 L5
-  .653/.780 → **.705/.812**; all roster-mode gates stay green, 10 **auto-mode** gates fail — the same two keys also decide who
-  is a player in the automatic proposal. The rule is now split (SPEC §5.4 "Rows [v2.3]"): the band belongs to the proposal, the
-  rows follow the assigned tracklets in the tracking area. Gates: `test_r16_…` (fails on `4005df1`: 0 % of frames 2 m behind the
-  baseline), `pub_coverage.py` ≥ 0.82 / 0.90, `pub_identity.py` ≥ 0.99, invariants 0, all 56 smoke tests green.
-- **Panel 0, minor (part A):** on a 1536 × 680 viewport the controls (next point, skip, undo, save) scroll away while the canvas
-  is in view; the plan-view diagram stacks off-ground points on their ground twins (clicking "Đỉnh cột trái" selected
-  "Chân cột trái"); the page should say that the camera is solved at re-analysis and show that result when it exists.
-- Informational: in automatic mode the names A1/A2 swapped between two runs that differed only in the row area (the proposal chose
-  another reference frame). Names are stable only with a roster — QC measures D-PUB in roster mode (`<id>_roster.json`).
-- F-v2-15 (throughput, decide in M3), B-1 (reused calibration vs moved camera), the 7.6 px lock on a sheared court: unchanged.
+## Open QC findings - M2c round 2 (QC verdict pending)
+QC's complete round-1 verdict, measurements and panel-0 notes are [preserved verbatim](archive/CURRENT_m2c_round1_qc_2026-11-11.md).
+- **F-v2-16 / part A / AC-1.7:** cropped manual cameras must explain the clicks; refuse a bad fit before rewriting tables.
+- **F-v2-18 / part B / R16 + AC-2.4 on D-PUB:** separate the proposal band from rows of an assigned id; retain players waiting behind a baseline or chasing wide balls.
+- **Panel 0:** controls beside the magnifier at 1536 x 680; distinct elevated markers; actual solved-camera residuals.
+- Carry-over: F-v2-15 throughput (M3), B-1 reused calibration vs moved camera, generous automatic lock tolerance on a sheared court.
+- D-PUB cuts/inserts and emoji/promo/outro hazards are recorded in `qc/fixtures/pub/*_timeline.json` for M3/M4. No new mechanism is ordered here.
 
 ## Data
 `PBA_OWN_DIR` unset; at-spec D-OWN sessions/identity labels still missing. Own1 is **INTERIM**, not AC-2.4 evidence.
@@ -65,21 +31,33 @@ Fixed source: `runs/phase0-own1-before/detections.jsonl.gz`, 9,897 frames; never
 SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
-## Builder log - M2c round 2, 2026-11-11 (Part A; B follows in a separate commit)
-**A hypothesis:** a manual camera must explain the clicks. Supported cropped views refine the principal point; mean residual > 6 px refuses replay before any writes. Panel controls stay beside the magnifier; separate elevated markers and actual-camera residuals distinguish solve from preview.
+## Builder log - M2c round 2, 2026-11-11
+QC's two-part exception: A committed as `c81785c`; B has separate identity/config changes.
+**A hypothesis:** a manual camera must explain the clicks. Supported crop refinement; > 6 px mean refuses both CLI paths before writes; compact panel controls and separate preview/solved diagnostics.
 
-| Part A measure | Before -> after |
+| Part A | Before -> after |
 |---|---|
-| AC-1.7 | 2 FAIL / 3 PASS -> 5 PASS; focused 52 PASS |
-| Cropped seven-point residual; near/far error | 12.35 -> .79 px; .85/3.20 -> .034/.098 m |
-| Orlando mean/max residual | 2.01/5.71 -> 2.01/5.71 px, manual |
-| Daytona mean/max residual | 3.42/14.40 -> 3.42/14.40 px, manual |
-| Women mean/max residual | 23.42/71.00 -> 3.25/11.42 px, manual; 4/4 proposal, 15 review |
-| Own1 / W 108k baseline | .653/.780; 81.9 s (identity unchanged in A) |
+| AC-1.7 | 2 FAIL / 3 PASS -> 5 PASS; focused calibration 52 PASS |
+| Cropped 7-point residual; near/far error | 12.35 -> .79 px; .85/3.20 -> .034/.098 m |
+| Orlando mean/max px | 2.01/5.71 -> 2.01/5.71; manual |
+| Daytona mean/max px | 3.42/14.40 -> 3.42/14.40; manual |
+| Women mean/max px | 23.42/71.00 -> 3.25/11.42; manual |
 
-All public runs QC PASS; streams unchanged. Both CLI refusal paths preserve every run file. Ruff and JS 7/7 PASS.
-Browser at 1536 x 680 **not verified by builder**; diagram/magnifier numerical checks PASS.
-[Principal points, per-point residuals, evidence and limitations](M2C_ROUND2_EVIDENCE.md). Earlier notes [archived verbatim](archive/CURRENT_m2c_round1_qc_2026-11-11.md).
+**B hypothesis:** rows follow identity. Proposal band unchanged; rows use 2.1/3.0 m margins, positional uncertainty lowers confidence.
+
+| Part B | Before -> after |
+|---|---|
+| R16 | FAIL (0% behind-baseline rows) -> PASS |
+| Orlando / Daytona identity correct-wrong-missing | 128-1-1 / 51-0-4 -> 129-1-0 / 55-0-0 |
+| All four ids / at least three | .594/.937 -> .852/.988; .690/.947 -> .904/.995 |
+| Own1 L5 | .653/.780 -> .705/.812 |
+| W 108k | paired 85.3 -> 84.8 s; earlier baseline 81.9 s; 431,950 rows unchanged |
+| Keys / identity lines | 25/1,019 -> 25/1,023 |
+
+Public/own1 QC PASS, invariants 0; G.4 16/16 byte-identical. Women: unchanged 4/4 court-player proposal, 15 review-needed.
+Full suite **475 PASS / 159 SKIP**; smoke **57 PASS / 3 SKIP** (auto/roster, R15/R15b/R16). Ruff PASS, JS 7/7. AC-1.7 numerics, AC-2.1a/b, AC-2.2/2.3, D-PUB AC-2.4 measurements and G.4 PASS. No QC-owned paths edited, public inference/downloads, or media committed.
+[Principal points, per-point residuals, per-id gap seconds, hashes and logs](M2C_ROUND2_EVIDENCE.md).
+Browser layout/interaction **not verified by builder**; numerical diagram/magnifier checks PASS. QC verifies normalized L timing and owner label sign-off remains pending.
 
 ## Questions - owner/QC
 1. Owner decisions D16–D18 stand: v1 is accepted on the three public clips; low/corner cameras are in scope; runtime is reported.
@@ -88,10 +66,5 @@ Browser at 1536 x 680 **not verified by builder**; diagram/magnifier numerical c
    on `pirates-orlando-men`, and the M3 hazards from the timeline fixtures (emoji, promo cards, advertisement, outro).
 
 ## QC log / backlog
-2026-11-11 QC: **M2c round 1 `4005df1`: AC-1.6 ACCEPTED**, panel 0 exercised in Chrome on W; round 2 opened with two independent
-parts (A: AC-1.7 / F-v2-16, calibration code; B: R16 + AC-2.4 on D-PUB / F-v2-18, row emission) — two hypotheses in one
-hand-back by QC's explicit exception to P3: disjoint code, disjoint gates, separate commits and before/after tables.
-Added: `test_ac_1_7_*`, `test_r16_…`, `qc/fixtures/pub/` (points ×3, timeline ×3, roster ×2, identity labels ×2),
-`qc/probes/m2/pub_identity.py`, `pub_coverage.py`; SPEC §5.3/§5.4 v2.3; ACCEPTANCE AC-1.7, AC-2.4 on D-PUB.
-Earlier QC/Builder logs [archived verbatim](archive/CURRENT_m2b_round2_qc_2026-11-10.md).
+Round-1 QC/Builder logs [archived verbatim](archive/CURRENT_m2c_round1_qc_2026-11-11.md); the milestone verdicts and owner questions above are unchanged.
 Backlog: at-spec footage, coach/bystander auto families if warranted, second camera, optional audio, PB Vision comparison.

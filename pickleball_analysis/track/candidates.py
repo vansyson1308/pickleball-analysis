@@ -88,6 +88,11 @@ def _toward_camera(mapper, uv: np.ndarray) -> np.ndarray:
     return np.divide(toward, norm, out=np.zeros_like(toward), where=norm > 0)
 
 
+def _candidate_margins(pc) -> np.ndarray:
+    """Search covers the row area while retaining the existing identity continuation buffer."""
+    return np.maximum([pc.margin_side_m, pc.margin_back_m], pc.row_margin_m)
+
+
 def cut_box_point(mapper, box, g0: np.ndarray, toward: np.ndarray, pc, side_cut: bool):
     """Posterior depth on a truncated box's ground ray, from visible head and body-width priors.
 
@@ -95,17 +100,16 @@ def cut_box_point(mapper, box, g0: np.ndarray, toward: np.ndarray, pc, side_cut:
     this avoids MAP bias on a shallow ray. A hidden head contributes a tail probability.
     Height is a soft likelihood, not a hard standing-height gate: athletes crouch.
     """
-    corners = np.array(
-        [[-pc.margin_side_m, -pc.margin_back_m], [COURT_WIDTH_M + pc.margin_side_m, COURT_LENGTH_M + pc.margin_back_m]]
-    )
+    side, back = _candidate_margins(pc)
+    corners = np.array([[-side, -back], [COURT_WIDTH_M + side, COURT_LENGTH_M + back]])
     step = pc.meas_sigma_min_m  # grid finer than the minimum reported spatial uncertainty
     ds = np.arange(0.0, np.linalg.norm(corners - g0, axis=1).max() + step, step)
     pts = g0 + ds[:, None] * toward
-    mu, sh = pc.cut_height_mean_m, pc.cut_height_sigma_m
+    mu, sh = pc.cut_height_m
     h_lo, h_hi = mu - pc.gate_mahal_sigma * sh, mu + pc.gate_mahal_sigma * sh
     v_lo = mapper.project(np.c_[pts, np.full(len(pts), h_lo)])[:, 1]
     v_hi = mapper.project(np.c_[pts, np.full(len(pts), h_hi)])[:, 1]
-    ok = in_court_mask(pts, pc.margin_side_m, pc.margin_back_m) & np.isfinite(v_lo + v_hi)
+    ok = in_court_mask(pts, side, back) & np.isfinite(v_lo + v_hi)
     if not ok.any():
         return None
     ds, pts, v_lo, v_hi = ds[ok], pts[ok], v_lo[ok], v_hi[ok]
@@ -178,7 +182,8 @@ def foot_observations(boxes, mapper, image_size: tuple[int, int], pc) -> FootObs
 def inside_with_uncertainty(xy: np.ndarray, cov: np.ndarray, pc) -> np.ndarray:
     """Shrink the candidate area by each point's uncertainty: noise must not admit an outside bystander."""
     shrink = pc.gate_sigma_k * np.sqrt(np.maximum(np.diagonal(cov, axis1=1, axis2=2), 0))
-    return in_court_mask(xy, pc.margin_side_m - shrink[:, 0], pc.margin_back_m - shrink[:, 1])
+    side, back = _candidate_margins(pc)
+    return in_court_mask(xy, side - shrink[:, 0], back - shrink[:, 1])
 
 
 def make_candidates(boxes, mapper, image_size: tuple[int, int], pc, apps=None) -> list[Candidate]:
@@ -187,7 +192,7 @@ def make_candidates(boxes, mapper, image_size: tuple[int, int], pc, apps=None) -
     if mapper is None or not boxes:
         return []
     fo = foot_observations(boxes, mapper, image_size, pc)
-    keep = in_play_area(fo.xy, float(pc.margin_side_m), float(pc.margin_back_m)) & np.isfinite(fo.xy).all(axis=1)
+    keep = in_play_area(fo.xy, *_candidate_margins(pc)) & np.isfinite(fo.xy).all(axis=1)
     sure = inside_with_uncertainty(fo.xy, fo.cov, pc)
     # no descriptor from a box cut by any image border: it shows part of a body (F-M2-38)
     border = fo.cut | fo.side | np.array([b.y1 <= float(pc.meas_sigma_px) for b in boxes], dtype=bool)
