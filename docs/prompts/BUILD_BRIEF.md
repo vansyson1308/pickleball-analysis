@@ -21,6 +21,9 @@ background on sub-steps. Read `AGENTS.md` first.
 2. **M2a identity core** (roster mode + auto proposal) — AC-2.1a/b, 2.2, 2.3, 2.6.
 3. **M2b review + reanalyze + label** — `pba review` (roster confirm/assign, identity ops), `pba reanalyze --roster --corrections`,
    `pba label` identity mode (sparse identity labels for QC's D-OWN-GT) — AC-2.5, R15.
+3c. **M2c calibration in the loop** (added 2026-11-10 after D-PUB) — AC-1.6: `calibration.status`, no court tables on `failed`,
+   `pba reanalyze --points/--calib`, review page step "0. Sân" with the projected court lines. One hypothesis: *calibration is a
+   confirmed input*. Seeds: `qc/fixtures/pub/*_points.json`.
 4. **M3 ball** — 2-D tracker, bounces, hits + hitter, 3-D fit; `pba label` hits/bounces/ball-centre modes; `scripts/train_ball.py`
    (TrackNet-style, fine-tune) ready to run when D-OWN-GT ball centres exist; optional audio onsets — AC-3.x.
 5. **M4 rallies/shots/rules/score + M7-lite** — rallies, shot types v2, rules v2, score reconciliation, `clips/` **with overlay
@@ -62,6 +65,10 @@ with motion, appearance and the court geometry, rally by rally; never invent a p
 
 ## 3. Review page (`pba review DIR`) — minimum that counts
 Static `review/index.html` + `review/*.jpg` thumbnails written by the CLI; opens from disk in Chrome/Edge; no server.
+0. Court panel ("Sân", AC-1.6): one frame at source resolution with a magnifier; the person clicks named court points in a guided
+   order (court diagram shows the next point; ≥ 6, a net-post top recommended); the court-line model is drawn over the frame from
+   the points placed so far (a ground homography in JS is enough for the preview — the pinhole solve stays in Python); per-point
+   residual; "Lưu points.json". Opens first when calibration is failed/unlocked; otherwise shows the projected lines as a check.
 1. Roster panel: the proposal frame with numbered boxes; dropdowns A1/A2/B1/B2/A3…/not a player per box; name + handedness fields;
    "Save roster.json" (download).
 2. Identity panel: rallies sorted by lowest `identity_conf`; per rally a strip of 6 thumbnails with boxes + ids; buttons: swap A1↔A2 /
@@ -93,9 +100,11 @@ duration, resolution, visible camera placement, licence (prefer Creative Commons
 — written to `docs/DATA_PUB_CANDIDATES.md`; (2) a script `scripts/fetch_pub.py` that downloads an **owner-approved** list (yt-dlp, **exactly 1080p** MP4
 — `height<=1080`, never 2160p: the owner's disk and GPU are small — no re-encode) into `PBA_OWN_DIR/pub/<id>/source.mp4` with a `LICENCE.txt` per video, and runs `pba analyze` on each.
 Do not download anything before the owner approves the list in `docs/CURRENT.md › Questions`. D-PUB is a development set, not a gate.
-**Approved 2026-11-09 (owner, via QC):** `pirates-women` (ipCL2y3YhXM), `pirates-orlando-men` (sObgiwTUx58), `pirates-daytona`
-(vTDFmZ6VOJw) — the other three wait until these prove useful. Internal development only; never commit a frame, thumbnail or clip of
-them; `LICENCE.txt` says "Standard YouTube licence — internal R&D use at the owner's club, delete when at-spec club footage exists".
+**State 2026-11-10 (QC):** the approved videos turned out to be corner views from ~1.8 m with edits, not behind-baseline views
+(QC approved from thumbnails — a mistake; from now on show real frames at 10 % / 50 % / 90 % before any approval). Keep
+`pirates-orlando-men` and `pirates-daytona` (manual calibration, `qc/fixtures/pub/`), delete `pirates-women`, download nothing
+else. For 50/60 fps sources use `--stride 2` until M3 decides what the ball needs. Internal development only; never commit a
+frame, thumbnail or clip of them.
 
 ## 6. What *not* to do (lessons of rounds 1–17, so you do not repeat them)
 - Do not build a global, whole-session optimisation of identity; the game resets every rally — use it.

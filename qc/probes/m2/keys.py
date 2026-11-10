@@ -1,7 +1,7 @@
 """QC probe: complexity budget of the identity stage (ACCEPTANCE v2 AC-2.6 / P6).
 
 Prints the number of keys under `players:` in config/default.yaml (budget ≤ 25) and the line count of the identity code
-(pickleball_analysis/track/ without ball.py; budget ≈ 900). Exit code 1 when a budget is exceeded.
+(pickleball_analysis/track/ without ball.py; hard cap 1,050 until M2 closes). Exit code 1 when a budget is exceeded.
 
     python qc/probes/m2/keys.py
 """
@@ -15,7 +15,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 KEY_BUDGET = 25
-LINE_BUDGET = 900
+LINE_BUDGET = 1050  # hard cap until M2 closes (ACCEPTANCE P6, 2026-11-09; rationale docs/IDENTITY_SOLVER.md)
 
 
 def count_keys(d) -> int:
@@ -40,10 +40,10 @@ def main() -> int:
         files.append((p.name, n))
         lines += n
     print(f"players: keys = {n_keys} (budget {KEY_BUDGET})")
-    print(f"identity code lines (non-blank, non-comment) = {lines} (budget ~{LINE_BUDGET})")
+    print(f"identity code lines (non-blank, non-comment) = {lines} (cap {LINE_BUDGET})")
     for name, n in files:
         print(f"  {name:20s} {n}")
-    ok = n_keys <= KEY_BUDGET and lines <= LINE_BUDGET * 1.1
+    ok = n_keys <= KEY_BUDGET and lines <= LINE_BUDGET
     print("OK" if ok else "OVER BUDGET")
     return 0 if ok else 1
 

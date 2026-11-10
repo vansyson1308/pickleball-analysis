@@ -176,6 +176,19 @@ Event semantics:
   Focal from the planar homography (Zhang single-view closed form), then `solvePnP` + LM refine over all confident kps.
 - API: `project(xyz) -> uv`, `ground_to_image(xy)`, `image_to_ground(uv) -> xy`, `ray(uv)`, `reprojection_error`.
 - Static-camera lock: if mean kp motion < threshold, lock; drift check re-calibrates when reprojection error of fresh kps > threshold.
+- **Calibration is a confirmed input [v2.2, 2026-11-10] (DECISIONS D2/D11: every manual step has an automatic proposal, and the
+  person confirms).** The automatic court model is the proposal; it is not trusted outside the views it was trained on (D-PUB:
+  three corner-view videos, zero acceptable court fits, tables still written from a fallback homography). Rules:
+  `metrics.calibration.status` = `locked` (automatic pinhole lock) | `manual` (camera from hand-clicked points) | `unlocked`
+  (some acceptable fits, no lock — moving camera; tables carry the review flag) | `failed` (no manual camera and no sample with an
+  acceptable court fit). On `failed` nothing that needs court coordinates is computed or written (no players, events, shots,
+  rallies, roster proposal); detections are saved; the CLI says what to do and exits 3. A ground-homography fallback alone never
+  counts as a calibration.
+  Manual calibration (`calibrate_from_points`, `pba calibrate`, `pba reanalyze --points/--calib`, review page step "0. Sân") is
+  done **once per camera mount** and reused (`pba analyze --calib`); with ≥ 8 points including one off the ground (a net-post
+  top) the principal point is refined — needed for edited/cropped video. The review page always shows the court lines projected
+  from the calibration in use. A check that a reused calibration still matches the video (camera moved) is backlog B-1 and must
+  exist before D-OWN acceptance.
 
 ### 5.4 Player tracking (doubles)
 - Candidate filter: a person is a player candidate only if its foot point (bottom-centre of box) maps inside the court expanded by
@@ -400,7 +413,7 @@ Score
 ```
 pba analyze VIDEO --out DIR [--config cfg.yaml] [--device auto|cpu|0] [--singles] [--start S --end S] [--no-video]
                   [--roster roster.json] [--corrections corrections.json] [--calib calib.json] [--no-score]   # [v2]
-pba reanalyze DIR [--roster …] [--corrections …]   # re-run from DIR/detections.jsonl.gz (no inference)       # [v2]
+pba reanalyze DIR [--roster …] [--corrections …] [--points points.json | --calib calib.json]   # no inference   # [v2.2]
 pba review DIR                  # [v2] offline review page: roster confirm/assign, identity fixes, rally/score fixes
 pba clips DIR                   # [v2] cut clips/<rally_id>.mp4 + clips/index.json (also run by analyze unless --no-video)
 pba report DIR                  # (re)build report.html from DIR tables

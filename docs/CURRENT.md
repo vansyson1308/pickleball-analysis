@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-09 (QC, M2b round 1). Branch `v2`. Owner: Anh Sơn. Builder: Codex. QC: Claude.
+Updated: 2026-11-10 (QC, M2b round 2 accepted; M2c opened). Branch `v2`. Owner: Anh Sơn. Builder: Codex. QC: Claude.
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -10,34 +10,45 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M1 Calibration | PASS (2026-11-07) | AC-1.4 to re-run on at-spec footage |
 | M2 Players v2 — Phase 0 | ACCEPTED (2026-11-09, `fa9eb32`) | — |
 | M2 Players v2 — M2a identity | **round 2 `583bd25` ACCEPTED on sim/D-REG (QC 2026-11-09)** | 2.1a/2.1b/2.2/2.3 PASS; 2.6 budget PASS, 2.6 runtime 67.6 s → fixed in M2b (58.5 s); interim own1 target met; 2.4 [OWN] pending |
-| M2 Players v2 — **M2b review/reanalyze/label (+ D14 side task)** | **round 1 `74afc05` RETURNED (QC 2026-11-09)** — see findings | AC-2.5 **partial** (page + roster + swap/unknown/tag + downloads PASS in Chrome on W and headless Chromium on L; R15 PASS; **R15b FAIL**; replay with 3 tags **62.5 s > 60 s on L FAIL**); AC-2.6 runtime **58.5 / 56.3 s PASS** (thin), keys 25 PASS, lines 1,011 accepted with rationale (cap 1,050); D14 list delivered, 3 ids approved |
+| M2 Players v2 — M2b review/reanalyze/label | **round 2 `0dfe284` ACCEPTED (QC 2026-11-10)** | AC-2.5 PASS on sim + own1 (page, roster, swap/unknown/tag, downloads, replay; R15, R15b; replay K=3 **26.0 normalised s**); AC-2.6 **57.7 normalised s** PASS, keys 25, lines 1,019 ≤ 1,050; `pba label` not yet used by QC (first use on D-OWN); **AC-2.4 [OWN] still open → M2 stays open** |
+| M2 Players v2 — **M2c calibration in the loop** | **current** (opened by QC 2026-11-10 after D-PUB) | AC-1.6 (`tests/acceptance/test_m2_calibration.py`, 5 tests, fail on `0dfe284`) |
 | M3 → M4 (+clips) → M5 → M6 → M7 | not started (ScoreEngine 82/82 merged) | — |
 
 `qc/CURRENT_MILESTONE` = 2. Earlier state/log: [`archive/CURRENT_phase0_qc_2026-11-09.md`](archive/CURRENT_phase0_qc_2026-11-09.md).
 
-## Open QC findings (builder: fix these first) — M2b round 1 `74afc05` RETURNED
-QC reproduced on L: smoke **55 P / 3 S** (10:38); own1 ledger L5 **0.653 / 0.780** (= builder); builder's new unit tests 23/23, JS 2/2;
-`probe_scaling 108000`: **58.5 s, 56.3 s** (AC-2.6 PASS, margin < 4 s — do not spend it); review page driven end-to-end in Chrome on the
-owner's PC (`runs/m2b-own1`, auto proposal frame 348 named the 4 players correctly) and by headless Chromium on L: 0 console errors,
-roster.json / corrections.json downloads valid, `pba reanalyze` replays them (W 19.1 s, L 7.5 s for own1), swap/unknown rows
-byte-identical outside their windows, tag changes nothing before its frame. **Manual actions on own1: 5 clicks, 0:58** (confirm roster,
-identity tab, select box, tag A1, save) — within the AC-2.5 target. Closed: F-v2-8 (runtime), F-v2-7 (rationale accepted, cap 1,050).
-- **F-v2-10 (blocking, R15b).** Corrections are applied in list order and a `tag` re-runs the whole identity stage and splices rows from
-  its frame — so a tag recorded *after* a swap/unknown in the same window erases them. Reproduced on own1 (`[unknown B2, tag A1]` →
-  B2 keeps 63 rows in the window; `[tag, unknown]` → 0) and on D-SYN (`test_r15b_correction_order_does_not_matter`, QC-owned, now
-  FAILS). Contract: SPEC §5.4 "Order [v2.1]" — tags first as anchors in **one** identity pass, then swap/unknown in list order, then
-  rally/score.
-- **F-v2-11 (blocking, AC-2.5 runtime).** Each tag costs a full identity pass: 20-minute stream on L (`probe_scaling 36000
-  --corrections K`): K=0 **19.6 s**, K=1 **33.4 s**, K=3 **62.5 s** (> 60 s). The one-pass fix of F-v2-10 is also the fix here —
-  one hypothesis, both gates. Report K=0/1/3 on W and L.
-- **F-v2-12 (minor, AC-2.5 feedback).** A tag that matches but produces no new rows (own1 frame 6983: A1's foot is behind the baseline,
-  rows start at 7007 under the play-area rule) is silent. `pba reanalyze` must print per op: rows added / removed / relabelled; a tag
-  with no matched detection or no row change → `tracking.warnings` + printed line.
-- **F-v2-13 (must fix before any download).** `scripts/fetch_pub.py` selects `height>=1080` → it would fetch 2160p. Use exactly 1080p
-  (`bestvideo[height<=1080][height>=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]`), fail if nothing ≥ 1080p exists.
-- **Housekeeping.** `runs/` on the owner's PC holds ~230 scratch files (0.7 GB) from rounds 1–17 and M2a/M2b. Keep
-  `runs/phase0-own1-before/`, `runs/m2b-own1/`, `runs/qc-*/` and the `*-final.log` files; delete the rest (the owner's disk is filling).
-- F-v2-9 (M2b scope, informational) stays: auto mode uses the greedy proposal; on own1 the proposal named all four correctly.
+## Open QC findings (builder: fix these first) — M2b round 2 `0dfe284` ACCEPTED; M2c opened
+**Reproduced on L (2026-11-10).** Ruff PASS; full suite **453 P / 159 S** (28:02); QC-owned paths untouched; own1 fixed SHA `283ac61d…`.
+Today's container is 1.38× slower than yesterday's (reference commit 353da93: 76.8 / 79.1 / 82.5 s vs 57.4 s), so L timings are now
+**normalised** (ACCEPTANCE "Timing on L", `qc/probes/m2/speed_factor.py`, tag `qc-timing-ref`). Paired, alternating runs:
+
+| probe | 353da93 (round 1) | `0dfe284` (round 2) | normalised round 2 | limit |
+|---|---|---|---|---|
+| `probe_scaling 108000` | 76.8 / 79.1 / 82.5 s | 79.5 / 77.8 / 81.0 s | **57.7 s** | 60 s PASS |
+| `36000 --corrections 0` | 25.3 / 26.1 s | 25.4 s | 18.4 s | — |
+| `36000 --corrections 3` | 84.8 s | 36.1 / 35.8 s | **26.0 s** | 60 s PASS |
+
+Own1, all six orders of [unknown B2, tag A1@6983, swap A1↔A2]: **identical tables**, B2 rows in the unknown window 0, prefix before
+the tag frame byte-identical; per-op report printed (tag with no row at its frame → WARNING; unmatched tag → WARNING + `tracking.warnings`);
+swap/unknown outside-window rows identical. F-v2-10/11/12/13 **closed**. Lines 1,019 / keys 25 (probe cap now 1,050).
+
+**D-PUB — what the three public videos showed (QC inspected frames, detections and timings on W; re-analysed two on L):**
+- They are **corner views from 1.7–2.0 m**, edited (captions, cuts, cropped frame), not behind-baseline views. QC approved them from
+  thumbnails — QC's mistake; the candidate table's "behind baseline, right offset" was wrong too. `pirates-women` is excluded.
+- **F-v2-14 (blocking → M2c, AC-1.6).** The court model returned scattered keypoints on all three; `n_court_ok` = 0, yet the run
+  wrote players/rallies/a proposal from 2–4 fallback homographies with exit code 0. Consequences measured: proposals with a
+  spectator / a background person; identity stage **2,040 s and 2,671 s** on W (12–14 unfiltered persons per frame) against 58 s for
+  the 4-person clip. With 8 hand-read court points (`qc/fixtures/pub/`): status manual, mean residual 2.0 / 3.4 px, and the
+  crowded `pirates-daytona` re-analyses in **46 s on L** with four balanced ids (A2 rows 16,244 → 44,554). The blow-up is the missing
+  play-area filter, not the solver. Manual calibration works but is not in the review workflow, `pba reanalyze` cannot take it,
+  and nothing tells the person it is needed.
+- **F-v2-15 (informational, decide in M3).** Detection throughput on W at 1080p: **7.7–8.9 frames/s** (persons 960 px ≈ 50 %,
+  objects 1280 px ≈ 45 %, FP32 forced on the GTX 1650) → 3.4× video duration at 30 fps and 8× at 60 fps for detection alone;
+  D10's 3× is not met on this GPU. Until M3 fixes the ball model and its cost: `--stride 2` for 50/60 fps sources. M3 must report
+  frames/s per stage and propose how AC-7.4 is met (person detection every 2nd frame, smaller ball input, export) or say what
+  hardware it needs — an owner decision (P7).
+- Note for M1 backlog: a sheared (impossible) court still locks at 7.6 px reprojection error (QC exploration for
+  `test_m2_calibration`); the lock tolerance is generous. Not a gate now; revisit with D-OWN (AC-1.4).
+- B-1 (backlog, before D-OWN acceptance): detect that a reused `--calib` no longer matches the video (camera moved).
 
 ## Data
 `PBA_OWN_DIR` unset; at-spec D-OWN sessions/identity labels still missing. Own1 is **INTERIM**, not AC-2.4 evidence.
@@ -72,13 +83,17 @@ recorded order and rally/score last. Added per-op counts/warnings (F-v2-12) and 
   Evidence: `runs/m2b-r2-*-final.log`; own replay `runs/m2b-own1/round2/replay`; public images/review `$PBA_OWN_DIR/pub/<id>/run/`.
 
 ## Questions - owner/QC
-1. **D14 — answered 2026-11-09 (owner, decision delegated to QC):** approved for download at 1080p, internal development only:
-   `pirates-women` (ipCL2y3YhXM — highest, most centred camera), `pirates-orlando-men` (sObgiwTUx58 — indoor hall like the club),
-   `pirates-daytona` (vTDFmZ6VOJw — outdoor, adjacent courts as a stress case). The other three wait. `approval_reference` =
-   "CURRENT.md › Questions 1, 2026-11-09". Licence note per LICENCE.txt: "Standard YouTube licence — internal R&D use at the owner's
-   club, not redistributed, delete when at-spec club footage exists". Never commit a frame or clip of them. Download only after
-   F-v2-13 is fixed; run `pba analyze` on each on W (GPU) and report the auto-proposal thumbnails + review page for QC.
+1. **D14 — state 2026-11-10 (QC, by the owner's delegation):** keep `pirates-orlando-men` and `pirates-daytona` as development
+   clips with manual calibration; delete `PBA_OWN_DIR/pub/pirates-women`; the other three candidates are not approved; download
+   nothing else. Any future candidate needs real frames at 10 % / 50 % / 90 % before approval.
+2. **Owner action (the real blocker, P2):** one at-spec club recording (camera ≥ 4 m behind the baseline centre, whole court +
+   2 m margins, 1080p, linear lens, fixed) of ≥ 20 minutes into `PBA_OWN_DIR`. AC-2.4, AC-1.4 and all of M3's gates wait for it.
 
 ## QC log / backlog
+2026-11-10 QC: **M2b round 2 `0dfe284` ACCEPTED** (table above). L timing gates moved to normalised seconds (container 1.38× slower
+today; reference tag `qc-timing-ref`). D-PUB inspected: corner views, automatic calibration failed on 3/3, manual calibration
+rescues 2/2 (46 s re-analysis of the crowded clip on L), throughput 7.7–8.9 fps on W. Added: AC-1.6 + `test_m2_calibration.py`
+(5 tests, fail on 0dfe284), SPEC §5.3 v2.2, `qc/fixtures/pub/*_points.json`, `speed_factor.py`, keys cap 1,050. Next hand-back =
+**M2c** (calibration is a confirmed input). After M2c: M3 on `pirates-orlando-men` + own1 until D-OWN exists.
 Prior QC logs and Builder entry are [archived verbatim](archive/CURRENT_m2b_round1_qc_2026-11-09.md).
 Backlog: at-spec footage, coach/bystander auto families if warranted, second camera, optional audio, PB Vision comparison.

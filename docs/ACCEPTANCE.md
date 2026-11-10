@@ -27,13 +27,17 @@ Disagreements go to `docs/CURRENT.md › Questions`. Owner decisions in `docs/DE
 | D-REG | 14 frozen club situations as hand-built detection streams (`tests/acceptance/test_m2_regression.py`) | QC-owned | M2 regression (roster mode) |
 | D-BCAST | `data/test.mp4` — 640×360 PPA broadcast highlights (cuts, moving camera) | upstream repo | smoke + "must not crash / no absurd values" |
 | D-OWN | Club fixed-camera footage **at spec** (camera ~4 m, 1080p, one court in frame, CAMERA_SETUP v2): ≥ 3 sessions × ≥ 20 min, ≥ 1 with a substitution or end change. Interim: `own1` (6 m 20 s, 1276×718, camera 1.48 m — below spec) is a smoke clip only. | owner | real-world accuracy (all [OWN] gates) |
-| D-PUB | Public fixed-camera pickleball videos (behind a baseline, 4 corners visible, fetched at **exactly 1080p** — never 4K; licence recorded per file; owner-approved list — **approved 2026-11-09: `pirates-women`, `pirates-orlando-men`, `pirates-daytona`**, internal development only, no frame of them in any committed file or report) stored under `PBA_OWN_DIR/pub/`. Camera height/framing unknown → **development set only** (M3 ball labels, rally/shot logic, review-tool trials, informational runs). Never an acceptance gate; never committed. | builder finds, owner approves (D14) | development |
+| D-PUB | Public fixed-camera pickleball videos stored under `PBA_OWN_DIR/pub/`; development aid only, never a gate; licence recorded per file; fetched at exactly 1080p; never commit a frame or clip. **State 2026-11-10:** `pirates-orlando-men` (4 people, indoor) and `pirates-daytona` (outdoor, adjacent courts) are kept — both are **corner views from 1.7–2.0 m**, not behind-baseline views, and edited (cuts, captions, cropped frame: principal point off-centre); the automatic court model fails on them, manual calibration works (`qc/fixtures/pub/*_points.json`, approximate). `pirates-women` is **excluded** (far-left corner outside the frame; delete it). The other three candidates are **not approved** (same channel, same view). Rule for any new candidate: the builder shows real frames at 10 % / 50 % / 90 % of the video before approval — a thumbnail is not evidence (QC approved these three from thumbnails; that was QC's mistake). | YouTube (Pickleball Pirates), standard licence — internal R&D only, delete when D-OWN exists | development of M3 ball / M4 rally+shot logic and review-tool trials on real pixels; **not** a substitute for D-OWN |
 | D-OWN-GT | Human labels on D-OWN with `pba label`: (a) sparse identity — all visible players every 5 s in rallies (≥ 200 player-frames per session); (b) rally boundaries + winner + server for all rallies; (c) hits (frame, player) and bounces (frame) for ≥ 30 rallies per session; (d) ball centres ≥ 2 000 frames in one session. Labels are made by a person; agents may pre-label, never sign off. | owner + QC | real-world accuracy |
 
 Real-footage criteria are marked **[OWN]** and stay PENDING until D-OWN exists; they do not block starting later milestones,
 but no milestone is complete without them. Interim results on own1 are reported as INTERIM, never PASS.
 
 Machines: L = Linux CPU (QC container). W = owner's Windows laptop (i5-11400H, GTX 1650 Max-Q 4 GB, Python 3.10).
+**Timing on L is normalised (2026-11-10).** The QC container is not the same hardware every session (the unchanged reference commit
+took 57.4 s on 2026-11-09 and 79 s on 2026-11-10). Every L time limit is therefore checked on *normalised* seconds:
+`qc/probes/m2/speed_factor.py` runs the 108 000-frame probe on the tag `qc-timing-ref` (353da93) and on HEAD in the same session;
+factor = reference today / 57.4 s; normalised = measured / factor. The builder reports W numbers before/after; QC measures L.
 
 ## M0 — Foundation & upstream bug fixes (PASS 2026-11-07, unchanged)
 - AC-0.1 `pip install -e .[dev]` then `pytest -q` passes on L and W. `ruff check .` clean.
@@ -50,6 +54,21 @@ Machines: L = Linux CPU (QC container). W = owner's Windows laptop (i5-11400H, G
 - AC-1.3 D-BCAST: on frames with court_ok, mean kp reprojection error ≤ 3 px (640×360).
 - AC-1.4 [OWN] On D-OWN: automatic mean reprojection error ≤ 4 px at 1080p; static lock within the first 20 s; no false re-calibration; the NVZ-line offset (outer edge vs keypoint) measured and recorded in `calibration.json` (SPEC §5.7 v2). Fallback `pba calibrate --points` works non-interactively.
 - AC-1.5 `calibrate_from_points` on 20 simulated cameras (2.5–6 m, σ = 1 px): focal error ≤ 3 %, median ground error ≤ 0.10 m, median reprojection ≤ 3 px; calib.json save/load round-trip exact.
+- **AC-1.6 Calibration is a confirmed input (added 2026-11-10, M2c; `tests/acceptance/test_m2_calibration.py`).**
+  `metrics.calibration.status` ∈ locked | manual | unlocked | failed. **failed** = no manual camera and not one sample with an
+  acceptable court fit (`n_court_ok` = 0, with or without homography fallbacks): then no table that needs court coordinates is
+  emitted (players, events, shots, rallies empty; the identity stage is not run), `pba analyze` still saves `detections.jsonl.gz`,
+  prints one line telling the person to calibrate, exits with code 3, and `pba qc` FAILS. The same stream with a manual camera →
+  status manual and the roster ids at ≥ 0.9 coverage. Good keypoints → locked, as before.
+  **Manual path:** `pba reanalyze DIR --points points.json` (or `--calib calib.json`) solves, prints per-point residuals and
+  warnings, stores the camera in `run.json`, and re-analyses without inference. **Review page step "0. Sân"**: a frame at source
+  resolution with zoom/magnifier (a click lands within 2 source px), the named court points clicked in a guided order (≥ 6; the
+  page shows which point is next on a small court diagram), the court-line model drawn over the frame from the current points
+  as they are placed, per-point residual, "Lưu points.json"; it opens first when status is failed/unlocked. When the status is
+  locked/manual the same panel shows the projected court lines over a frame — a wrong calibration is visible at a glance (D15).
+  **QC check on D-PUB (W + Chrome):** from the failed runs of `pirates-orlando-men` and `pirates-daytona`, QC clicks the points
+  in the page (count + minutes, once per camera mount — reported separately from the per-match actions of AC-2.5), re-analyses,
+  and gets: status manual, mean residual ≤ 4 px, four court players in the proposal, analyze stage ≤ 0.2 × video duration on W.
 
 ## M2 — Players (doubles identity, semi-automatic) — v2
 - AC-2.1a D-SYN, both modes (`tests/acceptance/test_m2.py`, scenarios end_change_match and crossings, auto and roster): IDF1 ≥ 0.95;
@@ -76,7 +95,7 @@ Machines: L = Linux CPU (QC container). W = owner's Windows laptop (i5-11400H, G
   identity pass per tag). `pba reanalyze` prints what each op changed (rows added / removed / relabelled) so a person sees a tag that had
   no effect. QC measures the manual
   actions needed per D-OWN match and reports them (target ≤ 2 minutes for a clean match).
-- AC-2.6 Scale: identity stage ≤ 60 s for 108 000 frames on L (`qc/probes/m2/probe_scaling.py`); `players:` keys ≤ 25; identity code ≤ ~900 lines.
+- AC-2.6 Scale: identity stage ≤ 60 **normalised** s for 108 000 frames on L (`qc/probes/m2/probe_scaling.py`, `speed_factor.py`); `players:` keys ≤ 25; identity code ≤ 1,050 lines (`qc/probes/m2/keys.py`). The probe has 5 persons per frame *with a locked calibration*; a crowded scene is only bounded because the play-area filter works — which is why AC-1.6 forbids analysing without a calibration.
 - Retired from v1 (archived in `qc/archive/`): low-camera (1.48 m) families, warm-up coach families, same-shirt handover 0.5–1 s,
   three-player drill with a pacing coach, P2 calibration gates, the 616-scene sweep as a gate (it may be run as information).
 

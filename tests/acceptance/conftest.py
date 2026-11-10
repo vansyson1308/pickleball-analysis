@@ -28,6 +28,7 @@ _FILE_MILESTONE = {
     "test_m1.py": 1,
     "test_m2.py": 2,
     "test_m2_regression.py": 2,
+    "test_m2_calibration.py": 2,
     "test_m3.py": 3,
     "test_m4.py": 4,
     "test_score.py": 4,
