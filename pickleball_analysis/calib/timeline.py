@@ -118,6 +118,14 @@ class CalibrationTimeline:
         return sorted(own, key=lambda c: c.focal)[len(own) // 2]
 
     # ---------------------------------------------------------------- summary
+    @property
+    def status(self) -> str:
+        if self.manual is not None:
+            return "manual"
+        if any(seg.camera is not None for seg in self.segments):
+            return "locked"
+        return "unlocked" if any(s.court_ok for s in self.samples) else "failed"
+
     def summary(self) -> dict[str, Any]:
         ok = [s for s in self.samples if s.court_ok and s.err_px is not None]
         errs = np.array([s.err_px for s in ok], dtype=float)
@@ -125,6 +133,7 @@ class CalibrationTimeline:
         own_f = [s.own.focal for s in self.samples if s.own is not None]
         locks = [seg.t_lock for seg in self.segments if seg.t_lock is not None]
         out: dict[str, Any] = {
+            "status": self.status,
             "focal_px": cam.focal if cam is not None else None,
             "reproj_err_px": float(np.mean(errs)) if len(errs) else None,
             "locked": bool(self.manual is not None or any(seg.camera is not None for seg in self.segments)),

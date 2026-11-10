@@ -531,6 +531,7 @@
     <div class="meta">Dữ liệu trên máy · Làm việc ngoại tuyến</div>
   </header>
   <nav aria-label="Các bước duyệt">
+    <button id="court-tab" aria-pressed="false">0. Sân</button>
     <button id="roster-tab" class="active" aria-pressed="true">
       1. Danh sách vận động viên</button
     ><button id="identity-tab" aria-pressed="false">
@@ -539,6 +540,7 @@
   </nav>
   <main>
     <div id="status" class="status" role="status" aria-live="polite"></div>
+    __COURT_PANEL__
     <section id="roster-section" class="section">
       <div class="toolbar">
         <div>
@@ -924,16 +926,23 @@
       });
     }
     function showTab(identity) {
-      $("roster-section").classList.toggle("hidden", identity);
-      $("identity-section").classList.toggle("hidden", !identity);
+      const tab =
+        identity === true
+          ? "identity"
+          : identity === false
+            ? "roster"
+            : identity;
+      for (const name of ["court", "roster", "identity"])
+        $(name + "-section").classList.toggle("hidden", tab !== name);
       for (const [id, on] of [
-        ["roster-tab", !identity],
-        ["identity-tab", identity],
+        ["court-tab", tab === "court"],
+        ["roster-tab", tab === "roster"],
+        ["identity-tab", tab === "identity"],
       ]) {
         $(id).classList.toggle("active", on);
         $(id).setAttribute("aria-pressed", String(on));
       }
-      if (identity) rallyView();
+      if (tab === "identity") rallyView();
     }
     function rallyView() {
       const rally = data.rallies[activeRally];
@@ -1097,6 +1106,7 @@
       download("corrections.json", { schema_version: "1.0", ops });
     $("roster-tab").onclick = () => showTab(false);
     $("identity-tab").onclick = () => showTab(true);
+    $("court-tab").onclick = () => showTab("court");
     $("roster-frame").innerHTML = rosterFrames
       .map(
         (f) =>
@@ -1156,7 +1166,9 @@
       (e) => {
         if (
           e.isTrusted &&
-          e.target.closest("button,select,input,summary,[data-box]")
+          e.target.closest(
+            "button,select,input,summary,[data-box],[data-court-action]",
+          )
         ) {
           clicks++;
           started ??= performance.now();
@@ -1179,5 +1191,7 @@
       : "Không tìm thấy video gốc. Chép video về đường dẫn trong run.json để có ảnh.";
     rosterView();
     renderOps();
+    __COURT_SCRIPT__;
+    mountCourt(data, { download, status, showTab });
   </script>
 </html>

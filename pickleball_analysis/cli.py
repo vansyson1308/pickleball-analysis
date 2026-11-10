@@ -45,6 +45,9 @@ def _build_parser() -> argparse.ArgumentParser:
     ra.add_argument("--singles", action="store_true")
     ra.add_argument("--roster", help="confirmed roster.json (otherwise retain the run's roster)")
     ra.add_argument("--corrections", help="corrections.json (otherwise retain the run's operations)")
+    calibration = ra.add_mutually_exclusive_group()
+    calibration.add_argument("--points", help="named points.json from review panel 0 (no inference)")
+    calibration.add_argument("--calib", help="reuse a confirmed calib.json")
 
     review = sub.add_parser("review", help="build and open the offline Vietnamese review page")
     review.add_argument("dir")
@@ -103,12 +106,24 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
     )
     if not args.no_report:
         write_report(args.out)
+    if _needs_calibration(match, args.out):
+        return 3
     run = match.info.get("run", {})
     print(
         f"done: {run.get('frames_processed')} frames on {run.get('device')} "
         f"at {run.get('processed_fps') or 0:.2f} processed fps -> {args.out}"
     )
     return 0
+
+
+def _needs_calibration(match, directory: str) -> bool:
+    if match.info.get("calibration", {}).get("status") != "failed":
+        return False
+    print(
+        f'Calibration failed: run `pba review "{directory}"`, save points.json in panel 0. San, '
+        f'then `pba reanalyze "{directory}" --points points.json` (detections saved).'
+    )
+    return True
 
 
 def _cmd_calibrate(args: argparse.Namespace) -> int:
@@ -136,6 +151,7 @@ def _cmd_calibrate(args: argparse.Namespace) -> int:
 
 
 def _cmd_reanalyze(args: argparse.Namespace) -> int:
+    from .calib.review import camera_for_replay
     from .config import load_config
     from .io.roster import load_corrections, load_roster, parse_meta
     from .pipeline import reanalyze_dir
@@ -147,13 +163,18 @@ def _cmd_reanalyze(args: argparse.Namespace) -> int:
         meta.mode = "singles"
     if args.roster:
         meta.roster = load_roster(args.roster)
+    cfg = load_config(args.config)
+    camera = camera_for_replay(args.points, args.calib, tuple(run["image_size"]), cfg)
     match = reanalyze_dir(
         args.dir,
-        load_config(args.config),
+        cfg,
         meta,
         corrections=load_corrections(args.corrections) if args.corrections else None,
+        camera=camera,
     )
     write_report(args.dir)
+    if _needs_calibration(match, args.dir):
+        return 3
     for report in match.metrics["tracking"].get("corrections", []):
         target = f" {report['player_id']} at frame {report['frame']}" if report["op"] == "tag" else ""
         counts = ", ".join(f"{key}={report[key]}" for key in ("added", "removed", "relabelled", "updated"))

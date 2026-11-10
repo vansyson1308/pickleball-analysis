@@ -31,7 +31,8 @@
       "properties": {
         "focal_px": {"$ref": "#/$defs/num"},
         "reproj_err_px": {"$ref": "#/$defs/num"},
-        "locked": {"type": ["boolean", "null"]}
+        "locked": {"type": ["boolean", "null"]},
+        "status": {"enum": ["locked", "manual", "unlocked", "failed"]}
       }
     },
     "match": {

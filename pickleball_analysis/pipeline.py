@@ -50,6 +50,29 @@ def analyze_detections(
     meta = match_meta or MatchMeta()
     frames = sorted(stream, key=lambda fd: fd.frame)
     timeline = build_timeline(frames, image_size, cfg, manual=camera)
+    if timeline.status == "failed":
+        match = MatchData(
+            **{name: empty_table(name) for name in MatchData.TABLE_NAMES},
+            meta=meta,
+            calib_timeline=timeline,
+            info={
+                "fps": float(fps),
+                "image_size": list(image_size),
+                "n_frames": len(frames),
+                "duration_s": frames[-1].t - frames[0].t if frames else 0.0,
+                "calibration": timeline.summary(),
+                "calibration_detail": timeline.detail(),
+                "corrections": corrections or [],
+            },
+        )
+        match.metrics = compute_metrics(match, cfg)
+        match.metrics["tracking"] = {
+            "warnings": ["calibration failed; identity not run"],
+            "review_needed": [],
+            "corrections": [],
+            "invariants": {},
+        }
+        return match
 
     ball = track_ball_2d(
         [fd.frame for fd in frames], [fd.t for fd in frames], [fd.balls for fd in frames], image_size, cfg
@@ -102,6 +125,9 @@ def analyze_detections(
         match.info["roster_proposal"] = {**roster_dict(tracker.proposal), "proposed": True}
     review_needed = annotate_identity(rallies, players, tracker, fps)
     for index, rally in rallies.iterrows():
+        if timeline.status == "unlocked":
+            flags = json.loads(rally.review_flags)
+            rallies.at[index, "review_flags"] = json.dumps([*flags, "calibration_unlocked"])
         touched = any(
             op.get("rally_id") == rally.rally_id
             if op["op"] in ("rally", "score")
@@ -113,7 +139,7 @@ def analyze_detections(
             for op in corrections or []
         )
         if touched:
-            flags = json.loads(rally.review_flags)
+            flags = json.loads(rallies.at[index, "review_flags"])
             rallies.at[index, "review_flags"] = json.dumps([*flags, "manual_correction"])
     match.metrics = compute_metrics(match, cfg)
     per_side = 1 if meta.mode == "singles" else 2
@@ -308,7 +334,9 @@ def analyze_video(
     frames_iter = prefetch(
         iter_frames(path, start_s, end_s, stride=int(cfg.video.frame_stride)), int(cfg.video.prefetch)
     )
-    stream = list(runner.run(frames_iter))
+    from .calib.monitor import watch_calibration
+
+    stream = list(watch_calibration(runner.run(frames_iter), image_size, cfg, manual=camera))
     t_detected = time.perf_counter()
     match = analyze_detections(stream, info.fps, image_size, cfg, match_meta, camera=camera, corrections=corrections)
     match.info["video"] = str(Path(path).resolve())
@@ -350,6 +378,7 @@ def analyze_video(
         },
         "processed_fps": timings.frames / detect_s if detect_s > 0 else None,
         "manual_camera": camera.to_dict() if camera is not None else None,
+        "calibration_config": {"court": dict(cfg.court), "calib": dict(cfg.calib)},
     }
     match.info["run"] = run_info
     write_json(run_info, out / "run.json")
@@ -364,6 +393,8 @@ def reanalyze_dir(
     config: Config | Mapping[str, Any] | None = None,
     match_meta: MatchMeta | None = None,
     corrections: list[dict] | None = None,
+    *,
+    camera: Camera | None = None,
 ) -> MatchData:
     """Re-run `analyze_detections` from DIR/detections.jsonl.gz (+ run.json) and rewrite tables + metrics."""
     import json
@@ -376,15 +407,21 @@ def reanalyze_dir(
     run = json.loads((out / "run.json").read_text(encoding="utf-8"))
     cfg = ensure_config(config)
     size = (int(run["image_size"][0]), int(run["image_size"][1]))
-    manual = Camera.from_dict(run["manual_camera"]) if run.get("manual_camera") else None
+    manual = (
+        camera if camera is not None else Camera.from_dict(run["manual_camera"]) if run.get("manual_camera") else None
+    )
     meta = match_meta if match_meta is not None else parse_meta(run.get("match_meta", {}))
     ops = corrections if corrections is not None else run.get("corrections", [])
     stream = list(load_detections(out / DETECTIONS_FILE))
+    started = time.perf_counter()
     match = analyze_detections(stream, float(run["fps_source"]), size, cfg, meta, camera=manual, corrections=ops)
+    elapsed = time.perf_counter() - started
     match.info["video"] = run.get("video")
     match.metrics["meta"]["video"] = run.get("video")
     write_match(match, out)
-    run.update(match_meta=meta_dict(meta), corrections=ops)
+    run.update(match_meta=meta_dict(meta), corrections=ops, manual_camera=manual.to_dict() if manual else None)
+    run["reanalyze_seconds"] = elapsed
+    run["calibration_config"] = {"court": dict(cfg.court), "calib": dict(cfg.calib)}
     write_json(run, out / "run.json")
     write_review(out, frames=stream, match=match)
     return match

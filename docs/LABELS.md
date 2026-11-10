@@ -86,3 +86,21 @@ chung của mọi tag, từ khung tag đến tag tiếp theo cùng mã (không p
 Dùng swap cho hai mã bị đổi chỗ; dùng mã mới cho người thay vào. Các mốc/đội thắng hoặc điểm được nhập tay là chỉnh sửa
 metadata, không phải suy luận luật tự động. Sau reanalyze, các lần chạy không cờ giữ nguyên roster/corrections đã dùng; đưa ops rỗng để xóa
 các chỉnh sửa. Chỉ dùng tệp tải xuống sau khi đã kiểm tra chúng; không cần chạy lại detector.
+
+
+## Hiệu chỉnh sân trong trang duyệt (M2c)
+
+`pba review DIR` có bước **0. Sân**. Trạng thái `failed` dừng phân tích danh tính và các bảng phụ thuộc sân; CLI trả mã 3 nhưng vẫn lưu phát hiện. `unlocked` giữ các bảng và gắn cờ cần kiểm tra. `locked` là khóa tự động; `manual` dùng camera đã hiệu chỉnh bằng điểm. Bước Sân mở trước khi `failed` hoặc `unlocked`.
+
+Chọn một khung rõ vạch sân. Các ảnh trong bước Sân giữ độ phân giải nguồn; có thể mở video gốc trên máy và chọn khung bất kỳ, không tải lên mạng. Chọn vùng trên ảnh rồi bấm điểm trong kính lúp 4–12×; phím mũi tên dịch tâm 1 pixel nguồn, Enter đặt điểm. Sơ đồ và danh sách chỉ điểm tiếp theo. Bỏ qua góc nằm ngoài ảnh bằng một lần bấm; cần ít nhất 6 điểm phân bố trên sân, nên dùng 8 điểm gồm đỉnh cột lưới.
+
+Gần là cuối sân phía máy quay; trái/phải nhìn từ đầu gần về đầu xa. Chọn đầu B để đổi hai cuối sân và trái/phải cùng lúc (xoay 180°). Phép gán bị phản chiếu trái/phải bị từ chối với thông báo; kiểm tra lại tên điểm. Đường xanh là camera đang dùng, nét đứt là mô hình mặt sân xem trước. Sai số từng điểm mặt sân được cập nhật khi đặt điểm; sai số camera đầy đủ và cảnh báo được in sau khi giải.
+
+Lưu `points.json` (`image_size`, `frame`, `near_baseline`, `points` chứa `name/u/v`), rồi chạy:
+
+```console
+pba reanalyze DIR --points points.json
+pba reanalyze DIR --calib calib.json
+```
+
+Hai cờ loại trừ nhau. Camera được lưu trong `run.json`; lần chạy lại không cờ dùng tiếp camera này, không suy luận lại video. `calib.json` từ `pba calibrate` có thể tái sử dụng với `pba analyze --calib`. Đề xuất danh tính cũ của lần thất bại được chuyển vào `uncalibrated/` để không hiện như kết quả mới; các bảng mới rỗng đúng schema. Bộ đếm thao tác chung cũng đếm chọn vùng, đặt điểm và nút trong bước Sân; QC đo công hiệu chỉnh một lần cho mỗi vị trí máy.

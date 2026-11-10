@@ -86,7 +86,13 @@ def summary_lines(cam: Camera) -> list[str]:
         f"camera at X {c[0]:.2f} Y {c[1]:.2f} Z {c[2]:.2f} m",
         f"residual mean {cam.info.get('mean_err_px', float('nan')):.2f} px, max {cam.info.get('max_err_px', 0):.2f} px",
     ]
-    lines += [f"  {p['name']:<18} {p['residual_px']:6.2f} px" for p in cam.info.get("points", [])]
+    from .manual import parse_points
+
+    points = cam.info.get("points", [])
+    if points:
+        names, world, image = parse_points(points)
+        residuals = np.linalg.norm(cam.project(world) - image, axis=1)
+        lines += [f"  {name:<18} {residual:6.2f} px" for name, residual in zip(names, residuals, strict=True)]
     lines += [f"WARNING: {w}" for w in cam.info.get("warnings", [])]
     return lines
 

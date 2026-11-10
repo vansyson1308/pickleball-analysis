@@ -57,31 +57,26 @@ Fixed source: `runs/phase0-own1-before/detections.jsonl.gz`, 9,897 frames; never
 SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
-## Builder log - M2b round 2, 2026-11-10
-**Hypothesis (F-v2-10/11):** solve all tags together on reused tracklets, preserve the baseline prefix, then apply swap/unknown in
-recorded order and rally/score last. Added per-op counts/warnings (F-v2-12) and the exact-1080p guard before downloads (F-v2-13).
+## Builder log - M2c, 2026-11-11
+**Hypothesis:** calibration is a confirmed input. Failure skips identity, preserves detections, exits 3/fails QC.
+Manual replay persists the camera; offline panel 0 adds source-size guided clicks, preview and points export.
 
-- R15b **FAIL -> PASS**; R15 PASS. W replay K=0/1/3: **24.7/45.7/87.6 -> 25.4/35.4/36.2 s**. 108k: **81.5 s W**, 431,950 rows;
-  L gates await QC (before: 19.6/33.4/62.5 s; 108k 58.5/56.3 s). Zero-tag solver and thresholds unchanged.
-- Own1 fixed SHA256 above: L5 **.653/.780 -> .653/.780**, warnings 0. B2 window **63 -> 0**; tag/unknown permutations:
-  **7/7 identical tables**, prefix unchanged; G.4 **15/15** files, `pba qc` PASS. Tag 6983 prints its missing-row warning.
-- Full **453 PASS / 159 SKIP**, smoke **56 PASS / 3 SKIP**, under GPU load; Ruff PASS.
-  **25 keys / 1,019 identity lines**, within 1,050 cap; keys probe exits 1 for its legacy ~900 warning. QC-owned files unchanged.
-- D-PUB: three approved IDs; `PBA_OWN_DIR=C:/Users/MSI/Documents/Pickleball/own`. Exact approved provenance saved.
-  All frames processed, CUDA:0, stride 1. Wall times exclude download; women overlaps tests. Media stays untracked.
+- AC-1.6 **5 FAIL -> 5 PASS**; full **465 P/159 S**, smoke **56 P/3 S** (R15/R15b PASS), Ruff/JS PASS.
+- Keys **25**, identity **1,019/1,050**, unchanged.
+- W 108k warmed pair **79.4 -> 77.0 s**, 431,950 rows. [Timing/residual details](M2C_EVIDENCE.md).
+- Own1 L5 **.653/.780 unchanged**, **manual**, QC PASS, G.4 **16/16 byte-identical**.
+- D-BCAST **locked** (0-10 s, 6 acceptable samples); **unlocked** (0-2 s, 2 samples).
 
-| Video | Duration / fps / resolution | Calibration | Proposal / review-needed | Analyze wall / video |
+| D-PUB | Status | Mean / max residual px | Analyze seconds before -> after | Proposal / review-needed |
 |---|---|---|---|---|
-| pirates-women | 15:08 / 29.97 / 1920x1080 | unlocked; 2 homography fallbacks | **3/4** (A2 background); **15/15** review | **5,314.4 s / 5.85x FAIL** |
-| pirates-orlando-men | 16:14 / 59.94 / 1920x1080 | unlocked; 4 homography fallbacks | **4/4**; **5/5** review | **7,801.1 s / 8.01x FAIL** |
-| pirates-daytona | 15:32 / 59.94 / 1920x1080 | unlocked; 4 homography fallbacks | **3/4** (A1 spectator); **5/5** review | **10,071.7 s / 10.81x FAIL** |
+| pirates-orlando-men | manual | 2.01 / 5.71 | 58.3 -> 42.2 | **4/4 -> 4/4** court players; **5** review |
+| pirates-daytona | manual | 3.42 / 14.40 | 2,671.0 -> 37.1 | **3/4 -> 4/4** court players; **5** review |
+| pirates-women | failed, exit 3 | no acceptable fit | 2,040.2 -> 2.6 | no proposal or court rows; waits for QC points |
 
-- `pba review`: **3/3 exit 0**. Inspected all proposal crops/full frames (219/142/234); counts mean main-court people selected,
-  not identity accuracy. All lack pinhole lock and exceed D10 3x; calibration/throughput unchanged.
-- Pruned **1,038 files / 658,733,129 bytes**, 217 scratch entries (old replays, probes/pickles, non-final logs); required runs/logs kept.
-  Automatic approval review blocked `phase0-baseline` deletion: **282 files / 68,862,400 bytes remain**, model-cache junction intact.
-- AC: 2.1-2.3, R15/R15b, G.4 PASS; 2.4 at-spec pending; 2.5 replay/2.6 L runtime await QC. No new questions.
-  Evidence: `runs/m2b-r2-*-final.log`; own replay `runs/m2b-own1/round2/replay`; public images/review `$PBA_OWN_DIR/pub/<id>/run/`.
+Manual runs QC PASS; women FAIL. No public inference/downloads/deletions; streams unchanged.
+Panel numerical checks PASS; own1 overlay inspected: `runs/m2c/own1-calibration-overlay.png` (not a browser screenshot).
+Browser interaction **not verified by builder**. Pending: AC-2.5 panel 0 QC interaction, AC-2.4 D-PUB-GT, AC-2.6 normalized L timing.
+Logs: `runs/m2c-*-final.log`.
 
 ## Questions - owner/QC
 1. **Owner decisions 2026-11-10 (DECISIONS D16–D18):** v1 is built and accepted on the downloaded public clips; the app is not
@@ -91,13 +86,5 @@ recorded order and rally/score last. Added per-op counts/warnings (F-v2-12) and 
    sends them. Club footage is no longer a blocker for v1.
 
 ## QC log / backlog
-2026-11-10 (later) QC: owner decisions D16–D18 recorded — D-PUB is the v1 referee, low/corner cameras are in scope, runtime is
-reported not gated; [OWN] criteria are measured on D-PUB-GT relative to the view's ceiling; AC-7.4 demoted; CAMERA_SETUP
-"supported vs recommended"; later modes (club re-tune, wall training) noted in DECISIONS. M2c unchanged in substance.
-2026-11-10 QC: **M2b round 2 `0dfe284` ACCEPTED** (table above). L timing gates moved to normalised seconds (container 1.38× slower
-today; reference commit 353da93). D-PUB inspected: corner views, automatic calibration failed on 3/3, manual calibration
-rescues 2/2 (46 s re-analysis of the crowded clip on L), throughput 7.7–8.9 fps on W. Added: AC-1.6 + `test_m2_calibration.py`
-(5 tests, fail on 0dfe284), SPEC §5.3 v2.2, `qc/fixtures/pub/*_points.json`, `speed_factor.py`, keys cap 1,050. Next hand-back =
-**M2c** (calibration is a confirmed input). After M2c: M3 on `pirates-orlando-men` + own1 until D-OWN exists.
-Prior QC logs and Builder entry are [archived verbatim](archive/CURRENT_m2b_round1_qc_2026-11-09.md).
+Earlier QC/Builder logs [archived verbatim](archive/CURRENT_m2b_round2_qc_2026-11-10.md).
 Backlog: at-spec footage, coach/bystander auto families if warranted, second camera, optional audio, PB Vision comparison.

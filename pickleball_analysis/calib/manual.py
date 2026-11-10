@@ -110,6 +110,17 @@ def calibrate_from_points(
     planarity, linearity = point_geometry(world)
     if linearity < 1e-3:
         raise CalibrationError("all points are collinear: add a point off that line")
+    # An above-ground camera looking at the court has a negative oriented
+    # ground-to-image Jacobian. A reflection cannot be rescued by a pinhole fit.
+    ground = world[:, 2] == 0
+    if ground.sum() >= 4 and point_geometry(world[ground])[1] > 1e-3:
+        import cv2
+
+        H, _ = cv2.findHomography(world[ground, :2], image[ground], 0)
+        if H is not None:
+            denominator = H[2] @ np.r_[world[ground, :2].mean(axis=0), 1.0]
+            if denominator != 0 and np.linalg.det(H) / denominator**3 > 0:
+                raise CalibrationError("mirrored court assignment: check left/right names and the chosen near baseline")
     warnings: list[str] = []
     coplanar = planarity < 1e-3
     if coplanar and linearity < float(cb.manual_collinear_warn):

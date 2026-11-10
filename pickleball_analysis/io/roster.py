@@ -126,6 +126,17 @@ def write_proposal(match, out: Path) -> Path | None:
 
     from .writers import write_json
 
+    if match.metrics.get("calibration", {}).get("status") == "failed":
+        previous = out / "roster_proposal.json"
+        if previous.exists():
+            archive = out / "uncalibrated"
+            archive.mkdir(exist_ok=True)
+            number = 0
+            while (archive / f"roster_proposal-{number}.json").exists():
+                number += 1
+            previous.rename(archive / f"roster_proposal-{number}.json")
+        return None
+
     proposal = match.info.get("roster_proposal")
     if proposal is None and match.meta.roster is not None:
         proposal = {**roster_dict(match.meta.roster), "proposed": False}

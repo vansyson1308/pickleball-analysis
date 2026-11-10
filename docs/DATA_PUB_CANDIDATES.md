@@ -1,21 +1,19 @@
-# D-PUB candidates - three approved for development
+# D-PUB - three approved v1 reference clips
 
-Checked 2026-11-09. Development only, never an acceptance gate (D14). The owner approved `pirates-women`, `pirates-orlando-men`
-and `pirates-daytona` at exactly 1080p; the other three remain unapproved. Run evidence is recorded in CURRENT.
-The six candidates below come from The Pickleball Pirates. YouTube metadata was read with `yt-dlp --skip-download --dump-json`;
-the actual downloadable MP4 formats include 3840×2160. Duration is the published video duration, not measured active-play time.
-Camera notes are observations of the publisher's representative match-frame thumbnails, viewed in Chrome; links include those frames.
-They show baseline views with all four court corners in the image, sometimes temporarily covered by a player.
-Fixed placement over the entire match, cuts, and ≥10 minutes of usable continuous play remain to be checked after approval.
-These are candidates, not certified at-spec recordings; the camera is lower and more oblique than our club capture specification.
+Updated 2026-11-11 after DECISIONS D16-D18. The downloaded `pirates-women`, `pirates-orlando-men` and `pirates-daytona`
+are the real-footage referee for v1; QC/owner provide D-PUB-GT. Women remains the reported hard case. No further downloads approved.
+The sources were published at up to 3840x2160 and downloaded at exactly 1920x1080. Durations below are source duration, not active play.
+Actual footage inspection supersedes the original thumbnail-based placement descriptions: the three approved clips are low corner
+views (about 1.7-2.0 m), with captions, edits and crops. The women's far-left corner is outside the frame. All require manual calibration.
+Other candidates remain unverified and unapproved. Runtime is reported by stage, not a v1 gate (D18).
 
 | ID | Public video | Duration | Available resolution | Visible placement / development value | Licence |
 |---|---|---:|---|---|---|
-| pirates-daytona | [Seniors vs Youngsters — men's doubles 4.5](https://www.youtube.com/watch?v=vTDFmZ6VOJw) | 15:32 | 3840×2160 | [Frame](https://i.ytimg.com/vi/vTDFmZ6VOJw/maxresdefault.jpg): outdoor, behind near baseline, offset to the right; whole court, spectators beside fence | Standard licence; no CC/permission found |
-| pirates-orlando-men | [What 4.5+ Men's Doubles Looks Like in Orlando](https://www.youtube.com/watch?v=sObgiwTUx58) | 16:14 | 3840×2160 | [Frame](https://i.ytimg.com/vi/sObgiwTUx58/maxresdefault.jpg): indoor, behind baseline, right offset; dark walls, near player can cover a corner | Standard licence; no CC/permission found |
+| pirates-daytona | [Seniors vs Youngsters — men's doubles 4.5](https://www.youtube.com/watch?v=vTDFmZ6VOJw) | 15:32 | 3840×2160 | [Frame](https://i.ytimg.com/vi/vTDFmZ6VOJw/maxresdefault.jpg): outdoor low corner view; whole court, spectators beside fence | Standard licence; no CC/permission found |
+| pirates-orlando-men | [What 4.5+ Men's Doubles Looks Like in Orlando](https://www.youtube.com/watch?v=sObgiwTUx58) | 16:14 | 3840×2160 | [Frame](https://i.ytimg.com/vi/sObgiwTUx58/maxresdefault.jpg): indoor low corner view; dark walls, near player can cover a corner | Standard licence; no CC/permission found |
 | pirates-senior-outdoor | [4.5+ Senior Men's Doubles](https://www.youtube.com/watch?v=be1V2VHIKM0) | 18:21 | 3840×2160 | [Frame](https://i.ytimg.com/vi/be1V2VHIKM0/maxresdefault.jpg): outdoor baseline, right offset, elevated slightly above heads; shadows and adjacent-court people | Standard licence; no CC/permission found |
 | pirates-senior-indoor | [4.5 Senior Men's Doubles in Orlando](https://www.youtube.com/watch?v=GTJz4drz1d8) | 18:17 | 3840×2160 | [Frame](https://i.ytimg.com/vi/GTJz4drz1d8/maxresdefault.jpg): indoor baseline, right offset; full green/blue court and wall scoreboard | Standard licence; no CC/permission found |
-| pirates-women | [Intense 4.5+ Women's Doubles](https://www.youtube.com/watch?v=ipCL2y3YhXM) | 15:08 | 3840×2160 | [Frame](https://i.ytimg.com/vi/ipCL2y3YhXM/maxresdefault.jpg): indoor baseline, left offset; full court, neighbouring courts and similar outfits | Standard licence; no CC/permission found |
+| pirates-women | [Intense 4.5+ Women's Doubles](https://www.youtube.com/watch?v=ipCL2y3YhXM) | 15:08 | 3840×2160 | [Frame](https://i.ytimg.com/vi/ipCL2y3YhXM/maxresdefault.jpg): indoor low corner view; far-left corner outside frame, neighbouring courts and similar outfits | Standard licence; no CC/permission found |
 | pirates-mixed | [What 4.5+ Mixed Doubles Looks Like in Orlando](https://www.youtube.com/watch?v=ZezJ20BkxTQ) | 26:49 | 3840×2160 | [Frame](https://i.ytimg.com/vi/ZezJ20BkxTQ/maxresdefault.jpg): indoor baseline, left offset; whole court, adjacent people and dark background | Standard licence; no CC/permission found |
 
 The metadata reports no licence field; **standard licence is the conservative classification, not a grant of reuse rights**.

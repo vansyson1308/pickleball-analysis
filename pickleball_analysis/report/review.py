@@ -24,7 +24,7 @@ def _video_path(value: str | None, out: Path) -> Path | None:
     return None
 
 
-def _images(source: Path | None, frames: list[int], review: Path) -> dict[int, str | None]:
+def _images(source: Path | None, frames: list[int], review: Path, *, full_size: bool = False) -> dict[int, str | None]:
     result = dict.fromkeys(frames)
     if source is None:
         return result
@@ -34,7 +34,7 @@ def _images(source: Path | None, frames: list[int], review: Path) -> dict[int, s
     cap = cv2.VideoCapture(str(source))
     try:
         for number in frames:
-            name = f"frame-{number:08d}.jpg"
+            name = f"{'court-' if full_size else ''}frame-{number:08d}.jpg"
             path = review / name
             if not cached or not path.exists():
                 cap.set(cv2.CAP_PROP_POS_FRAMES, number)
@@ -42,7 +42,7 @@ def _images(source: Path | None, frames: list[int], review: Path) -> dict[int, s
                 if not ok:
                     continue
                 height, width = image.shape[:2]
-                if width > 960:
+                if width > 960 and not full_size:
                     image = cv2.resize(image, (960, round(height * 960 / width)), interpolation=cv2.INTER_AREA)
                 if not cv2.imwrite(str(path), image):
                     continue
@@ -130,7 +130,12 @@ def write_review(out: Path, *, frames: list[FrameDetections] | None = None, matc
             "source_available": source is not None,
         }
     )
+    from .court import court_data
+
+    data["calibration"] = sanitize_json(court_data(run, detections, source, review, match, _images))
     template = Path(__file__).with_name("review.html").read_text(encoding="utf-8")
+    template = template.replace("__COURT_PANEL__", Path(__file__).with_name("court.html").read_text(encoding="utf-8"))
+    template = template.replace("__COURT_SCRIPT__", Path(__file__).with_name("court.js").read_text(encoding="utf-8"))
     payload = json.dumps(data, ensure_ascii=False, allow_nan=False).replace("<", "\\u003c")
     page = review / "index.html"
     page.write_text(template.replace("__REVIEW_DATA__", payload), encoding="utf-8")

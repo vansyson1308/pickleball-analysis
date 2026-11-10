@@ -211,5 +211,20 @@ def run_checks(out_dir: str | Path, config: Config | None = None) -> dict[str, A
         check_players_per_side(tables.get("players"), int(cfg.qc.max_players_per_side)),
     ]
     report = {"dir": str(out), "passed": all(r.passed for r in results), "checks": [asdict(r) for r in results]}
+    metrics_file = out / "metrics.json"
+    if metrics_file.exists():
+        try:
+            document = json.loads(metrics_file.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            document = {}
+        calibration = document.get("calibration", {}) if isinstance(document, dict) else {}
+        calibration = calibration if isinstance(calibration, dict) else {}
+        check = CheckResult(
+            "calibration",
+            calibration.get("status") != "failed",
+            f"calibration status: {calibration.get('status', 'legacy')}; failed requires manual points",
+        )
+        report["checks"].append(asdict(check))
+        report["passed"] &= check.passed
     (out / "qc.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     return report
