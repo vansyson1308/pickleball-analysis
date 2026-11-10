@@ -80,18 +80,22 @@ def scale_points(points: Sequence[Mapping[str, Any]], src: tuple[int, int], dst:
 
 
 def summary_lines(cam: Camera) -> list[str]:
+    from .manual import parse_points
+
+    points = cam.info.get("points", [])
+    residuals = np.array([])
+    names = []
+    if points:
+        names, world, image = parse_points(points)
+        residuals = np.linalg.norm(cam.project(world) - image, axis=1)
     c = cam.center
     lines = [
         f"focal {cam.focal:.1f} px, principal point ({cam.K[0, 2]:.1f}, {cam.K[1, 2]:.1f}), "
         f"camera at X {c[0]:.2f} Y {c[1]:.2f} Z {c[2]:.2f} m",
-        f"residual mean {cam.info.get('mean_err_px', float('nan')):.2f} px, max {cam.info.get('max_err_px', 0):.2f} px",
+        f"residual mean {np.mean(residuals) if len(residuals) else cam.info.get('mean_err_px', float('nan')):.2f} px, "
+        f"max {np.max(residuals) if len(residuals) else cam.info.get('max_err_px', 0):.2f} px",
     ]
-    from .manual import parse_points
-
-    points = cam.info.get("points", [])
-    if points:
-        names, world, image = parse_points(points)
-        residuals = np.linalg.norm(cam.project(world) - image, axis=1)
+    if len(residuals):
         lines += [f"  {name:<18} {residual:6.2f} px" for name, residual in zip(names, residuals, strict=True)]
     lines += [f"WARNING: {w}" for w in cam.info.get("warnings", [])]
     return lines

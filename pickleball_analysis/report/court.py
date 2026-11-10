@@ -82,9 +82,21 @@ def court_data(run, detections, source, review, match, images):
             {**p, "residual_px": float(np.linalg.norm(uv - [p["u"], p["v"]]))}
             for p, uv in zip(points, projected_points, strict=True)
         ]
+    camera = timeline.main_camera()
+    result = None
+    if camera is not None:
+        result = dict(
+            principal_point=camera.K[:2, 2].tolist(),
+            mean_px=float(np.mean([p["residual_px"] for p in points]))
+            if points
+            else timeline.summary()["reproj_err_px"],
+            max_px=max((p["residual_px"] for p in points), default=timeline.summary()["reproj_err_max_px"]),
+            points=points,
+        )
     return {
         "status": timeline.status,
         "summary": timeline.summary(),
+        "camera_result": result,
         "frames": frames,
         "initial": initial,
         "points": points,

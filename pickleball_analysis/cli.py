@@ -258,13 +258,15 @@ def _dispatch(args: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    from .calib.solve import CalibrationError
+
     args = _build_parser().parse_args(argv)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO, format="%(levelname)s %(name)s: %(message)s"
     )
     try:
         return _dispatch(args)
-    except (ValueError, KeyError, OSError, NotImplementedError) as exc:
+    except (CalibrationError, ValueError, KeyError, OSError, NotImplementedError) as exc:
         print(f"pba {args.command}: {exc}", file=sys.stderr)
         return 1
 

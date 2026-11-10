@@ -101,7 +101,16 @@ const CourtGeometry = (() => {
       return { ...p, name: other.name, residual_px: undefined };
     });
   }
-  return { fit, project, sourcePoint, loupePoint, rotateNames };
+  function diagramPoint(xyz, reverse = false) {
+    let [x, y, z] = xyz;
+    if (x < 0) x -= 1.5;
+    if (x > 6.096) x += 1.5;
+    return [
+      reverse ? 6.096 - x : x,
+      (reverse ? y : 13.4112 - y) - (z > 0 ? 1.8 : 0),
+    ];
+  }
+  return { fit, project, sourcePoint, loupePoint, rotateNames, diagramPoint };
 })();
 if (typeof module !== "undefined") module.exports = CourtGeometry;
 
@@ -244,8 +253,11 @@ function mountCourt(data, api) {
       .join("");
     svg += `<text x="3.048" y="${reverse ? -0.7 : 14.3}" text-anchor="middle" fill="#d6ed83" font-size=".55">GẦN MÁY</text>`;
     c.names.forEach((n) => {
-      const [x, y] = xy(n.xyz),
+      const [x, y] = CourtGeometry.diagramPoint(n.xyz, reverse),
         active = n.name === selected;
+      const base = xy(n.xyz);
+      if (x !== base[0] || y !== base[1])
+        svg += `<line x1="${base[0]}" y1="${base[1]}" x2="${x}" y2="${y}" stroke="#718075" stroke-width=".04" stroke-dasharray=".12 .1"/>`;
       svg += `<circle tabindex="0" role="button" data-court-action data-point="${n.name}" aria-label="${n.label}" cx="${x}" cy="${y}" r="${active ? 0.23 : 0.13}" fill="${active ? "#ffae9b" : points.some((p) => p.name === n.name) ? "#d6ed83" : "#718075"}"><title>${n.label}</title></circle>`;
     });
     $("court-diagram").innerHTML = svg;
@@ -286,7 +298,8 @@ function mountCourt(data, api) {
       const b = document.createElement("button"),
         res = !dirty ? p.residual_px : model?.residuals[p.name];
       b.textContent = `${defs[p.name].label} · ${Number.isFinite(res) ? res.toFixed(2) + " px" : "sau giải camera"}`;
-      if (Number.isFinite(res) && res > c.point_warn_px) b.style.color = "var(--danger)";
+      if (Number.isFinite(res) && res > c.point_warn_px)
+        b.style.color = "var(--danger)";
       b.onclick = () => {
         selected = p.name;
         center = [p.u, p.v];
@@ -390,6 +403,10 @@ function mountCourt(data, api) {
   $("court-skip").onclick = () => {
     const i = names.indexOf(selected);
     selected = names[(i + 1) % names.length];
+    render();
+  };
+  $("court-next-point-button").onclick = () => {
+    next();
     render();
   };
   $("court-remove").onclick = () => {
@@ -517,6 +534,22 @@ function mountCourt(data, api) {
     manual: "Đang dùng camera hiệu chỉnh thủ công — kiểm tra đường sân.",
   };
   $("court-state").textContent = labels[c.status];
+  const result = c.camera_result;
+  const px = (v) => (Number.isFinite(v) ? v.toFixed(2) : "—");
+  $("court-camera-summary").textContent = result
+    ? `Camera đang dùng: TB ${px(result.mean_px)} / lớn nhất ${px(result.max_px)} px`
+    : "Chưa có camera được giải";
+  if (result) {
+    const pp = document.createElement("p");
+    pp.className = "note";
+    pp.textContent = `Tâm ảnh quang học (${result.principal_point.map(px).join(", ")}) px. Sai số dưới đây thuộc camera đã dùng để phân tích.`;
+    $("court-camera-residuals").append(pp);
+    for (const p of result.points) {
+      const row = document.createElement("div");
+      row.textContent = `${defs[p.name]?.label || p.name}: ${px(p.residual_px)} px`;
+      $("court-camera-residuals").append(row);
+    }
+  }
   img.src = activeFrame()?.image || "";
   render();
   if (c.status === "failed" || c.status === "unlocked") api.showTab("court");

@@ -158,3 +158,33 @@ def test_opposite_near_baseline_reports_how_to_fix_the_assignment(tmp_path):
     path = write_json(dict(points=renamed, image_size=list(IMAGE_SIZE)), tmp_path / "opposite.json")
     with pytest.raises(ValueError, match="near baseline.*opposite"):
         camera_for_replay(str(path), None, IMAGE_SIZE, load_config())
+
+
+@pytest.mark.parametrize("kind", ["points", "calib"])
+def test_refused_manual_input_leaves_saved_run_byte_identical(tmp_path, capsys, kind):
+    failed_run(tmp_path)
+    assert main(["reanalyze", str(tmp_path)]) == 3
+    valid = points()
+    bad = [dict(p) for p in valid]
+    bad[3]["u"] += 150
+    if kind == "points":
+        path = write_json(dict(image_size=list(IMAGE_SIZE), points=bad), tmp_path / "bad.json")
+    else:
+        # A saved file can contain a misleading old summary; validate its actual camera and clicks.
+        path = save_camera(calibrate_from_points(valid, IMAGE_SIZE), tmp_path / "bad.json", points=bad)
+    before = {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    assert main(["reanalyze", str(tmp_path), f"--{kind}", str(path)]) == 1
+    assert "nvz_right_bottom" in capsys.readouterr().err
+    assert before == {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+
+
+def test_scaled_calibration_reports_residuals_in_the_replay_resolution(tmp_path):
+    valid = points()
+    valid[3]["u"] += 5
+    camera = calibrate_from_points(valid, IMAGE_SIZE)
+    path = save_camera(camera, tmp_path / "camera.json")
+    size = (IMAGE_SIZE[0] // 2, IMAGE_SIZE[1] // 2)
+    scaled = camera_for_replay(None, str(path), size, load_config())
+    assert scaled.info["mean_err_px"] == pytest.approx(camera.info["mean_err_px"] / 2)
+    for original, resized in zip(camera.info["points"], scaled.info["points"], strict=True):
+        assert resized["residual_px"] == pytest.approx(original["residual_px"] / 2)

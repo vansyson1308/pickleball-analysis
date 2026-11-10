@@ -50,11 +50,12 @@ calib:
   drift_confirm_samples: 2  # consecutive samples with error > court.drift_reproj_px -> unlock + re-calibrate
   fallback_homography: true # if pinhole calibration fails on a sample, use the M0 ground homography (logged)
   # manual point calibration (`pba calibrate`, calib.json)
-  manual_refine_pp: true    # refine the principal point when enough non-planar points are given ...
-  manual_pp_min_points: 8   # ... (at least this many points, not all on one plane)
+  manual_refine_pp: true    # also free PP if a centred fit fails with two off-ground points
+  manual_pp_min_points: 8   # refine PP directly with this many non-planar points
   manual_pp_sigma_frac: 0.05  # Gaussian prior on the principal point, fraction of the image long side
   manual_collinear_warn: 0.05 # warn if coplanar points have spread ratio s2/s1 below this
   manual_point_warn_px: 4.0   # warn if any clicked point's residual exceeds this
+  manual_max_mean_px: 6.0     # refuse a manual camera whose mean click residual exceeds this
   manual_frame_s: 10.0        # default frame time shown by `pba calibrate`
 
 persons:

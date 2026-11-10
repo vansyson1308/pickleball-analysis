@@ -78,3 +78,20 @@ test("insufficient or collinear points give no misleading preview", () => {
     null,
   );
 });
+
+test("diagram separates net and post tops from their ground twins in either orientation", () => {
+  const xyz = [-0.3048, 0, 3.048, 6.096, 6.4008].flatMap((x) =>
+    [0, 0.9144].map((z) => [x, 6.7056, z]),
+  );
+  for (const reverse of [false, true]) {
+    const display = xyz.map((p) => g.diagramPoint(p, reverse));
+    for (let i = 0; i < display.length; i++)
+      for (let j = i + 1; j < display.length; j++)
+        assert.ok(
+          Math.hypot(
+            display[i][0] - display[j][0],
+            display[i][1] - display[j][1],
+          ) >= 1.7,
+        );
+  }
+});

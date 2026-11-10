@@ -65,26 +65,21 @@ Fixed source: `runs/phase0-own1-before/detections.jsonl.gz`, 9,897 frames; never
 SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
-## Builder log - M2c, 2026-11-11
-**Hypothesis:** calibration is a confirmed input. Failure skips identity, preserves detections, exits 3/fails QC.
-Manual replay persists the camera; offline panel 0 adds source-size guided clicks, preview and points export.
+## Builder log - M2c round 2, 2026-11-11 (Part A; B follows in a separate commit)
+**A hypothesis:** a manual camera must explain the clicks. Supported cropped views refine the principal point; mean residual > 6 px refuses replay before any writes. Panel controls stay beside the magnifier; separate elevated markers and actual-camera residuals distinguish solve from preview.
 
-- AC-1.6 **5 FAIL -> 5 PASS**; full **465 P/159 S**, smoke **56 P/3 S** (R15/R15b PASS), Ruff/JS PASS.
-- Keys **25**, identity **1,019/1,050**, unchanged.
-- W 108k warmed pair **79.4 -> 77.0 s**, 431,950 rows. [Timing/residual details](M2C_EVIDENCE.md).
-- Own1 L5 **.653/.780 unchanged**, **manual**, QC PASS, G.4 **16/16 byte-identical**.
-- D-BCAST **locked** (0-10 s, 6 acceptable samples); **unlocked** (0-2 s, 2 samples).
+| Part A measure | Before -> after |
+|---|---|
+| AC-1.7 | 2 FAIL / 3 PASS -> 5 PASS; focused 52 PASS |
+| Cropped seven-point residual; near/far error | 12.35 -> .79 px; .85/3.20 -> .034/.098 m |
+| Orlando mean/max residual | 2.01/5.71 -> 2.01/5.71 px, manual |
+| Daytona mean/max residual | 3.42/14.40 -> 3.42/14.40 px, manual |
+| Women mean/max residual | 23.42/71.00 -> 3.25/11.42 px, manual; 4/4 proposal, 15 review |
+| Own1 / W 108k baseline | .653/.780; 81.9 s (identity unchanged in A) |
 
-| D-PUB | Status | Mean / max residual px | Analyze seconds before -> after | Proposal / review-needed |
-|---|---|---|---|---|
-| pirates-orlando-men | manual | 2.01 / 5.71 | 58.3 -> 42.2 | **4/4 -> 4/4** court players; **5** review |
-| pirates-daytona | manual | 3.42 / 14.40 | 2,671.0 -> 37.1 | **3/4 -> 4/4** court players; **5** review |
-| pirates-women | failed, exit 3 | no acceptable fit | 2,040.2 -> 2.6 | no proposal or court rows; waits for QC points |
-
-Manual runs QC PASS; women FAIL. No public inference/downloads/deletions; streams unchanged.
-Panel numerical checks PASS; own1 overlay inspected: `runs/m2c/own1-calibration-overlay.png` (not a browser screenshot).
-Browser interaction **not verified by builder**. Pending: AC-2.5 panel 0 QC interaction, AC-2.4 D-PUB-GT, AC-2.6 normalized L timing.
-Logs: `runs/m2c-*-final.log`.
+All public runs QC PASS; streams unchanged. Both CLI refusal paths preserve every run file. Ruff and JS 7/7 PASS.
+Browser at 1536 x 680 **not verified by builder**; diagram/magnifier numerical checks PASS.
+[Principal points, per-point residuals, evidence and limitations](M2C_ROUND2_EVIDENCE.md). Earlier notes [archived verbatim](archive/CURRENT_m2c_round1_qc_2026-11-11.md).
 
 ## Questions - owner/QC
 1. Owner decisions D16–D18 stand: v1 is accepted on the three public clips; low/corner cameras are in scope; runtime is reported.

@@ -4,8 +4,8 @@ Points are dicts {"name": str, "u": px, "v": px} with a name from `geometry.CALI
 net/post tops, post bases), or {"X", "Y", "Z", "u", "v"} for any other known world point (SPEC §3 frame, metres).
 
 Solve: focal from candidates (Zhang on the ground points when >= 4 of them, plus a log grid) -> PnP (SQPnP) ->
-Huber LM over f, R, t. The principal point is the image centre unless there are >= `calib.manual_pp_min_points`
-points including non-planar ones; then it is refined under a weak prior (`calib.manual_pp_sigma_frac`).
+Huber LM over f, R, t. Refine the principal point with enough non-planar points, or when a centred fit
+cannot explain the clicks and two off-ground points constrain the crop. Refuse unexplained clicks.
 
 `calib.json` = {"image_size": [w, h], "points": [...], "camera": {"K", "R", "t", "dist"}} (+ "summary").
 """
@@ -133,6 +133,41 @@ def calibrate_from_points(
             "all points on one plane: adding net_top_*/post_top_* points (off the ground plane) improves the focal estimate"
         )
     refine_pp = bool(cb.manual_refine_pp) and not coplanar and len(names) >= int(cb.manual_pp_min_points)
+    best = _fit_points(world, image, size, cfg, refine_pp)
+    if (
+        not refine_pp
+        and bool(cb.manual_refine_pp)
+        and not coplanar
+        and np.count_nonzero(~ground) >= 2
+        and (best is None or np.mean(best[0].errors) > float(cb.huber_px))
+    ):
+        free = _fit_points(world, image, size, cfg, True)
+        if free is not None and (best is None or free[0].cost < best[0].cost):
+            best, refine_pp = free, True
+    if best is None:
+        raise CalibrationError("no physically valid camera fits these points (check names and clicks)")
+    _, cam = best
+    cam.info = {
+        "method": "manual_points",
+        "n_points": len(names),
+        "coplanar": bool(coplanar),
+        "refined_principal_point": bool(refine_pp),
+        "warnings": warnings,
+        "points": [
+            {"name": n, "u": float(uv[0]), "v": float(uv[1]), "X": float(x[0]), "Y": float(x[1]), "Z": float(x[2])}
+            for n, uv, x in zip(names, image, world, strict=True)
+        ],
+    }
+    validate_manual_camera(cam, cfg)
+    for w in cam.info["warnings"]:
+        log.warning("manual calibration: %s", w)
+    return cam
+
+
+def _fit_points(
+    world: np.ndarray, image: np.ndarray, size: tuple[int, int], cfg: Config, refine_pp: bool
+) -> tuple[Any, Camera] | None:
+    cb = cfg.calib
     sigma = float(cb.manual_pp_sigma_frac) * max(size) if refine_pp else None
     span = float(max(size))
     lo, hi = float(cb.min_focal_frac) * span, float(cb.max_focal_frac) * span
@@ -148,37 +183,34 @@ def calibrate_from_points(
             continue
         if best is None or fit.cost < best[0].cost:
             best = (fit, cam)
-    if best is None:
-        raise CalibrationError("no physically valid camera fits these points (check names and clicks)")
-    fit, cam = best
-    res = np.linalg.norm(cam.project(world) - image, axis=1)
+    return best
+
+
+def validate_manual_camera(camera: Camera, config: Config | Mapping[str, Any] | None = None) -> Camera:
+    """Recompute diagnostics from the actual camera, including loaded files with stale summaries."""
+    points = camera.info.get("points", [])
+    if not points:
+        return camera
+    names, world, image = parse_points(points)
+    res = np.linalg.norm(camera.project(world) - image, axis=1)
     worst = int(np.argmax(res))
+    cb = ensure_config(config).calib
+    limit = float(cb.manual_max_mean_px)
+    if not np.isfinite(res).all() or np.mean(res) > limit:
+        raise CalibrationError(
+            f"manual camera residual mean {np.mean(res):.2f} px exceeds {limit:g} px; "
+            f"worst point {names[worst]!r}: {res[worst]:.2f} px. Check its name/click and add spread-out points."
+        )
+    warnings = [w for w in camera.info.get("warnings", []) if not w.startswith("point ")]
     if res[worst] > float(cb.manual_point_warn_px):
         warnings.append(f"point {names[worst]!r} residual {res[worst]:.1f} px: re-click it or check its name")
-    for w in warnings:
-        log.warning("manual calibration: %s", w)
-    cam.info = {
-        "method": "manual_points",
-        "n_points": len(names),
-        "coplanar": bool(coplanar),
-        "refined_principal_point": bool(refine_pp),
-        "mean_err_px": float(np.mean(res)),
-        "max_err_px": float(np.max(res)),
-        "warnings": warnings,
-        "points": [
-            {
-                "name": n,
-                "u": float(uv[0]),
-                "v": float(uv[1]),
-                "X": float(x[0]),
-                "Y": float(x[1]),
-                "Z": float(x[2]),
-                "residual_px": float(r),
-            }
-            for n, uv, x, r in zip(names, image, world, res, strict=True)
-        ],
-    }
-    return cam
+    camera.info.update(
+        mean_err_px=float(np.mean(res)),
+        max_err_px=float(np.max(res)),
+        points=[{**p, "residual_px": float(r)} for p, r in zip(points, res, strict=True)],
+        warnings=warnings,
+    )
+    return camera
 
 
 def _camera(fit: Any, size: tuple[int, int], cfg: Config) -> Camera:
@@ -246,14 +278,7 @@ def load_camera(path: str | Path, config: Config | Mapping[str, Any] | None = No
     )
     pts = doc.get("points") or []
     cam.info = {"method": "manual_file", "points": pts, **(doc.get("summary") or {})}
-    if pts and cam.info.get("mean_err_px") is None:
-        try:
-            _, world, image = parse_points(pts)
-            res = np.linalg.norm(cam.project(world) - image, axis=1)
-            cam.info["mean_err_px"], cam.info["max_err_px"] = float(np.mean(res)), float(np.max(res))
-        except ValueError:
-            pass
-    return cam
+    return validate_manual_camera(cam, config)
 
 
 def scale_camera(camera: Camera, image_size: tuple[int, int]) -> Camera:
@@ -276,5 +301,9 @@ def scale_camera(camera: Camera, image_size: tuple[int, int]) -> Camera:
         k1=camera.k1,
         kp_conf=camera.kp_conf,
         label_mode=camera.label_mode,
-        info={**camera.info, "scaled_from": [w0, h0]},
+        info={
+            **camera.info,
+            "scaled_from": [w0, h0],
+            "points": [{**p, "u": p["u"] * sx, "v": p["v"] * sy} for p in camera.info.get("points", [])],
+        },
     )

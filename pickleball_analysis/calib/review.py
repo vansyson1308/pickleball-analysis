@@ -8,7 +8,7 @@ from pathlib import Path
 from ..config import Config
 from ..geometry import NET_Y_M
 from .camera import Camera
-from .manual import calibrate_from_points, load_camera, scale_camera
+from .manual import calibrate_from_points, load_camera, scale_camera, validate_manual_camera
 from .tool import load_points_file, scale_points, summary_lines
 
 
@@ -37,6 +37,7 @@ def camera_for_replay(
             "chosen near baseline is on the opposite end from the camera; "
             "swap near/far AND left/right together (180 degrees) in panel 0"
         )
+    validate_manual_camera(camera, cfg)
     for line in summary_lines(camera):
         print(line)
     return camera
