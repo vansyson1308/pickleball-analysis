@@ -3,7 +3,7 @@
 
 The QC container ("L") is not the same hardware every session: on 2026-11-10 the unchanged commit 353da93 took
 76.8-82.5 s for `probe_scaling.py 108000` where it took 58.5 / 56.3 s on 2026-11-09. Absolute seconds on L are
-therefore not a gate. This probe checks out the reference tag `qc-timing-ref` (= 353da93) into a temporary worktree,
+therefore not a gate. This probe checks out the reference commit 353da93 into a temporary worktree,
 runs the 108 000-frame probe alternately on the reference and on HEAD, and prints
 
     factor = median(reference today) / 57.4 s        (57.4 s = mean of the two reference-day runs)
@@ -15,7 +15,7 @@ import re, statistics, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-REF_TAG, REF_SECONDS = "qc-timing-ref", 57.4
+REF_TAG, REF_SECONDS = "353da93299ae53e8de530102a7f1cab682a3b7bf", 57.4  # reference commit (353da93)
 runs = int(sys.argv[sys.argv.index("--runs") + 1]) if "--runs" in sys.argv else 2
 
 

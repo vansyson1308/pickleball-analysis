@@ -36,7 +36,7 @@ but no milestone is complete without them. Interim results on own1 are reported 
 Machines: L = Linux CPU (QC container). W = owner's Windows laptop (i5-11400H, GTX 1650 Max-Q 4 GB, Python 3.10).
 **Timing on L is normalised (2026-11-10).** The QC container is not the same hardware every session (the unchanged reference commit
 took 57.4 s on 2026-11-09 and 79 s on 2026-11-10). Every L time limit is therefore checked on *normalised* seconds:
-`qc/probes/m2/speed_factor.py` runs the 108 000-frame probe on the tag `qc-timing-ref` (353da93) and on HEAD in the same session;
+`qc/probes/m2/speed_factor.py` runs the 108 000-frame probe on the reference commit 353da93 and on HEAD in the same session;
 factor = reference today / 57.4 s; normalised = measured / factor. The builder reports W numbers before/after; QC measures L.
 
 ## M0 — Foundation & upstream bug fixes (PASS 2026-11-07, unchanged)

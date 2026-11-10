@@ -19,7 +19,7 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 ## Open QC findings (builder: fix these first) — M2b round 2 `0dfe284` ACCEPTED; M2c opened
 **Reproduced on L (2026-11-10).** Ruff PASS; full suite **453 P / 159 S** (28:02); QC-owned paths untouched; own1 fixed SHA `283ac61d…`.
 Today's container is 1.38× slower than yesterday's (reference commit 353da93: 76.8 / 79.1 / 82.5 s vs 57.4 s), so L timings are now
-**normalised** (ACCEPTANCE "Timing on L", `qc/probes/m2/speed_factor.py`, tag `qc-timing-ref`). Paired, alternating runs:
+**normalised** (ACCEPTANCE "Timing on L", `qc/probes/m2/speed_factor.py`, reference commit 353da93). Paired, alternating runs:
 
 | probe | 353da93 (round 1) | `0dfe284` (round 2) | normalised round 2 | limit |
 |---|---|---|---|---|
@@ -91,7 +91,7 @@ recorded order and rally/score last. Added per-op counts/warnings (F-v2-12) and 
 
 ## QC log / backlog
 2026-11-10 QC: **M2b round 2 `0dfe284` ACCEPTED** (table above). L timing gates moved to normalised seconds (container 1.38× slower
-today; reference tag `qc-timing-ref`). D-PUB inspected: corner views, automatic calibration failed on 3/3, manual calibration
+today; reference commit 353da93). D-PUB inspected: corner views, automatic calibration failed on 3/3, manual calibration
 rescues 2/2 (46 s re-analysis of the crowded clip on L), throughput 7.7–8.9 fps on W. Added: AC-1.6 + `test_m2_calibration.py`
 (5 tests, fail on 0dfe284), SPEC §5.3 v2.2, `qc/fixtures/pub/*_points.json`, `speed_factor.py`, keys cap 1,050. Next hand-back =
 **M2c** (calibration is a confirmed input). After M2c: M3 on `pirates-orlando-men` + own1 until D-OWN exists.
