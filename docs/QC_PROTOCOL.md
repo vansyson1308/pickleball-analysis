@@ -18,7 +18,7 @@ QC never edits `pickleball_analysis/`; to reproduce a finding QC runs the builde
    `pba qc`; the [OWN] gates against the human labels (§3); `pba review` opened in a browser and screenshot; the manual-action count (§4).
 6. **Determinism**: `pba reanalyze` twice → hash of every table identical (AC-G.4).
 7. **Code review** of the diff; an independent reviewer agent for identity, rules and score changes (high-stakes).
-8. **Verdict** per AC in `docs/CURRENT.md`: PASS / FAIL (with repro command and numbers) / INTERIM (own1 only) / PENDING (needs D-OWN).
+8. **Verdict** per AC in `docs/CURRENT.md`: PASS / FAIL (with repro command and numbers) / INTERIM (own1 only) / PENDING (needs labels or D-OWN). For v1 the real-footage verdicts are given on D-PUB / D-PUB-GT (DECISIONS D16).
    P5 stop rule: the third consecutive hand-back without improvement of the primary real metric → QC stops the loop and reports to the owner.
 
 ## 3. Human labels (D-OWN-GT) and how QC uses them

@@ -7,8 +7,9 @@ Disagreements go to `docs/CURRENT.md › Questions`. Owner decisions in `docs/DE
 ## Process rules (new in v2 — they bind QC as much as the builder)
 - **P1 Frozen per milestone.** The criteria and the acceptance tests of the *current* milestone do not change while it is open.
   New situations go to `CURRENT.md › Backlog`; QC may add them only when the milestone closes, with the owner's OK.
-- **P2 Real footage is the referee.** Every gate that can be measured on club footage is; simulation is a regression guard and a
-  unit-level check of physics/geometry, never the only evidence for a parameter or a verdict.
+- **P2 Real footage is the referee.** Every gate that can be measured on real footage is; simulation is a regression guard and a
+  unit-level check of physics/geometry, never the only evidence for a parameter or a verdict. **For v1 the real footage is D-PUB
+  (DECISIONS D16)**; D-OWN re-runs the same criteria when it exists.
 - **P3 One change per round.** A hand-back contains one hypothesis and its measurement (before/after, by layer where applicable).
 - **P4 QC reproduces, does not design.** QC re-runs the builder's numbers, decomposes a failure to the layer where it happens and
   states the evidence. QC does not prescribe formulas or algorithms; design proposals go to the owner as options.
@@ -27,11 +28,16 @@ Disagreements go to `docs/CURRENT.md › Questions`. Owner decisions in `docs/DE
 | D-REG | 14 frozen club situations as hand-built detection streams (`tests/acceptance/test_m2_regression.py`) | QC-owned | M2 regression (roster mode) |
 | D-BCAST | `data/test.mp4` — 640×360 PPA broadcast highlights (cuts, moving camera) | upstream repo | smoke + "must not crash / no absurd values" |
 | D-OWN | Club fixed-camera footage **at spec** (camera ~4 m, 1080p, one court in frame, CAMERA_SETUP v2): ≥ 3 sessions × ≥ 20 min, ≥ 1 with a substitution or end change. Interim: `own1` (6 m 20 s, 1276×718, camera 1.48 m — below spec) is a smoke clip only. | owner | real-world accuracy (all [OWN] gates) |
-| D-PUB | Public fixed-camera pickleball videos stored under `PBA_OWN_DIR/pub/`; development aid only, never a gate; licence recorded per file; fetched at exactly 1080p; never commit a frame or clip. **State 2026-11-10:** `pirates-orlando-men` (4 people, indoor) and `pirates-daytona` (outdoor, adjacent courts) are kept — both are **corner views from 1.7–2.0 m**, not behind-baseline views, and edited (cuts, captions, cropped frame: principal point off-centre); the automatic court model fails on them, manual calibration works (`qc/fixtures/pub/*_points.json`, approximate). `pirates-women` is **excluded** (far-left corner outside the frame; delete it). The other three candidates are **not approved** (same channel, same view). Rule for any new candidate: the builder shows real frames at 10 % / 50 % / 90 % of the video before approval — a thumbnail is not evidence (QC approved these three from thumbnails; that was QC's mistake). | YouTube (Pickleball Pirates), standard licence — internal R&D only, delete when D-OWN exists | development of M3 ball / M4 rally+shot logic and review-tool trials on real pixels; **not** a substitute for D-OWN |
+| D-PUB | **The v1 referee (D16).** Public fixed-camera videos under `PBA_OWN_DIR/pub/`, fetched at exactly 1080p, licence recorded per file, never a frame or clip in the repo: `pirates-orlando-men` (indoor, 4 people), `pirates-daytona` (outdoor, adjacent courts, spectators), `pirates-women` (indoor, shared surface, far-left corner outside the frame — the hard case; reported, not gated). All are corner views from 1.7–2.0 m, edited (intro with captions, cuts, burned-in scoreboard, cropped frame). The automatic court model fails on them; calibration is manual (AC-1.6). The burned-in scoreboard is never an input to the pipeline. New clips need real frames at 10 % / 50 % / 90 % before approval. | YouTube (Pickleball Pirates), standard licence — internal R&D only | real-world accuracy for v1 |
+| D-PUB-GT | Labels on D-PUB: (a) rally list + score after each rally, read from the burned-in scoreboard and the cuts (objective, independent of the pipeline); (b) sparse identity — the four players every 5 s in rallies, ≥ 200 player-frames per clip; (c) hits / bounces for ≥ 30 rallies and ball centres ≥ 2 000 frames in one clip (M3). QC pre-labels from the frames; **the owner signs off** a sample (contact sheets, ~10 minutes per clip). | QC + owner | the gates of v1 |
 | D-OWN-GT | Human labels on D-OWN with `pba label`: (a) sparse identity — all visible players every 5 s in rallies (≥ 200 player-frames per session); (b) rally boundaries + winner + server for all rallies; (c) hits (frame, player) and bounces (frame) for ≥ 30 rallies per session; (d) ball centres ≥ 2 000 frames in one session. Labels are made by a person; agents may pre-label, never sign off. | owner + QC | real-world accuracy |
 
-Real-footage criteria are marked **[OWN]** and stay PENDING until D-OWN exists; they do not block starting later milestones,
-but no milestone is complete without them. Interim results on own1 are reported as INTERIM, never PASS.
+Real-footage criteria are marked **[OWN]**. **v1 (D16, 2026-11-10): they are measured on D-PUB against D-PUB-GT**, clip by clip,
+and a milestone is complete when they pass there; the D-OWN run is repeated later and is not a condition of v1. Because the D-PUB
+cameras are low corner views (D17), a threshold that depends on what the camera can see is applied **relative to the view's
+ceiling**: QC's ledger measures the share of in-rally frames in which the detector offers a candidate for all four players
+(layer L1), and the criterion is "≥ 0.95 × that ceiling" where the text says an absolute coverage; identity-correctness, team,
+non-player and invariant criteria stay absolute. Results on own1 remain INTERIM.
 
 Machines: L = Linux CPU (QC container). W = owner's Windows laptop (i5-11400H, GTX 1650 Max-Q 4 GB, Python 3.10).
 **Timing on L is normalised (2026-11-10).** The QC container is not the same hardware every session (the unchanged reference commit
@@ -130,7 +136,7 @@ factor = reference today / 57.4 s; normalised = measured / factor. The builder r
 - AC-7.1 `pba report` produces a single offline-viewable `report.html` (no external network requests), Vietnamese labels, all sections of SPEC §5.10 v2 in that order, "3 điều cần sửa" with evidence clips; QC screenshot review at 1440 px and 390 px widths shows no broken layout.
 - AC-7.2 `annotated.mp4` plays, overlays correct IDs/score (QC frame review) — lowest priority, after AC-7.1.
 - AC-7.3 `pba trends` over ≥ 2 match dirs produces `trends.html` + `trends.csv`.
-- AC-7.4 W end-to-end on a 20-minute 1080p30 clip: total time ≤ 3× video duration (report measured).
+- AC-7.4 W end-to-end runtime **reported** per clip with seconds per stage (D18: not a gate for v1; 2026-11-10 baseline on W: 5.9–10.8× video duration, detection 7.7–8.9 frames/s). Cheap wins are taken (stride for 50/60 fps person detection, no analysis without calibration); a ≤ 3× target returns when the deployment hardware is chosen.
 - AC-7.5 [OWN] Coach review: the owner/coach reads the report of one D-OWN match and answers QC's 5-question form (QC_PROTOCOL §5); any KPI the coach cannot interpret or does not trust is a finding.
 
 ## Global

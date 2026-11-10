@@ -33,7 +33,8 @@ swap/unknown outside-window rows identical. F-v2-10/11/12/13 **closed**. Lines 1
 
 **D-PUB — what the three public videos showed (QC inspected frames, detections and timings on W; re-analysed two on L):**
 - They are **corner views from 1.7–2.0 m**, edited (captions, cuts, cropped frame), not behind-baseline views. QC approved them from
-  thumbnails — QC's mistake; the candidate table's "behind baseline, right offset" was wrong too. `pirates-women` is excluded.
+  thumbnails — QC's mistake; the candidate table's "behind baseline, right offset" was wrong too. By D16/D17 this class of
+  footage is now in scope and these clips are the v1 referee; `pirates-women` (a corner outside the frame) is the hard case.
 - **F-v2-14 (blocking → M2c, AC-1.6).** The court model returned scattered keypoints on all three; `n_court_ok` = 0, yet the run
   wrote players/rallies/a proposal from 2–4 fallback homographies with exit code 0. Consequences measured: proposals with a
   spectator / a background person; identity stage **2,040 s and 2,671 s** on W (12–14 unfiltered persons per frame) against 58 s for
@@ -83,13 +84,16 @@ recorded order and rally/score last. Added per-op counts/warnings (F-v2-12) and 
   Evidence: `runs/m2b-r2-*-final.log`; own replay `runs/m2b-own1/round2/replay`; public images/review `$PBA_OWN_DIR/pub/<id>/run/`.
 
 ## Questions - owner/QC
-1. **D14 — state 2026-11-10 (QC, by the owner's delegation):** keep `pirates-orlando-men` and `pirates-daytona` as development
-   clips with manual calibration; delete `PBA_OWN_DIR/pub/pirates-women`; the other three candidates are not approved; download
-   nothing else. Any future candidate needs real frames at 10 % / 50 % / 90 % before approval.
-2. **Owner action (the real blocker, P2):** one at-spec club recording (camera ≥ 4 m behind the baseline centre, whole court +
-   2 m margins, 1080p, linear lens, fixed) of ≥ 20 minutes into `PBA_OWN_DIR`. AC-2.4, AC-1.4 and all of M3's gates wait for it.
+1. **Owner decisions 2026-11-10 (DECISIONS D16–D18):** v1 is built and accepted on the downloaded public clips; the app is not
+   limited to a 4 m behind-baseline camera; runtime/GPU is not a constraint for v1. Keep all three clips (`pirates-women` = hard
+   case, reported not gated); download nothing else for now. The earlier instruction to delete `pirates-women` is withdrawn.
+2. D-PUB-GT: QC pre-labels (scoreboard + cuts → rally/score list; sparse identity); the owner signs off contact sheets when QC
+   sends them. Club footage is no longer a blocker for v1.
 
 ## QC log / backlog
+2026-11-10 (later) QC: owner decisions D16–D18 recorded — D-PUB is the v1 referee, low/corner cameras are in scope, runtime is
+reported not gated; [OWN] criteria are measured on D-PUB-GT relative to the view's ceiling; AC-7.4 demoted; CAMERA_SETUP
+"supported vs recommended"; later modes (club re-tune, wall training) noted in DECISIONS. M2c unchanged in substance.
 2026-11-10 QC: **M2b round 2 `0dfe284` ACCEPTED** (table above). L timing gates moved to normalised seconds (container 1.38× slower
 today; reference commit 353da93). D-PUB inspected: corner views, automatic calibration failed on 3/3, manual calibration
 rescues 2/2 (46 s re-analysis of the crowded clip on L), throughput 7.7–8.9 fps on W. Added: AC-1.6 + `test_m2_calibration.py`

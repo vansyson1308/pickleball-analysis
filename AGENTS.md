@@ -39,7 +39,7 @@ Do **not** read `docs/archive/` unless CURRENT points you to a specific section;
 ## Hand-back protocol (every milestone, and at most every ~2 working days)
 1. `ruff check . && ruff format --check .`; `pytest -q` (unit + acceptance; ~15 min on 2 CPUs); the smoke set `pytest -q -m "not slow"
    tests/acceptance/test_m2.py tests/acceptance/test_m2_regression.py` after every identity change.
-2. Real footage: `pba analyze` (or `pba reanalyze` from saved detections) on the D-OWN sessions in `PBA_OWN_DIR`, `pba qc`, and the
+2. Real footage: `pba analyze` (or `pba reanalyze` from saved detections) on the real-footage sets in `PBA_OWN_DIR` (v1: the D-PUB clips under `pub/`, DECISIONS D16; own1; later D-OWN), `pba qc`, and the
    milestone's [OWN] numbers.
 3. Update `docs/CURRENT.md › Builder log`: the hypothesis of the round, what changed, the before/after numbers (sim and real), the
    acceptance list with your PASS/FAIL per AC, known gaps, questions. Keep the whole file ≤ 2 pages; move older entries to `docs/archive/`.

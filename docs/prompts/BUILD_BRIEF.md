@@ -31,8 +31,9 @@ background on sub-steps. Read `AGENTS.md` first.
 6. **M5 MVP KPIs** (the eight of SPEC §7 v2, each linked to its rally ids) → hand-back → remaining KPIs — AC-5.x.
 7. **M6 pose/technique** with the camera-honest limits of SPEC §5.8 v2 — AC-6.x.
 8. **M7 full report, trends, annotated video, Vietnamese README** — AC-7.x, AC-G.2.
-Real footage at spec will arrive during M2–M3 (owner). Until then `PBA_OWN_DIR` holds `own1` (below spec, smoke only). The moment at-spec
-sessions exist, every later hand-back includes their numbers.
+**Real footage for v1 = D-PUB (DECISIONS D16–D18, 2026-11-10):** the product is built, demonstrated and accepted on the public
+clips in `PBA_OWN_DIR/pub/` (low corner views, manual calibration, edited video). Every later hand-back reports their numbers.
+Club footage comes later and re-tunes the product; do not wait for it and do not design only for a 4 m behind-baseline camera.
 
 ## 2. M2 identity — what to build (SPEC §5.4 v2 is the contract; this section is guidance, not a formula to copy)
 Goal in one sentence: *given tracklets and a roster, assign each in-play tracklet to a roster id so that the assignment is consistent
@@ -82,7 +83,7 @@ click the 4 players, keys 1–4 / 5–6 for substitutes), `rally` (mark start/en
 (frame), `ball` (click centre). Output `labels.json` (schema in `docs/LABELS.md`, write it). QC and the owner label; you only build the tool.
 
 ## 5. Hand-back checklist (also in AGENTS.md)
-ruff + full pytest; smoke set after identity changes; D-OWN numbers (`PBA_OWN_DIR`); `docs/CURRENT.md › Builder log` with hypothesis,
+ruff + full pytest; smoke set after identity changes; D-PUB + own1 numbers (`PBA_OWN_DIR`); `docs/CURRENT.md › Builder log` with hypothesis,
 before/after numbers, AC list, gaps, questions; ≤ 2 pages; merge to `v2`, push, stop.
 
 ## 8. Overlay reference (D15)
@@ -99,12 +100,11 @@ camera behind a baseline (all four corners visible, ≥ 1080p, ≥ 10 min of pla
 duration, resolution, visible camera placement, licence (prefer Creative Commons / explicit permission; otherwise say "standard licence")
 — written to `docs/DATA_PUB_CANDIDATES.md`; (2) a script `scripts/fetch_pub.py` that downloads an **owner-approved** list (yt-dlp, **exactly 1080p** MP4
 — `height<=1080`, never 2160p: the owner's disk and GPU are small — no re-encode) into `PBA_OWN_DIR/pub/<id>/source.mp4` with a `LICENCE.txt` per video, and runs `pba analyze` on each.
-Do not download anything before the owner approves the list in `docs/CURRENT.md › Questions`. D-PUB is a development set, not a gate.
-**State 2026-11-10 (QC):** the approved videos turned out to be corner views from ~1.8 m with edits, not behind-baseline views
-(QC approved from thumbnails — a mistake; from now on show real frames at 10 % / 50 % / 90 % before any approval). Keep
-`pirates-orlando-men` and `pirates-daytona` (manual calibration, `qc/fixtures/pub/`), delete `pirates-women`, download nothing
-else. For 50/60 fps sources use `--stride 2` until M3 decides what the ball needs. Internal development only; never commit a
-frame, thumbnail or clip of them.
+Do not download anything before the owner approves the list in `docs/CURRENT.md › Questions`. Since 2026-11-10 (D16) D-PUB is the v1 referee.
+**State 2026-11-10:** the three downloaded clips are corner views from ~1.8 m with edits (QC approved them from thumbnails
+— show real frames at 10 % / 50 % / 90 % before any future approval). By the owner's decision D16 they are now the v1 referee:
+keep all three (`pirates-women` is the hard case), calibrate manually (`qc/fixtures/pub/` seeds), download nothing else for now.
+Internal development only; never commit a frame, thumbnail or clip of them.
 
 ## 6. What *not* to do (lessons of rounds 1–17, so you do not repeat them)
 - Do not build a global, whole-session optimisation of identity; the game resets every rally — use it.
