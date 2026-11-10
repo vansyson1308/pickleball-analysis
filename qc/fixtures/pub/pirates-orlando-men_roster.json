@@ -1,0 +1,71 @@
+{
+ "schema_version": "1.0",
+ "entries": [
+  {
+   "player_id": "A1",
+   "frame": 142,
+   "box": [
+    146.97,
+    320.22,
+    590.08,
+    1006.09
+   ],
+   "foot_uv": [
+    368.52500000000003,
+    1006.09
+   ],
+   "name": null,
+   "handedness": null
+  },
+  {
+   "player_id": "A2",
+   "frame": 142,
+   "box": [
+    850.06,
+    237.9,
+    982.29,
+    548.8
+   ],
+   "foot_uv": [
+    916.175,
+    548.8
+   ],
+   "name": null,
+   "handedness": null
+  },
+  {
+   "player_id": "B1",
+   "frame": 142,
+   "box": [
+    1421.21,
+    237.41,
+    1510.11,
+    399.32
+   ],
+   "foot_uv": [
+    1465.6599999999999,
+    399.32
+   ],
+   "name": null,
+   "handedness": null
+  },
+  {
+   "player_id": "B2",
+   "frame": 142,
+   "box": [
+    1625.03,
+    232.28,
+    1692.66,
+    406.46
+   ],
+   "foot_uv": [
+    1658.845,
+    406.46
+   ],
+   "name": null,
+   "handedness": null
+  }
+ ],
+ "first_server_team": null,
+ "note": "QC roster for D-PUB measurements: the automatic proposal of QC's reference run (frame near the start), every box checked by eye; names follow <id>_timeline.json › players."
+}

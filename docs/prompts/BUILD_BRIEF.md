@@ -50,7 +50,8 @@ with motion, appearance and the court geometry, rally by rally; never invent a p
   Constraints: one tracklet → at most one id; an id has at most one tracklet at any frame; ≤ 2 ids per side and per team per frame.
   Solve as a small assignment / min-cost problem **per segment** (Hungarian over tracklets × ids with a "nobody" column is enough);
   tracklets left with "nobody" are non-players. Nothing decides *who is a player* by heuristics in roster mode.
-- **Rows.** An id's rows are emitted only while he is a player (play-area rule, SPEC §5.4), smoothed as today; short gaps ≤ 1 s interpolated.
+- **Rows [v2.3].** An id's rows follow his assigned tracklets anywhere in the tracking area (court + 2.1 m sides + 3.0 m ends, SPEC §5.4);
+  the 1.2 m / 0.15 m band only serves the automatic proposal. Smoothed as today; short gaps ≤ 1 s interpolated.
   Invariants I1–I3 are checked at the end and counted in `metrics.json › tracking.invariants`.
 - **Confidence.** Per rally and id: margin between the chosen assignment and the best alternative, appearance agreement, coverage →
   `rallies.identity_conf`; below `players.review_conf` → `review_flags: low_identity_conf`.

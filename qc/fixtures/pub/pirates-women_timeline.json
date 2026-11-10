@@ -1,0 +1,33 @@
+{
+ "schema_version": "1.0",
+ "video_id": "pirates-women",
+ "note": "QC survey 2026-11-11 (frames inspected by eye; times in seconds of the source video; ad/emoji ±0.5 s, jump cuts ±0.2 s, intro/outro ±1 s). The clip is one fixed camera. Hazards for the ball/rally stages: `overlay` = burned-in graphics over live play (captions, promo cards, a flying ball emoji up to 240 px); `insert` = full-frame advertisement, the court is not visible; `jump_cut` = dead time removed, everybody teleports between two consecutive frames; `outro` = presenter composited over the court, not a game. No ball track, hit, bounce, rally or score event may be reported inside `insert` and `outro`; the scoreboard burned into the picture is never an input.",
+ "fps": 29.97,
+ "game": "to 21, win by 1",
+ "players": {},
+ "events": [
+  {
+   "kind": "overlay",
+   "t0": 0.0,
+   "t1": 18.0,
+   "what": "intro captions over live play"
+  },
+  {
+   "kind": "overlay",
+   "t0": 219.3,
+   "t1": 220.5,
+   "what": "flying ball emoji"
+  },
+  {
+   "kind": "insert",
+   "t0": 220.5,
+   "t1": 224.5,
+   "what": "eye-protection advertisement"
+  },
+  {
+   "kind": "outro",
+   "t0": 886.0,
+   "t1": 907.9
+  }
+ ]
+}

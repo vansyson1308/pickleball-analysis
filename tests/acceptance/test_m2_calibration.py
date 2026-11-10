@@ -104,3 +104,80 @@ def test_ac_1_6_good_keypoints_still_lock():
     md = pa.analyze_detections(stream, T.FPS, (T.W, T.H))
     assert md.metrics["calibration"].get("status") == "locked", md.metrics["calibration"]
     assert len(md.players) > 0
+
+
+# ------------------------------------------------------------------------------------------------ AC-1.7
+# Found on D-PUB 2026-11-11: the public clips are cropped/re-framed, so the principal point is far from the image
+# centre (≈ (1194, 731), (1168, 682), (1062, 549) at 1920×1080). With 7 hand-clicked points — consistent with a
+# ground homography to ≤ 1.5 px — `calibrate_from_points` kept the principal point at the centre and returned a
+# camera with a 24 px mean residual (71 px worst) plus a "re-click outer_br" warning; `pba reanalyze --points`
+# accepted it. On the synthetic twin below that is 0.85 m of position error on the near half and 3.2 m on the far
+# half, where a pinhole with a free principal point gives 0.04 / 0.12 m from the same clicks.
+
+_NAMES9 = [
+    "outer_bl",
+    "outer_br",
+    "nvz_left_bottom",
+    "nvz_right_bottom",
+    "center_bottom_nvz",
+    "center_bottom",
+    "post_top_left",
+    "post_top_right",
+    "outer_tr",
+]
+_SETS = {"7pts": _NAMES9[:5] + _NAMES9[6:8], "9pts": _NAMES9}
+_GRID = np.array([[x, y, 0.0] for x in (0, 3.048, 6.096) for y in (0, 2.3, 4.572, 6.7, 8.84, 11.1, 13.41)])
+
+
+def _corner_view(shift):
+    """A 1.9 m corner camera (like the D-PUB clips); `shift` moves the principal point = a cropped frame."""
+    from qc.sim.camera import make_camera
+
+    cam = make_camera(height=1.9, back=3.2, lateral=-4.6, hfov=84.0, image_size=(1920, 1080), target=(3.3, 4.6, 0.2))
+    cam.K = cam.K.copy()
+    cam.K[0, 2] += shift[0]
+    cam.K[1, 2] += shift[1]
+    return cam
+
+
+def _clicks(cam, names, seed, world):
+    uv = cam.project(np.array([world[n] for n in names])) + np.random.default_rng(seed).normal(0, 1.0, (len(names), 2))
+    return [{"name": n, "u": float(u), "v": float(v)} for n, (u, v) in zip(names, uv, strict=True)]
+
+
+@pytest.mark.parametrize("shift", [(0, 0), (200, 170)], ids=["centred", "cropped"])
+@pytest.mark.parametrize("which", list(_SETS))
+def test_ac_1_7_manual_calibration_explains_the_clicks(which, shift):
+    calib = require("pickleball_analysis.calib", "calibrate_from_points")
+    geometry = require("pickleball_analysis.geometry", "CALIB_POINTS_WORLD")
+    cam = _corner_view(shift)
+    near = _GRID[:, 1] <= 6.7
+    res, e_near, e_far = [], [], []
+    for seed in range(8):
+        got = calib.calibrate_from_points(_clicks(cam, _SETS[which], seed, geometry.CALIB_POINTS_WORLD), (1920, 1080))
+        err = np.linalg.norm(got.image_to_ground(cam.project(_GRID)) - _GRID[:, :2], axis=1)
+        res.append(got.info["mean_err_px"])
+        e_near.append(err[near].max())
+        e_far.append(err[~near].max())
+    report = (
+        f"{which} {shift}: residual {np.mean(res):.1f} px, near {np.mean(e_near):.2f} m (worst {max(e_near):.2f}), "
+        f"far {np.mean(e_far):.2f} m (worst {max(e_far):.2f})"
+    )
+    assert np.mean(res) <= 2.0, report
+    assert np.mean(e_near) <= 0.08 and max(e_near) <= 0.15, report
+    assert np.mean(e_far) <= 0.25 and max(e_far) <= 0.45, report
+
+
+def test_ac_1_7_a_camera_that_does_not_explain_the_clicks_is_refused():
+    """One ground click 150 px off: no camera is returned (CalibrationError naming the worst point) — a warning next
+    to a 20 px camera is how the women's clip got a wrong calibration accepted."""
+    calib = require("pickleball_analysis.calib", "calibrate_from_points")
+    geometry = require("pickleball_analysis.geometry", "CALIB_POINTS_WORLD")
+    cam = _corner_view((0, 0))
+    points = _clicks(cam, _SETS["9pts"], 0, geometry.CALIB_POINTS_WORLD)
+    bad = next(p for p in points if p["name"] == "nvz_right_bottom")
+    bad["u"] += 150.0
+    with pytest.raises(Exception) as caught:
+        calib.calibrate_from_points(points, (1920, 1080))
+    assert type(caught.value).__name__ == "CalibrationError", repr(caught.value)
+    assert "nvz_right_bottom" in str(caught.value), f"the message must name the worst point: {caught.value}"

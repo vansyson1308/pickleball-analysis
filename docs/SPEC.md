@@ -186,7 +186,13 @@ Event semantics:
   counts as a calibration.
   Manual calibration (`calibrate_from_points`, `pba calibrate`, `pba reanalyze --points/--calib`, review page step "0. Sân") is
   done **once per camera mount** and reused (`pba analyze --calib`); with ≥ 8 points including one off the ground (a net-post
-  top) the principal point is refined — needed for edited/cropped video. The review page always shows the court lines projected
+  top) the principal point is refined — needed for edited/cropped video.
+  **[v2.3] A manual camera must explain the clicks (AC-1.7).** The D-PUB clips are cropped (principal point ≈ 200 px off-centre);
+  7 good clicks gave a centred-principal-point camera with a 24 px mean residual, a "re-click" warning and tables with up to
+  0.9 m (near) / 3 m (far) of position error. Rules: the solver frees what the data determine (principal point when the centred
+  model does not fit and ≥ 2 off-ground points or ≥ 8 points are given); it never returns a camera whose mean residual exceeds
+  `calib.manual_max_mean_px` (default 6 px) — it raises `CalibrationError` naming the worst point, and `pba reanalyze --points`
+  exits non-zero without touching the tables; the review page and the CLI report the residual of the camera that will be used. The review page always shows the court lines projected
   from the calibration in use. A check that a reused calibration still matches the video (camera moved) is backlog B-1 and must
   exist before D-OWN acceptance.
 
@@ -213,8 +219,16 @@ Event semantics:
     below. Anyone else who plays later (substitute) gets the next free number of his team.
   - A person is a *player* while he plays: in the court, or up to 1.2 m behind a baseline / 0.15 m beyond a sideline during rallies
     (judged with foot-point noise); outside rallies only being in the court counts; a stint carries a player through dead balls;
-    a person standing on a line is in the court. **Rows of an id are emitted only while he is a player** (plus short gaps ≤ 1 s,
-    interpolated) — in both modes: a tagged player walking to the bench keeps his identity but has no rows there.
+    a person standing on a line is in the court. **[v2.3, 2026-11-11] This band only decides who is a player in the automatic
+    proposal.** It is not a filter on the rows of an id.
+  - **Rows [v2.3].** An id's rows are emitted wherever his assigned tracklets are inside the *tracking area* = the court plus 2.1 m
+    beyond each sideline and 3.0 m behind each baseline (USA Pickleball's recommended total playing surface, 34 × 64 ft), plus short
+    gaps ≤ 1 s, interpolated. A returner 2 m behind the baseline and a player chasing a wide ball keep their rows; a tagged player
+    beyond the tracking area (bench, water) keeps his identity and has no rows there. Reason: on D-PUB the old rule (rows only inside
+    the 1.2 m / 0.15 m band) removed 16–23 % of every player's time and left all four ids in only 60 % / 74 % of the frames in which
+    the detector saw four people; with the tracking area 85 % / 92 %, identity labels unchanged (config experiment, QC 2026-11-11).
+    Far-court positions from a low camera are noisy (≈ 0.1 m per pixel at the far baseline from 1.7 m): the noise must cost position
+    accuracy (`conf`), not the row.
 - **At most 2 players per side of the net in any frame** (1 in singles) and ≤ 2 player ids per team in any frame. Identity
   persists across side switches within a game (stacking, poaching) and across end changes between games (continuity +
   appearance + the known end change from the score or the review step).

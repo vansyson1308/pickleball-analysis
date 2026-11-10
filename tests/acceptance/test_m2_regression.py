@@ -669,3 +669,64 @@ def test_r15b_correction_order_does_not_matter():
         c, ids = _cover(out, p["fL"], range(510, 540))
         assert c >= 0.9 and _top(ids) == "B2", f"{name}: swap not applied on fL: {ids}"
     assert a.equals(b), "the result depends on the order in which the ops were recorded"
+
+
+def test_r16_a_roster_player_keeps_his_rows_behind_the_baseline_and_outside_the_sideline():
+    """R16 (ACCEPTANCE v2, 2026-11-11; SPEC §5.4 "Rows [v2.3]"). Real play leaves the lines: a returner waits 2 m
+    behind the baseline, a player chases a wide ball 1.5 m past the sideline. On the public clips the build dropped
+    every row more than 1.2 m behind a baseline or 0.15 m beyond a sideline, so all four tagged players were present
+    in only 60 % / 74 % of the frames in which the detector saw all four. In roster mode identity comes from the
+    roster: an id's rows follow his tracklets anywhere in the tracking area (court + 2.1 m sides + 3.0 m ends)."""
+    n = 1500
+    t = np.arange(n) / FPS
+    p = _player_paths(t)
+
+    def leg(base, way):  # piecewise-linear excursion (walking speed) added to the usual small motion
+        frames, pts = zip(*way, strict=True)
+        return (
+            np.c_[
+                np.interp(np.arange(n), frames, [q[0] for q in pts]),
+                np.interp(np.arange(n), frames, [q[1] for q in pts]),
+            ]
+            + (base - base.mean(axis=0)) * 0.3
+        )
+
+    # nR: returns from 2.0 m behind the near baseline (frames 300-600), later 1.5 m outside the right sideline (900-1150)
+    p["nR"] = leg(
+        p["nR"],
+        [
+            (0, (4.5, 2.5)),
+            (210, (4.5, 2.5)),
+            (300, (4.5, -2.0)),
+            (600, (4.5, -2.0)),
+            (700, (4.5, 2.5)),
+            (820, (4.5, 2.5)),
+            (900, (7.6, 3.5)),
+            (1150, (7.6, 3.5)),
+            (1250, (4.5, 2.5)),
+            (n - 1, (4.5, 2.5)),
+        ],
+    )
+    # fL: waits 2.5 m behind the far baseline (frames 300-600)
+    p["fL"] = leg(
+        p["fL"],
+        [
+            (0, (1.5, 10.9)),
+            (180, (1.5, 10.9)),
+            (300, (1.5, 15.9)),
+            (600, (1.5, 15.9)),
+            (720, (1.5, 10.9)),
+            (n - 1, (1.5, 10.9)),
+        ],
+    )
+    df = _scene_run(p, shirts=dict(_DISTINCT), seed=21, roster=_roster(_camera(), p))
+    for name, frames, where in (
+        ("nR", range(320, 580), "2.0 m behind the near baseline"),
+        ("fL", range(320, 580), "2.5 m behind the far baseline"),
+        ("nR", range(920, 1130), "1.5 m outside the right sideline"),
+    ):
+        c, ids = _cover(df, p[name], frames, tol=0.6)
+        assert c >= 0.9 and _top(ids) == IDS[name], f"{IDS[name]} {where}: rows in {c:.0%} of frames, ids {ids}"
+    pure = _purity(df, p)
+    for name, pid in IDS.items():
+        assert pure[pid][0] == name and pure[pid][1] >= 0.98, f"{pid} follows {pure[pid]}"

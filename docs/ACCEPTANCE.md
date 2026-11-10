@@ -77,6 +77,15 @@ factor = reference today / 57.4 s; normalised = measured / factor. The builder r
   and gets: status manual, mean residual ≤ 4 px, four court players in the proposal, analyze stage ≤ 0.2 × video duration on W.
 
 ## M2 — Players (doubles identity, semi-automatic) — v2
+- **AC-1.7 A manual camera explains the clicks (added 2026-11-11; `test_m2_calibration.py::test_ac_1_7_*`).** On a 1.9 m corner
+  view with the principal point 200 px off-centre (a cropped video, as all D-PUB clips are) and 1 px click noise:
+  `calibrate_from_points` with 7 points (5 ground points of the near half + both post tops) and with 9 points gives mean residual
+  ≤ 2 px and ground error ≤ 0.08 m (worst seed 0.15) on the near half, ≤ 0.25 m (0.45) on the far half; the centred view stays as
+  good. One click 150 px off → `CalibrationError` naming that point, no camera. **D-PUB check (QC):** `pba reanalyze --points
+  qc/fixtures/pub/<id>_points.json` on the three clips → status manual with mean residual ≤ 4 px (women's clip: 24 px on `4005df1`).
+  Panel 0 (QC, Chrome on W, 2026-11-11: 7 points placed in 17 actions, preview and download work, court lines of the camera in
+  use are drawn): the controls (next point, skip, undo, save) stay visible next to the magnifier on a 1536 × 680 viewport; the
+  court diagram does not stack an off-ground point on its ground twin; the page says that the camera is solved at re-analysis.
 - AC-2.1a D-SYN, both modes (`tests/acceptance/test_m2.py`, scenarios end_change_match and crossings, auto and roster): IDF1 ≥ 0.95;
   ID switches ≤ 1 per 10 rallies; spectators/referee never assigned a player_id; ≤ 2 ids per team. **Roster mode: the output ids are
   the roster ids verbatim** (no re-lettering), in both games of end_change_match.
@@ -89,6 +98,13 @@ factor = reference today / 57.4 s; normalised = measured / factor. The builder r
   `[swap, tag]` ≡ `[tag, swap]` (tags are anchors, applied before the row ops; SPEC §5.4 v2).
 - AC-2.2 D-SYN: median foot-position error ≤ 0.15 m; speed RMSE ≤ 0.4 m/s; distance error ≤ 5 %.
 - AC-2.3 D-BCAST: never more than 2 player_ids per side; no player speed > 8 m/s. Invariants I1–I3 counters = 0 on every run.
+- **AC-2.4 on D-PUB (v1 referee, D16) — QC's fixtures and probes, 2026-11-11.** Roster = `qc/fixtures/pub/<id>_roster.json`,
+  calibration = `<id>_points.json`. (b) identity: `qc/probes/m2/pub_identity.py` against `<id>_identity_gt.json` (QC pre-labels:
+  130 player-frames in 39 frames / 55 in 18; owner's sign-off pending) ≥ 0.99, no wrong id inside a rally. (a) coverage, until
+  rally labels exist: `qc/probes/m2/pub_coverage.py` — share of the frames in which the detector offers ≥ 4 people in the tracking
+  area that have all four ids ≥ 0.82 (`pirates-orlando-men`) and ≥ 0.90 (`pirates-daytona`), ≥ 3 ids ≥ 0.98 (QC experiment: 0.846 / 0.919); (e) invariants 0.
+  **Regression family R16** (`test_r16_…`): a roster player keeps his rows 2 m behind a baseline and 1.5 m outside a sideline.
+  State on `4005df1`: identity 0.992 / 1.000 PASS; coverage 0.599 / 0.740 FAIL (row filter, SPEC §5.4 "Rows [v2.3]").
 - AC-2.4 [OWN] On ≥ 2 D-OWN sessions, roster mode (roster from `roster_proposal.json` confirmed by a person, no other correction):
   (a) ≥ 90 % of in-rally frames have all 4 tagged players (95 % is the v2 target); (b) identity correct ≥ 95 % on the D-OWN-GT
   sparse-identity labels (≥ 200 player-frames per session, labelled by a person, QC checks 50 of them by eye); (c) team correct
