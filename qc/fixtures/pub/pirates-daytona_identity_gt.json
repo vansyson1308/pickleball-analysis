@@ -2,7 +2,7 @@
 "schema_version": "1.0",
 "video_id": "pirates-daytona",
 "kind": "identity_sparse",
-"note": "QC pre-labels (2026-11-11): foot points of the tracked players in frames whose ids QC checked by eye against the shirt colours in the timeline file; a point is 'who stands here', so a build is wrong at a label when a different id (or none of the listed) is within 60 px of it. Not yet signed off by the owner (ACCEPTANCE D-PUB-GT); frames with nobody tracked are not labelled, so this file measures identity correctness, not coverage.",
+"note": "QC pre-labels (2026-11-11): foot points of the tracked players in frames whose ids QC checked by eye against the shirt colours in the timeline file; a point is 'who stands here', so a build is wrong at a label when a different id (or none of the listed) is within 60 px of it. Signed off by the owner on 2026-11-12 from contact sheets showing every labelled frame (ACCEPTANCE D-PUB-GT); frames with nobody tracked are not labelled, so this file measures identity correctness, not coverage.",
 "n_frames": 18,
 "n_player_frames": 55,
 "labels": [

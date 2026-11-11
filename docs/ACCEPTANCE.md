@@ -108,8 +108,9 @@ factor = reference today / 57.4 s; normalised = measured / factor. The builder r
   **Regression family R16** (`test_r16_…`): a roster player keeps his rows 2 m behind a baseline and 1.5 m outside a sideline.
   State on `4005df1`: identity 0.992 / 1.000 PASS; coverage 0.599 / 0.740 FAIL (row filter, SPEC §5.4 "Rows [v2.3]").
   **State on `3c85327` (M2c round 2, QC on L): identity 129/130 = 0.992 and 55/55 = 1.000 (the one error is in dead time); coverage
-  0.852 / 0.904, ≥ 3 ids 0.988 / 0.995; invariants 0 → PASS on QC's pre-labels. Open on the QC/owner side, not the builder's: the
-  owner's sign-off of the labels and the label count (≥ 200 player-frames per clip, with the rally list of M4).**
+  0.852 / 0.904, ≥ 3 ids 0.988 / 0.995; invariants 0 → PASS on QC's pre-labels. The owner signed off the labels on 2026-11-12 (contact
+  sheets of all 39 + 18 labelled frames) → AC-2.4 PASS on D-PUB, M2 closed for v1. Still QC's work, with the rally list of M4:
+  the label count (≥ 200 player-frames per clip).**
 - AC-2.4 [OWN] On ≥ 2 D-OWN sessions, roster mode (roster from `roster_proposal.json` confirmed by a person, no other correction):
   (a) ≥ 90 % of in-rally frames have all 4 tagged players (95 % is the v2 target); (b) identity correct ≥ 95 % on the D-OWN-GT
   sparse-identity labels (≥ 200 player-frames per session, labelled by a person, QC checks 50 of them by eye); (c) team correct
