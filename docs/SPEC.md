@@ -288,6 +288,14 @@ Event semantics:
 - Hit: ball direction change along the court Y axis (or sharp change of 3-D velocity) within `hits.max_player_dist_m` of a player
   (paddle box / wrist if available). Attribute to the nearest player on the correct side of the net.
 - Net cross: sign change of (Y − 6.7056).
+- **[v2.6, 2026-11-12] Contacts before the 3-D fit (M3 round 3).** The match ball's 2-D path breaks where something touched it.
+  Every break is explained or left without an event: *hit* — the ball is within reach of a tracked player (his box, paddle box or
+  wrist when available) and leaves with a different velocity; the hit carries that player's id; *bounce* — the image velocity
+  turns upward away from any player; x, y = the ground projection of the contact pixel (z = 0); a break with neither is not an
+  event. Frame of an event = the contact frame (± 1), found from the two paths around it, also when the detector missed the
+  contact itself. No `ball` row is interpolated across a contact as a straight line. **Whose ball:** a path that no tracked player
+  touches at either end is not the match ball — its rows are removed, whatever its length or confidence (another court's ball).
+  Hit x, y, z stay NaN until the 3-D fit (round 4); `shots` is filled then.
 
 ### 5.7 Rallies, shots, rules, score
 - Rally start = serve: first hit after a dead-ball period (≥ `rally.min_dead_s`) whose hitter is behind the baseline inside a serving

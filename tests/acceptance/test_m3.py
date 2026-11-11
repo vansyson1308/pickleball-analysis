@@ -9,6 +9,8 @@ QC readings:
 - Correct hitter: auto mode through the IDF1 identity mapping (builder ids may be permuted); roster mode (v2.3, the
   product's normal mode) literally - the hit carries the tagged id.
 - The 2-D track itself is gated first, in tests/acceptance/test_m3_ball.py (AC-3.0).
+- Rounds: AC-3.1 is the gate of M3 round 3 (it needs no 3-D: a bounce's x, y is the ground projection of the contact
+  pixel); AC-3.2 / AC-3.3 are round 4 and skip while `shots` is empty / the ball has no x, y, z.
 """
 
 from __future__ import annotations
@@ -38,9 +40,13 @@ def run(request):
     name, mode = request.param.rsplit("-", 1)
     sc = S.ALL[name]()
     md = analyzed(sc, roster=(mode == "roster"))
-    if md.events is None or not (md.events["type"] == "hit").any():
-        pytest.skip("no hit events (M3 rounds 2-3 not built yet)")
     return sc, md, mode
+
+
+def _events(md, kind):
+    """M3 round 3 is the current round: a build without events fails AC-3.1, it does not skip it."""
+    assert md.events is not None and (md.events["type"] == kind).any(), f"no `{kind}` events in the events table"
+    return md.events[md.events["type"] == kind].reset_index(drop=True)
 
 
 def _tol(sc):
@@ -50,7 +56,7 @@ def _tol(sc):
 def test_ac_3_1_bounce_f1_and_landing(run):
     sc, md, _ = run
     gb = sc.gt.bounces
-    pb = md.events[md.events["type"] == "bounce"].reset_index(drop=True)
+    pb = _events(md, "bounce")
     r = me.match_events(gb["frame"], pb["frame"], tol=_tol(sc))
     assert r["f1"] >= 0.90, r
     err = [np.hypot(gb.loc[g, "x"] - pb.loc[p, "x"], gb.loc[g, "y"] - pb.loc[p, "y"]) for g, p in r["pairs"]]
@@ -60,7 +66,7 @@ def test_ac_3_1_bounce_f1_and_landing(run):
 def test_ac_3_1_hit_f1_and_player(run):
     sc, md, mode = run
     gh = sc.gt.hits
-    ph = md.events[md.events["type"] == "hit"].reset_index(drop=True)
+    ph = _events(md, "hit")
     r = me.match_events(gh["frame"], ph["frame"], tol=_tol(sc))
     assert r["f1"] >= 0.90, r
     if mode == "roster":
@@ -102,6 +108,8 @@ def test_ac_3_3_airborne_ball_not_ground_projected(run):
     ground-homography projection of an airborne ball is metres off and has z = 0)."""
     sc, md, _ = run
     b = md.ball.dropna(subset=["x", "y", "z"])
+    if len(b) == 0:
+        pytest.skip("no 3-D ball rows yet (M3 round 4)")
     g = sc.gt.ball.set_index("frame")
     b = b[b["frame"].isin(g.index)]
     gz = g.loc[b["frame"], "z"].to_numpy()

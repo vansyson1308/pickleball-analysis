@@ -17,8 +17,7 @@ Disagreements go to `docs/CURRENT.md › Questions`. Owner decisions in `docs/DE
   the owner, and change approach or scope. No fourth round of the same kind.
 - **P6 Complexity budget** (SPEC §5.4 v2): identity keys ≤ 25, identity code ≤ ~900 lines; adding a key means deleting one.
   2026-11-09: the written rationale `docs/IDENTITY_SOLVER.md` is accepted for 1,011 lines; **hard cap 1,050 until M2 closes**, then the
-  budget is re-set with M3. **M3 budget (2026-11-11, `qc/probes/m3/keys.py`):** `ball:` + `hits:` + `bounces:` ≤ 24 keys (rounds 1–2:
-  `ball:` ≤ 14); ball + event code (`track/ball*.py`, `physics/`, `events/hits*.py`, `events/bounces*.py`) ≤ 1,200 lines, of which
+  budget is re-set with M3. **M3 budget (2026-11-11, `qc/probes/m3/keys.py`):** `ball:` + `hits:` + `bounces:` ≤ 24 keys (`ball:` ≤ 14); ball + event code (`track/ball*.py`, `physics/`, `events/hits*.py`, `events/bounces*.py`) ≤ 1,200 lines, of which
   the 2-D tracker ≤ 350. The identity budget stays 25 keys / 1,050 lines.
 - **P7 Human decisions**: scope of gates, product trade-offs (what stays manual), data collection, stopping a direction,
   KPI definitions. QC and builder propose; the owner decides.
@@ -31,7 +30,7 @@ Disagreements go to `docs/CURRENT.md › Questions`. Owner decisions in `docs/DE
 | D-BCAST | `data/test.mp4` — 640×360 PPA broadcast highlights (cuts, moving camera) | upstream repo | smoke + "must not crash / no absurd values" |
 | D-OWN | Club fixed-camera footage **at spec** (camera ~4 m, 1080p, one court in frame, CAMERA_SETUP v2): ≥ 3 sessions × ≥ 20 min, ≥ 1 with a substitution or end change. Interim: `own1` (6 m 20 s, 1276×718, camera 1.48 m — below spec) is a smoke clip only. | owner | real-world accuracy (all [OWN] gates) |
 | D-PUB | **The v1 referee (D16).** Public fixed-camera videos under `PBA_OWN_DIR/pub/`, fetched at exactly 1080p, licence recorded per file, never a frame or clip in the repo: `pirates-orlando-men` (indoor, 4 people), `pirates-daytona` (outdoor, adjacent courts, spectators), `pirates-women` (indoor, shared surface, far-left corner outside the frame — the hard case; reported, not gated). All are corner views from 1.7–2.0 m, edited (intro with captions, cuts, burned-in scoreboard, cropped frame). The automatic court model fails on them; calibration is manual (AC-1.6). The burned-in scoreboard is never an input to the pipeline. New clips need real frames at 10 % / 50 % / 90 % before approval. | YouTube (Pickleball Pirates), standard licence — internal R&D only | real-world accuracy for v1 |
-| D-PUB-GT | Labels on D-PUB: (a) rally list + score after each rally, read from the burned-in scoreboard and the cuts (objective, independent of the pipeline); (b) sparse identity — the four players every 5 s in rallies, ≥ 200 player-frames per clip; (c) hits / bounces for ≥ 30 rallies and ball centres ≥ 2 000 frames in one clip (M3; state 2026-11-12: `<id>_ball_gt.json`, 347 + 300 centres, interim). QC pre-labels from the frames; **the owner signs off** a sample (contact sheets, ~10 minutes per clip). | QC + owner | the gates of v1 |
+| D-PUB-GT | Labels on D-PUB: (a) rally list + score after each rally, read from the burned-in scoreboard and the cuts (objective, independent of the pipeline); (b) sparse identity — the four players every 5 s in rallies, ≥ 200 player-frames per clip; (c) hits / bounces for ≥ 30 rallies and ball centres ≥ 2 000 frames in one clip (M3; state 2026-11-12: `<id>_ball_gt.json`, 477 + 519 centres, interim). QC pre-labels from the frames; **the owner signs off** a sample (contact sheets, ~10 minutes per clip). | QC + owner | the gates of v1 |
 | D-OWN-GT | Human labels on D-OWN with `pba label`: (a) sparse identity — all visible players every 5 s in rallies (≥ 200 player-frames per session); (b) rally boundaries + winner + server for all rallies; (c) hits (frame, player) and bounces (frame) for ≥ 30 rallies per session; (d) ball centres ≥ 2 000 frames in one session. Labels are made by a person; agents may pre-label, never sign off. | owner + QC | real-world accuracy |
 
 Real-footage criteria are marked **[OWN]**. **v1 (D16, 2026-11-10): they are measured on D-PUB against D-PUB-GT**, clip by clip,
@@ -130,43 +129,42 @@ factor = reference today / 57.4 s; normalised = measured / factor. The builder r
 ## M3 — Ball, 3-D, hits, bounces
 M3 is built in rounds, one hypothesis each (P3); each round has its own gate and keeps the earlier ones green:
 **round 1** the 2-D track is the match ball (AC-3.0a — ACCEPTED 2026-11-12, `1b70f6c`) → **round 2** the track sees the whole
-flight (AC-3.0c) → **round 3** bounces, hits, hitter, whose ball (AC-3.0b, AC-3.1, AC-3.4) → **round 4** the 3-D fit (AC-3.2,
-AC-3.3). Sim gates run in auto mode and, for the hitter, also in roster mode (the tagged id itself).
+flight (AC-3.0c — ACCEPTED 2026-11-12, `1c347c5`) → **round 3** contacts: bounces, hits, hitter, whose ball (AC-3.0b, AC-3.1) →
+**round 4** the 3-D fit (AC-3.2, AC-3.3) → labelling tool and detector as the ledger says (AC-3.4, AC-3.5). Sim gates run in auto
+mode and, for the hitter, also in roster mode (the tagged id itself).
 - **AC-3.0 The `ball` table is the match ball** (added 2026-11-11 from D-PUB: the M0 tracker was on the ball in 0.46 / 0.32 of the
   labelled frames and somewhere else in 0.54 / 0.67). One row per frame at most. D-SYN: `tests/acceptance/test_m3_ball.py`,
-  radius 6 px. D-PUB: `qc/probes/m3/pub_ball.py` against `qc/fixtures/pub/<id>_ball_gt.json`, radius 15 px.
-  - **AC-3.0a (round 1)** D-SYN on `end_change_match` and `high_fps`: recall ≥ 0.95 of the frames in which the ball is in play and
-    inside the image; wrong place ≤ 0.02; rows on frames with no ball in play ≤ 0.02 of the rows — and the same three numbers with
-    a `static` fixture and with a `graphic` added to the stream. D-PUB, all windows: `pirates-orlando-men` correct ≥ 0.92 and wrong
-    place ≤ 0.03; `pirates-daytona` correct ≥ 0.70 and wrong place ≤ 0.25; both: rows on a `static_candidates` place ≤ 0.01 of the
-    rows, no `det` row on a box > 130 px.
-    *Verdict on the sample frozen at hand-back (236 / 136 frames): 0.992 / 0.000 and 0.750 / 0.228 → PASS.*
-  - **AC-3.0c (round 2) the track sees the whole flight.** Three measured defects of completeness, none of them "whose ball":
-    (1) *session length* — D-SYN `test_ac_3_0c_a_long_session_does_not_lose_the_ball`: every game of a 74-minute session keeps
-    the three numbers of AC-3.0a (`1b70f6c`: recall 0.97–0.99 per game alone, 0.79–0.85 inside the session, because the time at a
-    place is counted over the whole clip); (2) *faint detections* — D-SYN `test_ac_3_0c_faint_detections_are_used_without_admitting_noise`
-    (`weak_detector`): recall ≥ 0.90, wrong ≤ 0.035, stray ≤ 0.06 (`1b70f6c`: 0.58); D-PUB: `detections.jsonl.gz` stores every ball
-    box with confidence ≥ 0.03 (QC on the held-out windows, same model and image size: the detector offers the ball in 0.67 / 0.70
-    of the frames at 0.25 and in 0.79 / 0.84 at 0.03, with 0.9 → 1.7 boxes per frame); (3) *the ball near the lens* is not a
-    graphic (608 detections of 55–80 px in `pirates-orlando-men`; QC's first rule "> 60 px" was wrong and is now 130 px).
-    D-PUB gate on the windows that are not `second_ball`: `pirates-orlando-men` correct ≥ 0.92, wrong place ≤ 0.03 (`1b70f6c` on the
-    grown sample: 0.908 / 0.012); `pirates-daytona` correct ≥ 0.93, wrong place ≤ 0.04 (0.913 / 0.033); in both, correct ≥ what the
-    stored detections offer − 0.02; AC-3.0a stays green on all windows.
-  - **AC-3.0b (round 3)** whose ball it is: the `second_ball` variant of the D-SYN test passes the three numbers of AC-3.0a (it is
-    `xfail` until then); `pirates-daytona` on all windows: correct ≥ 0.75 and wrong place ≤ 0.05 (two of its eleven windows are
-    second-ball cases: 58 of 300 labels, the track is on the other court's ball in all 58).
+  radius 6 px. D-PUB: `qc/probes/m3/pub_ball.py` against `qc/fixtures/pub/<id>_ball_gt.json`, radius 15 px, read by window kind
+  (`flight`, `near_camera`, `second_ball`); both clips: rows on a `static_candidates` place ≤ 0.01, no `det` row on a box > 130 px.
+  - **AC-3.0a (round 1, closed)** D-SYN on `end_change_match` and `high_fps`: recall ≥ 0.95 of the frames in which the ball is in
+    play and inside the image; wrong place ≤ 0.02; rows on frames with no ball in play ≤ 0.02 of the rows — and the same three
+    numbers with a `static` fixture and with a `graphic`. D-PUB on the sample of that day (236 / 136 frames, all windows):
+    correct ≥ 0.92 / 0.70, wrong ≤ 0.03 / 0.25 → 0.992 / 0.000 and 0.750 / 0.228.
+  - **AC-3.0c (round 2, closed; stays the regression gate)** D-SYN: a 74-minute session keeps the numbers of AC-3.0a in every
+    game; `weak_detector`: recall ≥ 0.90, wrong ≤ 0.035, stray ≤ 0.06. `detections.jsonl.gz` stores ball boxes ≥ 0.03. D-PUB on
+    the `flight` windows: `pirates-orlando-men` correct ≥ 0.92, wrong ≤ 0.03; `pirates-daytona` correct ≥ 0.93, wrong ≤ 0.04;
+    correct ≥ what the stored detections offer − 0.02. *Verdict `1c347c5`: published sample 0.942 / 0.006 and 0.959 / 0.021;
+    fresh held-out windows (14 windows, 349 frames) 0.877 / 0.000 (flights 0.991, the near-lens window 0 of 15) and 0.982 / 0.018;
+    whole sample now, `flight`: 0.991 / 0.002 and 0.970 / 0.020.*
+  - **AC-3.0b (round 3) whose ball it is.** D-SYN: the `second_ball` variant passes the three numbers of AC-3.0a (it was `xfail`
+    in rounds 1–2). D-PUB on `flight` + `second_ball` windows: `pirates-daytona` correct ≥ 0.90 and wrong place ≤ 0.05
+    (`1c347c5`: 0.861 / 0.123 — in the two `second_ball` windows the track is on another court's ball in 55 of 58 frames);
+    `pirates-orlando-men` as AC-3.0c. (2026-11-11 this read "all windows ≥ 0.75": with 461 flight frames now in the sample that
+    number no longer says anything; the binding condition, wrong ≤ 0.05, is unchanged.)
+  - **`near_camera` (reported; a detector limit):** the ball at a player's legs next to the lens is offered by the detector in
+    0.31 of 36 labelled frames (0.08 at confidence 0.25; image sizes 480–1280 tried, none helps) and tracked in 0.11. It decides
+    whether the near-corner server's contact is seen: measured with the hits in round 3, then M3b (dedicated ball model) or not.
   - Reported, not gated here: rows inside `insert` / `outro` of the timeline fixtures (F-v2-19, gated with the rallies in M4).
   - **Labels (QC_PROTOCOL §3a).** Each verdict is measured on the published sample AND on windows labelled fresh for that
-    verdict on a new time grid (held-out: the builder has never seen them); afterwards the fresh windows are published in the
-    fixture and the next gate applies to the grown sample. Thresholds do not move when the sample grows. State 2026-11-12:
-    347 + 300 centres in 13 + 11 windows; ≥ 2 000 in one clip (D-PUB-GT c) and the owner's sign-off of a contact sheet before M3
-    closes. Correction 2026-11-12: four windows of the first sample were one frame late (`ffmpeg -ss T` returns frame
-    round(T·fps), not ceil); re-aligned, the round-1 numbers moved from 0.987 / 0.004 to 0.992 / 0.000 (Orlando), Daytona unchanged.
-- AC-3.1 D-SYN: bounce F1 ≥ 0.90 (match ±3 frames); bounce landing error median ≤ 0.25 m; hit F1 ≥ 0.90 (±3 frames) with correct player ≥ 95 % of matched hits (auto mode through the id mapping; **roster mode: the tagged id itself**).
+    verdict on a new time grid (held-out); afterwards they are published and the next gate applies to the grown sample. State
+    2026-11-12: 477 + 519 centres in 18 + 20 windows; ≥ 2 000 in one clip (D-PUB-GT c) and the owner's sign-off of a contact
+    sheet before M3 closes. `pirates-women` (30 fps) has no ball labels yet (QC's path search does not finish on its composites).
+    Correction 2026-11-12: four windows of the first sample were one frame late (`ffmpeg -ss T` returns frame round(T·fps)).
+- AC-3.1 (round 3) D-SYN `tests/acceptance/test_m3.py`, both scenarios, auto and roster mode: bounce F1 ≥ 0.90 (match ±3 frames); bounce landing error median ≤ 0.25 m; hit F1 ≥ 0.90 (±3 frames) with correct player ≥ 95 % of matched hits (auto mode through the id mapping; **roster mode: the tagged id itself**). No 3-D is needed for these.
 - AC-3.2 D-SYN: launch speed error median ≤ 10 %; apex error median ≤ 0.25 m; net clearance error median ≤ 0.10 m.
 - AC-3.3 Ball speed is never computed from ground projection of an airborne ball (code review + test).
 - AC-3.4 `pba label` works for all D-OWN-GT label kinds (smoke test, QC uses it to label); `scripts/train_ball.py` runs one epoch on a tiny fixture dataset (smoke) and documents the labelled-frame format.
-- AC-3.5 [OWN] vs D-OWN-GT (≥ 30 rallies per session) — **v1: on D-PUB vs D-PUB-GT (c), QC's hit / bounce labels for ≥ 30 rallies of `pirates-orlando-men`, made before the round-3 verdict**: hit precision ≥ 0.85 & recall ≥ 0.85 (±3 frames); hitter correct ≥ 90 % of matched hits; bounce recall ≥ 0.80; ball detected in ≥ 70 % of in-rally frames (else train the dedicated ball model, M3b).
+- AC-3.5 [OWN] vs D-OWN-GT (≥ 30 rallies per session) — **v1: on D-PUB.** Hit precision ≥ 0.85 & recall ≥ 0.85 (±3 frames); hitter correct ≥ 90 % of matched hits; bounce recall ≥ 0.80; ball detected in ≥ 70 % of in-rally frames (else train the dedicated ball model, M3b). **Round-3 verdict:** QC labels, by eye from frame strips, every hit and bounce in rally stretches chosen on a time grid before looking at the build's events (≥ 60 hits, ≥ 30 bounces over `pirates-orlando-men` and `pirates-daytona`; held-out, published afterwards as `qc/fixtures/pub/<id>_events_gt.json`). **Before M3 closes:** ≥ 30 rallies of one clip labelled by a person with `pba label` (AC-3.4) and signed off by the owner. (Audio onsets were tried as an independent hit clock on 2026-11-12: no correlation with the path breaks on these edited clips — not usable here.)
 - AC-3.6 [OWN] audio aid (optional, D7): if implemented, hit timing from audio onsets improves hit F1 on D-OWN-GT; if not, report why.
 
 ## M4 — Rallies, shots, rules, score

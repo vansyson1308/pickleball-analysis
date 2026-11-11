@@ -2,16 +2,40 @@
  "schema_version": "1.1",
  "video_id": "pirates-daytona",
  "fps": 59.94006,
- "note": "QC ball-centre labels (2026-11-11, extended and re-aligned 2026-11-12; interim sample, ACCEPTANCE D-PUB-GT (c) asks for >= 2 000 frames before M3 closes). Method: 30-frame windows on fixed grids of start times chosen before looking at any detection; in each window a stroboscopic composite (median background, frame difference AND ball-colour mask), a smooth path through the blobs (dynamic programming), then inspection by eye; windows without one unambiguous match ball were excluded (listed, with the reason). Positions are independent of the detector and of the pipeline. Centres are blob centroids in source pixels; motion blur moves them up to ~10 px from a detector box centre, hence radius_px. frame = index in detections.jsonl.gz. ALIGNMENT (corrected 2026-11-12): `ffmpeg -ss T` returns frame round(T * fps), not ceil; the first version used ceil and put four windows (orlando 378, 494, 726; daytona 413) one frame late. Every window is now checked against the saved detections (median distance at shift -1 vs 0; the time index only, never the positions). windows[].kind: flight = the match ball in play; second_ball = the match ball is visible while another court's ball is also in flight (AC-3.0b); near_camera = the match ball within ~1.6 m of the lens (detector boxes > 55 px). windows[].added = the day the window entered this file: windows are first used as a held-out sample for one QC verdict and published afterwards. static_candidates = places where the ball detector fires in a large share of ALL frames of the clip (never the match ball). No imagery is stored.",
+ "note": "QC ball-centre labels (2026-11-11, re-aligned 2026-11-12, extended at every verdict; interim sample, ACCEPTANCE D-PUB-GT (c) asks for >= 2 000 frames before M3 closes). Method: 30-frame windows on fixed grids of start times chosen before looking at any detection; in each window a stroboscopic composite (median background, frame difference AND ball-colour mask), a smooth path through the blobs (dynamic programming), then inspection by eye; windows without one unambiguous match ball were excluded (listed, with the reason). Positions are independent of the detector and of the pipeline. Centres are blob centroids in source pixels; motion blur moves them up to ~10 px from a detector box centre, hence radius_px. frame = index in detections.jsonl.gz. ALIGNMENT (corrected 2026-11-12): `ffmpeg -ss T` returns frame round(T * fps), not ceil; the first version used ceil and put four windows (orlando 378, 494, 726; daytona 413) one frame late. Every window is now checked against the saved detections (median distance at shift -1 vs 0; the time index only, never the positions). windows[].kind: flight = the match ball in play; second_ball = the match ball is visible while another court's ball is also in flight (AC-3.0b); near_camera = the match ball within ~1.6 m of the lens (detector boxes > 55 px). windows[].added = the day the window entered this file: windows are first used as a held-out sample for one QC verdict and published afterwards. static_candidates = places where the ball detector fires in a large share of ALL frames of the clip (never the match ball). No imagery is stored.",
  "radius_px": 15,
  "windows": [
+  {
+   "t0": 102,
+   "frame0": 6114,
+   "frame1": 6143,
+   "n_labelled": 30,
+   "kind": "flight",
+   "added": "2026-11-12 (round-2 verdict)"
+  },
+  {
+   "t0": 129,
+   "frame0": 7733,
+   "frame1": 7761,
+   "n_labelled": 29,
+   "kind": "flight",
+   "added": "2026-11-12 (round-2 verdict)"
+  },
   {
    "t0": 170,
    "frame0": 10190,
    "frame1": 10219,
    "n_labelled": 25,
    "kind": "flight",
-   "added": "2026-11-12"
+   "added": "2026-11-12 (round-1 verdict)"
+  },
+  {
+   "t0": 210,
+   "frame0": 12592,
+   "frame1": 12616,
+   "n_labelled": 25,
+   "kind": "flight",
+   "added": "2026-11-12 (round-2 verdict)"
   },
   {
    "t0": 251,
@@ -30,12 +54,20 @@
    "added": "2026-11-11"
   },
   {
+   "t0": 318,
+   "frame0": 19061,
+   "frame1": 19079,
+   "n_labelled": 17,
+   "kind": "flight",
+   "added": "2026-11-12 (round-2 verdict)"
+  },
+  {
    "t0": 386,
    "frame0": 23137,
    "frame1": 23165,
    "n_labelled": 28,
    "kind": "second_ball",
-   "added": "2026-11-12"
+   "added": "2026-11-12 (round-1 verdict)"
   },
   {
    "t0": 413,
@@ -46,12 +78,20 @@
    "added": "2026-11-11"
   },
   {
+   "t0": 453,
+   "frame0": 27153,
+   "frame1": 27182,
+   "n_labelled": 28,
+   "kind": "flight",
+   "added": "2026-11-12 (round-2 verdict)"
+  },
+  {
    "t0": 494,
    "frame0": 29611,
    "frame1": 29639,
    "n_labelled": 27,
    "kind": "flight",
-   "added": "2026-11-12"
+   "added": "2026-11-12 (round-1 verdict)"
   },
   {
    "t0": 521,
@@ -62,6 +102,14 @@
    "added": "2026-11-11"
   },
   {
+   "t0": 561,
+   "frame0": 33626,
+   "frame1": 33655,
+   "n_labelled": 23,
+   "kind": "flight",
+   "added": "2026-11-12 (round-2 verdict)"
+  },
+  {
    "t0": 575,
    "frame0": 34467,
    "frame1": 34495,
@@ -70,12 +118,36 @@
    "added": "2026-11-11"
   },
   {
+   "t0": 588,
+   "frame0": 35247,
+   "frame1": 35265,
+   "n_labelled": 19,
+   "kind": "flight",
+   "added": "2026-11-12 (round-2 verdict)"
+  },
+  {
    "t0": 710,
    "frame0": 42558,
    "frame1": 42586,
    "n_labelled": 29,
    "kind": "flight",
-   "added": "2026-11-12"
+   "added": "2026-11-12 (round-1 verdict)"
+  },
+  {
+   "t0": 723,
+   "frame0": 43337,
+   "frame1": 43357,
+   "n_labelled": 21,
+   "kind": "flight",
+   "added": "2026-11-12 (round-2 verdict)"
+  },
+  {
+   "t0": 750,
+   "frame0": 44956,
+   "frame1": 44983,
+   "n_labelled": 27,
+   "kind": "flight",
+   "added": "2026-11-12 (round-2 verdict)"
   },
   {
    "t0": 764,
@@ -83,7 +155,7 @@
    "frame1": 45823,
    "n_labelled": 29,
    "kind": "flight",
-   "added": "2026-11-12"
+   "added": "2026-11-12 (round-1 verdict)"
   },
   {
    "t0": 818,
@@ -91,7 +163,7 @@
    "frame1": 49056,
    "n_labelled": 26,
    "kind": "flight",
-   "added": "2026-11-12",
+   "added": "2026-11-12 (round-1 verdict)",
    "bounce_frames_approx": [
     49042
    ]
@@ -103,8 +175,16 @@
    "reason": "dead time / ambiguous"
   },
   {
+   "t0": 48,
+   "reason": "dead time / ambiguous"
+  },
+  {
    "t0": 62,
    "reason": "the moving ball is on a court behind the fence; match ball not visible"
+  },
+  {
+   "t0": 75,
+   "reason": "path rejected on inspection"
   },
   {
    "t0": 116,
@@ -115,6 +195,14 @@
    "reason": "uncertain path"
   },
   {
+   "t0": 156,
+   "reason": "dead time / ambiguous"
+  },
+  {
+   "t0": 183,
+   "reason": "path rejected on inspection"
+  },
+  {
    "t0": 197,
    "reason": "dead time / ambiguous"
   },
@@ -123,7 +211,19 @@
    "reason": "path rejected on inspection"
   },
   {
+   "t0": 237,
+   "reason": "the moving ball is over a court behind the bleachers; match ball not visible"
+  },
+  {
+   "t0": 264,
+   "reason": "path rejected on inspection"
+  },
+  {
    "t0": 278,
+   "reason": "dead time / ambiguous"
+  },
+  {
+   "t0": 291,
    "reason": "dead time / ambiguous"
   },
   {
@@ -131,8 +231,24 @@
    "reason": "a ball high against the building: match lob or another court, undecided"
   },
   {
+   "t0": 345,
+   "reason": "a ball rising from behind the left fence: another court or a lob, undecided"
+  },
+  {
    "t0": 359,
    "reason": "dead time / ambiguous"
+  },
+  {
+   "t0": 372,
+   "reason": "path rejected on inspection"
+  },
+  {
+   "t0": 399,
+   "reason": "dead time / ambiguous"
+  },
+  {
+   "t0": 426,
+   "reason": "the moving ball is behind the far fence; match ball not visible"
   },
   {
    "t0": 440,
@@ -140,6 +256,18 @@
   },
   {
    "t0": 467,
+   "reason": "dead time / ambiguous"
+  },
+  {
+   "t0": 480,
+   "reason": "dead time / ambiguous"
+  },
+  {
+   "t0": 507,
+   "reason": "dead time / ambiguous"
+  },
+  {
+   "t0": 534,
    "reason": "dead time / ambiguous"
   },
   {
@@ -151,24 +279,56 @@
    "reason": "dead time / ambiguous"
   },
   {
+   "t0": 615,
+   "reason": "dead time / ambiguous"
+  },
+  {
    "t0": 629,
    "reason": "dead time / ambiguous"
+  },
+  {
+   "t0": 642,
+   "reason": "path rejected on inspection"
   },
   {
    "t0": 656,
    "reason": "dead time / ambiguous"
   },
   {
+   "t0": 669,
+   "reason": "the moving ball is behind the far fence; the match ball near the player is ambiguous"
+  },
+  {
    "t0": 683,
    "reason": "path rejected on inspection"
+  },
+  {
+   "t0": 696,
+   "reason": "dead time / ambiguous"
+  },
+  {
+   "t0": 777,
+   "reason": "dead time / ambiguous"
   },
   {
    "t0": 791,
    "reason": "dead time / ambiguous"
   },
   {
+   "t0": 804,
+   "reason": "dead time / ambiguous"
+  },
+  {
+   "t0": 831,
+   "reason": "dead time / ambiguous"
+  },
+  {
    "t0": 845,
    "reason": "path rejected on inspection"
+  },
+  {
+   "t0": 858,
+   "reason": "dead time / ambiguous"
   },
   {
    "t0": 872,
@@ -188,6 +348,242 @@
   }
  ],
  "centres": {
+  "6114": [
+   1329.1,
+   361.6
+  ],
+  "6115": [
+   1318.2,
+   360.8
+  ],
+  "6116": [
+   1308.2,
+   361.1
+  ],
+  "6117": [
+   1296.9,
+   360.8
+  ],
+  "6118": [
+   1286.2,
+   360.4
+  ],
+  "6119": [
+   1274.8,
+   359.5
+  ],
+  "6120": [
+   1264.1,
+   359.0
+  ],
+  "6121": [
+   1252.2,
+   359.9
+  ],
+  "6122": [
+   1241.3,
+   361.5
+  ],
+  "6123": [
+   1231.0,
+   362.4
+  ],
+  "6124": [
+   1219.5,
+   363.5
+  ],
+  "6125": [
+   1208.1,
+   365.5
+  ],
+  "6126": [
+   1197.0,
+   368.0
+  ],
+  "6127": [
+   1185.1,
+   371.0
+  ],
+  "6128": [
+   1174.4,
+   375.9
+  ],
+  "6129": [
+   1162.5,
+   377.2
+  ],
+  "6130": [
+   1151.5,
+   381.9
+  ],
+  "6131": [
+   1139.6,
+   386.6
+  ],
+  "6132": [
+   1127.7,
+   391.4
+  ],
+  "6133": [
+   1116.7,
+   394.3
+  ],
+  "6134": [
+   1104.8,
+   399.9
+  ],
+  "6135": [
+   1092.6,
+   404.7
+  ],
+  "6136": [
+   1080.6,
+   411.4
+  ],
+  "6137": [
+   1068.8,
+   417.6
+  ],
+  "6138": [
+   1056.6,
+   425.6
+  ],
+  "6139": [
+   1045.7,
+   431.4
+  ],
+  "6140": [
+   1034.9,
+   438.9
+  ],
+  "6141": [
+   1021.2,
+   446.7
+  ],
+  "6142": [
+   1009.9,
+   456.3
+  ],
+  "6143": [
+   998.0,
+   463.5
+  ],
+  "7733": [
+   1101.2,
+   440.8
+  ],
+  "7734": [
+   1130.5,
+   432.1
+  ],
+  "7735": [
+   1158.1,
+   425.1
+  ],
+  "7736": [
+   1182.9,
+   418.7
+  ],
+  "7737": [
+   1208.7,
+   412.7
+  ],
+  "7738": [
+   1231.5,
+   408.0
+  ],
+  "7739": [
+   1254.6,
+   405.8
+  ],
+  "7740": [
+   1274.8,
+   401.0
+  ],
+  "7741": [
+   1294.3,
+   398.9
+  ],
+  "7742": [
+   1312.2,
+   398.0
+  ],
+  "7743": [
+   1330.6,
+   395.6
+  ],
+  "7744": [
+   1349.4,
+   395.5
+  ],
+  "7745": [
+   1365.6,
+   394.6
+  ],
+  "7746": [
+   1381.4,
+   394.9
+  ],
+  "7747": [
+   1396.1,
+   395.6
+  ],
+  "7748": [
+   1410.1,
+   395.9
+  ],
+  "7749": [
+   1423.9,
+   396.1
+  ],
+  "7750": [
+   1437.9,
+   398.0
+  ],
+  "7751": [
+   1449.6,
+   399.6
+  ],
+  "7752": [
+   1462.5,
+   401.2
+  ],
+  "7753": [
+   1474.7,
+   403.9
+  ],
+  "7754": [
+   1485.5,
+   407.0
+  ],
+  "7755": [
+   1498.0,
+   409.3
+  ],
+  "7756": [
+   1508.4,
+   412.4
+  ],
+  "7757": [
+   1518.1,
+   416.1
+  ],
+  "7758": [
+   1529.7,
+   419.4
+  ],
+  "7759": [
+   1538.5,
+   423.1
+  ],
+  "7760": [
+   1548.8,
+   427.4
+  ],
+  "7761": [
+   1557.5,
+   431.3
+  ],
   "10190": [
    663.9,
    555.1
@@ -287,6 +683,106 @@
   "10219": [
    1460.1,
    417.3
+  ],
+  "12592": [
+   1623.8,
+   432.2
+  ],
+  "12593": [
+   1613.9,
+   427.9
+  ],
+  "12594": [
+   1602.1,
+   421.7
+  ],
+  "12595": [
+   1590.9,
+   416.5
+  ],
+  "12596": [
+   1579.0,
+   410.0
+  ],
+  "12597": [
+   1567.3,
+   405.3
+  ],
+  "12598": [
+   1555.5,
+   400.9
+  ],
+  "12599": [
+   1543.6,
+   395.4
+  ],
+  "12600": [
+   1533.2,
+   388.9
+  ],
+  "12601": [
+   1521.4,
+   385.6
+  ],
+  "12602": [
+   1509.3,
+   382.1
+  ],
+  "12603": [
+   1497.3,
+   378.5
+  ],
+  "12604": [
+   1485.3,
+   374.6
+  ],
+  "12605": [
+   1472.2,
+   371.5
+  ],
+  "12606": [
+   1460.0,
+   369.3
+  ],
+  "12607": [
+   1447.4,
+   366.1
+  ],
+  "12608": [
+   1435.2,
+   365.0
+  ],
+  "12609": [
+   1421.1,
+   364.2
+  ],
+  "12610": [
+   1410.3,
+   363.3
+  ],
+  "12611": [
+   1397.5,
+   361.1
+  ],
+  "12612": [
+   1384.5,
+   359.9
+  ],
+  "12613": [
+   1371.6,
+   359.0
+  ],
+  "12614": [
+   1358.7,
+   360.0
+  ],
+  "12615": [
+   1344.9,
+   359.7
+  ],
+  "12616": [
+   1331.9,
+   360.5
   ],
   "15045": [
    337.8,
@@ -524,6 +1020,74 @@
    985.4,
    479.0
   ],
+  "19061": [
+   325.6,
+   610.2
+  ],
+  "19062": [
+   367.1,
+   588.8
+  ],
+  "19063": [
+   448.4,
+   582.4
+  ],
+  "19066": [
+   635.7,
+   533.2
+  ],
+  "19067": [
+   682.8,
+   522.0
+  ],
+  "19068": [
+   732.6,
+   511.2
+  ],
+  "19069": [
+   775.4,
+   501.6
+  ],
+  "19070": [
+   814.6,
+   495.3
+  ],
+  "19071": [
+   852.4,
+   488.3
+  ],
+  "19072": [
+   887.0,
+   482.4
+  ],
+  "19073": [
+   919.2,
+   477.3
+  ],
+  "19074": [
+   950.1,
+   475.7
+  ],
+  "19075": [
+   977.4,
+   471.1
+  ],
+  "19076": [
+   1006.0,
+   468.2
+  ],
+  "19077": [
+   1030.5,
+   467.8
+  ],
+  "19078": [
+   1053.9,
+   467.3
+  ],
+  "19079": [
+   1076.7,
+   465.5
+  ],
   "23137": [
    963.4,
    468.1
@@ -752,6 +1316,118 @@
    1224.0,
    417.7
   ],
+  "27153": [
+   1019.7,
+   452.0
+  ],
+  "27154": [
+   1035.6,
+   445.6
+  ],
+  "27155": [
+   1047.1,
+   443.6
+  ],
+  "27156": [
+   1054.0,
+   440.6
+  ],
+  "27159": [
+   1092.8,
+   428.0
+  ],
+  "27160": [
+   1103.6,
+   425.5
+  ],
+  "27161": [
+   1113.9,
+   423.4
+  ],
+  "27162": [
+   1124.6,
+   421.7
+  ],
+  "27163": [
+   1135.0,
+   420.9
+  ],
+  "27164": [
+   1144.6,
+   420.5
+  ],
+  "27165": [
+   1155.2,
+   418.5
+  ],
+  "27166": [
+   1164.9,
+   418.6
+  ],
+  "27167": [
+   1175.0,
+   419.5
+  ],
+  "27168": [
+   1182.9,
+   420.8
+  ],
+  "27169": [
+   1192.3,
+   421.8
+  ],
+  "27170": [
+   1201.6,
+   422.9
+  ],
+  "27171": [
+   1210.0,
+   424.4
+  ],
+  "27172": [
+   1219.5,
+   426.6
+  ],
+  "27173": [
+   1227.6,
+   428.5
+  ],
+  "27174": [
+   1235.8,
+   431.1
+  ],
+  "27175": [
+   1244.3,
+   435.7
+  ],
+  "27176": [
+   1252.1,
+   439.1
+  ],
+  "27177": [
+   1259.4,
+   442.4
+  ],
+  "27178": [
+   1268.1,
+   445.8
+  ],
+  "27179": [
+   1274.9,
+   450.4
+  ],
+  "27180": [
+   1281.9,
+   454.3
+  ],
+  "27181": [
+   1288.1,
+   459.5
+  ],
+  "27182": [
+   1296.9,
+   466.1
+  ],
   "29611": [
    1265.9,
    437.0
@@ -936,6 +1612,98 @@
    925.9,
    561.6
   ],
+  "33626": [
+   1124.0,
+   448.2
+  ],
+  "33627": [
+   1136.8,
+   443.0
+  ],
+  "33628": [
+   1151.2,
+   443.4
+  ],
+  "33629": [
+   1163.8,
+   443.8
+  ],
+  "33630": [
+   1176.7,
+   444.4
+  ],
+  "33631": [
+   1188.3,
+   448.4
+  ],
+  "33632": [
+   1199.1,
+   447.8
+  ],
+  "33633": [
+   1210.1,
+   448.5
+  ],
+  "33634": [
+   1219.9,
+   451.9
+  ],
+  "33635": [
+   1229.4,
+   453.8
+  ],
+  "33636": [
+   1239.6,
+   457.6
+  ],
+  "33637": [
+   1248.0,
+   462.4
+  ],
+  "33638": [
+   1256.2,
+   466.8
+  ],
+  "33639": [
+   1264.3,
+   472.4
+  ],
+  "33640": [
+   1271.9,
+   475.3
+  ],
+  "33643": [
+   1293.6,
+   490.4
+  ],
+  "33644": [
+   1300.2,
+   495.1
+  ],
+  "33647": [
+   1319.0,
+   511.9
+  ],
+  "33648": [
+   1324.0,
+   517.9
+  ],
+  "33649": [
+   1329.4,
+   524.3
+  ],
+  "33652": [
+   1342.8,
+   512.9
+  ],
+  "33654": [
+   1350.1,
+   499.9
+  ],
+  "33655": [
+   1353.9,
+   491.9
+  ],
   "34467": [
    1296.3,
    474.9
@@ -1052,6 +1820,82 @@
    933.6,
    414.7
   ],
+  "35247": [
+   470.6,
+   794.9
+  ],
+  "35248": [
+   478.9,
+   825.4
+  ],
+  "35249": [
+   485.3,
+   855.6
+  ],
+  "35250": [
+   493.7,
+   886.7
+  ],
+  "35251": [
+   501.4,
+   917.9
+  ],
+  "35252": [
+   506.4,
+   925.3
+  ],
+  "35253": [
+   508.0,
+   905.6
+  ],
+  "35254": [
+   513.2,
+   886.9
+  ],
+  "35255": [
+   516.0,
+   868.9
+  ],
+  "35256": [
+   519.2,
+   851.3
+  ],
+  "35257": [
+   521.8,
+   834.2
+  ],
+  "35258": [
+   523.6,
+   819.3
+  ],
+  "35259": [
+   529.4,
+   803.7
+  ],
+  "35260": [
+   531.4,
+   788.5
+  ],
+  "35261": [
+   535.0,
+   774.8
+  ],
+  "35262": [
+   537.6,
+   761.9
+  ],
+  "35263": [
+   540.9,
+   749.8
+  ],
+  "35264": [
+   544.3,
+   738.2
+  ],
+  "35265": [
+   548.6,
+   727.9
+  ],
   "42558": [
    1367.0,
    439.1
@@ -1167,6 +2011,198 @@
   "42586": [
    1025.6,
    509.5
+  ],
+  "43337": [
+   879.3,
+   424.5
+  ],
+  "43338": [
+   869.6,
+   429.0
+  ],
+  "43339": [
+   859.2,
+   434.8
+  ],
+  "43340": [
+   850.1,
+   440.1
+  ],
+  "43341": [
+   840.4,
+   447.0
+  ],
+  "43342": [
+   829.6,
+   453.5
+  ],
+  "43343": [
+   820.0,
+   460.1
+  ],
+  "43344": [
+   808.4,
+   469.7
+  ],
+  "43345": [
+   800.3,
+   477.5
+  ],
+  "43346": [
+   789.2,
+   485.4
+  ],
+  "43347": [
+   778.9,
+   494.5
+  ],
+  "43348": [
+   767.9,
+   503.4
+  ],
+  "43349": [
+   758.1,
+   511.9
+  ],
+  "43350": [
+   746.0,
+   523.5
+  ],
+  "43351": [
+   736.8,
+   531.5
+  ],
+  "43352": [
+   725.1,
+   542.8
+  ],
+  "43353": [
+   720.6,
+   562.7
+  ],
+  "43354": [
+   728.6,
+   576.8
+  ],
+  "43355": [
+   698.1,
+   582.0
+  ],
+  "43356": [
+   682.1,
+   591.7
+  ],
+  "43357": [
+   669.5,
+   605.4
+  ],
+  "44956": [
+   1102.5,
+   399.8
+  ],
+  "44957": [
+   1120.1,
+   399.2
+  ],
+  "44958": [
+   1138.0,
+   397.4
+  ],
+  "44959": [
+   1154.8,
+   396.0
+  ],
+  "44961": [
+   1193.4,
+   398.2
+  ],
+  "44962": [
+   1207.4,
+   397.4
+  ],
+  "44963": [
+   1223.8,
+   397.8
+  ],
+  "44964": [
+   1239.4,
+   400.1
+  ],
+  "44965": [
+   1256.9,
+   402.5
+  ],
+  "44966": [
+   1273.5,
+   404.5
+  ],
+  "44967": [
+   1289.5,
+   406.4
+  ],
+  "44968": [
+   1305.9,
+   408.2
+  ],
+  "44969": [
+   1321.9,
+   411.6
+  ],
+  "44970": [
+   1337.7,
+   413.9
+  ],
+  "44971": [
+   1354.3,
+   416.2
+  ],
+  "44972": [
+   1370.0,
+   420.0
+  ],
+  "44973": [
+   1385.4,
+   424.4
+  ],
+  "44974": [
+   1401.1,
+   428.6
+  ],
+  "44975": [
+   1416.5,
+   433.7
+  ],
+  "44976": [
+   1431.8,
+   439.0
+  ],
+  "44977": [
+   1447.3,
+   444.2
+  ],
+  "44978": [
+   1461.9,
+   450.4
+  ],
+  "44979": [
+   1477.5,
+   458.6
+  ],
+  "44980": [
+   1491.6,
+   462.3
+  ],
+  "44981": [
+   1506.0,
+   467.9
+  ],
+  "44982": [
+   1521.1,
+   476.4
+  ],
+  "44983": [
+   1535.2,
+   485.4
   ],
   "45795": [
    1289.8,

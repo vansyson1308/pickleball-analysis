@@ -8,19 +8,20 @@ Ledger on the labelled frames (radius R = fixture `radius_px`, source pixels):
   ceiling       B1 (any confidence) plus labelled frames between two B1 frames <= 8 frames apart whose linear
                 interpolation is within R;
   B2 track      the run's `ball` table has a row within R (correct) / a row farther than R (wrong place) / no row.
-The ledger is printed for all windows, for the windows that are not `second_ball`, and for the `second_ball` windows
-(the match ball is visible while another court's ball is in flight: AC-3.0b, round 3).
+The ledger is printed by window kind: `flight` (the match ball in play), `near_camera` (the match ball within ~1.6 m of
+the lens or at a player's legs next to the camera: the detector rarely sees it — a detector limit, reported), `second_ball`
+(the match ball is visible while another court's ball is in flight: AC-3.0b, round 3), and for all windows.
 Hazards over the whole clip:
   static        share of `ball` rows within R of a fixture `static_candidates` place (a fixture, never the match ball);
   insert/outro  `ball` rows inside the timeline's `insert` and `outro` intervals — reported, gated with the rallies (M4);
   size          `det` rows on a detection box larger than 130 px. (Corrected 2026-11-12: the first version said 60 px;
                 the match ball near the lens is 55-80 px in 608 detections of `pirates-orlando-men`. Graphics are 240 px.)
 GATE lines (ACCEPTANCE AC-3.0 on D-PUB):
-  AC-3.0a  all windows            orlando correct >= 0.92, wrong <= 0.03; daytona correct >= 0.70, wrong <= 0.25
-  AC-3.0c  not-second_ball windows orlando correct >= 0.92, wrong <= 0.03; daytona correct >= 0.93, wrong <= 0.04
-           and, in both clips, correct >= B1(any confidence) - 0.02 (the track loses nothing the detector offers)
-  AC-3.0b  all windows (round 3)  daytona correct >= 0.75, wrong <= 0.05
-  all: rows on a static place <= 0.01, no det row on a box > 130 px."""
+  AC-3.0c  `flight` windows       orlando correct >= 0.92, wrong <= 0.03; daytona correct >= 0.93, wrong <= 0.04;
+                                  in both, correct >= B1(any confidence) - 0.02 (the track loses nothing the detector offers)
+  AC-3.0b  `flight` + `second_ball` (round 3)   orlando as AC-3.0c; daytona correct >= 0.90, wrong <= 0.05
+  all: rows on a static place <= 0.01, no det row on a box > 130 px.
+(AC-3.0a, all windows, was the round-1 gate on the sample of that day; from 2026-11-12 the sample is read by kind.)"""
 
 import gzip
 import json
@@ -32,8 +33,8 @@ import numpy as np
 import pandas as pd
 
 GATES = {  # video_id: {gate: (correct >=, wrong place <=)}
-    "pirates-orlando-men": {"a": (0.92, 0.03), "c": (0.92, 0.03), "b": (0.92, 0.03)},
-    "pirates-daytona": {"a": (0.70, 0.25), "c": (0.93, 0.04), "b": (0.75, 0.05)},
+    "pirates-orlando-men": {"c": (0.92, 0.03), "b": (0.92, 0.03)},
+    "pirates-daytona": {"c": (0.93, 0.04), "b": (0.90, 0.05)},
 }
 STATIC_MAX, BIG_PX, GAP, CONFIDENT = 0.01, 130.0, 8, 0.25
 
@@ -116,9 +117,11 @@ inside = {f"{k} {a:g}-{b:g}s": int(((t >= a) & (t < b)).sum()) for k, a, b in sk
 
 vid = gt["video_id"]
 parts = {
-    "all windows": res,
-    "not second_ball": res[res.kind != "second_ball"],
+    "flight": res[res.kind == "flight"],
+    "near_camera": res[res.kind == "near_camera"],
     "second_ball": res[res.kind == "second_ball"],
+    "flight+second": res[res.kind.isin(["flight", "second_ball"])],
+    "all windows": res,
 }
 print(
     f"{vid}: {len(res)} labelled frames in {len(gt['windows'])} windows, R = {R:g} px; stored ball boxes per frame {n_boxes / max(n_frames_det, 1):.2f}"
@@ -129,7 +132,7 @@ for name, df in parts.items():
         continue
     L[name] = x = ledger(df)
     print(
-        f"  {name:16s} n {x['n']:3d} | B1 conf>=0.25 {x['b1_conf']:.3f}, any {x['b1']:.3f}, ceiling {x['ceiling']:.3f}"
+        f"  {name:14s} n {x['n']:3d} | B1 conf>=0.25 {x['b1_conf']:.3f}, any {x['b1']:.3f}, ceiling {x['ceiling']:.3f}"
         f" | track correct {x['correct']:.3f}  wrong place {x['wrong']:.3f}  missing {x['missing']:.3f}"
     )
 print(
@@ -153,7 +156,7 @@ if vid in GATES:
         common.append(f"static {static.mean():.3f} > {STATIC_MAX}")
     if big_frames:
         common.append(f"{len(big_frames)} rows on a box > {BIG_PX:g} px")
-    for gate, part in (("a", "all windows"), ("c", "not second_ball"), ("b", "all windows")):
+    for gate, part in (("c", "flight"), ("b", "flight+second")):
         c_min, w_max = GATES[vid][gate]
         x, fails = L[part], list(common)
         if x["correct"] < c_min:

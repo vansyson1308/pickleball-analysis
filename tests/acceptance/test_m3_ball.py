@@ -23,7 +23,7 @@ qc/probes/m3/pub_ball.py and qc/fixtures/pub/*_ball_gt.json):
                 one near the top of the frame in 15 %;
 - `graphic`     a 240 px graphic flying across the picture for 1.2 s, three times, reported as a ball;
 - `second_ball` the ball of the court behind (same flight, 17 m further, 2.5 s later), detected in 70 % of its frames
-                (AC-3.0b, expected to fail until round 3 - see the test).
+                (AC-3.0b, required from round 3: whose ball it is is decided by the players).
 """
 
 from __future__ import annotations
@@ -41,17 +41,7 @@ from qc.sim.detections import ball_truth
 R_PX = 6.0
 RECALL_MIN, WRONG_MAX, STRAY_MAX = 0.95, 0.02, 0.02
 SCENARIOS = ["end_change_match", "high_fps"]
-HAZARDS = [
-    "static",
-    "graphic",
-    pytest.param(
-        "second_ball",
-        marks=pytest.mark.xfail(
-            strict=False,
-            reason="AC-3.0b: whose ball it is needs the players or the flight physics - gated from M3 round 3",
-        ),
-    ),
-]
+HAZARDS = ["static", "graphic", "second_ball"]  # second_ball = AC-3.0b: required from M3 round 3 (xfail in rounds 1-2)
 
 
 def _visible_gt(sc):
@@ -212,9 +202,10 @@ def _hazard_run(kind: str):
 
 @pytest.mark.parametrize("kind", HAZARDS)
 def test_ac_3_0_hazards_do_not_take_the_track(kind):
-    """With the hazard in the stream the same three numbers hold. `second_ball` (AC-3.0b) is expected to fail until
-    round 3: another court's ball in flight is a real ball, and only the players or the flight physics tell whose it
-    is (QC scratch tracker: recall 0.91, wrong 0.09, stray 0.19)."""
+    """With the hazard in the stream the same three numbers hold. `second_ball` (AC-3.0b, M3 round 3): another
+    court's ball in flight is a real ball; only the players (who hits it) or the flight physics tell whose it is.
+    Rounds 1-2 failed it by design (`1c347c5`: the longer / better detected path owns the interval; on D-PUB the
+    track is on the other court's ball in 55 of the 58 labelled frames of the two `second_ball` windows)."""
     sc, md = _hazard_run(kind)
     r = _score(sc, md.ball)
     assert r["recall"] >= RECALL_MIN, (kind, r)
