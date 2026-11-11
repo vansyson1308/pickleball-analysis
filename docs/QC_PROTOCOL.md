@@ -30,6 +30,16 @@ QC never edits `pickleball_analysis/`; to reproduce a finding QC runs the builde
 - Ball centres (M3b training): ≥ 2 000 frames, one session, pre-labelled by the detector and corrected.
 - Every label file carries labeller, date, tool version; disagreements between two labellers on a 10 % sample are reported with the gate.
 
+### 3a. QC's own ball labels on D-PUB (added 2026-11-12)
+- Method in the fixture's `note` (stroboscopic composites on a time grid fixed before looking at detections, inspected by eye);
+  positions never come from the detector. Frame index: `ffmpeg -ss T` returns frame round(T·fps); every window is checked against
+  the saved detections at shift −1 / 0 (time index only).
+- **Held-out rule:** for every verdict QC labels windows on a NEW time grid and measures the build on them before publishing
+  them; the fresh windows then join `qc/fixtures/pub/<id>_ball_gt.json` (`windows[].added`). A gate that passes on the published
+  sample and fails on the fresh one is reported as such; the next round's gate applies to the grown sample.
+- A window whose match ball is not unambiguous is excluded and listed with the reason; `kind` marks `second_ball` and
+  `near_camera` windows so that the ledger can be read by cause.
+
 ## 4. Manual-action count (DECISIONS D11)
 For each D-OWN match QC counts, in `pba review`: roster clicks (assign/confirm), identity ops, rally/score ops, and the wall-clock minutes a
 person needs for a clean result. Reported per hand-back as a trend; target ≤ 2 minutes per clean match. Not a gate, but a regression here is

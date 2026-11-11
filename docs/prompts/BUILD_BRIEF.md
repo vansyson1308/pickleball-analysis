@@ -26,12 +26,14 @@ background on sub-steps. Read `AGENTS.md` first.
    confirmed input*. Seeds: `qc/fixtures/pub/*_points.json`.
 4. **M3 ball** — in rounds, one hypothesis each (ACCEPTANCE M3; gates `tests/acceptance/test_m3_ball.py`, `test_m3.py`,
    `qc/probes/m3/pub_ball.py`, budget `qc/probes/m3/keys.py`):
-   **round 1 (current)** *the 2-D track is the match ball* — choose among the detector's candidates over the whole clip instead
-   of frame by frame; persistent places, impossible sizes and isolated detections are not the ball (AC-3.0a). No detector change, no
-   events, no 3-D. → **round 2** bounces, hits + hitter, whose ball (AC-3.0b, AC-3.1), `pba label` hit/bounce/ball modes (AC-3.4) →
-   **round 3** 3-D fit per segment (AC-3.2, AC-3.3). `scripts/train_ball.py` (TrackNet-style) / tiling / lower detector threshold only
-   if the round-1 ledger says the detector is the limit (`pirates-daytona`: the detector offers the ball in 0.72 of the labelled
-   frames). Optional audio onsets last. Frames that do not show the court (advertisement inserts) are handled with the rallies (M4).
+   **round 1 (accepted, `1b70f6c`)** *the 2-D track is the match ball* (AC-3.0a) → **round 2 (current)** *the track sees the
+   whole flight* (AC-3.0c): the detector reports the ball faintly far more often than at confidence 0.25 — store ball boxes down to
+   0.03 and let the clip-wide tracker use them without admitting noise; plus two corrections of round 1: a place is "persistent"
+   relative to the session, not after a fixed number of seconds summed over any length of recording; a ball near the lens is not a
+   graphic. No events, no 3-D, no whose-ball logic. → **round 3** bounces, hits + hitter, whose ball (AC-3.0b, AC-3.1), `pba
+   label` hit/bounce/ball modes (AC-3.4) → **round 4** 3-D fit per segment (AC-3.2, AC-3.3). `scripts/train_ball.py`
+   (TrackNet-style) only if, after round 2, the detector still offers the ball in < 0.70 of the labelled in-rally frames (AC-3.5).
+   Optional audio onsets last. Frames that do not show the court (advertisement inserts) are handled with the rallies (M4).
 5. **M4 rallies/shots/rules/score + M7-lite** — rallies, shot types v2, rules v2, score reconciliation, `clips/` **with overlay
    variants (ball trail, landing marks, ids, score, minimap — D15)**, rally list page, review ops for rallies/score — AC-4.x, AC-7.0.
 6. **M5 MVP KPIs** (the eight of SPEC §7 v2, each linked to its rally ids) → hand-back → remaining KPIs — AC-5.x.

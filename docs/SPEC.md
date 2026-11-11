@@ -270,6 +270,12 @@ Event semantics:
   detector fires persistently (a fixture: 56 % of all frames in one clip), a box far larger than a ball can be at that distance (a
   240 px graphic), the ball of another court, anything during frames that do not show the calibrated court (advertisement insert).
   Between rallies the table may be empty; an empty stretch is information for the rally stage, a wrong row is not.
+  **[v2.5, 2026-11-12] Candidates.** `detections.jsonl.gz` keeps every ball box with confidence ≥ 0.03 (the detector offers the
+  ball in 0.67–0.70 of QC's held-out frames at 0.25 and in 0.79–0.84 at 0.03); `ball.conf` is the confidence of a box that can stand
+  on its own, fainter boxes only support a path. Counts that mean "the detector saw a ball" (`qc.min_ball_frame_frac`, the identity
+  activity windows) keep using confident boxes. "Persistent place" is relative to the session: the same match must give the same
+  rows inside a 15-minute and a 75-minute recording. A box is too large for a ball only where no ball could be that large (graphics
+  measured at 240 px; the match ball 1.5 m from the lens at 55–80 px).
 - Segment the 2-D track at hits and bounces. For each segment fit a ballistic model with quadratic drag
   (g = 9.81, drag coefficient `ball.drag_k` in 1/m) to the 2-D observations via the Camera, with constraints:
   bounce endpoints z = 0 (position from ground projection), hit endpoints near the hitter (contact height prior 0.2–2.6 m).

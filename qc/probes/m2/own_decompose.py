@@ -77,7 +77,14 @@ for tr in tracks + loose:
             L["L2"][f] += 1
 # the builder's own segmentation + assignment (same calls as track_players)
 md = analyze_detections(iter(frames), fps, size, cfg, MatchMeta(roster=roster), camera=manual)
-rallies = md.rallies
+# The windows the identity stage is cut at: since M3 round 1 (2026-11-12) they are the frozen activity windows
+# (pickleball_analysis/events/identity_activity.py), no longer the output `rallies` table (which follows the ball track).
+try:
+    from pickleball_analysis.events.identity_activity import identity_activity
+
+    rallies = identity_activity(frames, size, cfg)
+except ImportError:  # builds before 1b70f6c
+    rallies = md.rallies
 boundaries = (
     [e.frame / fps for e in (roster.entries if roster else [])] + rallies.t_start.tolist() + rallies.t_end.tolist()
 )
