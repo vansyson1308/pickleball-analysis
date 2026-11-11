@@ -16,37 +16,12 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 
 `qc/CURRENT_MILESTONE` = 3. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m2c_round2_2026-11-11.md` = the builder's round-2 log, verbatim).
 
-## QC verdict — M2c round 2 (`c81785c`, `3c85327`): ACCEPTED
-Reproduced on L from the saved detections (`pba reanalyze --points --roster`, QC fixtures), QC-owned paths untouched, ruff clean.
-| Check | Builder | QC on L |
-|---|---|---|
-| Full suite | 475 P / 159 S | 475 P / 159 S (37 min 50 s) |
-| AC-1.7 / R16 / R15, R15b | 5/5, PASS | PASS (in the suite) |
-| Manual cameras, mean / max px | 2.01/5.71 · 3.42/14.40 · 3.25/11.42 | same; principal points (1057,543) · (1168,682) · (1191,730) |
-| D-PUB identity (QC labels) | 129/130 · 55/55 | 129/130 (the one error is in dead time) · 55/55 |
-| D-PUB all four ids / ≥ 3 ids | .852/.988 · .904/.995 | .852/.988 · .904/.995 |
-| own1 L5 | .705/.812 | .705/.812 |
-| AC-2.6 (108k frames) | W 84.8 s | 82–85 s raw, factor 1.482 → **56.6 normalised s** |
-| Budget | 25 keys / 1,023 lines | 25 / 1,023 |
-| Panel 0 in Chrome (W, `pirates-women`, 1139 × 730 CSS px) | not verified | controls, diagram and magnifier visible together with the frame; elevated points drawn apart with leaders; real camera residuals and principal point listed; court lines on the picture agree with the court — **OK** |
-
-## Open QC findings
-- **F-v2-19 (new, for M4):** frames that do not show the court still produce rows — inside the advertisement inserts: players rows
-  204 / 76 / 38 and ball rows 68 / 21 / 4 (orlando / daytona / women); `court_kps` exists only for the 42 calibration frames, so the
-  stream carries no "this frame is the court" signal. Reported by `pub_ball.py`; gated with the rallies (no row, event or rally
-  inside `insert` / `outro`). Do not solve it in M3 round 1.
-- **F-v2-20 (M3 round 1, the reason for the round):** the M0 ball tracker follows whatever is detected. On the labelled frames
-  (`qc/fixtures/pub/*_ball_gt.json`, radius 15 px) the detector offers the ball in 0.941 / 0.721, the track is on it in 0.458 /
-  0.316 and elsewhere in 0.542 / 0.669; 54 % / 22 % of ALL ball rows sit on a fixture (`static_candidates`); 170 rows are on boxes
-  > 60 px (the ball in the labels is ≤ 40 px); the table has a row in 85 % / 80 % of the clip. A 110-line QC scratch tracker over the same candidates
-  reaches 0.987 / 0.008 (orlando) and 0.757 / 0.228 (daytona) — the candidates are there; the choice is the defect.
-- **F-v2-21 (M3 round 2):** another court's ball in flight is taken for the match ball (`pirates-daytona` window t = 251 s: the
-  server holds the match ball, a lob on a court behind is tracked; 22 % of that clip's labels). Needs the players or the flight
-  physics, not round 1: `second_ball` is `xfail` in round 1.
-- **Detector (decide after round 1):** `pirates-daytona` offers the ball in 0.72 of the labelled frames (ceiling with short gaps
-  bridged 0.85); the near ball in the server's hand is missed for 15 frames. AC-3.5 asks ≥ 0.70 in rallies → M3b only if round 1's
-  ledger still says the detector is the limit.
-- Carry-over: F-v2-15 throughput (reported, D18), B-1 reused calibration vs moved camera, generous automatic lock tolerance.
+## QC verdict / open findings
+M2c round 2 is ACCEPTED; the complete QC verdict and original M3 findings are [archived verbatim](archive/CURRENT_m3_open_2026-11-11.md).
+- F-v2-20: round-1 ball selection measured below; QC verdict pending.
+- F-v2-21: another court's moving ball remains for M3 round 2 (expected xfail / Daytona AC-3.0b FAIL).
+- F-v2-19: insert/outro rows are reported, gated with rallies in M4; no insert logic added.
+- Carry-over: F-v2-15 throughput, B-1 reused calibration/camera motion, automatic lock tolerance. Detector offers the labelled ball in .941/.721; no inference changes.
 
 ## Data
 `PBA_OWN_DIR` unset; at-spec D-OWN sessions/identity labels still missing. Own1 is **INTERIM**, not AC-2.4 evidence.
@@ -54,8 +29,29 @@ Fixed source: `runs/phase0-own1-before/detections.jsonl.gz`, 9,897 frames; never
 SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
-## Builder log
-(empty — M3 round 1; the M2c round-2 log is in `archive/CURRENT_m2c_round2_2026-11-11.md`, evidence in `M2C_ROUND2_EVIDENCE.md`)
+## Builder log - M3 round 1, 2026-11-12
+**Hypothesis:** the 2-D track is the match ball. Persistent places, oversized boxes and unsupported fragments are rejected; competing motion paths are selected using whole-clip support. Coordinates and gates use time/image-diagonal units; no event/3-D/ownership logic.
+
+| Ball gates / measurements | Before -> after |
+|---|---|
+| AC-3.0a D-SYN | 8 FAIL / 1 xfail -> 8 PASS / 1 expected xfail |
+| Orlando correct / wrong / missing | .458/.542/.000 -> .987/.004/.008; PASS |
+| Daytona correct / wrong / missing | .316/.669/.015 -> .750/.228/.022; PASS |
+| Static / oversized det rows | .542/170 -> .000/0; Daytona .224/0 -> .001/0 |
+| Row share / rally count | Orlando .848/5 -> .560/44; Daytona .797/5 -> .662/25 |
+| Ball-stage seconds (after under concurrent validation load) | 1.547 -> 4.593; 1.537 -> 6.483 |
+
+Owner/QC authorized a zero-diff separation: frozen `3c85327` M0 activity feeds only identity/proposal/tags, outside `track/`, no new settings, delete in M4. Before = after player SHA256: own1 `71b13a7c60294bb330bd7038b3cd6b5b6394668f24bee0178b6010f2a2542f6a`; Orlando `458ae1e7fbf0419f2fc1b4d73e81e25e951c94862d90378c59e7315af875314b`; Daytona `f764a1ce5f65dda2485f5ea27967e5f7d4f4a05db98287046646a83d043c2a9b`; women `04a318c522b816a3b8d82d9690a051cfb95c01ddb92e6bc3c230a2cca624c12a`.
+
+| Kept green | Before -> after |
+|---|---|
+| Own1 L5 | .705/.812 -> .705/.812 |
+| Public identity / coverage | 129/130, 55/55; .852/.904 unchanged; >=3 .988/.995; invariants 0 |
+| W 108k | initial 89.9 s; paired reference/current 78.1/98.4 s; reverse order 97.2/94.8 s; 431,950 rows throughout |
+| Budgets | ball 14 keys / 141 lines; identity unchanged 25 / 1,023; both OK |
+| Full suite / smoke | 475 P / 159 S -> 491 P / 167 S / 1 expected xfail; smoke 57 P / 3 S unchanged (R15/R15b included) |
+
+Ruff PASS; focused units 40 PASS. G.4 PASS: ball CSV/Parquet bytes repeat on both public streams; unique-frame and NaN-world-coordinate checks PASS. Four CLI replays preserve player hashes; four `pba qc` checks and review-data consistency PASS. W wall-time no-slowdown is inconclusive: profiled identity 71.101/71.137 s, added ball/activity cost 0.126 s; L remains QC's measurement. [Full tables, profiles, hashes and gaps](M3_ROUND1_EVIDENCE.md). No QC-owned paths changed, public inference/downloads, or media committed. Browser interaction not verified by builder this round.
 
 ## Questions - owner/QC
 1. Owner decisions D16–D18 stand: v1 is accepted on the three public clips; low/corner cameras are in scope; runtime is reported.
@@ -64,7 +60,7 @@ Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.9
 3. QC's own work before the round-2 verdict of M3: hit / bounce labels for ≥ 30 rallies of `pirates-orlando-men` (AC-3.5) and the
    ball-centre sample extended to ≥ 2 000 frames, each with a contact sheet for the owner.
 
+4. QC probe compatibility: `own_decompose.py:80-84` still rebuilds L3/L4 from output rallies, while identity now uses frozen activity. Its L4 first half prints .606; final L5 .705/.812 and all four player hashes prove unchanged identity. The probe needs the new separation reflected; builder did not edit it.
+
 ## QC log / backlog
-2026-11-11: M2c round 2 accepted; M3 gates set (ACCEPTANCE M3, AC-3.0a/b; SPEC §5.5 v2.4; BUILD_BRIEF §1.4); ball labels by a
-detector-independent method (stroboscopic composites on a fixed time grid, inspected by eye; excluded windows listed in the fixture).
-Backlog: at-spec footage, coach/bystander auto families if warranted, second camera, optional audio, PB Vision comparison, wall-training mode (DECISIONS "Later modes").
+Original QC log [archived verbatim](archive/CURRENT_m3_open_2026-11-11.md); milestone verdicts and owner questions unchanged. Backlog: M4 deletes frozen identity activity; at-spec footage, second camera/audio, PB Vision comparison, wall training.

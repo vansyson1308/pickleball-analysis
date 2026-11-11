@@ -1,0 +1,76 @@
+"""The 2-D decision uses temporal support and preserves units and determinism."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from pickleball_analysis import load_config
+from pickleball_analysis.track.ball import track_ball_2d
+from pickleball_analysis.types import Box
+
+
+def _scene(fps: int, width: int, stride: int = 1):
+    size = (width, width * 9 // 16)
+    diagonal = np.hypot(*size)
+    frames = np.arange(8 * fps)[::stride]
+    times = frames / fps
+    rows, truth = [], {}
+
+    def box(u, v, side=0.004, confidence=0.6):
+        u, v, half = u * diagonal, v * diagonal, side * diagonal / 2
+        return Box(u - half, v - half, u + half, v + half, confidence)
+
+    for f, t in zip(frames, times, strict=True):
+        row = [box(0.7, 0.08, confidence=0.99)]  # persistent fixture
+        if 1 <= t < 3 or 4 <= t < 6:
+            uv = (0.15 + 0.025 * t, 0.3 + 0.01 * t)
+            truth[int(f)] = np.array(uv) * diagonal
+            if not 1.5 <= t < 1.57:
+                row.append(box(*uv))
+        if 4.5 <= t < 5.5:
+            row.append(box(0.1 + t / 12, 0.2, side=0.1, confidence=0.99))  # graphic
+        if 2 <= t < 2.1:
+            row.append(box(0.5 + t / 10, 0.45, confidence=0.99))  # confident short fragment
+        rows.append(row)
+    return frames, times, rows, size, truth
+
+
+@pytest.mark.parametrize("fps,stride,width", [(30, 1, 640), (60, 1, 1920), (60, 2, 1280)])
+def test_full_clip_support_rejects_fixtures_graphics_and_blips(fps, stride, width):
+    frames, times, rows, size, truth = _scene(fps, width, stride)
+    result = track_ball_2d(frames, times, rows, size, load_config())
+    assert result.frame.tolist() == sorted(truth)
+    np.testing.assert_allclose(result[["u", "v"]], [truth[f] for f in result.frame], atol=1e-9)
+    assert result.loc[result.t.between(1.5, 1.56), "source"].eq("interp").all()
+    assert result[["x", "y", "z"]].isna().all().all()
+    assert not result.frame.duplicated().any()
+
+
+def test_box_permutations_and_replays_are_byte_identical():
+    frames, times, rows, size, _ = _scene(60, 1280)
+    a = track_ball_2d(frames, times, rows, size, load_config())
+    b = track_ball_2d(frames, times, [list(reversed(row)) for row in rows], size, load_config())
+    pd.testing.assert_frame_equal(a, b, check_exact=True)
+    assert a.to_csv(index=False).encode() == b.to_csv(index=False).encode()
+
+
+def test_long_gaps_are_not_bridged_and_resolution_only_scales_pixels():
+    outputs = []
+    for width in (640, 1920):
+        frames, times, rows, size, _ = _scene(60, width)
+        rows = [[] if 2 <= t < 2.3 else row for t, row in zip(times, rows, strict=True)]
+        result = track_ball_2d(frames, times, rows, size, load_config())
+        assert not result.t.between(2, 2.29).any()
+        result[["u", "v"]] /= np.hypot(*size)
+        outputs.append(result)
+    pd.testing.assert_frame_equal(*outputs, atol=1e-12, rtol=0)
+
+
+def test_empty_or_unsupported_detections_produce_empty_typed_tables():
+    cfg = load_config()
+    for rows in ([], [[], [], []], [[Box(1, 1, 4, 4, 0.9)], [], []]):
+        result = track_ball_2d(range(len(rows)), np.arange(len(rows)) / 30, rows, (640, 360), cfg)
+        assert result.empty
+        assert set(result.columns) >= {"frame", "u", "v", "source", "x", "y", "z", "segment_id"}

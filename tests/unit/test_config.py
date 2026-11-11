@@ -15,7 +15,7 @@ SPEC_KEYS = [
     ("qc", "max_players_per_side", 2),
 ]
 SPEC_NAMED = [
-    ("ball", "max_gap_frames"),
+    ("ball", "max_gap_s"),
     ("ball", "drag_k"),
     ("hits", "max_player_dist_m"),
     ("rally", "min_dead_s"),

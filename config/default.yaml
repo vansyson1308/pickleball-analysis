@@ -121,8 +121,15 @@ appearance:
 
 ball:
   conf: 0.25
-  max_gap_frames: 8     # interpolate gaps up to this many source frames
+  max_gap_s: 0.16       # maximum separation of observations linked/interpolated in one path
   max_speed_diag_per_s: 2.5   # 2-D gate: image diagonals per second
+  max_size_diag: 0.025  # maximum box side / image diagonal; rejects graphics, not an inference threshold
+  static_radius_diag: 0.0025 # spatial cells for recurring detector responses
+  static_dwell_s: 5.0   # accumulated observation time at a place across the clip
+  motion_noise_diag: 0.004   # prediction tolerance / image diagonal
+  max_accel_diag_per_s2: 20.0 # 2-D prediction envelope; not a physical speed estimate
+  min_track_s: 0.15     # temporal support required before a path can produce rows
+  min_travel_diag: 0.006 # reject motionless fragments even when they recur for less than static_dwell_s
   drag_k: 0.012         # quadratic drag coefficient (1/m) for the physics fit (M3)
   radius_m: 0.0368
   contact_z_min_m: 0.2

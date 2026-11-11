@@ -18,6 +18,7 @@ import pandas as pd
 from .calib.camera import Camera
 from .calib.timeline import build_timeline
 from .config import Config, ensure_config
+from .events.identity_activity import identity_activity
 from .events.rally import rallies_from_ball, rally_end_events
 from .io.roster import meta_dict, parse_meta, roster_dict, roster_entry, validate_corrections
 from .io.tables import empty_table
@@ -79,6 +80,7 @@ def analyze_detections(
     )
     clip_end_t = frames[-1].t if frames else None
     rallies = rallies_from_ball(ball, cfg, clip_end_t=clip_end_t)
+    activity = identity_activity(frames, image_size, cfg)
 
     players, tracker = track_players(
         frames,
@@ -88,13 +90,13 @@ def analyze_detections(
         meta.mode,
         fps,
         timeline,
-        rallies,
+        activity,
     )
 
     correction_report = []
     if corrections:
         players, tracker = apply_tags(
-            players, tracker, corrections, frames, cfg, meta.mode, fps, timeline, rallies, correction_report
+            players, tracker, corrections, frames, cfg, meta.mode, fps, timeline, activity, correction_report
         )
         players = apply_corrections(players, corrections, rallies=rallies, reports=correction_report)
     events = rally_end_events(rallies, fps)
