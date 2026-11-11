@@ -36,14 +36,15 @@ def _candidates(times: np.ndarray, balls: Sequence[Sequence[Box]], diagonal: flo
     obs[:, 2:4] /= diagonal
     cells = np.floor(obs[:, 2:4] / bc.static_radius_diag).astype(int)
     # One vote per input frame and cell; neighbouring cells avoid bin-edge blindness.
-    # Dwell is in seconds, so changing FPS or the inference stride does not change it.
+    # Require a fraction of session time as well as enough evidence in short clips.
+    # Repeating/concatenating games must not turn frequently visited flight positions into fixtures.
     step = float(np.median(np.diff(times))) if len(times) > 1 else 0.0
+    dwell = max(bc.static_dwell_s, bc.static_fraction * (times[-1] - times[0] + step))
     counts = Counter(map(tuple, np.unique(np.c_[obs[:, 0].astype(int), cells], axis=0)[:, 1:]))
     persistent = {
         cell
         for cell in counts
-        if sum(counts.get((cell[0] + x, cell[1] + y), 0) for x in (-1, 0, 1) for y in (-1, 0, 1)) * step
-        >= bc.static_dwell_s
+        if sum(counts.get((cell[0] + x, cell[1] + y), 0) for x in (-1, 0, 1) for y in (-1, 0, 1)) * step >= dwell
     }
     return obs[np.array([tuple(cell) not in persistent for cell in cells])]
 

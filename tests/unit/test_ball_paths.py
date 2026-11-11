@@ -74,3 +74,29 @@ def test_empty_or_unsupported_detections_produce_empty_typed_tables():
         result = track_ball_2d(range(len(rows)), np.arange(len(rows)) / 30, rows, (640, 360), cfg)
         assert result.empty
         assert set(result.columns) >= {"frame", "u", "v", "source", "x", "y", "z", "segment_id"}
+
+
+def test_a_flight_is_not_erased_when_a_fifteen_minute_session_is_repeated():
+    fps, seconds = 10, 900
+    diagonal = np.hypot(640, 360)
+    fixture = Box(500, 40, 506, 46, 0.9)
+    game = []
+    for frame in range(fps * seconds):
+        t = frame / fps
+        row = [fixture]
+        if 2 <= t < 4:
+            u, v = (0.15 + 0.005 * t) * diagonal, 0.3 * diagonal
+            row.append(Box(u - 2, v - 2, u + 2, v + 2, 0.7))
+        game.append(row)
+    expected = None
+    for copies in (1, 5):
+        frames = np.arange(len(game) * copies)
+        result = track_ball_2d(frames, frames / fps, game * copies, (640, 360), load_config())
+        assert len(result) == 20 * copies
+        for index in range(copies):
+            part = result[result.frame.between(index * len(game), (index + 1) * len(game) - 1)].copy()
+            part.frame -= index * len(game)
+            values = part[["frame", "u", "v"]].to_numpy()
+            if expected is None:
+                expected = values
+            np.testing.assert_allclose(values, expected, atol=1e-9, rtol=0)

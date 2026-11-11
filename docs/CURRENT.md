@@ -16,45 +16,13 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 
 `qc/CURRENT_MILESTONE` = 3. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m3_round1_2026-11-12.md` = the builder's round-1 log, verbatim; evidence `M3_ROUND1_EVIDENCE.md`).
 
-## QC verdict — M3 round 1 (`1b70f6c`): ACCEPTED
-Reproduced on L from the saved detections; QC-owned paths untouched; ruff clean; no fixture coordinates, clip names or seeds in the code.
-| Check | Builder | QC on L |
-|---|---|---|
-| Full suite | 491 P / 167 S / 1 xfail | 491 P / 167 S / 1 xfail (38 min) |
-| AC-3.0a D-SYN | 8 PASS, `second_ball` xfail | same |
-| AC-3.0a D-PUB, sample frozen at hand-back (re-aligned, see below) | .987/.004 · .750/.228 | **.992/.000 · .750/.228** |
-| Rows on a static place / on boxes > 60 px | .000 / 0 · .001 / 0 | same |
-| `players.parquet` before = after (zero-diff separation of identity) | 4 hashes equal | 3 D-PUB hashes equal on L; own1 ledger .705/.812 |
-| D-PUB identity / coverage | 129/130, 55/55; .852/.904 | same |
-| AC-2.6 | W inconclusive | 75.7–76.5 s raw, factor 1.343 → **56.7 normalised s** (56.6 before) |
-| Budgets | ball 14 keys / 141 lines; identity 25 / 1,023 | same |
-| **Held-out windows (11 new, 275 frames, never published before this verdict)** | — | Orlando: detector offers .658, track correct **.730**, wrong .036 · Daytona: .689, **.726**, .213 |
-
-The tracker generalises: on the held-out windows it is on the ball at least as often as the detector offers it, in every window
-but one (−1 frame). What the held-out windows changed is the picture of the detector and three defects, below.
-
-## Open QC findings
-- **QC error, corrected (labels):** four windows of the first ball sample were one frame late (`ffmpeg -ss T` returns frame
-  round(T·fps); QC used ceil). Re-aligned and checked window by window against the detections. The round-1 gate result did not
-  change sign (0.987 → 0.992). **QC error, corrected (gate):** "no row on a box > 60 px" called the match ball near the lens a
-  graphic — 608 detections of 55–80 px in Orlando are the real ball; the rule is now 130 px (F-v2-22).
-- **F-v2-23 session length (round 2, part A):** `ball.static_dwell_s` sums the time at a place over the whole clip, so a longer
-  recording erases places the real ball visits often. Nine different simulated games on one camera (74 min): recall per game
-  0.97–0.99 alone, 0.79–0.85 inside the session (13,199 of 81,761 rows lost). D-PUB repeated ×4: −5 % / −7 % of the rows.
-- **F-v2-22 the ball near the lens (round 2, part B):** `ball.max_size_diag: 0.025` (55 px) removes it; with 0.04 the held-out
-  Orlando sample goes 0.730 → 0.757, nothing else moves; graphics are 240 px (0.109).
-- **F-v2-24 the detector reports the ball faintly (round 2, the hypothesis):** on the held-out frames, same model and image size,
-  the ball is offered in 0.67 / 0.70 at confidence 0.25, 0.77 / 0.80 at 0.05 and **0.79 / 0.84 at 0.03**, with 0.9 → 1.7 boxes per
-  frame. Image size 1920 does not help (0.72 / 0.55). The first sample over-stated the detector (0.94 on the windows QC had
-  picked as clean flights; 0.66 on the fresh grid): pooled it offers the ball in 0.85 / 0.70.
-- **F-v2-21 whose ball (round 3):** now two of Daytona's eleven windows (t = 251 s and 386 s, 58 of 300 labels): the track follows
-  a ball on a court behind in all 58 — at 386 s the match ball is in flight and detected in 0.75 of the frames, but the other
-  court's path lasts longer and "the longest path owns the interval".
-- **Interpolation across a hit** (Daytona 494 s: 4 frames 25–37 px off): a straight line over a gap that contains a hit. With the
-  events (round 3); faint boxes inside the gap should remove most of it in round 2.
-- **F-v2-19** rows inside inserts (now ball 0 / 12 rows; players unchanged) — M4. Carry-over: F-v2-15 throughput, B-1.
-- Builder's question 4 (probe): `qc/probes/m2/own_decompose.py` now cuts at the frozen identity activity — L4 reads .638/.749
-  and L5 .705/.812 again. Thank you for not editing it.
+## QC verdict / open findings
+M3 round 1 is ACCEPTED. [Complete QC verdict and round-2 findings, verbatim](archive/CURRENT_m3_round2_open_2026-11-12.md).
+- F-v2-23: session-length correction A measured below.
+- F-v2-22: near-camera 55–80 px balls; 130 px QC graphic limit. Part B follows A.
+- F-v2-24: faint candidates at storage floor .03, with confident-only identity/QC counts. Part C follows B.
+- Deferred: F-v2-21 whose ball (round 3), interpolation across hits (round 3), F-v2-19 inserts (M4); F-v2-15 throughput, B-1.
+- QC's own1 probe now uses frozen activity; L4 .638/.749, L5 .705/.812. Round-1 AC-2.6 on L: 56.7 normalized seconds.
 
 ## Data
 `PBA_OWN_DIR` unset; at-spec D-OWN sessions/identity labels still missing. Own1 is **INTERIM**, not AC-2.4 evidence.
@@ -62,8 +30,18 @@ Fixed source: `runs/phase0-own1-before/detections.jsonl.gz`, 9,897 frames; never
 SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
-## Builder log
-(empty — M3 round 2; the round-1 log is in `archive/CURRENT_m3_round1_2026-11-12.md`)
+## Builder log — M3 round 2, 2026-11-12 (in progress)
+QC explicitly authorized three parts/commits: A/B correct round 1; C tests whether faint detections support a whole flight without creating one from noise.
+
+| Part | Before -> after | Validation |
+|---|---|---|
+| A: session-relative persistence | Nine-game recall range .786–.847 -> .972–.987; 68,562 -> 81,761 rows; max wrong .00875 -> .00710; stray .00037 -> .00030 | 9 acceptance PASS / 1 expected xfail (faint deferred to C); 33 units PASS |
+| A: public clips | Orlando .908/.012, Daytona non-second-ball .913/.033 unchanged; static .000/.001; oversized rows 0 | Completeness still awaits B/C |
+| A: public streams repeated x4 | Row retention .948/.931 -> 1.000/1.000 | All four copies preserve standalone row counts |
+| B: near lens | Pending | Separate next commit |
+| C: faint evidence | Baseline recall .58435, wrong .01543, stray .00530 (FAIL) | Separate final commit |
+
+A requires at least .006 of session time and 5 s of evidence before rejecting a persistent place. It replaces unused future 3-D `radius_m` with `static_fraction`: 14 ball keys / 141 lines. No identity change or inference in A. The 15-minute/75-minute repeat unit preserves every flight row. [Per-game numbers, full public outputs, hashes and runtimes](M3_ROUND2_EVIDENCE.md). Original detection/player files are backed up; own1 is fixed. Final C will record full suite, smoke, replays, four player hashes and G.4. Fresh held-out windows remain QC's work (QC_PROTOCOL §3a).
 
 ## Questions - owner/QC
 1. Owner decisions D16–D18 stand: v1 is accepted on the three public clips; low/corner cameras are in scope; runtime is reported.
@@ -73,6 +51,4 @@ Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.9
    held-out ball windows at every verdict (QC_PROTOCOL §3a) until ≥ 2 000 centres.
 
 ## QC log / backlog
-2026-11-12: M3 round 1 accepted; AC-3.0c set (ACCEPTANCE M3, SPEC §5.5 v2.5, BUILD_BRIEF §1.4, QC_PROTOCOL §3a); ball fixtures
-re-aligned and grown to 347 + 300 centres; `pub_ball.py` reports by window kind and by confidence; two sim tests added.
-Backlog: M4 deletes the frozen identity activity; at-spec footage, second camera/audio, PB Vision comparison, wall training.
+Original QC log is preserved in the linked archive. M4 deletes frozen identity activity; at-spec footage and later modes remain backlog.
