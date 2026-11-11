@@ -38,7 +38,7 @@ QC explicitly authorized three parts/commits: A/B correct round 1; C tests wheth
 | A: session-relative persistence | Nine-game recall range .786–.847 -> .972–.987; 68,562 -> 81,761 rows; max wrong .00875 -> .00710; stray .00037 -> .00030 | 9 acceptance PASS / 1 expected xfail (faint deferred to C); 33 units PASS |
 | A: public clips | Orlando .908/.012, Daytona non-second-ball .913/.033 unchanged; static .000/.001; oversized rows 0 | Completeness still awaits B/C |
 | A: public streams repeated x4 | Row retention .948/.931 -> 1.000/1.000 | All four copies preserve standalone row counts |
-| B: near lens | Pending | Separate next commit |
+| B: near lens | Orlando correct/wrong .908/.012 -> .916/.009; Daytona .913/.033 unchanged; rows +521/+0 | Graphic acceptance PASS; 9 ball units PASS; oversized rows 0 |
 | C: faint evidence | Baseline recall .58435, wrong .01543, stray .00530 (FAIL) | Separate final commit |
 
 A requires at least .006 of session time and 5 s of evidence before rejecting a persistent place. It replaces unused future 3-D `radius_m` with `static_fraction`: 14 ball keys / 141 lines. No identity change or inference in A. The 15-minute/75-minute repeat unit preserves every flight row. [Per-game numbers, full public outputs, hashes and runtimes](M3_ROUND2_EVIDENCE.md). Original detection/player files are backed up; own1 is fixed. Final C will record full suite, smoke, replays, four player hashes and G.4. Fresh held-out windows remain QC's work (QC_PROTOCOL §3a).

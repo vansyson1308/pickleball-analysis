@@ -123,7 +123,7 @@ ball:
   conf: 0.25
   max_gap_s: 0.16       # maximum separation of observations linked/interpolated in one path
   max_speed_diag_per_s: 2.5   # 2-D gate: image diagonals per second
-  max_size_diag: 0.025  # maximum box side / image diagonal; rejects graphics, not an inference threshold
+  max_size_diag: 0.04   # allows the ball near the lens (55-80 px at 1080p), rejects 240 px graphics
   static_radius_diag: 0.0025 # spatial cells for recurring detector responses
   static_dwell_s: 5.0   # minimum evidence before calling a place persistent in a short clip
   static_fraction: 0.006 # recurring responses must also occupy this fraction of the session

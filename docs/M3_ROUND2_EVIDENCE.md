@@ -160,3 +160,66 @@ GATE AC-3.0a (all windows): PASS
 GATE AC-3.0c (not second_ball): FAIL — correct 0.913 < 0.93
 GATE AC-3.0b (all windows): FAIL — correct 0.737 < 0.75; wrong place 0.220 > 0.05
 ```
+
+## B: the ball near the lens
+
+`max_size_diag` .025 -> .04 admits 55-80 px balls at 1080p while rejecting 240 px graphics. Two-resolution units: 9 PASS; graphic acceptance: 1 PASS / 10 deselected (141.19 s). No new key.
+
+| Clip | Ball seconds | Rows | Rallies | Stored boxes/frame |
+|---|---:|---:|---:|---:|
+| pirates-orlando-men | 7.519 | 33199 | 45 | 1.1044 |
+| pirates-daytona | 10.100 | 36959 | 25 | 1.1844 |
+| pirates-women | 2.001 | 11803 | 45 | 0.6197 |
+
+Timings are W measurements under concurrent validation; no runtime gate. Women has no ball GT.
+
+```text
+pirates-orlando-men: 347 labelled frames in 13 windows, R = 15 px; stored ball boxes per frame 1.10
+  all windows      n 347 | B1 conf>=0.25 0.853, any 0.853, ceiling 0.916 | track correct 0.916  wrong place 0.009  missing 0.075
+  not second_ball  n 347 | B1 conf>=0.25 0.853, any 0.853, ceiling 0.916 | track correct 0.916  wrong place 0.009  missing 0.075
+  ball rows 33199 (0.569 of the clip); source {'det': 28318, 'interp': 4881}; segments 706
+  hazards: rows on a static place 0.000; rows inside {'insert 356.5-361s': 0, 'outro 955-974.1s': 38} (reported); det rows on a box > 130 px: 0
+                        n  b1_conf    b1  correct  wrong
+window_t0 kind
+88        flight       30     0.83  0.83     1.00   0.00
+291       flight       30     0.90  0.90     1.00   0.00
+320       flight       29     0.97  0.97     0.97   0.00
+349       flight       18     0.89  0.89     1.00   0.00
+378       flight       29     1.00  1.00     1.00   0.00
+494       flight       29     1.00  1.00     1.00   0.00
+523       flight       17     0.59  0.59     0.71   0.12
+552       flight       30     0.80  0.80     1.00   0.00
+639       flight       25     0.68  0.68     0.80   0.00
+668       flight       30     0.97  0.97     0.97   0.00
+697       near_camera  21     0.14  0.14     0.19   0.05
+726       flight       29     1.00  1.00     1.00   0.00
+842       flight       30     1.00  1.00     1.00   0.00
+GATE AC-3.0a (all windows): FAIL — correct 0.916 < 0.92
+GATE AC-3.0c (not second_ball): FAIL — correct 0.916 < 0.92
+GATE AC-3.0b (all windows): FAIL — correct 0.916 < 0.92
+```
+
+```text
+pirates-daytona: 300 labelled frames in 11 windows, R = 15 px; stored ball boxes per frame 1.18
+  all windows      n 300 | B1 conf>=0.25 0.703, any 0.703, ceiling 0.877 | track correct 0.737  wrong place 0.220  missing 0.043
+  not second_ball  n 242 | B1 conf>=0.25 0.731, any 0.731, ceiling 0.909 | track correct 0.913  wrong place 0.033  missing 0.054
+  second_ball      n  58 | B1 conf>=0.25 0.586, any 0.586, ceiling 0.741 | track correct 0.000  wrong place 1.000  missing 0.000
+  ball rows 36959 (0.662 of the clip); source {'det': 28563, 'interp': 8396}; segments 817
+  hazards: rows on a static place 0.001; rows inside {'insert 240.5-245s': 12, 'outro 910-932.1s': 215} (reported); det rows on a box > 130 px: 0
+                        n  b1_conf    b1  correct  wrong
+window_t0 kind
+170       flight       25     0.80  0.80     0.96   0.04
+251       second_ball  30     0.43  0.43     0.00   1.00
+305       flight       29     0.62  0.62     0.97   0.00
+386       second_ball  28     0.75  0.75     0.00   1.00
+413       flight       29     0.90  0.90     1.00   0.00
+494       flight       27     0.52  0.52     0.85   0.15
+521       flight       19     0.84  0.84     0.89   0.00
+575       flight       29     0.86  0.86     0.97   0.03
+710       flight       29     0.72  0.72     1.00   0.00
+764       flight       29     0.45  0.45     0.66   0.00
+818       flight       26     0.92  0.92     0.92   0.08
+GATE AC-3.0a (all windows): PASS
+GATE AC-3.0c (not second_ball): FAIL — correct 0.913 < 0.93
+GATE AC-3.0b (all windows): FAIL — correct 0.737 < 0.75; wrong place 0.220 > 0.05
+```

@@ -100,3 +100,27 @@ def test_a_flight_is_not_erased_when_a_fifteen_minute_session_is_repeated():
             if expected is None:
                 expected = values
             np.testing.assert_allclose(values, expected, atol=1e-9, rtol=0)
+
+
+@pytest.mark.parametrize("width", [960, 1920])
+def test_near_lens_ball_survives_but_a_large_graphic_does_not(width):
+    size = (width, width * 9 // 16)
+    diagonal = np.hypot(*size)
+    frames = np.arange(90)
+    times = frames / 30
+    rows, expected = [], []
+    for t in times:
+        u, v = (0.2 + 0.1 * t) * diagonal, 0.3 * diagonal
+        half = 0.035 * diagonal / 2  # 77 px wide at 1080p; the match ball can be this close.
+        graphic = 0.109 * diagonal / 2
+        rows.append(
+            [
+                Box(u - half, v - half, u + half, v + half, 0.6),
+                Box(u - graphic, v - 0.1 * diagonal - graphic, u + graphic, v - 0.1 * diagonal + graphic, 0.99),
+            ]
+        )
+        expected.append([u, v])
+    result = track_ball_2d(frames, times, rows, size, load_config())
+    assert result.frame.tolist() == frames.tolist()
+    np.testing.assert_allclose(result[["u", "v"]], expected, atol=1e-9)
+    assert result.source.eq("det").all()
