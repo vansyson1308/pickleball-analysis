@@ -6,7 +6,9 @@ QC readings:
 - Shot-level 3-D quantities (AC-3.2) are compared on shots matched by hit frame (+-3), excluding
   shots that hit the net; launch speed = |v| at contact, apex = max ball-centre z before the first
   bounce / next contact, net clearance = ball-centre z at the net plane minus net height there.
-- Correct hitter is judged through the IDF1 identity mapping (builder ids may be permuted).
+- Correct hitter: auto mode through the IDF1 identity mapping (builder ids may be permuted); roster mode (v2.3, the
+  product's normal mode) literally - the hit carries the tagged id.
+- The 2-D track itself is gated first, in tests/acceptance/test_m3_ball.py (AC-3.0).
 """
 
 from __future__ import annotations
@@ -24,14 +26,21 @@ from qc.sim import scenarios as S
 TOL = 3
 
 
-@pytest.fixture(scope="module", params=["end_change_match", "high_fps"])
+MODES = [
+    "auto",
+    "roster",
+]  # roster = the product's normal mode (DECISIONS D2): the hitter must carry the tagged id itself
+
+
+@pytest.fixture(scope="module", params=[f"{s}-{m}" for s in ["end_change_match", "high_fps"] for m in MODES])
 def run(request):
     require("pickleball_analysis", "analyze_detections")
-    sc = S.ALL[request.param]()
-    md = analyzed(sc)
+    name, mode = request.param.rsplit("-", 1)
+    sc = S.ALL[name]()
+    md = analyzed(sc, roster=(mode == "roster"))
     if md.events is None or not (md.events["type"] == "hit").any():
-        pytest.skip("no hit events (M3 not built yet)")
-    return sc, md
+        pytest.skip("no hit events (M3 rounds 2-3 not built yet)")
+    return sc, md, mode
 
 
 def _tol(sc):
@@ -39,7 +48,7 @@ def _tol(sc):
 
 
 def test_ac_3_1_bounce_f1_and_landing(run):
-    sc, md = run
+    sc, md, _ = run
     gb = sc.gt.bounces
     pb = md.events[md.events["type"] == "bounce"].reset_index(drop=True)
     r = me.match_events(gb["frame"], pb["frame"], tol=_tol(sc))
@@ -49,12 +58,15 @@ def test_ac_3_1_bounce_f1_and_landing(run):
 
 
 def test_ac_3_1_hit_f1_and_player(run):
-    sc, md = run
+    sc, md, mode = run
     gh = sc.gt.hits
     ph = md.events[md.events["type"] == "hit"].reset_index(drop=True)
     r = me.match_events(gh["frame"], ph["frame"], tol=_tol(sc))
     assert r["f1"] >= 0.90, r
-    mp = id_mapping(md, sc)["mapping"]
+    if mode == "roster":
+        mp = {p: p for p in sc.player_ids()}  # tagged ids are the truth's ids: no mapping
+    else:
+        mp = id_mapping(md, sc)["mapping"]
     ok = [mp.get(ph.loc[p, "player_id"]) == gh.loc[g, "player_id"] for g, p in r["pairs"]]
     assert np.mean(ok) >= 0.95, np.mean(ok)
 
@@ -67,7 +79,7 @@ def _matched_shots(sc, md):
 
 
 def test_ac_3_2_speed_apex_clearance(run):
-    sc, md = run
+    sc, md, _ = run
     if md.shots is None or len(md.shots) == 0:
         pytest.skip("shots table empty")
     pairs = [(g, p) for g, p in _matched_shots(sc, md) if g["outcome"] != "error_net"]
@@ -88,7 +100,7 @@ def test_ac_3_3_airborne_ball_not_ground_projected(run):
     """3-D ball positions of airborne frames must come from the physics fit: wherever the builder reports
     x, y, z for a ball higher than 0.5 m, its height and ground position must be close to the truth (a
     ground-homography projection of an airborne ball is metres off and has z = 0)."""
-    sc, md = run
+    sc, md, _ = run
     b = md.ball.dropna(subset=["x", "y", "z"])
     g = sc.gt.ball.set_index("frame")
     b = b[b["frame"].isin(g.index)]

@@ -38,7 +38,9 @@ Do **not** read `docs/archive/` unless CURRENT points you to a specific section;
 
 ## Hand-back protocol (every milestone, and at most every ~2 working days)
 1. `ruff check . && ruff format --check .`; `pytest -q` (unit + acceptance; ~15 min on 2 CPUs); the smoke set `pytest -q -m "not slow"
-   tests/acceptance/test_m2.py tests/acceptance/test_m2_regression.py` after every identity change.
+   tests/acceptance/test_m2.py tests/acceptance/test_m2_regression.py` after every identity change; after every ball change
+   `pytest -q tests/acceptance/test_m3_ball.py` and `python qc/probes/m3/pub_ball.py <run> qc/fixtures/pub/<id>_ball_gt.json
+   qc/fixtures/pub/<id>_timeline.json --windows` on `pirates-orlando-men` and `pirates-daytona`, `python qc/probes/m3/keys.py`.
 2. Real footage: `pba analyze` (or `pba reanalyze` from saved detections) on the real-footage sets in `PBA_OWN_DIR` (v1: the D-PUB clips under `pub/`, DECISIONS D16; own1; later D-OWN), `pba qc`, and the
    milestone's [OWN] numbers.
 3. Update `docs/CURRENT.md › Builder log`: the hypothesis of the round, what changed, the before/after numbers (sim and real), the
@@ -56,6 +58,7 @@ pba review runs/x               # offline review page → roster.json / correcti
 pba reanalyze runs/x --roster roster.json --corrections corrections.json
 pba report runs/x ; pba clips runs/x ; pba qc runs/x
 python qc/probes/m2/probe_scaling.py   # identity stage ≤ 60 s at 108k frames
+python qc/probes/m3/pub_ball.py RUN GT.json TIMELINE.json --windows   # is the ball table the match ball (AC-3.0, D-PUB)
 ```
 CPU is fine for tests (they use the synthetic `FrameDetections` seam, not video).
 

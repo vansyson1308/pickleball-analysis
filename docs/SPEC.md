@@ -265,6 +265,11 @@ Event semantics:
 
 ### 5.5 Ball tracking & 3-D
 - 2-D tracker over detections: candidate gating by plausible pixel speed, track scoring, short-gap interpolation (`ball.max_gap_frames`).
+  **[v2.4, 2026-11-11] The `ball` table is the match ball and nothing else**: at most one row per frame; a row exists only where the
+  match ball is (detected: `det`; bridged over a short gap: `interp`). Not the match ball, measured on D-PUB: a place where the
+  detector fires persistently (a fixture: 56 % of all frames in one clip), a box far larger than a ball can be at that distance (a
+  240 px graphic), the ball of another court, anything during frames that do not show the calibrated court (advertisement insert).
+  Between rallies the table may be empty; an empty stretch is information for the rally stage, a wrong row is not.
 - Segment the 2-D track at hits and bounces. For each segment fit a ballistic model with quadratic drag
   (g = 9.81, drag coefficient `ball.drag_k` in 1/m) to the 2-D observations via the Camera, with constraints:
   bounce endpoints z = 0 (position from ground projection), hit endpoints near the hitter (contact height prior 0.2–2.6 m).
