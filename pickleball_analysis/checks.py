@@ -140,17 +140,19 @@ def check_players_per_side(players: pd.DataFrame | None, limit: int) -> CheckRes
     )
 
 
-def detection_stats(out_dir: Path) -> dict[str, Any] | None:
-    """Per-run detection counts: from detections.jsonl.gz (exact) else run.json["detections"]; None if neither."""
+def detection_stats(out_dir: Path, config: Config | None = None) -> dict[str, Any] | None:
+    """Confident ball/presence counts, from saved detections or run.json; faint storage does not inflate QC."""
+    cfg = ensure_config(config)
     det_path = out_dir / DETECTIONS_FILE
     if det_path.exists():
         frames = persons = balls = with_p = with_b = 0
         for fd in load_detections(det_path):
             frames += 1
             persons += len(fd.persons)
-            balls += len(fd.balls)
+            confident = sum(b.conf >= cfg.ball.conf for b in fd.balls)
+            balls += confident
             with_p += bool(fd.persons)
-            with_b += bool(fd.balls)
+            with_b += bool(confident)
         n = max(1, frames)
         return {
             "frames": frames,
@@ -204,7 +206,9 @@ def run_checks(out_dir: str | Path, config: Config | None = None) -> dict[str, A
     results = [
         tables_result,
         check_metrics(out),
-        check_detections_present(detection_stats(out), float(qc.min_person_frame_frac), float(qc.min_ball_frame_frac)),
+        check_detections_present(
+            detection_stats(out, cfg), float(qc.min_person_frame_frac), float(qc.min_ball_frame_frac)
+        ),
         check_players_present(tables.get("players"), int(qc.min_player_rows)),
         check_player_speed(tables.get("players"), float(cfg.qc.max_player_speed_mps)),
         check_ball_speed(tables.get("ball"), tables.get("shots"), float(cfg.qc.max_ball_speed_mps)),

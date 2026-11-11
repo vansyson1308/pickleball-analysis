@@ -19,14 +19,16 @@ from ..io.tables import conform
 from ..types import Box
 
 
-def _candidates(times: np.ndarray, balls: Sequence[Sequence[Box]], diagonal: float, bc: Config) -> np.ndarray:
+def _candidates(
+    times: np.ndarray, balls: Sequence[Sequence[Box]], diagonal: float, bc: Config, floor: float
+) -> np.ndarray:
     """Rows are input index, seconds, normalized u/v, confidence; recurring places are removed."""
     obs = np.array(
         [
             [i, t, *b.center, b.conf]
             for i, (t, row) in enumerate(zip(times, balls, strict=True))
             for b in sorted(row, key=lambda b: (*b.center, b.width, b.height, -b.conf))
-            if b.conf >= bc.conf and 0 < min(b.width, b.height) <= max(b.width, b.height) <= bc.max_size_diag * diagonal
+            if b.conf >= floor and 0 < min(b.width, b.height) <= max(b.width, b.height) <= bc.max_size_diag * diagonal
         ],
         dtype=float,
     ).reshape(-1, 5)
@@ -89,9 +91,11 @@ def _paths(obs: np.ndarray, bc: Config) -> list[list[int]]:
 def _select(
     obs: np.ndarray, paths: list[list[int]], frames: np.ndarray, times: np.ndarray, diagonal: float, bc: Config
 ) -> pd.DataFrame:
-    """Longest supported paths own their intervals; remaining paths may fill disjoint supported stretches."""
+    """Confident observed time wins; faint extensions cannot outrank a better-supported flight."""
+    step = float(np.median(np.diff(times))) if len(times) > 1 else 0.0
     paths.sort(
         key=lambda p: (
+            -np.count_nonzero(obs[p, 4] >= bc.conf) * step,
             -(obs[p[-1], 1] - obs[p[0], 1]),
             -len(p),
             -obs[p, 4].mean(),
@@ -117,6 +121,10 @@ def _select(
             if not len(part) or obs[part[-1], 1] - obs[part[0], 1] < bc.min_track_s:
                 continue
             values = obs[part]
+            # Confidence must support motion over time, not just one accidental noise box.
+            strong = values[values[:, 4] >= bc.conf]
+            if not len(strong) or strong[-1, 1] - strong[0, 1] < bc.min_track_s:
+                continue
             idx = np.arange(int(values[0, 0]), int(values[-1, 0]) + 1)
             u = np.interp(times[idx], values[:, 1], values[:, 2]) * diagonal
             v = np.interp(times[idx], values[:, 1], values[:, 3]) * diagonal
@@ -153,7 +161,7 @@ def track_ball_2d(
     times = np.asarray(times, dtype=float)
     frames = np.asarray(frames, dtype=np.int64)
     diagonal = float(np.hypot(*image_size))
-    obs = _candidates(times, balls, diagonal, cfg.ball)
+    obs = _candidates(times, balls, diagonal, cfg.ball, cfg.objects.ball_store_conf)
     if not len(obs):
         return conform(pd.DataFrame(), "ball")
     return _select(obs, _paths(obs, cfg.ball), frames, times, diagonal, cfg.ball)

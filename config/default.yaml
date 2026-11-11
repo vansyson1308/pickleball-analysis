@@ -75,6 +75,7 @@ objects:
   weights: "models/ball,person,paddle.pt"
   imgsz: 1280           # SPEC 5.2: ball & paddle at imgsz >= 1280 (never above the source long side)
   conf: 0.25
+  ball_store_conf: 0.03 # retain faint ball evidence; ball.conf still defines confident activity/QC
   person_conf: 0.35     # used only when persons.source = object_model
   tile: false           # optional tiling for 4K (M3)
 
@@ -120,7 +121,7 @@ appearance:
   min_region_px: 24
 
 ball:
-  conf: 0.25
+  conf: 0.25           # confident evidence; faint storage floor is objects.ball_store_conf
   max_gap_s: 0.16       # maximum separation of observations linked/interpolated in one path
   max_speed_diag_per_s: 2.5   # 2-D gate: image diagonals per second
   max_size_diag: 0.04   # allows the ball near the lens (55-80 px at 1080p), rejects 240 px graphics
@@ -129,7 +130,7 @@ ball:
   static_fraction: 0.006 # recurring responses must also occupy this fraction of the session
   motion_noise_diag: 0.004   # prediction tolerance / image diagonal
   max_accel_diag_per_s2: 20.0 # 2-D prediction envelope; not a physical speed estimate
-  min_track_s: 0.15     # temporal support required before a path can produce rows
+  min_track_s: 0.15     # path duration and confident motion support required before emitting rows
   min_travel_diag: 0.006 # reject motionless fragments even when they recur for less than static_dwell_s
   drag_k: 0.012         # quadratic drag coefficient (1/m) for the physics fit (M3)
   contact_z_min_m: 0.2

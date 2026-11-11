@@ -30,23 +30,31 @@ Fixed source: `runs/phase0-own1-before/detections.jsonl.gz`, 9,897 frames; never
 SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
-## Builder log — M3 round 2, 2026-11-12 (in progress)
-QC explicitly authorized three parts/commits: A/B correct round 1; C tests whether faint detections support a whole flight without creating one from noise.
+## Builder log - M3 round 2, 2026-11-12
+QC authorized three parts/commits. A/B correct round 1; C tests whether faint observations complete a confidently supported flight without creating one from noise.
 
-| Part | Before -> after | Validation |
+| Part | Before -> after | Gate |
 |---|---|---|
-| A: session-relative persistence | Nine-game recall range .786–.847 -> .972–.987; 68,562 -> 81,761 rows; max wrong .00875 -> .00710; stray .00037 -> .00030 | 9 acceptance PASS / 1 expected xfail (faint deferred to C); 33 units PASS |
-| A: public clips | Orlando .908/.012, Daytona non-second-ball .913/.033 unchanged; static .000/.001; oversized rows 0 | Completeness still awaits B/C |
-| A: public streams repeated x4 | Row retention .948/.931 -> 1.000/1.000 | All four copies preserve standalone row counts |
-| B: near lens | Orlando correct/wrong .908/.012 -> .916/.009; Daytona .913/.033 unchanged; rows +521/+0 | Graphic acceptance PASS; 9 ball units PASS; oversized rows 0 |
-| C: faint evidence | Baseline recall .58435, wrong .01543, stray .00530 (FAIL) | Separate final commit |
+| A: session-relative persistence | Nine-game recall .786-.847 -> .972-.987; max wrong .00875 -> .00710; stray .00037 -> .00030 | Long-session/static PASS; public x4 row retention .948/.931 -> 1/1 |
+| B: near lens | Orlando correct/wrong .908/.012 -> .916/.009 (+521 rows); Daytona .913/.033 unchanged | Graphic PASS; oversized det rows 0 |
+| C: faint motion support | Sim recall/wrong/stray .58435/.01543/.00530 -> .96168/.02555/.00428 | New AC-3.0c gates: 2 FAIL -> 2 PASS |
+| C: D-PUB, excluding second-ball windows | Orlando .916/.009 -> .942/.006; Daytona .913/.033 -> .959/.021 | AC-3.0a/c PASS; static .000/.001; oversized 0 |
 
-A requires at least .006 of session time and 5 s of evidence before rejecting a persistent place. It replaces unused future 3-D `radius_m` with `static_fraction`: 14 ball keys / 141 lines. No identity change or inference in A. The 15-minute/75-minute repeat unit preserves every flight row. [Per-game numbers, full public outputs, hashes and runtimes](M3_ROUND2_EVIDENCE.md). Original detection/player files are backed up; own1 is fixed. Final C will record full suite, smoke, replays, four player hashes and G.4. Fresh held-out windows remain QC's work (QC_PROTOCOL §3a).
+| Clip | Stored boxes/frame before -> C | Rallies before/A/B/C | Ball-only GPU s | Ball-stage W s (C) |
+|---|---|---|---|---|
+| Orlando | 1.104 -> 1.677 | 44/44/45/39 | 5479.1 | 2.958 |
+| Daytona | 1.184 -> 2.223 | 25/25/25/20 | 5134.2 | 4.405 |
+| Women | .620 -> 1.223 | 45/45/45/41 | 2138.7 | 1.693 |
+
+Storage floor is `objects.ball_store_conf=.03`; confident activity/QC stays .25. All 147,521 confident boxes match (centre/edge shift 0 px); exact non-ball bytes and canonical hashes are unchanged on all three streams. Own1 detections were not regenerated. All four player hashes match baseline; 14 table files/run are identical on repeat (G.4); all four `pba qc` checks PASS.
+
+Controls unchanged: own1 L5 .705/.812 (zero warnings); public identity 129/130 and 55/55; all-four coverage .852/.904, at-least-three .988/.995. Accepted round-1 suite: 491 PASS/167 skipped/1 xfail; final suite: 507 PASS/167 skipped/1 expected xfail (3767.99 s); smoke 57 PASS/3 existing skips (included in full suite), R15/R15b PASS. Dedicated M3: 10 PASS/1 expected xfail (eight AC-3.0a plus two AC-3.0c); ruff/format PASS; ball 14 keys/148 lines, identity 25/1023.
+
+[Full per-part probes, hashes, per-game scores and W timing comparisons](M3_ROUND2_EVIDENCE.md). Runtime is reported; rallies were not tuned. Fresh QC-held-out windows and women's ball accuracy: **not verified by builder**. Daytona AC-3.0b remains the expected round-3 failure. No builder edits to QC-owned files; round 3 not started.
 
 ## Questions - owner/QC
 1. Owner decisions D16–D18 stand: v1 is accepted on the three public clips; low/corner cameras are in scope; runtime is reported.
-2. **Owner, ~10 minutes:** sign off QC's identity labels on the seven contact sheets sent on 2026-11-11 (`ky-duyet-danh-tinh-*.jpg`).
-   With that M2 closes on D-PUB.
+2. **Resolved:** owner signed off the D-PUB identity labels on 2026-11-12 (QC `21c1c06`, ACCEPTANCE AC-2.4). M2 is closed for v1; expanding labels to >= 200 player-frames/clip remains QC/M4 work.
 3. QC's own work before the round-3 verdict: hit / bounce labels for ≥ 30 rallies of `pirates-orlando-men` (AC-3.5); fresh
    held-out ball windows at every verdict (QC_PROTOCOL §3a) until ≥ 2 000 centres.
 

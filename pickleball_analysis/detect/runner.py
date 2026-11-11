@@ -133,8 +133,9 @@ class DetectionRunner:
             )
         self.timings.frames += len(batch)
         for fd in out:
+            confident = sum(b.conf >= self.cfg.ball.conf for b in fd.balls)
             self.timings.frames_with_persons += bool(fd.persons)
-            self.timings.frames_with_balls += bool(fd.balls)
+            self.timings.frames_with_balls += bool(confident)
             self.timings.n_persons += len(fd.persons)
-            self.timings.n_balls += len(fd.balls)
+            self.timings.n_balls += confident
         return out

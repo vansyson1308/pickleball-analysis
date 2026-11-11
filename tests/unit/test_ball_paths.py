@@ -124,3 +124,41 @@ def test_near_lens_ball_survives_but_a_large_graphic_does_not(width):
     assert result.frame.tolist() == frames.tolist()
     np.testing.assert_allclose(result[["u", "v"]], expected, atol=1e-9)
     assert result.source.eq("det").all()
+
+
+@pytest.mark.parametrize("fps", [30, 60])
+def test_faint_path_needs_confident_motion_support(fps):
+    frames = np.arange(2 * fps)
+    times = frames / fps
+    rows = []
+    for t in times:
+        u = 100 + 100 * t
+        # A faint coherent flight becomes trustworthy from confident observations at both ends.
+        conf = 0.7 if t < 0.2 or t > 1.8 else 0.04
+        rows.append([Box(u - 2, 200, u + 2, 204, conf)])
+    result = track_ball_2d(frames, times, rows, (640, 360), load_config())
+    assert len(result) == len(frames)
+    np.testing.assert_allclose(result.u, 100 + 100 * times)
+    # The same faint path with just one confident blip cannot establish motion.
+    noise = [[Box(b.x1, b.y1, b.x2, b.y2, 0.7 if i == fps else 0.04) for b in row] for i, row in enumerate(rows)]
+    assert track_ball_2d(frames, times, noise, (640, 360), load_config()).empty
+
+
+@pytest.mark.parametrize("fps", [30, 60])
+def test_long_faint_extension_cannot_displace_a_supported_flight(fps):
+    frames = np.arange(3 * fps)
+    times = frames / fps
+    rows, expected = [], []
+    for f, t in zip(frames, times, strict=True):
+        row = []
+        if 1 <= t <= 2:
+            u = 100 + 30 * t
+            row.append(Box(u - 2, 198, u + 2, 202, 0.8))
+            expected.append((f, u, 200))
+        if 0.9 <= t <= 2.1:
+            u = 400 + 30 * t
+            conf = 0.7 if t <= 1 or t >= 2 else 0.04
+            row.append(Box(u - 2, 98, u + 2, 102, conf))
+        rows.append(row)
+    result = track_ball_2d(frames, times, rows, (640, 360), load_config())
+    np.testing.assert_allclose(result[["frame", "u", "v"]], expected, atol=1e-9)

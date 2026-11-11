@@ -31,13 +31,15 @@ class ObjectDetector:
     def __call__(self, images: list[np.ndarray], with_persons: bool = False) -> list[ObjectDetections]:
         if not images:
             return []
-        conf = min(float(self.cfg.objects.conf), float(self.cfg.ball.conf), float(self.cfg.objects.person_conf))
+        conf = min(
+            float(self.cfg.objects.conf), float(self.cfg.objects.ball_store_conf), float(self.cfg.objects.person_conf)
+        )
         results = self.predict(images, conf=conf)
         out: list[ObjectDetections] = []
         for r in results:
             out.append(
                 ObjectDetections(
-                    balls=boxes_by_class(r, self.roles["ball"], float(self.cfg.ball.conf)),
+                    balls=boxes_by_class(r, self.roles["ball"], float(self.cfg.objects.ball_store_conf)),
                     paddles=boxes_by_class(r, self.roles["paddle"], float(self.cfg.objects.conf)),
                     persons=boxes_by_class(r, self.roles["person"], float(self.cfg.objects.person_conf))
                     if with_persons
