@@ -18,6 +18,7 @@ import pandas as pd
 from .calib.camera import Camera
 from .calib.timeline import build_timeline
 from .config import Config, ensure_config
+from .events.hits import track_contacts
 from .events.identity_activity import identity_activity
 from .events.rally import rallies_from_ball, rally_end_events
 from .io.roster import meta_dict, parse_meta, roster_dict, roster_entry, validate_corrections
@@ -75,11 +76,7 @@ def analyze_detections(
         }
         return match
 
-    ball = track_ball_2d(
-        [fd.frame for fd in frames], [fd.t for fd in frames], [fd.balls for fd in frames], image_size, cfg
-    )
     clip_end_t = frames[-1].t if frames else None
-    rallies = rallies_from_ball(ball, cfg, clip_end_t=clip_end_t)
     activity = identity_activity(frames, image_size, cfg)
 
     players, tracker = track_players(
@@ -98,8 +95,22 @@ def analyze_detections(
         players, tracker = apply_tags(
             players, tracker, corrections, frames, cfg, meta.mode, fps, timeline, activity, correction_report
         )
-        players = apply_corrections(players, corrections, rallies=rallies, reports=correction_report)
-    events = rally_end_events(rallies, fps)
+        players = apply_corrections(players, corrections, reports=correction_report, kinds={"swap", "unknown"})
+    ball_start = time.perf_counter()
+    initial_ball = track_ball_2d(
+        [fd.frame for fd in frames], [fd.t for fd in frames], [fd.balls for fd in frames], image_size, cfg
+    )
+    ball, contacts, ball_info = track_contacts(frames, players, timeline, image_size, cfg, baseline=initial_ball)
+    ball_seconds = time.perf_counter() - ball_start
+    rallies = rallies_from_ball(ball, cfg, clip_end_t=clip_end_t)
+    if corrections:
+        apply_corrections(players, corrections, rallies=rallies, reports=correction_report, kinds={"rally", "score"})
+    events = (
+        pd.concat([contacts, rally_end_events(rallies, fps)], ignore_index=True)
+        .sort_values(["frame", "type"])
+        .reset_index(drop=True)
+    )
+    events["event_id"] = range(1, len(events) + 1)
 
     t0 = frames[0].t if frames else 0.0
     match = MatchData(
@@ -121,6 +132,7 @@ def analyze_detections(
             "calibration": timeline.summary(),
             "calibration_detail": timeline.detail(),
             "corrections": corrections or [],
+            "ball_events_seconds": ball_seconds,
         },
     )
     if meta.roster is None:
@@ -144,6 +156,7 @@ def analyze_detections(
             flags = json.loads(rallies.at[index, "review_flags"])
             rallies.at[index, "review_flags"] = json.dumps([*flags, "manual_correction"])
     match.metrics = compute_metrics(match, cfg)
+    match.metrics["ball_tracking"] = ball_info
     per_side = 1 if meta.mode == "singles" else 2
     match.metrics["tracking"] = {
         "warnings": tracker.warnings,
@@ -265,12 +278,15 @@ def apply_corrections(
     *,
     rallies: pd.DataFrame | None = None,
     reports: list[dict] | None = None,
+    kinds: set[str] | None = None,
 ) -> pd.DataFrame:
     """Row edits in recorded order after joint tags, then rally/score metadata."""
     players = players.copy()
     ordered = [(i, op) for i, op in enumerate(corrections) if op["op"] in ("swap", "unknown")]
     ordered += [(i, op) for i, op in enumerate(corrections) if op["op"] in ("rally", "score")]
     for index, op in ordered:
+        if kinds is not None and op["op"] not in kinds:
+            continue
         report = dict(index=index, op=op["op"], added=0, removed=0, relabelled=0, updated=0)
         if reports is not None:
             reports.append(report)
@@ -423,6 +439,7 @@ def reanalyze_dir(
     write_match(match, out)
     run.update(match_meta=meta_dict(meta), corrections=ops, manual_camera=manual.to_dict() if manual else None)
     run["reanalyze_seconds"] = elapsed
+    run["ball_events_seconds"] = match.info.get("ball_events_seconds", 0.0)
     run["calibration_config"] = {"court": dict(cfg.court), "calib": dict(cfg.calib)}
     write_json(run, out / "run.json")
     write_review(out, frames=stream, match=match)

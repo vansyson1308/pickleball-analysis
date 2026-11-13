@@ -16,22 +16,7 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 
 `qc/CURRENT_MILESTONE` = 3. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m3_round2_2026-11-12.md` = the builder's round-2 log, verbatim; evidence `M3_ROUND2_EVIDENCE.md`).
 
-## QC verdict — M3 round 2 (`f68cb9b`, `806ccde`, `1c347c5`): ACCEPTED
-QC-owned paths untouched; ruff clean; the new detections were copied from W and checked on L.
-| Check | Builder | QC on L |
-|---|---|---|
-| Full suite | 507 P / 167 S / 1 xfail | 507 P / 167 S / 1 xfail (37 min 34 s) |
-| Stored detections: everything but `balls` | bytes unchanged | identical on all 3 clips (hash of each stream without `balls`) |
-| Confident ball boxes old → new | 147,521 match, shift 0 | 64,486 + 66,173 + 16,862 = 147,521 identical; faint boxes added 33,425 / 58,008 / 16,414 |
-| `players.parquet` before = after | 4 hashes equal | 3 D-PUB hashes equal; own1 L4 .638/.749, L5 .705/.812 |
-| AC-3.0c D-PUB, published sample (flights + near-lens) | .942/.006 · .959/.021 | same |
-| **Held-out: 14 fresh windows, 349 frames** | not verified | Orlando **.877 / .000** (4 flight windows .991; the near-lens window 0 of 15) · Daytona **.982 / .018** |
-| D-PUB identity / coverage | 129/130, 55/55; .852/.904 | same |
-| AC-2.6 | — | 71–73 s raw, factor 1.268 → **57.0 normalised s** (3 runs; a 2-run reading of 59.4 was noise) |
-| Budgets | ball 14 keys / 148 lines; identity 25 / 1,023 | same |
-
-The fresh windows are now published: the sample is 477 + 519 centres in 18 + 20 windows and is read by window kind.
-On `flight` windows the track is on the ball in **0.991 / 0.970** of the frames and elsewhere in 0.002 / 0.020.
+Round-2 QC verdict (verbatim): [`archive/CURRENT_m3_round2_qc_verdict_2026-11-12.md`](archive/CURRENT_m3_round2_qc_verdict_2026-11-12.md).
 
 ## Open QC findings
 - **F-v2-21 whose ball (round 3).** `second_ball` windows of Daytona: the track is on another court's ball in 55 of 58 frames;
@@ -55,13 +40,33 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-(empty — M3 round 3; the round-2 log is in `archive/CURRENT_m3_round2_2026-11-12.md`)
+2026-11-13 — **M3 round 3 hand-back; one gate conflict open.** Hypothesis: contacts identify the match ball, hits and bounces. Added contact fits, ownership and hitter assignment; identity activity unchanged.
+
+| Check | Before → after |
+|---|---|
+| AC-3.1 simulation | 8 FAIL → 8 PASS (auto/roster); hit F1 .923/.955, bounce .906/.959; hitter .982/1.000; landing .033/.030 m (30/60 fps) |
+| AC-3.0b sim recall/wrong/stray | .52/.47/.20 → .956/.002/.003 |
+| Ball regressions | 10 PASS, 1 FAIL (long-session fixture, Question 4); no xfail |
+| D-PUB correct/wrong, flight+second | Orlando .991/.002 unchanged; Daytona .861/.123 → .960/.012; both b/c PASS |
+| Identity / coverage | 129/130, 55/55; .852/.904; own1 L5 .705/.812 unchanged; four players/detection hashes unchanged |
+| G.4 / budgets | 56/56 table hashes equal; ball+events 24 keys/688 lines (tracker 148); identity 25/1,023 |
+
+| Clip | Hits/bounces | Hits A1/A2/B1/B2 | Removed rows | Ball+event s | Rallies before→after |
+|---|---|---|---|---|---|
+| Orlando | 594/397 | 188/164/108/134 | 420 | 61.75 | 39→41 |
+| Daytona | 492/348 | 115/128/118/131 | 13,635 | 101.60 | 20→52 |
+| Women | 553/341 | 156/298/44/55 | 1,390 | 43.90 | 41→46 |
+
+Ruff clean; units 9 PASS; smoke **57 PASS/3 SKIP** (R15/R15b green); full suite **522 PASS/159 SKIP/1 FAIL**, 2,580.09 s. Four `pba qc` runs PASS; hit ids 100%. AC-3.5 **not verified by builder**: visual checks show missed services, type/hitter errors and women's adjacent-court contamination. Question 4 remains open. No QC-owned edit/inference/download; no round 4. Probes, nine event lists, image paths and hashes: [evidence](M3_ROUND3_EVIDENCE.md).
 
 ## Questions - owner/QC
 1. Owner decisions D16–D18 stand: v1 is accepted on the three public clips; low/corner cameras are in scope; runtime is reported.
 2. QC's work for the round-3 verdict: hit / bounce labels on held-out rally stretches of both clips (ACCEPTANCE AC-3.5), fresh
    ball windows again (QC_PROTOCOL §3a); with M4: identity labels to ≥ 200 player-frames per clip.
 3. Owner, later (after the labelling tool, AC-3.4): ≥ 30 rallies of one clip labelled with `pba label` and signed off.
+4. QC fixture conflict: `_long_session` removes all people; SPEC ownership requires tracked players. Exact gate FAILS:
+   nine games have 0 rows/recall (`runs/m3r3/long-session-resume.log`, 345.93 s). QC: retain people in this fixture or test
+   session length through the standalone 2-D tracker? No ownership exception or QC-file edit was made.
 
 ## QC log / backlog
 2026-11-12: M3 rounds 1 and 2 accepted; AC-3.0b / AC-3.1 are the round-3 gate (ACCEPTANCE M3, SPEC §5.6 v2.6, BUILD_BRIEF §1.4);

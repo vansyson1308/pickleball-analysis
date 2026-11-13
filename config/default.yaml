@@ -132,15 +132,23 @@ ball:
   max_accel_diag_per_s2: 20.0 # 2-D prediction envelope; not a physical speed estimate
   min_track_s: 0.15     # path duration and confident motion support required before emitting rows
   min_travel_diag: 0.006 # reject motionless fragments even when they recur for less than static_dwell_s
-  drag_k: 0.012         # quadratic drag coefficient (1/m) for the physics fit (M3)
-  contact_z_min_m: 0.2
-  contact_z_max_m: 2.6
+  drag_k: 0.012         # reserved for the physics fit in round 4
 
 hits:
   max_player_dist_m: 1.5
+  fit_window_s: 0.2
+  noise_diag: 0.0005
+  min_turn_diag: 0.003
+  separation_s: 0.03
+  link_gap_s: 0.4
+  paddle_dist_m: 0.15
+  reach_center_height_m: 1.0
+  min_contact_conf: 0.95
+  min_paddle_speed_mps: 0.5
 
 bounces:
-  min_speed_loss_ratio: 0.15
+  vertical_turn_fraction: 0.85
+  min_tangent_fraction: 0.5
 
 rally:
   min_dead_s: 2.0       # dead-ball period that separates rallies
