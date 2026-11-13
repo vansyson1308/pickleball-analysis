@@ -132,7 +132,9 @@ ball:
   max_accel_diag_per_s2: 20.0 # 2-D prediction envelope; not a physical speed estimate
   min_track_s: 0.15     # path duration and confident motion support required before emitting rows
   min_travel_diag: 0.006 # reject motionless fragments even when they recur for less than static_dwell_s
-  drag_k: 0.012         # reserved for the physics fit in round 4
+  drag_k: 0.012         # quadratic aerodynamic drag, 1/m
+  fit_max_residual_diag: 0.002 # maximum reprojection residual of a fitted flight / image diagonal
+  max_fit_speed_mps: 35.0     # reject an implausible fit; never clamp reported speeds
 
 hits:
   max_player_dist_m: 1.5
@@ -145,6 +147,8 @@ hits:
   reach_center_height_m: 1.0
   min_contact_conf: 0.95
   min_paddle_speed_mps: 0.5
+  contact_height_m: [0.2, 2.6] # contact-height prior, not a ground projection of airborne pixels
+  min_ball_diameter_m: 0.037  # coarse depth evidence: half the physical ball diameter, allowing box uncertainty
 
 bounces:
   vertical_turn_fraction: 0.85

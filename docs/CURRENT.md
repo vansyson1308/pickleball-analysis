@@ -16,28 +16,9 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 
 `qc/CURRENT_MILESTONE` = 3. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m3_round3_2026-11-13.md` = the builder's round-3 log, verbatim; evidence `M3_ROUND3_EVIDENCE.md`).
 
-## QC verdict — M3 round 3 (`4e4f85c`): ACCEPTED on its gates; real footage says what round 4 is
-QC-owned paths untouched; ruff clean; no clip names, fixture coordinates or seeds in the code.
-| Check | Builder | QC on L |
-|---|---|---|
-| AC-3.1 D-SYN (8 tests), `second_ball` | PASS | PASS (in the suite) |
-| Long-session test | FAIL — 0 rows, fixture has no people (question 4) | **QC's fixture error, corrected** (people stay in the stream): PASS on `4e4f85c`, 4 min |
-| Full suite | 522 P / 159 S / 1 F | **523 P / 159 S / 0 F** with the corrected fixture (38 min 30 s) |
-| AC-2.6 / own1 | — / .705/.812 | 63 s raw, factor 1.132 → **55.7 normalised s** / .705/.812 |
-| D-PUB ball, flight + second_ball | .991/.002 · .960/.012 | same; `second_ball` windows .845 / .000 (was 0 / .948) |
-| `players.parquet` before = after | hashes equal | 3 D-PUB hashes equal; identity 129/130, 55/55; coverage .852/.904 |
-| Events per clip (hits / bounces) | 594/397 · 492/348 · 553/341 | same |
-| Budgets | 24 keys / 688 lines | same (key budget is 28 from round 4) |
-
-**Real footage (QC audit, 78 emitted events, `qc/audits/m3_round3_events_audit.json`, method QC_PROTOCOL §3b):**
-| Clip | Hit precision | Hitter (decidable true hits) | Bounce precision | False hits by cause |
-|---|---|---|---|---|
-| Orlando | **0.84** (16/19) | 16/16 | 8/8 | 3 ball handling in dead time |
-| Daytona | **0.61** (11/18) | 10/10 | 7/8 (1 dink typed bounce) | 3 another court's ball, 3 dead-time handling, 1 contact 8 frames off |
-| Women | 0.38 (3/8, 4 unclear) | n/a (auto ids; 1 far contact given to the near player) | 2/2 (4 unclear) | 5 another court's ball |
-
-Recall is not measured (no person-made labels): on anchors — kinks of QC's own labelled ball paths — the build has an event
-within 3 frames for 12 of 13 clean flights and 0 of 2 near the lens; the builder's own stretch reviews list missed serves.
+## QC verdict - M3 round 3
+Accepted on its gates; AC-3.5 on real footage remains open. The complete QC verdict, tables and audit summary are
+preserved verbatim in [the opening-state archive](archive/CURRENT_m3_round4_opening_2026-11-13.md).
 
 ## Open QC findings
 - **QC error, corrected:** `_long_session` removed the people to save time; with ownership by players that leaves no ball. The
@@ -64,7 +45,27 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-(empty — M3 round 4; the round-3 log is in `archive/CURRENT_m3_round3_2026-11-13.md`)
+2026-11-13 - M3 round 4, **Depth**. Fit gravity/quadratic drag plus independently calibrated box-size depth. Players validate contacts without constraining the fit. Publish supported XYZ/shot measurements; withhold ambiguous contacts. Ten new unit cases; existing/QC tests unchanged.
+
+| Gate / invariant | Before -> after |
+|---|---|
+| AC-3.2 / 3.3 | 8 FAIL (no shots/XYZ) -> 8 PASS |
+| AC-3.1 / ball tests / smoke | 8/11 P; smoke 57 P / 3 S -> unchanged |
+| AC-3.5a O/D/W; AC-3.0b/c O/D | P/P/F -> P/P/P; PASS -> PASS |
+| Full suite; G.4 | 523 P / 159 S (QC L) -> 541 P / 151 S / 0 F (W); G.4 56/56 table hashes identical |
+| Own1 L5; public identity / coverage | .705/.812; 129/130, 55/55; .852/.904 -> unchanged |
+
+| D-PUB | Hits/bounces before -> after | Flight+second correct/wrong before -> after | Ball + events W seconds |
+|---|---|---|---|
+| Orlando | 594/397 -> 186/372 | .991/.002 -> .991/.002 | 61.8 -> 1001.4 |
+| Daytona | 492/348 -> 203/348 | .960/.012 -> .963/.008 | 101.6 -> 783.4 |
+| Women | 553/341 -> 56/193 | no ball GT | 43.9 -> 615.5 |
+
+Every hit has a shots row; speed coverage O/D/W = .710/.744/.589. All four players.parquet and detection-stream SHA256 hashes unchanged; `pba qc` 4/4 PASS. Ball/event budget 24 keys/688 lines -> 28/1,142 (2-D: 148); identity unchanged at 25/1,023.
+
+Published audit: **13/15 false hits gone** (E2, E12, E13, E34, E37, E38, E49, E50, E64, E65, E66, E68, E70), including all eight foreign-ball hits. E33 (catch) and E46 (late) remain: valid depth does not prove paddle contact. Nine rally stretches inspected; near-camera serves still missed, and three post-end-change Daytona hitter ids remain wrong. Fresh QC audit and formal AC-3.5 precision/recall: **not verified by builder**. No new owner decision requested.
+
+Full before/after tables, all 15 keys/reasons, residual/speed distributions, removed rows, rally counts, per-window probes, hashes and visual findings: [M3_ROUND4_EVIDENCE.md](M3_ROUND4_EVIDENCE.md). Evidence files/images: `runs/m3r4/` (untracked). Protected paths unchanged; no inference/downloads or review/M4 work.
 
 ## Questions - owner/QC
 1. Owner decisions D16–D18 stand: v1 is accepted on the three public clips; low/corner cameras are in scope; runtime is reported.

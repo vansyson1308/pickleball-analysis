@@ -1,0 +1,200 @@
+"""Metric reconstruction must explain the image without grounding an airborne ball."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+from synth_helpers import IMAGE_SIZE, camera_matrix
+
+from pickleball_analysis.calib.camera import Camera
+from pickleball_analysis.calib.timeline import CalibrationTimeline
+from pickleball_analysis.config import load_config
+from pickleball_analysis.geometry import BALL_DIAMETER_M
+from pickleball_analysis.io.tables import conform
+from pickleball_analysis.physics.ball3d import fit_flight, trajectory
+from pickleball_analysis.physics.flights import reconstruct
+from pickleball_analysis.types import Box, FrameDetections
+
+
+def _camera(cropped: bool) -> Camera:
+    intrinsics = np.array([[1000.0, 0, 640], [0, 1000, 360], [0, 0, 1]])
+    extrinsics = np.linalg.solve(intrinsics, camera_matrix())
+    if cropped:
+        intrinsics[:2, 2] += [-200, 100]
+    return Camera(intrinsics, extrinsics[:, :3], extrinsics[:, 3], IMAGE_SIZE)
+
+
+@pytest.mark.parametrize("fps", [30, 60])
+@pytest.mark.parametrize("cropped", [False, True])
+def test_gravity_recovers_metric_depth_with_missing_observations(fps, cropped):
+    camera = _camera(cropped)
+    times = np.arange(0, 0.8, 1 / fps)
+    times = times[~((times > 0.3) & (times < 0.4))]
+    position, velocity = np.array([2.0, 2.4, 1.1]), np.array([2.2, 8.5, 4.0])
+    truth = position + times[:, None] * velocity + times[:, None] ** 2 * [0, 0, -9.81 / 2]
+    uv = camera.project(truth) + np.random.default_rng(12).normal(0, 0.3, (len(times), 2))
+    fit = fit_flight(times, uv, camera, load_config(overrides={"ball": {"drag_k": 0}}))
+    assert fit is not None
+    np.testing.assert_allclose(fit.state[:3], position, atol=0.04)
+    velocity_sigma = np.sqrt(np.diag(fit.covariance)[3:])
+    assert np.all(np.abs(fit.state[3:] - velocity) < 3 * velocity_sigma)
+    assert abs(np.linalg.norm(fit.state[3:]) / np.linalg.norm(velocity) - 1) < 0.03
+    errors = np.linalg.norm(fit.at(times)[:, :3] - truth, axis=1)
+    assert np.all(errors < 3 * np.array([fit.uncertainty(t) for t in times]))
+    assert np.median(errors) < 0.15
+    ground = camera.image_to_ground(uv)
+    assert np.median(np.linalg.norm(ground - truth[:, :2], axis=1)) > 0.5
+    assert np.median(fit.residual_px) < 1
+    assert fit.uncertainty(times.mean()) > 0
+
+
+def test_quadratic_drag_dissipates_mechanical_energy_and_zero_drag_matches_analytic_motion():
+    state = np.array([2.0, 3.0, 1.0, 2.0, 8.0, 5.0])
+    times = np.linspace(0, 0.8, 81)
+    gravity_only = trajectory(state, times, 0)
+    expected = state[:3] + times[:, None] * state[3:] + times[:, None] ** 2 * [0, 0, -9.81 / 2]
+    np.testing.assert_allclose(gravity_only[:, :3], expected, atol=1e-8)
+    with_drag = trajectory(state, times, 0.012)
+    energy = np.sum(with_drag[:, 3:] ** 2, axis=1) / 2 + 9.81 * with_drag[:, 2]
+    assert np.all(np.diff(energy) < 0)
+    assert with_drag[-1, 1] < gravity_only[-1, 1]
+
+
+def test_three_pixels_do_not_claim_an_observable_metric_flight():
+    camera = _camera(False)
+    assert (
+        fit_flight(np.array([0, 0.1, 0.2]), np.array([[500, 400], [510, 390], [520, 400]]), camera, load_config())
+        is None
+    )
+
+
+def test_a_hitter_prior_cannot_pull_another_courts_observed_flight_onto_ours():
+    camera = _camera(False)
+    times = np.arange(0, 0.8, 1 / 30)
+    xyz = [14, 22, 1] + times[:, None] * [-1, -4, 3] + times[:, None] ** 2 * [0, 0, -9.81 / 2]
+    pixels = camera.project(xyz)
+    depths = (xyz @ camera.R.T + camera.t)[:, 2]
+    stream, balls, people = [], [], []
+    for f, (t, uv, depth) in enumerate(zip(times, pixels, depths, strict=True)):
+        radius = camera.focal * BALL_DIAMETER_M / depth / 2
+        box = Box(uv[0] - radius, uv[1] - radius, uv[0] + radius, uv[1] + radius, 0.9)
+        stream.append(FrameDetections(f, t, None, [], [box], []))
+        balls.append(dict(frame=f, t=t, u=uv[0], v=uv[1], conf=0.9, source="det", segment_id=1))
+        people.append(dict(frame=f, t=t, player_id="A1", team="A", x=4, y=5))
+    event = dict(
+        event_id=1,
+        frame=0,
+        t=0,
+        type="hit",
+        player_id="A1",
+        conf=1,
+        attrs=json.dumps(dict(u=pixels[0, 0], v=pixels[0, 1])),
+    )
+    timeline = CalibrationTimeline(IMAGE_SIZE)
+    timeline.manual = camera
+    ball, events, shots, info = reconstruct(
+        conform(pd.DataFrame(balls), "ball"),
+        conform(pd.DataFrame([event]), "events"),
+        conform(pd.DataFrame(people), "players"),
+        stream,
+        timeline,
+        load_config(overrides={"ball": {"drag_k": 0}}),
+    )
+    assert ball.empty and events.empty and shots.empty
+    assert info["rows_removed_outside"] == len(times)
+
+
+@pytest.mark.parametrize("end_kind", ["bounce", "hit"])
+def test_fitted_contact_and_shot_share_the_same_metric_flight(end_kind):
+    camera = _camera(False)
+    times = np.arange(0, 0.8 + 1 / 60, 1 / 30)
+    state = np.array([2.0, 2.0, 1.0, 1.0, 8.0, (9.81 * 0.8**2 / 2 - 1) / 0.8])
+    states = trajectory(state, times, 0)
+    pixels = camera.project(states[:, :3])
+    stream, balls, people = [], [], []
+    for frame, (t, point, pixel) in enumerate(zip(times, states[:, :3], pixels, strict=True)):
+        depth = (camera.R @ point + camera.t)[2]
+        radius = camera.focal * BALL_DIAMETER_M / depth / 2
+        stream.append(FrameDetections(frame, t, None, [], [Box(*np.r_[pixel - radius, pixel + radius], 0.9)], []))
+        balls.append(dict(frame=frame, t=t, u=pixel[0], v=pixel[1], conf=0.9, source="det", segment_id=1))
+        people.append(dict(frame=frame, t=t, player_id="A1", team="A", x=2, y=2))
+    contacts = []
+    for index, kind in [(0, "hit"), (len(times) - 1, end_kind)]:
+        contacts.append(
+            dict(
+                event_id=len(contacts) + 1,
+                frame=index,
+                t=times[index],
+                type=kind,
+                player_id="A1" if kind == "hit" else None,
+                x=states[index, 0],
+                y=states[index, 1],
+                z=states[index, 2],
+                conf=1,
+                attrs=json.dumps(dict(u=pixels[index, 0], v=pixels[index, 1])),
+            )
+        )
+    timeline = CalibrationTimeline(IMAGE_SIZE)
+    timeline.manual = camera
+    ball, events, shots, info = reconstruct(
+        conform(pd.DataFrame(balls), "ball"),
+        conform(pd.DataFrame(contacts), "events"),
+        conform(pd.DataFrame(people), "players"),
+        stream,
+        timeline,
+        load_config(overrides={"ball": {"drag_k": 0}}),
+    )
+    assert list(events.type) == ["hit", "bounce"]
+    assert len(shots) == 1 and shots.player_id.iloc[0] == "A1"
+    np.testing.assert_allclose(ball[["x", "y", "z"]], states[:, :3], atol=0.02)
+    np.testing.assert_allclose(shots[["contact_x", "contact_y", "contact_z"]].iloc[0], state[:3], atol=0.02)
+    assert abs(shots.speed_out.iloc[0] - np.linalg.norm(state[3:])) < 0.05
+    np.testing.assert_allclose(shots[["landing_x", "landing_y"]].iloc[0], states[-1, :2], atol=0.02)
+    assert np.isfinite(shots.net_clearance.iloc[0])
+    assert events.loc[events.type == "bounce", "z"].iloc[0] == 0
+    assert events.conf.between(0, 1, inclusive="both").all()
+    assert events.conf.nunique() > 1
+    assert info["fitted_flights"] == 1
+
+
+def test_a_player_prior_does_not_turn_ambiguous_depth_into_an_observed_hit():
+    intrinsics = np.array([[1000.0, 0, 640], [0, 1000, 360], [0, 0, 1]])
+    extrinsics = np.linalg.solve(intrinsics, camera_matrix(cam_pos=(-4, -6, 1.8)))
+    camera = Camera(intrinsics, extrinsics[:, :3], extrinsics[:, 3], IMAGE_SIZE)
+    times = np.arange(0, 0.21, 1 / 30)
+    state = np.array([10.0, 5.0, 0.3, 3.0, -4.0, 4.0])
+    points = trajectory(state, times, 0)[:, :3]
+    pixels = camera.project(points) + np.random.default_rng(4).normal(0, 0.25, (len(times), 2))
+    origin, ray = camera.ray(pixels[:1])
+    actor = origin + (0.9 - origin[2]) / ray[0, 2] * ray[0]
+    stream, balls, people = [], [], []
+    for frame, (t, xyz, pixel) in enumerate(zip(times, points, pixels, strict=True)):
+        depth = (camera.R @ xyz + camera.t)[2]
+        radius = camera.focal * BALL_DIAMETER_M / depth  # padded detector box, a coarse depth cue only
+        stream.append(FrameDetections(frame, t, None, [], [Box(*np.r_[pixel - radius, pixel + radius], 0.9)], []))
+        balls.append(dict(frame=frame, t=t, u=pixel[0], v=pixel[1], conf=0.9, source="det", segment_id=1))
+        people.append(dict(frame=frame, t=t, player_id="A1", team="A", x=actor[0], y=actor[1]))
+    contact = dict(
+        event_id=1,
+        frame=0,
+        t=0,
+        type="hit",
+        player_id="A1",
+        conf=1,
+        attrs=json.dumps(dict(u=pixels[0, 0], v=pixels[0, 1])),
+    )
+    timeline = CalibrationTimeline(IMAGE_SIZE)
+    timeline.manual = camera
+    ball, events, shots, _ = reconstruct(
+        conform(pd.DataFrame(balls), "ball"),
+        conform(pd.DataFrame([contact]), "events"),
+        conform(pd.DataFrame(people), "players"),
+        stream,
+        timeline,
+        load_config(overrides={"ball": {"drag_k": 0}}),
+    )
+    assert events.empty and shots.empty
+    assert ball[["x", "y", "z"]].isna().all().all()

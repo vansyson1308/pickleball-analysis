@@ -24,6 +24,7 @@ from .events.rally import rallies_from_ball, rally_end_events
 from .io.roster import meta_dict, parse_meta, roster_dict, roster_entry, validate_corrections
 from .io.tables import empty_table
 from .metrics import compute_metrics
+from .physics.flights import reconstruct
 from .report.identity import annotate_identity
 from .track.ball import track_ball_2d
 from .track.candidates import candidate_frames, make_candidates
@@ -101,6 +102,9 @@ def analyze_detections(
         [fd.frame for fd in frames], [fd.t for fd in frames], [fd.balls for fd in frames], image_size, cfg
     )
     ball, contacts, ball_info = track_contacts(frames, players, timeline, image_size, cfg, baseline=initial_ball)
+    ball, contacts, shots, fit_info = reconstruct(ball, contacts, players, frames, timeline, cfg)
+    ball_info.update(fit_info)
+    ball_info["rows_removed_not_ours"] += fit_info.get("rows_removed_outside", 0)
     ball_seconds = time.perf_counter() - ball_start
     rallies = rallies_from_ball(ball, cfg, clip_end_t=clip_end_t)
     if corrections:
@@ -117,7 +121,7 @@ def analyze_detections(
         players=players,
         ball=ball,
         events=events,
-        shots=empty_table("shots"),
+        shots=shots,
         rallies=rallies,
         pose=empty_table("pose"),
         technique=empty_table("technique"),
