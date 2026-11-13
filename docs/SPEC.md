@@ -296,6 +296,14 @@ Event semantics:
   contact itself. No `ball` row is interpolated across a contact as a straight line. **Whose ball:** a path that no tracked player
   touches at either end is not the match ball — its rows are removed, whatever its length or confidence (another court's ball).
   Hit x, y, z stay NaN until the 3-D fit (round 4); `shots` is filled then.
+- **[v2.7, 2026-11-13] Depth (M3 round 4).** In the image a ball far behind a player looks like a ball at his paddle; QC's
+  audit of `4e4f85c` found 8 of 15 false hits on the ball of another court (20 % of the hits of `pirates-women` have a ball box
+  less than half the size a ball has at the hitter's depth), and floor bounces at a player's feet typed `hit`. Every ball
+  observation has a depth: its apparent size gives it coarsely, the flight between two contacts gives it exactly (§5.5: gravity,
+  drag, end points on the ground or at a player). A contact is real only where the ball's depth agrees with the hitter's (hit) or
+  with the ground under its pixel (bounce); a flight whose depth puts it outside the court volume is not the match ball. `ball`
+  x, y, z and the `shots` row of each hit (contact point, speed_out, apex_z, net_clearance, landing) come from that fit and from
+  nothing else.
 
 ### 5.7 Rallies, shots, rules, score
 - Rally start = serve: first hit after a dead-ball period (≥ `rally.min_dead_s`) whose hitter is behind the baseline inside a serving

@@ -236,8 +236,9 @@ _LONG: dict = {}
 
 
 def _long_session():
-    """Nine different games on the same camera, one after another: 74 minutes at 30 fps, ball boxes only (no persons,
-    court keypoints every 30th frame) so that the run costs seconds of analysis."""
+    """Nine different games on the same camera, one after another: 74 minutes at 30 fps, court keypoints every 30th
+    frame. The people stay in the stream (corrected 2026-11-13: the first version removed them to save time, and from
+    M3 round 3 a path that no tracked player touches is, rightly, not the match ball - builder's question 4)."""
     if not _LONG:
         pa = require("pickleball_analysis", "analyze_detections")
         games = [S.basic_game(seed=k, n_rallies=60) for k in range(21, 30)]
@@ -251,9 +252,6 @@ def _long_session():
                         fd,
                         frame=f,
                         t=f / sc.fps,
-                        persons=[],
-                        appearance=None,
-                        pose=None,
                         court_kps=fd.court_kps if f % 30 == 0 else None,
                     )
                 )

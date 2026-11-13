@@ -10,7 +10,8 @@ QC readings:
   product's normal mode) literally - the hit carries the tagged id.
 - The 2-D track itself is gated first, in tests/acceptance/test_m3_ball.py (AC-3.0).
 - Rounds: AC-3.1 is the gate of M3 round 3 (it needs no 3-D: a bounce's x, y is the ground projection of the contact
-  pixel); AC-3.2 / AC-3.3 are round 4 and skip while `shots` is empty / the ball has no x, y, z.
+  pixel); AC-3.2 / AC-3.3 are the gate of round 4 (2026-11-13: they fail, no longer skip, while `shots` is empty or the
+  ball has no x, y, z).
 """
 
 from __future__ import annotations
@@ -86,8 +87,9 @@ def _matched_shots(sc, md):
 
 def test_ac_3_2_speed_apex_clearance(run):
     sc, md, _ = run
-    if md.shots is None or len(md.shots) == 0:
-        pytest.skip("shots table empty")
+    assert md.shots is not None and len(md.shots) > 0, (
+        "shots table empty (M3 round 4: one row per hit, from the 3-D fit)"
+    )
     pairs = [(g, p) for g, p in _matched_shots(sc, md) if g["outcome"] != "error_net"]
     sp = [abs(p["speed_out"] - g["speed_out"]) / g["speed_out"] for g, p in pairs if np.isfinite(p["speed_out"])]
     ap = [abs(p["apex_z"] - g["apex_z"]) for g, p in pairs if np.isfinite(p["apex_z"])]
@@ -108,8 +110,7 @@ def test_ac_3_3_airborne_ball_not_ground_projected(run):
     ground-homography projection of an airborne ball is metres off and has z = 0)."""
     sc, md, _ = run
     b = md.ball.dropna(subset=["x", "y", "z"])
-    if len(b) == 0:
-        pytest.skip("no 3-D ball rows yet (M3 round 4)")
+    assert len(b) > 0, "no ball row has x, y, z (M3 round 4: the 3-D fit)"
     g = sc.gt.ball.set_index("frame")
     b = b[b["frame"].isin(g.index)]
     gz = g.loc[b["frame"], "z"].to_numpy()

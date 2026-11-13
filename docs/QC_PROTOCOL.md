@@ -40,6 +40,17 @@ QC never edits `pickleball_analysis/`; to reproduce a finding QC runs the builde
 - A window whose match ball is not unambiguous is excluded and listed with the reason; `kind` marks `second_ball` and
   `near_camera` windows so that the ledger can be read by cause.
 
+### 3b. QC's audit of emitted events on D-PUB (added 2026-11-13)
+- Purpose: precision of `hit` / `bounce` (and the hitter) on real footage while no person-made event labels exist. It does not
+  measure recall.
+- Sample, fixed before looking: per clip the emitted hits and bounces outside intro (< 20 s), inserts and outros, sorted by frame,
+  evenly spaced (20 hits + 10 bounces per labelled clip). A new audit never reuses the frames of an earlier one.
+- One tile per event: the event frame itself, with the ball-coloured moving blobs of the 8 frames before and after pasted in and
+  numbered — independent of the pipeline's track — the event pixel ringed, the players table's ids at the foot points.
+- Verdict: `correct` (a contact of the emitted type within 3 frames; for a hit a paddle contact), `false`, or `unclear` (left out of
+  the rates, counted in the log). Hitter by shirt colour against the roster. The log goes to `qc/audits/` (frames and verdicts, no
+  imagery); the builder can rebuild any tile from frame and clip.
+
 ## 4. Manual-action count (DECISIONS D11)
 For each D-OWN match QC counts, in `pba review`: roster clicks (assign/confirm), identity ops, rally/score ops, and the wall-clock minutes a
 person needs for a clean result. Reported per hand-back as a trend; target ≤ 2 minutes per clean match. Not a gate, but a regression here is

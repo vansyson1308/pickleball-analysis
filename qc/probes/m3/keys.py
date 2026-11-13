@@ -1,7 +1,7 @@
 """QC probe: complexity budget of the ball stage (ACCEPTANCE P6, re-set with M3 on 2026-11-11).
 
-Counts the keys under `ball:`, `hits:` and `bounces:` in config/default.yaml (budget 24; round 1 touches `ball:` only,
-<= 14 there) and the non-blank, non-comment lines of the ball/event code: pickleball_analysis/track/ball*.py,
+Counts the keys under `ball:`, `hits:` and `bounces:` in config/default.yaml (budget 28 from round 4, 24 before;
+`ball:` <= 14) and the non-blank, non-comment lines of the ball/event code: pickleball_analysis/track/ball*.py,
 pickleball_analysis/physics/, pickleball_analysis/events/{hits,bounces}*.py (cap 1,200 for the whole of M3; the 2-D
 tracker of round 1 <= 350). Exit code 1 when a budget is exceeded.
 
@@ -16,7 +16,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
-KEY_BUDGET, BALL_KEY_BUDGET = 24, 14
+KEY_BUDGET, BALL_KEY_BUDGET = 28, 14  # 24 until 2026-11-13; +4 for the 3-D fit of round 4, nothing else
 LINE_BUDGET, TRACK_LINE_BUDGET = 1200, 350
 
 

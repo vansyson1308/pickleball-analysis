@@ -17,7 +17,7 @@ Disagreements go to `docs/CURRENT.md › Questions`. Owner decisions in `docs/DE
   the owner, and change approach or scope. No fourth round of the same kind.
 - **P6 Complexity budget** (SPEC §5.4 v2): identity keys ≤ 25, identity code ≤ ~900 lines; adding a key means deleting one.
   2026-11-09: the written rationale `docs/IDENTITY_SOLVER.md` is accepted for 1,011 lines; **hard cap 1,050 until M2 closes**, then the
-  budget is re-set with M3. **M3 budget (2026-11-11, `qc/probes/m3/keys.py`):** `ball:` + `hits:` + `bounces:` ≤ 24 keys (`ball:` ≤ 14); ball + event code (`track/ball*.py`, `physics/`, `events/hits*.py`, `events/bounces*.py`) ≤ 1,200 lines, of which
+  budget is re-set with M3. **M3 budget (2026-11-11, `qc/probes/m3/keys.py`):** `ball:` + `hits:` + `bounces:` ≤ 28 keys from round 4 (24 before; +4 for the 3-D fit only; `ball:` ≤ 14); ball + event code (`track/ball*.py`, `physics/`, `events/hits*.py`, `events/bounces*.py`) ≤ 1,200 lines, of which
   the 2-D tracker ≤ 350. The identity budget stays 25 keys / 1,050 lines.
 - **P7 Human decisions**: scope of gates, product trade-offs (what stays manual), data collection, stopping a direction,
   KPI definitions. QC and builder propose; the owner decides.
@@ -129,9 +129,10 @@ factor = reference today / 57.4 s; normalised = measured / factor. The builder r
 ## M3 — Ball, 3-D, hits, bounces
 M3 is built in rounds, one hypothesis each (P3); each round has its own gate and keeps the earlier ones green:
 **round 1** the 2-D track is the match ball (AC-3.0a — ACCEPTED 2026-11-12, `1b70f6c`) → **round 2** the track sees the whole
-flight (AC-3.0c — ACCEPTED 2026-11-12, `1c347c5`) → **round 3** contacts: bounces, hits, hitter, whose ball (AC-3.0b, AC-3.1) →
-**round 4** the 3-D fit (AC-3.2, AC-3.3) → labelling tool and detector as the ledger says (AC-3.4, AC-3.5). Sim gates run in auto
-mode and, for the hitter, also in roster mode (the tagged id itself).
+flight (AC-3.0c — ACCEPTED 2026-11-12, `1c347c5`) → **round 3** contacts: bounces, hits, hitter, whose ball (AC-3.0b, AC-3.1 —
+ACCEPTED on these gates 2026-11-13, `4e4f85c`; AC-3.5 on real footage not met, see there) → **round 4** depth: the 3-D fit, and
+with it which contacts are possible (AC-3.2, AC-3.3, AC-3.5a) → events review / labelling tool (AC-3.4) and the owner's labels
+(AC-3.5) → detector only if the ledger says so. Sim gates run in auto mode and, for the hitter, also in roster mode.
 - **AC-3.0 The `ball` table is the match ball** (added 2026-11-11 from D-PUB: the M0 tracker was on the ball in 0.46 / 0.32 of the
   labelled frames and somewhere else in 0.54 / 0.67). One row per frame at most. D-SYN: `tests/acceptance/test_m3_ball.py`,
   radius 6 px. D-PUB: `qc/probes/m3/pub_ball.py` against `qc/fixtures/pub/<id>_ball_gt.json`, radius 15 px, read by window kind
@@ -161,10 +162,15 @@ mode and, for the hitter, also in roster mode (the tagged id itself).
     sheet before M3 closes. `pirates-women` (30 fps) has no ball labels yet (QC's path search does not finish on its composites).
     Correction 2026-11-12: four windows of the first sample were one frame late (`ffmpeg -ss T` returns frame round(T·fps)).
 - AC-3.1 (round 3) D-SYN `tests/acceptance/test_m3.py`, both scenarios, auto and roster mode: bounce F1 ≥ 0.90 (match ±3 frames); bounce landing error median ≤ 0.25 m; hit F1 ≥ 0.90 (±3 frames) with correct player ≥ 95 % of matched hits (auto mode through the id mapping; **roster mode: the tagged id itself**). No 3-D is needed for these.
-- AC-3.2 D-SYN: launch speed error median ≤ 10 %; apex error median ≤ 0.25 m; net clearance error median ≤ 0.10 m.
-- AC-3.3 Ball speed is never computed from ground projection of an airborne ball (code review + test).
+- AC-3.2 (round 4) D-SYN `tests/acceptance/test_m3.py`: launch speed error median ≤ 10 %; apex error median ≤ 0.25 m; net clearance error median ≤ 0.10 m; `shots` has one row per hit (the test fails, no longer skips, on an empty table).
+- AC-3.3 (round 4) Ball speed is never computed from ground projection of an airborne ball: wherever the ball has x, y, z above 0.5 m, height error median ≤ 0.3 m and ground position error median ≤ 0.5 m; no speed above 35 m/s (the test fails, no longer skips, without 3-D rows).
 - AC-3.4 `pba label` works for all D-OWN-GT label kinds (smoke test, QC uses it to label); `scripts/train_ball.py` runs one epoch on a tiny fixture dataset (smoke) and documents the labelled-frame format.
-- AC-3.5 [OWN] vs D-OWN-GT (≥ 30 rallies per session) — **v1: on D-PUB.** Hit precision ≥ 0.85 & recall ≥ 0.85 (±3 frames); hitter correct ≥ 90 % of matched hits; bounce recall ≥ 0.80; ball detected in ≥ 70 % of in-rally frames (else train the dedicated ball model, M3b). **Round-3 verdict:** QC labels, by eye from frame strips, every hit and bounce in rally stretches chosen on a time grid before looking at the build's events (≥ 60 hits, ≥ 30 bounces over `pirates-orlando-men` and `pirates-daytona`; held-out, published afterwards as `qc/fixtures/pub/<id>_events_gt.json`). **Before M3 closes:** ≥ 30 rallies of one clip labelled by a person with `pba label` (AC-3.4) and signed off by the owner. (Audio onsets were tried as an independent hit clock on 2026-11-12: no correlation with the path breaks on these edited clips — not usable here.)
+- AC-3.5 [OWN] vs D-OWN-GT (≥ 30 rallies per session) — **v1: on D-PUB.** Hit precision ≥ 0.85 & recall ≥ 0.85 (±3 frames); hitter correct ≥ 90 % of matched hits; bounce recall ≥ 0.80; ball detected in ≥ 70 % of in-rally frames (else train the dedicated ball model, M3b).
+  - **How it is measured until the owner's labels exist (QC_PROTOCOL §3b):** *precision* by QC's audit of emitted events (a sample fixed before looking, 20 hits + 10 bounces per labelled clip, each judged on a tile; log in `qc/audits/`); *recall* only on anchors (kinks of QC's own labelled ball paths — clean flights, so an upper bound) and from the builder's own stretch reviews. The formal gate needs ≥ 30 rallies of one clip labelled by a person with the events review tool (AC-3.4) and signed off by the owner.
+  - **State `4e4f85c` (audit 2026-11-13, 78 events):** hit precision **0.84** (Orlando, 16/19) · **0.61** (Daytona, 11/18) · 0.38 (women, 3/8); hitter correct in 26 of 26 decidable true hits of the two roster clips; bounce precision 8/8 · 7/8. The 15 false hits: 6 ball handling in dead time (ball in the hand, bounced on the floor or caught before a serve), 8 the ball of another court, 1 contact 8 frames off. Anchors: event within 3 frames for 12 of 13 flight kinks, 0 of 2 near the lens (F-v2-25). → not met.
+  - **AC-3.5a (round 4), label-free, every clip — `qc/probes/m3/pub_events.py`:** hits farther than 2.0 m (in the image, at the hitter's depth) from the hitter's body axis ≤ 0.02; hits without a players row ≤ 0.02; **hits whose ball is behind the hitter (box size < 0.5 × the size of a 74 mm ball at the hitter's depth) ≤ 0.03** (`4e4f85c`: 0.004 · 0.004 · **0.204** on women); no event inside an insert.
+  - **Round-4 verdict on real footage:** a fresh QC audit of the same design — hit precision ≥ 0.85 on `pirates-orlando-men` and on `pirates-daytona`, no audited event on another court's ball in either; `pirates-women` is judged by AC-3.5a and its audit is reported (QC's tiles are noisy on its green court). Ball handling before a serve that is a real paddle contact counts as correct here (the rally stage, M4, decides what is a shot); a floor bounce or a ball in the hand typed `hit` does not.
+  - Audio onsets were tried as an independent hit clock (2026-11-12): no correlation with the path breaks on these edited clips.
 - AC-3.6 [OWN] audio aid (optional, D7): if implemented, hit timing from audio onsets improves hit F1 on D-OWN-GT; if not, report why.
 
 ## M4 — Rallies, shots, rules, score
