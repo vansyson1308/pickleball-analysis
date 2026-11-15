@@ -25,14 +25,14 @@ background on sub-steps. Read `AGENTS.md` first.
    `pba reanalyze --points/--calib`, review page step "0. Sân" with the projected court lines. One hypothesis: *calibration is a
    confirmed input*. Seeds: `qc/fixtures/pub/*_points.json`.
 4. **M3 ball** — in rounds, one hypothesis each (ACCEPTANCE M3; gates `tests/acceptance/test_m3_ball.py`, `test_m3.py`,
-   `qc/probes/m3/pub_ball.py`, `qc/probes/m3/pub_events.py`, budget `qc/probes/m3/keys.py`):
+   `test_env.py`, `qc/probes/m3/pub_ball.py`, `pub_events.py`, `pub_crossings.py`, budget `qc/probes/m3/keys.py`):
    **rounds 1–3 (accepted, `1b70f6c`, `1c347c5`, `4e4f85c`)** the 2-D track is the match ball, sees the whole flight, and its
-   breaks are contacts (AC-3.0a/b/c, AC-3.1) → **round 4 (current)** *depth*: the flight between two contacts is a ballistic arc
-   in 3-D (SPEC §5.5, §5.6 v2.7) — it gives `ball` x, y, z and the `shots` row of each hit (AC-3.2, AC-3.3), and it decides which
-   contacts are possible: a ball behind the hitter is not his hit, a contact on the ground is a bounce (AC-3.5a; QC's audit).
-   No rally / score logic, no detector change, no review tool. → **then** the events panel of the review page and `pba label`
-   (AC-3.4) so that a person can correct and label events, and the owner's labels (AC-3.5) → `scripts/train_ball.py` only if the
-   near-corner server's contacts stay unseen (F-v2-25). Frames that do not show the court (inserts) are handled in M4.
+   breaks are contacts → **round 4 (`e278744`, returned)** the 3-D fit: AC-3.2 / AC-3.3 met, another court's ball gone, but
+   half of the real contacts withheld → **round 4b (current)** *recall with depth* (SPEC §5.6 v2.8): depth vetoes only what it
+   contradicts; a hit is a paddle contact, not a ball in the hand; copy-on-write safe; the stage back under 3 × its round-3 time
+   (AC-3.5b, audit, env, runtime). → **then** the events panel of the review page and `pba label` (AC-3.4) so that a person can
+   correct and label events, and the owner's labels (AC-3.5) → `scripts/train_ball.py` only if the near-corner server's contacts
+   stay unseen (F-v2-25). Frames that do not show the court (inserts) are handled in M4.
 5. **M4 rallies/shots/rules/score + M7-lite** — rallies, shot types v2, rules v2, score reconciliation, `clips/` **with overlay
    variants (ball trail, landing marks, ids, score, minimap — D15)**, rally list page, review ops for rallies/score — AC-4.x, AC-7.0.
 6. **M5 MVP KPIs** (the eight of SPEC §7 v2, each linked to its rally ids) → hand-back → remaining KPIs — AC-5.x.

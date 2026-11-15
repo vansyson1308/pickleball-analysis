@@ -304,6 +304,13 @@ Event semantics:
   with the ground under its pixel (bounce); a flight whose depth puts it outside the court volume is not the match ball. `ball`
   x, y, z and the `shots` row of each hit (contact point, speed_out, apex_z, net_clearance, landing) come from that fit and from
   nothing else.
+- **[v2.8, 2026-11-16] What depth may decide (M3 round 4b).** Absence of a metric flight is not evidence against a contact:
+  `e278744` withheld every contact without a "supported" flight and lost half of the real hits (QC: 14 of 30 verified hits
+  kept; crossings of the net explained 0.33 / 0.43 / 0.16). Depth removes a contact only where it contradicts it — the ball
+  measurably behind or in front of the hitter, the contact on the ground (a bounce), the flight outside the court volume (another
+  court's ball). Where the fit cannot tell, the 2-D contact stands, its depth-dependent values (contact z, speed, apex,
+  clearance) stay null and its `conf` says so. **A hit is a paddle contact:** a ball in the hand — released for a drop serve,
+  tossed, caught — is not an event (QC's round-4 audit: 11 of 11 false hits).
 
 ### 5.7 Rallies, shots, rules, score
 - Rally start = serve: first hit after a dead-ball period (≥ `rally.min_dead_s`) whose hitter is behind the baseline inside a serving

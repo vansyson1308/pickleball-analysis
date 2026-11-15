@@ -9,6 +9,9 @@ QC readings:
 - Correct hitter: auto mode through the IDF1 identity mapping (builder ids may be permuted); roster mode (v2.3, the
   product's normal mode) literally - the hit carries the tagged id.
 - The 2-D track itself is gated first, in tests/acceptance/test_m3_ball.py (AC-3.0).
+- AC-3.1b (added 2026-11-16, round 4b): hit recall AND precision on `end_change_match` (293 hits), clean and with the
+  `weak_detector` stream of test_m3_ball.py - the simulator's view of what round 4 did to real footage (QC, L):
+  4e4f85c clean .925 / .922, weak .819 / .842; e278744 clean .857 / .977, weak .700 / .976.
 - Rounds: AC-3.1 is the gate of M3 round 3 (it needs no 3-D: a bounce's x, y is the ground projection of the contact
   pixel); AC-3.2 / AC-3.3 are the gate of round 4 (2026-11-13: they fail, no longer skip, while `shots` is empty or the
   ball has no x, y, z).
@@ -143,3 +146,32 @@ def test_ac_3_4_label_and_train_smoke():
 @pytest.mark.own
 def test_ac_3_5_own_footage():
     pytest.skip("AC-3.5 is evaluated by QC against D-OWN-GT labels")
+
+
+# ------------------------------------------------------------------ AC-3.1b (round 4b): depth must not cost hits
+RECALL_PRECISION = {"clean": (0.92, 0.92), "weak_detector": (0.80, 0.90)}
+_B: dict = {}
+
+
+def _end_change_run(kind):
+    pa = require("pickleball_analysis", "analyze_detections")
+    if kind not in _B:
+        sc = S.end_change_match()
+        if kind == "clean":
+            md = analyzed(sc)
+        else:
+            sys.path.insert(0, str(ROOT / "tests" / "acceptance"))
+            from test_m3_ball import _hazard_stream
+
+            md = pa.analyze_detections(_hazard_stream(sc, kind), sc.fps, sc.image_size, None, sc.match_meta())
+        _B[kind] = (sc, md)
+    return _B[kind]
+
+
+@pytest.mark.parametrize("kind", list(RECALL_PRECISION))
+def test_ac_3_1b_hit_recall_and_precision(kind):
+    """A contact the 2-D path shows is not withheld because its flight cannot be fitted (SPEC 5.6 v2.8)."""
+    sc, md = _end_change_run(kind)
+    r = me.match_events(sc.gt.hits["frame"], _events(md, "hit")["frame"], tol=TOL)
+    r_min, p_min = RECALL_PRECISION[kind]
+    assert r["recall"] >= r_min and r["precision"] >= p_min, (kind, {k: v for k, v in r.items() if k != "pairs"})

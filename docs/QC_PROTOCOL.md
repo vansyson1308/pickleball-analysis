@@ -69,3 +69,11 @@ CURRENT › QC log; never a gate.
 QC made four wrong gates in rounds 8–15 of 2026-11-08. Rules to avoid repeating it: a new gate is written as a test with a passing control
 scene before it is applied to the builder's code; thresholds come with the sample size and a binomial/normal CI; a gate that the frozen set
 of the milestone does not contain is not applied (P1); QC's own labels are audited (§3).
+
+### 3c. Recall without labels (added 2026-11-16)
+- `qc/probes/m3/pub_crossings.py`: in a rally the ball crosses the net only off a paddle, so two consecutive bounces on opposite
+  sides need a hit between them by the first bounce's side. The share of such crossings explained is a lower bound on recall
+  for strokes after a bounce. Validated: 1.000 on the simulator's truth; on `e278744` 12 of 12 unexplained crossings of the two
+  roster clips were missed paddle contacts on QC's strobes (the log is in the round's audit file under `crossings`).
+- With every verdict QC also checks which true events of the previous audit are still emitted (a retention check).
+- Precision still comes only from the audit (3b); recall in full only from the owner's labels (AC-3.5).
