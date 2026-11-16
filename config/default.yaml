@@ -146,7 +146,6 @@ hits:
   paddle_dist_m: 0.15
   reach_center_height_m: 1.0
   min_contact_conf: 0.95
-  min_paddle_speed_mps: 0.5
   contact_height_m: [0.2, 2.6] # contact-height prior, not a ground projection of airborne pixels
   min_ball_diameter_m: 0.037  # coarse depth evidence: half the physical ball diameter, allowing box uncertainty
 

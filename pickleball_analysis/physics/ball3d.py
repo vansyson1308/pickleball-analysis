@@ -17,7 +17,9 @@ GRAVITY = np.array([0.0, 0.0, -9.81])
 
 
 @njit(cache=True)
-def _residual(state, clocks, uv, rotation, translation, center, focal, k1, drag, anchors, anchor_scale, sizes, weight):
+def _residual(state, clocks, uv, projection, drag, anchors, anchor_scale, sizes, size_weights):
+    rotation, translation, center, focal, k1 = projection
+    weight, common_weight = size_weights
     values = trajectory(np.concatenate((state, np.eye(6).ravel())), clocks, drag)
     n = len(uv)
     pc = values[:n, :3].copy() @ rotation.T + translation
@@ -40,6 +42,9 @@ def _residual(state, clocks, uv, rotation, translation, center, focal, k1, drag,
             jac[n * 2 + i * 3 : n * 2 + i * 3 + 3] = values[n + i, 6:].copy().reshape(6, 6)[:3] * anchor_scale[i]
     if len(sizes):
         errors[-n:] = np.log(depth * sizes) * weight
+        errors[-n:] += np.mean(errors[-n:]) * (common_weight / weight - 1)
+        common = np.sum(jac[-n:], axis=0) / n
+        jac[-n:] += common * (common_weight / weight - 1)
     return errors, jac
 
 
@@ -95,21 +100,22 @@ def fit_flight(
     diagonal = np.hypot(*camera.image_size)
     noise = cfg.hits.noise_diag * diagonal
     anchor_scale = camera.focal / np.maximum((anchor_xyz @ camera.R.T + camera.t)[:, 2], 1)
-    weight = noise / max(size_model[1] / size_model[0], noise / np.median(sizes)) if size_model is not None else 0.0
+    weight = float(np.median(sizes)) if size_model is not None else 0.0
+    common_weight = (
+        noise / np.hypot(noise / weight, np.sqrt(len(sizes)) * size_model[1] / size_model[0])
+        if size_model is not None
+        else 0.0
+    )
     size_depth = sizes / (camera.focal * size_model[0]) if size_model is not None else np.empty(0)
     arguments = (
         clocks,
         uv,
-        np.ascontiguousarray(camera.R),
-        camera.t,
-        camera.K[:2, 2],
-        camera.focal,
-        camera.k1,
+        (np.ascontiguousarray(camera.R), camera.t, camera.K[:2, 2], camera.focal, camera.k1),
         cfg.ball.drag_k,
         anchor_xyz,
         anchor_scale,
         size_depth,
-        weight,
+        (weight, common_weight),
     )
     if np.any((trajectory(initial, dt, 0)[:, :3] @ camera.R.T + camera.t)[:, 2] <= 0):
         return None

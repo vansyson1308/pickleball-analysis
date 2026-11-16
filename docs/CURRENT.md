@@ -57,16 +57,21 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-**M3 round 4b, A complete; B in progress.** A fixes the owned NumPy mask and compiles the same DOP853 physics with integrated sensitivities; no thresholds/contact rules changed. [Evidence and complete hashes](M3_ROUND4B_EVIDENCE.md).
+**M3 round 4b hand-back: A fixed; B not gate-complete.** A (`8f68f74`): owned NumPy mask + compiled DOP853/sensitivity Jacobian. B hypothesis: missing metric depth does not veto supported 2-D contacts; measurable contradiction does; handling is not a paddle hit. [Full evidence: outputs, per-key retention, windows, hashes and limits](M3_ROUND4B_EVIDENCE.md).
 
-| A check | Before → after (W) |
+| Check | Before → final (W) |
 |---|---|
-| Copy-on-write | FAIL → PASS; physics/reference/Jacobian + env: 22 P, 113.20 s |
-| Ball+events seconds O / D / women | 1001.43 / 783.42 / 615.51 → **123.42 / 128.63 / 74.23** (within 185 / 305 / 132); own1 160.59 → 17.51 |
-| Outputs | Hit frames/ids and shot keys unchanged. Numerical values differ; women bounce 20578 and own1 bounce 6645 lose metric support; women ball rows 3809–3814 removed. Exact differences/hashes in evidence. |
-| Identity / inputs / budget | Four players and four detection hashes unchanged; M2 25/1023, M3 28/1200 (2-D 148); ruff PASS |
+| A: copy-on-write | FAIL → PASS; A reference/Jacobian/env 22 P; original M3 16 P |
+| A: stage seconds O / D / W | 1001/783/616 → A 123/129/74 → B **120/138/72**, budgets 185/305/132 |
+| B: AC-3.1b recall/precision | .857/.977; .700/.976 → clean 0.956/0.966; weak_detector 0.881/0.908 |
+| B: AC-3.5b crossings | .327/.425/.161 → **.843/.626/.545: FAIL** |
+| Retention R3 / R4 | R3 H 14→25/30 emitted (23 correct ids; 1 wrong, 1 undecidable), B 15/17; R4 H 37→36/37, B 21/21 |
+| Suite / style | **576 P / 151 S / 0 F**, 72.69 min W; ruff check/format PASS |
+| Ball / contact probes | AC-3.0b/c PASS both; AC-3.5a PASS all three; fresh QC precision unverified |
+| Identity / determinism | own1 .705/.812; identity 129/130, 55/55; coverage .852/.904; four players/input hashes unchanged; G.4 all four runs byte-identical |
+| Budgets | M3 **27 keys / 1200 lines** (2-D 148); M2 **25 / 1023**; QC-owned paths untouched |
 
-B hypothesis: absent depth does not veto supported 2-D contacts; hand handling is not a paddle hit. Baseline AC-3.1b recall/precision .857/.977 and .700/.976; crossings .327/.425/.161. Final gates, retention, full suite and visual limits pending B. Actual pandas 3 on L: **not verified by builder**.
+**Open:** R3 known-false events 3→14/16 (six foreign-ball keys); R4 false hand hits 11→10/11. F152 is five frames late. Thus B and M3 remain open despite the passing ball/identity probes. Null metric quantities remain null; per-clip hits/bounces, speed coverage, rally counts and complete probe output are in the evidence. Three complete rallies per clip, fresh audit and pandas 3 on L: **not verified by builder**. No new owner decision requested.
 
 ## Questions - owner/QC
 1. Owner decisions D16–D18 stand: v1 is accepted on the three public clips; low/corner cameras are in scope; runtime is reported.

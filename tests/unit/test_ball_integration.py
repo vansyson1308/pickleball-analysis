@@ -30,22 +30,19 @@ def test_compiled_trajectory_agrees_with_reference_dop853(drag, velocity):
 
 
 @pytest.mark.parametrize("radial", [0.0, -0.07])
-def test_integrated_sensitivities_match_independent_central_differences(radial):
+@pytest.mark.parametrize("common_weight", [3.0, 0.25])
+def test_integrated_sensitivities_match_independent_central_differences(radial, common_weight):
     state = np.array([2.0, 3.0, 1.0, 2.0, 8.0, 5.0])
     times = np.array([-0.1, 0.0, 0.15, 0.35, 0.6, 0.7])
     arguments = (
         times,
         np.zeros((5, 2)),
-        np.eye(3),
-        np.array([0.0, 0.0, 10.0]),
-        np.array([640.0, 360.0]),
-        1000.0,
-        radial,
+        (np.eye(3), np.array([0.0, 0.0, 10.0]), np.array([640.0, 360.0]), 1000.0, radial),
         0.012,
         np.array([[3.0, 5.0, 0.0]]),
         np.array([50.0]),
         np.full(5, 0.08),
-        3.0,
+        (3.0, common_weight),
     )
     residual, jacobian = _residual(state, *arguments)
     numeric = np.empty_like(jacobian)

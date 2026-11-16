@@ -10,7 +10,7 @@ from synth_helpers import IMAGE_SIZE, ball_box, camera_matrix
 from pickleball_analysis import load_config
 from pickleball_analysis.calib.camera import Camera
 from pickleball_analysis.calib.timeline import CalibrationTimeline
-from pickleball_analysis.events.hits import Reach, track_contacts
+from pickleball_analysis.events.hits import Contact, Reach, continuous_motion, paddle_contacts, track_contacts
 from pickleball_analysis.io.tables import conform
 from pickleball_analysis.types import Box, FrameDetections
 
@@ -96,3 +96,34 @@ def test_reaching_arm_is_not_attributed_to_the_overlapping_teammates_torso():
     _, nearest = reach.nearest(np.array([30]), contact[None])
     assert reach.ids[nearest[0]] == "teammate"
     assert reach.ids[reach.hitter(30, contact, int(nearest[0]))] == "tagged-player"
+
+
+@pytest.mark.parametrize("fps", [30, 60, 120])
+def test_continuous_acceleration_change_is_not_a_paddle_impulse(fps):
+    times = np.arange(-0.2, 0.2 + 0.5 / fps, 1 / fps)
+    positive = np.maximum(times, 0)
+    points = [0.3, 0.4] + times[:, None] * [0.08, 0.03] + times[:, None] ** 2 * [0.2, -0.1]
+    points += positive[:, None] ** 2 * [-0.35, 0.3]
+    values = np.c_[np.arange(len(times)), times, points, np.ones(len(times))]
+    contact = Contact(0, np.array([0.3, 0.4]), np.zeros(2), np.zeros(2), np.zeros((5, 2)), 0)
+    cfg = load_config()
+    assert continuous_motion(values, contact, cfg)
+    values[:, 2:4] += positive[:, None] * [0.07, -0.02]
+    assert not continuous_motion(values, contact, cfg)  # A small same-direction paddle tap still has an impulse.
+    sparse = values[np.argsort(abs(times))[:4]]
+    assert not continuous_motion(sparse, contact, cfg)  # Sparse evidence does not establish smoothness.
+
+
+@pytest.mark.parametrize("fps", [30, 60])
+@pytest.mark.parametrize("block", [False, True])
+def test_stationary_paddle_needs_a_ball_impulse_not_paddle_motion(fps, block):
+    times = np.arange(fps + 1) / fps
+    offset = times - 0.5
+    x = 0.4 + offset * 0.02 - (0.04 if block else 0) * np.maximum(offset, 0)
+    values = np.c_[np.arange(len(times)), times, x, np.full(len(times), 0.4), np.ones(len(times))]
+    paddles = {i: [(np.array([400.0, 400.0]), 0, 100.0)] for i in range(len(times))}
+    contacts = paddle_contacts(values, paddles, 1000.0, load_config(), [], times)
+    assert bool(contacts) == block
+    if block:
+        assert len(contacts) == 1 and contacts[0][1] == 0
+        assert abs(contacts[0][0].t - 0.5) < 1 / fps

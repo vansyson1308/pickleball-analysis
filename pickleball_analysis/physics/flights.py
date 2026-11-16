@@ -11,8 +11,10 @@ from scipy.optimize import minimize_scalar
 from scipy.stats import chi2
 
 from ..config import Config
+from ..events.hits_cleanup import prune_handling
 from ..geometry import BALL_DIAMETER_M, COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, net_height_at
 from ..io.tables import conform
+from ..track.candidates import ground_covariances
 from .ball3d import Flight, fit_flight
 
 
@@ -79,7 +81,11 @@ def fit_arc(part, a, b, bounds, events, timeline, cfg, critical, size_model):
     anchors = []
     for t in (a, b):
         index = bounds[t]
-        if index is not None and events.at[index, "type"] == "bounce":
+        if (
+            index is not None
+            and events.at[index, "type"] == "bounce"
+            and json.loads(events.at[index, "attrs"]).get("ground_anchor", True)
+        ):
             if fit is None or abs(fit.at(np.array([t]))[0, 2]) <= max(BALL_DIAMETER_M, critical * fit.uncertainty(t)):
                 anchors.append((t, events.loc[index, ["x", "y", "z"]].to_numpy(float)))
     if anchors and not foreign_depth(fit, part, cfg):
@@ -124,25 +130,6 @@ def physical_arcs(ball: pd.DataFrame, events: pd.DataFrame, timeline, cfg: Confi
             if len(inner) >= 4:
                 part = inner
             arcs.append(fit_arc(part, a, b, bounds, events, timeline, cfg, critical, size_model))
-    # A missed contact inside a long interval invalidates that interval, not its two local flights.
-    for arc in list(arcs):
-        if arc.valid:
-            continue
-        for left in (True, False):
-            index = arc.left if left else arc.right
-            if index is None:
-                continue
-            a = arc.start if left else max(arc.start, arc.end - cfg.hits.link_gap_s)
-            b = min(arc.end, arc.start + cfg.hits.link_gap_s) if left else arc.end
-            if a == arc.start and b == arc.end:
-                continue
-            part = observations[observations.t.between(a + cfg.hits.separation_s, b - cfg.hits.separation_s)]
-            if len(part) < 4:
-                continue
-            bounds = {a: index if left else None, b: None if left else index}
-            local = fit_arc(part, a, b, bounds, events, timeline, cfg, critical, size_model)
-            if local.valid:
-                arcs.append(local)
     return arcs
 
 
@@ -209,7 +196,7 @@ def reconstruct(ball: pd.DataFrame, contacts: pd.DataFrame, players: pd.DataFram
         ball.loc[rows, ["u", "v"]] = arc.fit.camera.project(points[interp])
         residuals.extend(arc.fit.residual_px.tolist())
     by_frame = {f: g for f, g in players.groupby("frame")}
-    events, shots, decisions = [], [], []
+    events, shots = [], []
     critical = np.sqrt(chi2.ppf(cfg.hits.min_contact_conf, 1))
     for index, row in contacts.iterrows():
         support = []
@@ -233,20 +220,27 @@ def reconstruct(ball: pd.DataFrame, contacts: pd.DataFrame, players: pd.DataFram
                 and arc.fit.uncertainty(clock) <= cfg.hits.max_player_dist_m
             ):
                 support.append((arc.fit.uncertainty(clock), point, arc, clock))
-        if not support:
-            decisions.append({"frame": int(row.frame), "before": row.type, "reason": "no supported metric flight"})
-            continue
         support.sort(key=lambda item: item[0])
-        sigma, point, best, clock = support[0]
-        height_sigma = best.fit.uncertainty(clock, axis=2)
+        if support and any(
+            np.linalg.norm(p - support[0][1]) > critical * (s + support[0][0]) for s, p, _, _ in support
+        ):
+            support = []  # Disagreeing flight depths cannot establish a contact's depth.
+        if not support:
+            window = ball.t.between(row.t - cfg.hits.link_gap_s, row.t + cfg.hits.link_gap_s)
+            observed = ball[(ball.source == "det") & window]
+            credible = [arc for arc in neighbours.get(index, []) if arc.valid]
+            if (credible and all(arc.outside for arc in credible)) or not (
+                (observed.t < row.t).any() and (observed.t > row.t).any()
+            ):
+                continue
+        unobserved = np.inf, row[["x", "y", "z"]].to_numpy(float), None, row.t
+        sigma, point, best, clock = support[0] if support else unobserved
+        height_sigma = best.fit.uncertainty(clock, axis=2) if best else np.inf
+        mapper = timeline.at(int(row.frame))
         people = by_frame.get(row.frame)
         kind, pid = row.type, row.player_id
         if point[2] + critical * height_sigma < cfg.hits.contact_height_m[0]:
             kind, pid = "bounce", None
-            point = np.r_[best.fit.camera.image_to_ground([pixel])[0], 0.0]
-        elif kind == "hit" and point[2] < cfg.hits.contact_height_m[0]:
-            decisions.append({"frame": int(row.frame), "before": row.type, "reason": "ambiguous ground contact height"})
-            continue
         elif kind == "bounce" and point[2] - critical * height_sigma > cfg.hits.contact_height_m[0]:
             if people is None or people.empty:
                 continue
@@ -256,47 +250,55 @@ def reconstruct(ball: pd.DataFrame, contacts: pd.DataFrame, players: pd.DataFram
                 continue
             kind, pid = "hit", people.player_id.iloc[nearest]
         if kind == "bounce":
-            point = np.r_[best.fit.camera.image_to_ground([pixel])[0], 0.0]
-        if not inside_court(point, cfg):
-            decisions.append({"frame": int(row.frame), "before": row.type, "reason": "contact outside court volume"})
+            point = np.r_[mapper.image_to_ground([pixel])[0], 0.0]
+        if kind == "bounce" and not inside_court(point, cfg, critical * sigma if best else 0):
             continue
         depth_error = 0.0
         if kind == "hit":
-            actor = people[people.player_id == pid] if people is not None else pd.DataFrame()
-            if actor.empty:
-                decisions.append({"frame": int(row.frame), "before": row.type, "reason": "no tracked hitter"})
+            if people is None or pid not in set(people.player_id):
                 continue
-            xy = actor[["x", "y"]].iloc[0].to_numpy(float)
+            actor = int(np.flatnonzero(people.player_id.to_numpy() == pid)[0])
+            positions = people[["x", "y"]].to_numpy(float)
             height = np.clip(point[2], *cfg.hits.contact_height_m)
-            depth_error = float(np.linalg.norm(point - np.r_[xy, height]))
-            if depth_error > cfg.hits.max_player_dist_m:
-                decisions.append({"frame": int(row.frame), "before": row.type, "reason": "flight outside hitter reach"})
+            distances = np.sqrt(np.sum((positions - point[:2]) ** 2, axis=1) + (point[2] - height) ** 2)
+            covariance = ground_covariances(
+                mapper, people[["u", "v"]].to_numpy(), cfg.players.meas_sigma_px, cfg.players.meas_sigma_min_m
+            )
+            uncertainty = critical * np.sqrt(sigma**2 + np.trace(covariance, axis1=1, axis2=2))
+            nearest = int(np.argmin(distances))
+            contradicted = distances - uncertainty > cfg.hits.max_player_dist_m
+            reachable = distances + uncertainty <= cfg.hits.max_player_dist_m
+            if best and contradicted[actor] and reachable[nearest]:
+                actor, pid = nearest, people.player_id.iloc[nearest]
+            xy = positions[actor]
+            depth_error = float(distances[actor]) if best else 0.0
+            if best and contradicted[actor]:
                 continue
-            nearby = ball[ball.t.between(row.t - cfg.hits.separation_s, row.t + cfg.hits.separation_s)]
+            nearby = ball[
+                (ball.source == "det") & ball.t.between(row.t - cfg.ball.max_gap_s, row.t + cfg.ball.max_gap_s)
+            ]
             if len(nearby):
-                foot, head = best.fit.camera.project([[*xy, 0], [*xy, cfg.players.cut_height_m[0]]])
+                foot, head = mapper.project([[*xy, 0], [*xy, cfg.players.cut_height_m[0]]])
                 scale = np.linalg.norm(head - foot) / cfg.players.cut_height_m[0]
-                if nearby.size_px.notna().any() and np.nanmedian(nearby.size_px) / scale < cfg.hits.min_ball_diameter_m:
-                    decisions.append(
-                        {"frame": int(row.frame), "before": row.type, "reason": "box inconsistent with hitter depth"}
-                    )
+                nearest = nearby.iloc[np.argmin(abs(nearby.t.to_numpy() - row.t))]
+                if nearest.size_px / scale < cfg.hits.min_ball_diameter_m:
                     continue
-        residual = float(np.median(best.fit.residual_px))
-        noise = cfg.hits.noise_diag * np.hypot(*best.fit.camera.image_size)
-        confidence = float(
-            np.exp(-0.5 * (residual / noise) ** 2)
-            / (1 + (sigma / cfg.hits.max_player_dist_m) ** 2)
-            * np.exp(-0.5 * (depth_error / cfg.hits.max_player_dist_m) ** 2)
+        residual = float(np.median(best.fit.residual_px)) if best else 0.0
+        noise = cfg.hits.noise_diag * np.hypot(*timeline.image_size)
+        evidence = (residual / noise) ** 2 + (depth_error / cfg.hits.max_player_dist_m) ** 2
+        confidence = 1 - cfg.hits.min_contact_conf
+        if best:
+            confidence = float(np.exp(-0.5 * evidence) / (1 + (sigma / cfg.hits.max_player_dist_m) ** 2))
+        attrs.update(
+            fit_residual_px=residual if best else None,
+            position_sigma_m=sigma if best else None,
+            depth_error_m=depth_error if best else None,
         )
-        attrs.update(fit_residual_px=residual, position_sigma_m=sigma, depth_error_m=depth_error)
         event = row.to_dict()
         event.update(
             type=kind, player_id=pid, x=point[0], y=point[1], z=point[2], conf=confidence, attrs=json.dumps(attrs)
         )
         events.append(event)
-        decisions.append(
-            {"frame": int(row.frame), "before": row.type, "after": kind, "reason": "supported metric contact"}
-        )
         if kind != "hit":
             continue
         shot = dict(
@@ -307,9 +309,7 @@ def reconstruct(ball: pd.DataFrame, contacts: pd.DataFrame, players: pd.DataFram
             t=row.t,
             player_id=pid,
             team=people.loc[people.player_id == pid, "team"].iloc[0],
-            contact_x=point[0],
-            contact_y=point[1],
-            contact_z=point[2],
+            **dict(zip(("contact_x", "contact_y", "contact_z"), point, strict=True)),
             outcome="unknown",
             confidence=confidence,
         )
@@ -331,11 +331,9 @@ def reconstruct(ball: pd.DataFrame, contacts: pd.DataFrame, players: pd.DataFram
         rows_removed_outside=int(removed.sum()),
         residual_median_px=float(np.median(residuals)) if residuals else None,
         residual_p95_px=float(np.percentile(residuals, 95)) if residuals else None,
-        contact_decisions=decisions,
     )
-    return (
-        conform(ball.loc[~removed], "ball"),
-        conform(pd.DataFrame(events), "events"),
-        conform(pd.DataFrame(shots), "shots"),
-        info,
-    )
+    events = prune_handling(ball, conform(pd.DataFrame(events), "events"), players, timeline, cfg)
+    shots = conform(pd.DataFrame(shots), "shots")
+    shots = shots[shots.frame.isin(events.loc[events.type == "hit", "frame"])].copy()
+    shots["shot_id"] = np.arange(1, len(shots) + 1)
+    return conform(ball.loc[~removed], "ball"), events, shots, info

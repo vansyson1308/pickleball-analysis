@@ -198,3 +198,85 @@ def test_a_player_prior_does_not_turn_ambiguous_depth_into_an_observed_hit():
     )
     assert events.empty and shots.empty
     assert ball[["x", "y", "z"]].isna().all().all()
+
+
+def test_supported_two_sided_contact_survives_an_unobservable_metric_flight():
+    camera = _camera(False)
+    timeline = CalibrationTimeline(IMAGE_SIZE)
+    timeline.manual = camera
+    frames, balls, people = [], [], []
+    foot = camera.ground_to_image([[2.0, 2.0]])[0]
+    for frame in range(7):
+        t = frame / 120
+        offset = t - 3 / 120
+        point = np.array([2.0, 2.0 + (-4 if offset < 0 else 8) * offset, 1.0])
+        pixel = camera.project([point])[0]
+        depth = (camera.R @ point + camera.t)[2]
+        radius = camera.focal * BALL_DIAMETER_M / depth / 2
+        frames.append(FrameDetections(frame, t, None, [], [Box(*np.r_[pixel - radius, pixel + radius], 0.9)], []))
+        balls.append(dict(frame=frame, t=t, u=pixel[0], v=pixel[1], source="det", conf=0.9, segment_id=1))
+        people.append(dict(frame=frame, t=t, player_id="tagged", team="A", x=2, y=2, u=foot[0], v=foot[1]))
+    pixel = camera.project([[2.0, 2.0, 1.0]])[0]
+    contact = dict(
+        event_id=1,
+        frame=3,
+        t=3 / 120,
+        type="hit",
+        player_id="tagged",
+        conf=1,
+        attrs=json.dumps(dict(u=pixel[0], v=pixel[1])),
+    )
+    ball, events, shots, _ = reconstruct(
+        conform(pd.DataFrame(balls), "ball"),
+        conform(pd.DataFrame([contact]), "events"),
+        conform(pd.DataFrame(people), "players"),
+        frames,
+        timeline,
+        load_config(),
+    )
+    assert list(events.type) == ["hit"] and events.player_id.iloc[0] == "tagged"
+    assert 0 < events.conf.iloc[0] < 1
+    assert events[["x", "y", "z"]].isna().all().all()
+    assert ball[["x", "y", "z"]].isna().all().all()
+    assert len(shots) == 1 and shots.player_id.iloc[0] == "tagged"
+    assert shots[["contact_x", "contact_y", "contact_z", "speed_out", "apex_z", "net_clearance"]].isna().all().all()
+
+
+def test_observed_depth_resolves_overlapping_players_without_moving_their_tracks():
+    camera = _camera(False)
+    times = np.arange(0, 0.9, 1 / 30)
+    state = np.array([3.0, 10.0, 1.0, 0.5, -7.0, 4.0])
+    states = trajectory(state, times, 0)
+    pixels = camera.project(states[:, :3])
+    stream, balls, people = [], [], []
+    for frame, (t, point, pixel) in enumerate(zip(times, states[:, :3], pixels, strict=True)):
+        radius = camera.focal * BALL_DIAMETER_M / (camera.R @ point + camera.t)[2] / 2
+        stream.append(FrameDetections(frame, t, None, [], [Box(*np.r_[pixel - radius, pixel + radius], 0.9)], []))
+        balls.append(dict(frame=frame, t=t, u=pixel[0], v=pixel[1], conf=0.9, source="det", segment_id=1))
+        for pid, y in [("A1", 3.0), ("B1", 10.0)]:
+            foot = camera.project([[3.0, y, 0]])[0]
+            people.append(dict(frame=frame, t=t, player_id=pid, team=pid[0], x=3.0, y=y, u=foot[0], v=foot[1]))
+    contact = dict(
+        event_id=1,
+        frame=0,
+        t=0,
+        type="hit",
+        player_id="A1",
+        conf=1,
+        attrs=json.dumps(dict(u=pixels[0, 0], v=pixels[0, 1])),
+    )
+    timeline = CalibrationTimeline(IMAGE_SIZE)
+    timeline.manual = camera
+    players = conform(pd.DataFrame(people), "players")
+    unchanged = players.copy(deep=True)
+    _, events, shots, _ = reconstruct(
+        conform(pd.DataFrame(balls), "ball"),
+        conform(pd.DataFrame([contact]), "events"),
+        players,
+        stream,
+        timeline,
+        load_config(overrides={"ball": {"drag_k": 0}}),
+    )
+    assert list(events.player_id) == ["B1"]
+    assert list(shots.player_id) == ["B1"]
+    pd.testing.assert_frame_equal(players, unchanged)

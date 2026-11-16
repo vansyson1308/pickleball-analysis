@@ -12,9 +12,10 @@ import pandas as pd
 from scipy.optimize import linear_sum_assignment
 from scipy.signal import find_peaks
 from scipy.stats import chi2
+from scipy.stats import f as f_distribution
 
 from ..config import Config
-from ..geometry import COURT_LENGTH_M, COURT_WIDTH_M, NET_HEIGHT_CENTER_M, NET_HEIGHT_SIDELINE_M, NET_Y_M
+from ..geometry import CALIB_POINTS_WORLD, COURT_KEYPOINTS_WORLD, NET_Y_M
 from ..io.tables import conform
 from ..track.ball import _candidates, _paths, _select
 from ..types import Box, FrameDetections
@@ -26,15 +27,11 @@ class Reach:
     def __init__(
         self, players: pd.DataFrame, timeline, frames: np.ndarray, cfg: Config, stream: Sequence[FrameDetections]
     ):
-        self.ids = sorted(players.player_id.unique())
-        self.frames = frames
-        self.cfg = cfg
-        self.timeline = timeline
-        self.stream = stream
+        self.ids, self.frames = sorted(players.player_id.unique()), frames
+        self.cfg, self.timeline, self.stream = cfg, timeline, stream
         self.boxes: dict[int, dict[int, Box]] = {}
         self.centers = np.full((len(frames), len(self.ids), 3), np.nan)
         self.feet = np.full((len(frames), len(self.ids), 2), np.nan)
-        self.tops = self.feet.copy()
         self.scale = np.full((len(frames), len(self.ids)), np.nan)
         for j, pid in enumerate(self.ids):
             part = players[players.player_id == pid]
@@ -50,11 +47,8 @@ class Reach:
                 foot = mapper.project(xyz)
                 side = mapper.project(xyz + [1, 0, 0]) - foot
                 depth = mapper.project(xyz + [0, 1, 0]) - foot
-                xyz[:, 2] = cfg.hits.reach_center_height_m
-                top = mapper.project(xyz)
                 # Local image scale of a metre, in both court directions.
                 self.feet[idx[use], j] = foot
-                self.tops[idx[use], j] = top
                 self.scale[idx[use], j] = np.maximum(np.linalg.norm(side, axis=1), np.linalg.norm(depth, axis=1))
 
     def nearest(self, indices: np.ndarray, uv: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -159,71 +153,53 @@ def _model(dt: np.ndarray) -> np.ndarray:
     return np.c_[np.ones(len(dt)), dt, dt**2, positive, positive**2]
 
 
-def gap_turns(values: np.ndarray, cfg: Config, known: list[Contact]) -> list[tuple[Contact, float, float]]:
-    """Intersect the two observed flight curves across a missed contact, with fit uncertainty."""
-    times, uv = values[:, 1], values[:, 2:4]
-    step = float(np.median(np.diff(times)))
-    found = []
-    critical = chi2.ppf(cfg.hits.min_contact_conf, 2)
-    for k in np.flatnonzero(np.diff(times) > step + np.finfo(float).eps * max(1, times[-1]) * 8):
-        left, right = times[k], times[k + 1]
-        if not cfg.hits.fit_window_s / 2 < right - left <= cfg.hits.link_gap_s:
-            continue
-        # Short holes refine existing hinges; gaps wider than the local window need
-        # the two separately observed flight curves to supply the contact evidence.
-        if right - left <= cfg.hits.fit_window_s and not any(
-            left - cfg.hits.separation_s <= c.t <= right + cfg.hits.separation_s for c in known
-        ):
-            continue
-        previous = max((c.t for c in known if c.t < left - cfg.hits.separation_s), default=-np.inf)
-        following = min((c.t for c in known if c.t > right + cfg.hits.separation_s), default=np.inf)
-        lo = min(np.searchsorted(times, max(previous, left - cfg.hits.link_gap_s)), k - 1)
-        hi = max(np.searchsorted(times, min(following, right + cfg.hits.link_gap_s), side="right"), k + 3)
-        if lo < 0 or hi > len(times):
-            continue
-        fits = []
-        for indices, origin in ((slice(lo, k + 1), left), (slice(k + 1, hi), right)):
-            dt, points = times[indices] - origin, uv[indices]
-            degree = min(2, len(dt) - 1)
-            design = np.vander(dt, degree + 1, increasing=True)
-            coef = np.linalg.lstsq(design, points, rcond=None)[0]
-            variance = max(cfg.hits.noise_diag**2, float(np.mean((points - design @ coef) ** 2)))
-            fits.append((np.pad(coef, ((0, 3 - len(coef)), (0, 0))), np.linalg.pinv(design.T @ design) * variance))
-        grid = np.linspace(left, right, max(2, int(np.ceil((right - left) / step * 8)) + 1))
-        a, b = fits[0][0], fits[1][0]
-        before = np.polynomial.polynomial.polyval(grid - left, a).T
-        after = np.polynomial.polynomial.polyval(grid - right, b).T
-        index = int(np.argmin(np.linalg.norm(before - after, axis=1)))
-        if index in (0, len(grid) - 1):
-            continue
-        t = float(grid[index])
-        if np.linalg.norm(before[index] - after[index]) > np.sqrt(critical) * cfg.hits.noise_diag:
-            continue
-        dt = times[lo:hi] - t
-        joint = _model(dt)
-        joint_coef = np.linalg.lstsq(joint, uv[lo:hi], rcond=None)[0]
-        smooth = np.c_[np.ones(len(dt)), dt, dt**2, dt**3]
-        smooth_coef = np.linalg.lstsq(smooth, uv[lo:hi], rcond=None)[0]
-        gain = np.mean(np.sum((uv[lo:hi] - smooth @ smooth_coef) ** 2, axis=1)) - np.mean(
-            np.sum((uv[lo:hi] - joint @ joint_coef) ** 2, axis=1)
+def regression(design: np.ndarray, points: np.ndarray) -> tuple[np.ndarray, float]:
+    coefficients = np.linalg.lstsq(design, points, rcond=None)[0]
+    return coefficients, float(np.mean(np.sum((points - design @ coefficients) ** 2, axis=1)))
+
+
+def contact_window(values: np.ndarray, clock: float, contacts: list[Contact], cfg: Config) -> np.ndarray:
+    clocks = np.array([c.t for c in contacts])
+    previous = clocks[clocks < clock - cfg.hits.separation_s]
+    following = clocks[clocks > clock + cfg.hits.separation_s]
+    lo = max(clock - cfg.hits.link_gap_s, previous.max(initial=-np.inf))
+    hi = min(clock + cfg.hits.link_gap_s, following.min(initial=np.inf))
+    return values[(values[:, 1] > lo) & (values[:, 1] < hi)]
+
+
+def continuous_motion(values: np.ndarray, contact: Contact, cfg: Config) -> bool:
+    """Prefer a continuous-velocity hand motion when an impulse adds no observed explanatory power."""
+    rounding = np.finfo(float).eps * max(1, abs(contact.t)) * 8
+    nearby = values[np.abs(values[:, 1] - contact.t) <= cfg.hits.fit_window_s / 2 + rounding]
+    dt, uv = nearby[:, 1] - contact.t, nearby[:, 2:4]
+    if min((dt < 0).sum(), (dt > 0).sum()) < 3:
+        return False
+    step = np.median(np.diff(nearby[:, 1])) / 8
+    clocks = np.unique(np.r_[0.0, np.arange(-cfg.hits.separation_s, cfg.hits.separation_s + step / 2, step)])
+    shifted = dt[None] - clocks[:, None]
+    shifted = shifted[((shifted < 0).sum(axis=1) >= 3) & ((shifted > 0).sum(axis=1) >= 3)]
+    positive = np.maximum(shifted, 0)
+    design = np.stack((np.ones_like(shifted), shifted, shifted**2, positive, positive**2), axis=-1)
+    fits = []
+    for columns in ([0, 1, 2, 3, 4], [0, 1, 2, 4]):
+        model = design[:, :, columns]
+        coefficients = np.linalg.pinv(model) @ uv
+        residuals = np.sum((uv - model @ coefficients) ** 2, axis=(1, 2))
+        best = int(np.argmin(residuals))
+        fits.append((coefficients[best], float(residuals[best]), model[best]))
+    (coef, rss1, _), (continuous, rss0, smooth) = fits
+    dof = uv.size - coef.size - 1
+    impulse = max(0, rss0 - rss1) / 2 / max(rss1 / dof, np.finfo(float).tiny)
+    variance = max(cfg.hits.noise_diag**2, rss0 / (uv.size - continuous.size))
+    motion_variance = variance * max(0, np.linalg.pinv(smooth.T @ smooth)[1, 1])
+    return bool(
+        (
+            rss0 <= np.finfo(float).eps * np.sum(uv**2)
+            or impulse <= f_distribution.ppf(cfg.hits.min_contact_conf, 2, dof)
         )
-        if gain <= cfg.hits.noise_diag**2:
-            continue
-        va, vb = a[1] + 2 * a[2] * (t - left), b[1] + 2 * b[2] * (t - right)
-        uncertainty = 0.0
-        for (_, covariance), origin in zip(fits, (left, right), strict=True):
-            derivative = np.array([0, 1, 2 * (t - origin)])[: len(covariance)]
-            uncertainty += float(derivative @ covariance @ derivative)
-        delta = vb - va
-        if (
-            np.linalg.norm(delta) * cfg.hits.fit_window_s < cfg.hits.min_turn_diag
-            or delta @ delta <= critical * uncertainty
-        ):
-            continue
-        point = (before[index] + after[index]) / 2
-        coef = np.array([point, va, a[2], delta, b[2] - a[2]])
-        found.append((Contact(t, point, va, vb, coef, np.sqrt(max(0, uncertainty))), left, right))
-    return found
+        and coef[1] @ (coef[1] + coef[3]) > 0
+        and continuous[1] @ continuous[1] > chi2.ppf(cfg.hits.min_contact_conf, 2) * motion_variance
+    )
 
 
 def turns(values: np.ndarray, cfg: Config) -> list[Contact]:
@@ -245,17 +221,14 @@ def turns(values: np.ndarray, cfg: Config) -> list[Contact]:
         if (dt <= step / 8).sum() < 2 or (dt >= -step / 8).sum() < 2 or len(dt) < 4:
             continue
         design = _model(dt)[:, [0, 1, 3]]
-        coef = np.linalg.lstsq(design, points, rcond=None)[0]
+        coef, residual = regression(design, points)
         smooth_design = np.c_[np.ones(len(dt)), dt, dt**2]
-        smooth = np.linalg.lstsq(smooth_design, points, rcond=None)[0]
-        residual = np.mean(np.sum((points - design @ coef) ** 2, axis=1))
-        gain = np.mean(np.sum((points - smooth_design @ smooth) ** 2, axis=1)) - residual
+        gain = regression(smooth_design, points)[1] - residual
         change = np.linalg.norm(coef[2]) * window
         variance = max(cfg.hits.noise_diag**2, residual) * max(0, np.linalg.pinv(design.T @ design)[2, 2])
         significant = np.dot(coef[2], coef[2]) > critical * variance
         if significant and change >= cfg.hits.min_turn_diag and gain > cfg.hits.noise_diag**2:
-            scores[i] = gain
-            supports[i] = (lo, hi)
+            scores[i], supports[i] = gain, (lo, hi)
     peaks, _ = find_peaks(scores)
     selected = []
     for i in sorted(peaks, key=lambda k: (-scores[k], grid[k])):
@@ -272,20 +245,16 @@ def turns(values: np.ndarray, cfg: Config) -> list[Contact]:
         if len(dt) < 4 or (dt <= step / 8).sum() < 2 or (dt >= -step / 8).sum() < 2:
             continue
         design = _model(dt)[:, [0, 1, 3]]
-        coef = np.linalg.lstsq(design, uv[lo:hi], rcond=None)[0]
+        coef, residual = regression(design, uv[lo:hi])
         smooth_design = np.c_[np.ones(len(dt)), dt, dt**2]
-        smooth = np.linalg.lstsq(smooth_design, uv[lo:hi], rcond=None)[0]
-        gain = np.mean(np.sum((uv[lo:hi] - smooth_design @ smooth) ** 2, axis=1)) - np.mean(
-            np.sum((uv[lo:hi] - design @ coef) ** 2, axis=1)
-        )
+        gain = regression(smooth_design, uv[lo:hi])[1] - residual
         if gain <= cfg.hits.noise_diag**2:
             continue
         best = None
         search = np.arange(times[lo + 1], times[hi - 2] + step / 8, step / 8)
         for t in search:
             design = _model(times[lo:hi] - t)[:, [0, 1, 3]]
-            coef = np.linalg.lstsq(design, uv[lo:hi], rcond=None)[0]
-            loss = np.mean(np.sum((uv[lo:hi] - design @ coef) ** 2, axis=1))
+            coef, loss = regression(design, uv[lo:hi])
             if best is None or loss < best[0]:
                 best = loss, t, coef, design
         _, t, coef, design = best
@@ -293,13 +262,10 @@ def turns(values: np.ndarray, cfg: Config) -> list[Contact]:
             continue
         if (times[lo:hi] < t).sum() >= 3 and (times[lo:hi] > t).sum() >= 3:
             design = _model(times[lo:hi] - t)
-            coef = np.linalg.lstsq(design, uv[lo:hi], rcond=None)[0]
+            coef, residual = regression(design, uv[lo:hi])
             dt = times[lo:hi] - t
             smooth_design = np.c_[np.ones(len(dt)), dt, dt**2, dt**3]
-            smooth_coef = np.linalg.lstsq(smooth_design, uv[lo:hi], rcond=None)[0]
-            gain = np.mean(np.sum((uv[lo:hi] - smooth_design @ smooth_coef) ** 2, axis=1)) - np.mean(
-                np.sum((uv[lo:hi] - design @ coef) ** 2, axis=1)
-            )
+            gain = regression(smooth_design, uv[lo:hi])[1] - residual
             if gain <= cfg.hits.noise_diag**2:
                 continue
             uncertainty = np.sqrt(max(0, np.linalg.pinv(design.T @ design)[3, 3])) * cfg.hits.noise_diag
@@ -307,9 +273,6 @@ def turns(values: np.ndarray, cfg: Config) -> list[Contact]:
             uncertainty = np.sqrt(max(0, np.linalg.pinv(design.T @ design)[2, 2])) * cfg.hits.noise_diag
             coef = np.array([coef[0], coef[1], np.zeros(2), coef[2], np.zeros(2)])
         selected.append(Contact(t, coef[0], coef[1], coef[1] + coef[3], coef, uncertainty))
-    for contact, left, right in gap_turns(values, cfg, selected):
-        selected = [c for c in selected if not left - cfg.hits.separation_s <= c.t <= right + cfg.hits.separation_s]
-        selected.append(contact)
     return sorted(selected, key=lambda c: c.t)
 
 
@@ -324,15 +287,8 @@ def classify(c: Contact, mapper, diagonal: float, distance: float, cfg: Config) 
         tangent = np.array([-up[1], up[0]])
         before, after = np.dot(c.velocity_before, tangent), np.dot(c.velocity_after, tangent)
         noise = c.noise
-        net = mapper.project(
-            [
-                [0, NET_Y_M, 0],
-                [COURT_WIDTH_M, NET_Y_M, 0],
-                [COURT_WIDTH_M, NET_Y_M, NET_HEIGHT_SIDELINE_M],
-                [COURT_WIDTH_M / 2, NET_Y_M, NET_HEIGHT_CENTER_M],
-                [0, NET_Y_M, NET_HEIGHT_SIDELINE_M],
-            ]
-        ).astype(np.float32)
+        names = ("net_left", "net_right", "net_top_right", "net_top_center", "net_top_left")
+        net = mapper.project([CALIB_POINTS_WORLD[name] for name in names]).astype(np.float32)
         on_net = cv2.pointPolygonTest(net, tuple(c.uv * diagonal), True) >= -cfg.hits.noise_diag * diagonal
         if (
             on_net
@@ -382,23 +338,17 @@ def join_paths(obs: np.ndarray, paths: list[list[int]], cfg: Config) -> list[lis
 def court_pixels(mapper, uv: np.ndarray, cfg: Config) -> np.ndarray:
     """Image footprint used for ownership evidence, never an airborne world position."""
     side, back = cfg.players.row_margin_m
-    polygon = mapper.ground_to_image(
-        np.array(
-            [
-                [-side, -back],
-                [COURT_WIDTH_M + side, -back],
-                [COURT_WIDTH_M + side, COURT_LENGTH_M + back],
-                [-side, COURT_LENGTH_M + back],
-            ]
-        )
-    ).astype(np.float32)
+    corners = COURT_KEYPOINTS_WORLD[[3, 2, 1, 0], :2] + np.array(
+        [[-side, -back], [side, -back], [side, back], [-side, back]]
+    )
+    polygon = mapper.ground_to_image(corners).astype(np.float32)
     if not np.isfinite(polygon).all():
         return np.ones(len(uv), dtype=bool)
     return np.array([cv2.pointPolygonTest(polygon, (float(u), float(v)), False) >= 0 for u, v in uv])
 
 
 def paddle_contacts(
-    values: np.ndarray, paddles: dict, diagonal: float, cfg: Config, known: list, reach: Reach, times: np.ndarray
+    values: np.ndarray, paddles: dict, diagonal: float, cfg: Config, known: list, times: np.ndarray
 ) -> list[tuple[Contact, int]]:
     candidates = []
     for v in values:
@@ -412,42 +362,40 @@ def paddle_contacts(
         for group in np.split(np.arange(len(items)), cuts):
             v, distance = min((items[int(k)] for k in group), key=lambda item: (item[1], item[0][1]))
             t = v[1]
-            motion = []
-            for index in range(
-                np.searchsorted(times, t - cfg.hits.fit_window_s),
-                np.searchsorted(times, t + cfg.hits.fit_window_s, side="right"),
-            ):
-                for xy, p, scale in paddles.get(index, []):
-                    if p == pid and scale > 0:
-                        motion.append((times[index], (xy - reach.tops[index, pid]) / scale))
-            before = [row for row in motion if row[0] < t]
-            after = [row for row in motion if row[0] > t]
-            if not before or not after:
+            other = [
+                c for c, kind, p, i in known if not (kind == "hit" and p == pid and abs(c.t - t) < cfg.hits.link_gap_s)
+            ]
+            points = contact_window(values, t, other, cfg)
+            if len(points) < 6:
                 continue
-            center = min(motion, key=lambda row: abs(row[0] - t))[1]
-            speed = max(
-                np.linalg.norm(center - before[0][1]) / (t - before[0][0]),
-                np.linalg.norm(after[-1][1] - center) / (after[-1][0] - t),
-            )
-            if speed < cfg.hits.min_paddle_speed_mps:
+            step = float(np.median(np.diff(times))) / 8
+            clocks = np.unique(np.r_[t, np.arange(points[1, 1] + step, points[-2, 1], step)])
+            best = None
+            for clock in clocks:
+                dt = points[:, 1] - clock
+                if min((dt < 0).sum(), (dt > 0).sum()) < 2:
+                    continue
+                design = _model(dt)
+                coef, residual = regression(design, points[:, 2:4])
+                distance, who = paddle_at(paddles, int(np.argmin(abs(times - clock))), coef[0] * diagonal)
+                supported = who == pid and distance <= cfg.hits.paddle_dist_m
+                if not supported and clock != t:
+                    continue
+                cost = (
+                    residual / cfg.hits.noise_diag**2 + (distance / cfg.hits.paddle_dist_m) ** 2
+                    if supported
+                    else np.inf
+                )
+                if best is None or cost < best[0]:
+                    best = cost, clock, coef, design
+            if best is None:
                 continue
-            left = [c.t for c, kind, p, i in known if c.t < t - cfg.hits.separation_s]
-            right = [c.t for c, kind, p, i in known if c.t > t + cfg.hits.separation_s]
-            lo = max(t - cfg.hits.link_gap_s, max(left, default=-np.inf))
-            hi = min(t + cfg.hits.link_gap_s, min(right, default=np.inf))
-            use = (values[:, 1] > lo) & (values[:, 1] < hi)
-            dt = values[use, 1] - t
-            if (dt < 0).sum() < 2 or (dt > 0).sum() < 2 or len(dt) < 6:
-                continue
-            design = _model(dt)
-            coef = np.linalg.lstsq(design, values[use, 2:4], rcond=None)[0]
-            change = max(
-                np.linalg.norm(coef[3]) * cfg.hits.fit_window_s, np.linalg.norm(coef[4]) * cfg.hits.fit_window_s**2
-            )
+            _, clock, coef, design = best
+            change = np.linalg.norm(coef[3]) * cfg.hits.fit_window_s
             if change <= cfg.hits.noise_diag:
                 continue
-            uncertainty = np.sqrt(max(0, np.linalg.pinv(design.T @ design)[3, 3])) * cfg.hits.noise_diag
-            result.append((Contact(t, coef[0], coef[1], coef[1] + coef[3], coef, uncertainty), pid))
+            noise = np.sqrt(max(0, np.linalg.pinv(design.T @ design)[3, 3])) * cfg.hits.noise_diag
+            result.append((Contact(clock, coef[0], coef[1], coef[1] + coef[3], coef, noise), pid))
     return result
 
 
@@ -475,7 +423,7 @@ def track_contacts(
     raw_paths = _paths(obs, cfg.ball)
     paths = join_paths(obs, raw_paths, cfg)
     on_court = court_pixels(timeline.main_camera(), obs[:, 2:4] * diagonal, cfg)
-    accepted, contacts = [], []
+    accepted = []
     for path in paths:
         values = obs[path]
         if values[-1, 1] - values[0, 1] < cfg.ball.min_track_s:
@@ -492,8 +440,6 @@ def track_contacts(
             kind = classify(c, timeline.at(int(frames[i])), diagonal, d[0], cfg)
             if kind == "hit":
                 touched |= bool(np.any(on_court[path]))
-            elif kind is None:
-                continue
         if touched:
             accepted.append(path)
     owned = {i for p in accepted for i in p}
@@ -512,17 +458,21 @@ def track_contacts(
     ]
     contacts = []
     for part in np.split(values, np.flatnonzero(np.diff(values[:, 1]) > cfg.hits.link_gap_s) + 1):
-        for c in turns(part, cfg):
+        found = turns(part, cfg)
+        bounds = sorted(c.t for c in found)
+        for left, right in zip(bounds, bounds[1:], strict=False):
+            inner = part[(part[:, 1] > left) & (part[:, 1] < right)]
+            found.extend(c for c in turns(inner, cfg) if min(abs(c.t - np.asarray(bounds))) > cfg.hits.separation_s)
+        for c in sorted(found, key=lambda c: c.t):
             i = int(np.argmin(abs(times - c.t)))
             d, pid = reach.nearest(np.array([i]), c.uv[None] * diagonal)
             kind = classify(c, timeline.at(int(frames[i])), diagonal, d[0], cfg)
             pdist, pwho = paddle_at(paddles, i, c.uv * diagonal)
-            if kind == "hit" and pdist <= cfg.hits.paddle_dist_m:
-                pid[0] = pwho
-                c.player_hint = pwho
+            if kind is not None and pdist <= cfg.hits.paddle_dist_m:
+                pid[0] = c.player_hint = pwho
             if kind is not None:
                 contacts.append((c, kind, int(pid[0]), i))
-        for c, pid in paddle_contacts(part, paddles, diagonal, cfg, contacts, reach, times):
+        for c, pid in paddle_contacts(part, paddles, diagonal, cfg, contacts, times):
             c.player_hint = pid
             contacts = [
                 event
@@ -536,12 +486,7 @@ def track_contacts(
             contacts.append((c, "hit", pid, i))
     rows = []
     for c, kind, pid, i in sorted(contacts, key=lambda item: (item[0].t, item[1])):
-        nearby = ball[ball.t.between(c.t - cfg.hits.fit_window_s, c.t + cfg.hits.fit_window_s)]
-        if (
-            nearby.empty
-            or np.linalg.norm(nearby[["u", "v"]].to_numpy() - c.uv * diagonal, axis=1).min()
-            > cfg.ball.max_speed_diag_per_s * cfg.hits.fit_window_s * diagonal
-        ):
+        if kind == "hit" and c.player_hint is None and continuous_motion(values, c, cfg):
             continue
         xyz = np.full(3, np.nan)
         if kind == "hit":
@@ -557,11 +502,11 @@ def track_contacts(
                 frame=int(frames[i]),
                 t=float(times[i]),
                 player_id=reach.ids[pid] if kind == "hit" else None,
-                x=xyz[0],
-                y=xyz[1],
-                z=xyz[2],
+                **dict(zip(("x", "y", "z"), xyz, strict=True)),
                 conf=1.0,
-                attrs=json.dumps({"u": float(c.uv[0] * diagonal), "v": float(c.uv[1] * diagonal)}),
+                attrs=json.dumps(
+                    dict(zip(("u", "v"), c.uv * diagonal, strict=True), ground_anchor=c.player_hint is None)
+                ),
             )
         )
         # Interpolation must follow each side of the hinge, not the chord joining its endpoints.
