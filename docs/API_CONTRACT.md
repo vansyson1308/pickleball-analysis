@@ -16,7 +16,8 @@ from pickleball_analysis.types import Box, FrameDetections, MatchData, MatchMeta
 #   Roster(entries: list[RosterEntry], first_server_team: "A"|"B"|None = None)
 #   MatchMeta(mode="doubles"|"singles", first_server_team="A"|"B"|None, scoring="sideout"|"rally", game_to=11,
 #             team_names: dict[str,str] | None = None, roster: Roster | None = None)         (roster added 2026-11-08, v2)
-#   MatchData: attributes players, ball, events, shots, rallies, pose, technique (pandas.DataFrame, columns per SPEC §4.2),
+#   MatchData: attributes players, ball, events, contacts, shots, rallies, pose, technique (pandas.DataFrame, columns per SPEC §4.2;
+#              contacts added 2026-11-16, M3 round 5, SPEC §5.6 v2.9),
 #              camera (Camera | None), metrics (dict, SPEC §7 layout), meta (MatchMeta)
 
 analyze_detections(stream, fps: float, image_size: tuple[int, int], config=None, match_meta=None, camera=None,

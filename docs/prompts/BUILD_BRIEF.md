@@ -28,11 +28,14 @@ background on sub-steps. Read `AGENTS.md` first.
    `test_env.py`, `qc/probes/m3/pub_ball.py`, `pub_events.py`, `pub_crossings.py`, budget `qc/probes/m3/keys.py`):
    **rounds 1–3 (accepted, `1b70f6c`, `1c347c5`, `4e4f85c`)** the 2-D track is the match ball, sees the whole flight, and its
    breaks are contacts → **round 4 (`e278744`, returned)** the 3-D fit: AC-3.2 / AC-3.3 met, another court's ball gone, but
-   half of the real contacts withheld → **round 4b (current)** *recall with depth* (SPEC §5.6 v2.8): depth vetoes only what it
-   contradicts; a hit is a paddle contact, not a ball in the hand; copy-on-write safe; the stage back under 3 × its round-3 time
-   (AC-3.5b, audit, env, runtime). → **then** the events panel of the review page and `pba label` (AC-3.4) so that a person can
-   correct and label events, and the owner's labels (AC-3.5) → `scripts/train_ball.py` only if the near-corner server's contacts
-   stay unseen (F-v2-25). Frames that do not show the court (inserts) are handled in M4.
+   half of the real contacts withheld → **round 4b (`db8da2a`: A accepted, B returned)** recall with depth: recall back in
+   Orlando, lost in Daytona, precision down to .54 / .50 (dead-time handling typed hit) → **round 5 (current)** *candidates,
+   typing, evidence, and the contact labelling tool* (SPEC §5.6 v2.9; AC-3.5b, AC-3.5c, AC-3.4): one layer finds contacts
+   (judged on recall), a second types them (`paddle`/`hand`/`floor`/`none`/`foreign`) from stored evidence — only the
+   physically unambiguous types are applied before labels exist; `pba label --mode contact` + `pba eval-events` let the owner
+   label ≥ 30 rallies per roster clip → **round 6** the typing fitted on those labels, AC-3.5 on a held-out clip; M3 closes →
+   `scripts/train_ball.py` only if the ledger says so (F-v2-25, women's green court). Frames that do not show the court
+   (inserts) are handled in M4.
 5. **M4 rallies/shots/rules/score + M7-lite** — rallies, shot types v2, rules v2, score reconciliation, `clips/` **with overlay
    variants (ball trail, landing marks, ids, score, minimap — D15)**, rally list page, review ops for rallies/score — AC-4.x, AC-7.0.
 6. **M5 MVP KPIs** (the eight of SPEC §7 v2, each linked to its rally ids) → hand-back → remaining KPIs — AC-5.x.

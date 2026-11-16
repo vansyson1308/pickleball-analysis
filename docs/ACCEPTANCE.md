@@ -132,8 +132,10 @@ M3 is built in rounds, one hypothesis each (P3); each round has its own gate and
 flight (AC-3.0c — ACCEPTED 2026-11-12, `1c347c5`) → **round 3** contacts: bounces, hits, hitter, whose ball (AC-3.0b, AC-3.1 —
 ACCEPTED on these gates 2026-11-13, `4e4f85c`) → **round 4** depth: the 3-D fit (AC-3.2, AC-3.3, AC-3.5a — `e278744` RETURNED
 2026-11-16: the fit is kept, but it withholds half of the real contacts, and the code crashes under pandas copy-on-write) →
-**round 4b** recall with depth (AC-3.5b, AC-3.5 audit, env gate, runtime) → events review / labelling tool (AC-3.4) and the
-owner's labels (AC-3.5) → detector only if the ledger says so. Sim gates run in auto mode and, for the hitter, also in roster mode.
+**round 4b** recall with depth (AC-3.5b, AC-3.5 audit, env gate, runtime — `db8da2a`: part A ACCEPTED, part B RETURNED
+2026-11-16) → **round 5** candidates + evidence + events labelling tool (SPEC §5.6 v2.9; AC-3.5b, AC-3.5c, AC-3.4) → the
+owner's labels (≥ 30 rallies of `pirates-orlando-men` and of `pirates-daytona`) → **round 6** typing fitted on the labels,
+AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if the ledger says so. Sim gates run in auto mode and, for the hitter, also in roster mode.
 - **Environment (all milestones, added 2026-11-16):** `tests/acceptance/test_env.py` — a complete analysis runs with pandas
   copy-on-write (the default of pandas ≥ 3; `pyproject.toml` allows `pandas>=2.0`). QC's L: Python 3.13, numpy 2.3.5, pandas 3.0.5.
 - **Runtime of the ball + event stage (M3, from round 4b):** `run.json › ball_events_seconds` ≤ 3 × the round-3 value on the
@@ -179,8 +181,38 @@ owner's labels (AC-3.5) → detector only if the ledger says so. Sim gates run i
   - **AC-3.5a (round 4), label-free, every clip — `qc/probes/m3/pub_events.py`:** hits farther than 2.0 m (in the image, at the hitter's depth) from the hitter's body axis ≤ 0.02; hits without a players row ≤ 0.02; **hits whose ball is behind the hitter (box size < 0.5 × the size of a 74 mm ball at the hitter's depth) ≤ 0.03** (`4e4f85c`: 0.004 · 0.004 · **0.204** on women); no event inside an insert.
   - **Round-4 verdict on real footage:** a fresh QC audit of the same design — hit precision ≥ 0.85 on `pirates-orlando-men` and on `pirates-daytona`, no audited event on another court's ball in either; `pirates-women` is judged by AC-3.5a and its audit is reported (QC's tiles are noisy on its green court). Ball handling before a serve that is a real paddle contact counts as correct here (the rally stage, M4, decides what is a shot); a floor bounce or a ball in the hand typed `hit` does not.
   - **State `e278744` (audit 2026-11-16, 78 events, `qc/audits/m3_round4_events_audit.json`):** hit precision **0.71** (Orlando, 12/17) · **0.70** (Daytona, 14/20) · 1.00 (women, 11/11); hitter correct in 25 of 25 decidable true hits; bounce precision 9/9 · 8/8 · 4/4; no audited event on another court's ball. **All 11 false hits are a ball in the hand** (released for a drop serve, tossed, caught). Of the 30 true hits of the round-3 audit, 14 are still emitted (orlando 6/16, daytona 6/11, women 2/3); of its 17 true bounces 15. → not met.
-- **AC-3.5b (round 4b) every crossing of the net is explained by a hit — label-free recall, `qc/probes/m3/pub_crossings.py`:** two consecutive bounces on opposite sides (≤ 4 s apart, outside intro, inserts and outros) need a hit between them by a player of the first bounce's side. Explained ≥ **0.85** in `pirates-orlando-men` and `pirates-daytona`, ≥ **0.70** in `pirates-women`. On the simulator's truth 1.000; `4e4f85c` 0.798 / 0.703 / 0.559; **`e278744` 0.327 / 0.425 / 0.161**; QC judged 12 of 12 unexplained crossings of the two roster clips on a strobe: each one a missed paddle contact, 49 of 74 / 44 of 69 by a far-side player (not the near-lens limit F-v2-25). A hit may not be emitted *because* two bounces lie on opposite sides: the probe measures; QC audits frame and hitter.
+- **AC-3.5b (round 4b) every crossing of the net is explained by a hit — label-free recall, `qc/probes/m3/pub_crossings.py`:** two consecutive bounces on opposite sides (≤ 4 s apart, outside intro, inserts, outros, overlays and end changes, not across a jump cut — corrected 2026-11-16) need a hit between them by a player of the first bounce's side. Explained ≥ **0.85** in `pirates-orlando-men` and `pirates-daytona`, ≥ **0.70** in `pirates-women` (from round 5: ≥ 0.53, see below). On the simulator's truth 1.000; `4e4f85c` 0.798 / 0.703 / 0.559; **`e278744` 0.327 / 0.425 / 0.161**; QC judged 12 of 12 unexplained crossings of the two roster clips on a strobe: each one a missed paddle contact, 49 of 74 / 44 of 69 by a far-side player (not the near-lens limit F-v2-25). A hit may not be emitted *because* two bounces lie on opposite sides: the probe measures; QC audits frame and hitter.
 - **Round-4b verdict on real footage:** a fresh QC audit — hit precision ≥ 0.85 on `pirates-orlando-men` and on `pirates-daytona`, no audited event on another court's ball, hitter correct ≥ 0.90 of the decidable true hits; AC-3.5a and AC-3.5b in all three clips.
+  - **State `db8da2a` (QC 2026-11-16, `qc/audits/m3_round4b_events_audit.json`, 58 fresh events + 24 crossings):** part A ACCEPTED
+    (pandas 3 on L: reanalyze exits 0; stage 90.8 / 78.9 / 46.8 s ≤ 116 / 187 / 64; players hashes unchanged). Part B RETURNED:
+    crossings explained **.842 / .626 / .531** (probe corrected for overlays, end changes and jump cuts; `4e4f85c` on the same probe
+    .797 / .703 / .545); hit precision **7/13 · 5/10 · 3/5** decided (3 / 6 / 5 unclear); the 13 false hits: 8 a ball in the hand
+    or at the feet in dead time, 2 floor bounces typed hit, 2 rings with no contact, 1 another player's contact; no other court's
+    ball in the sample (but 6 of round-3's foreign-ball events are emitted again). Unexplained crossings (24 judged): 13 a missed
+    contact that is visible, 2 hitter out of frame or occluded, 6 a false bounce (net 4, overlay 1, other court 1), 3 unclear.
+    Daytona: for 16 crossings round 3 had a hit between the bounces and round 4b has no event at all. Paddle boxes are no
+    evidence: a box within 40 px of the ball at 2 of 67 verified hits. Shots with a speed: 94 / 114 / 40 of 503 / 406 / 363 hits.
+- **Round 5 (SPEC §5.6 v2.9: candidates, typing, evidence; the labelling tool) — gates:**
+  - **AC-3.5b (candidates)** explained ≥ 0.85 in `pirates-orlando-men` and in `pirates-daytona`; `pirates-women` ≥ **0.53** (no
+    regression — the 0.70 of round 4b moves to the M3b detector ledger: the match ball is tracked in a median 0.47 of the frames
+    between two bounces there, 0.99 / 0.86 in the roster clips). Each of the 16 Daytona crossings in the audit's
+    `daytona_lost_r3_hits` is explained, or the evidence names the reason for that crossing.
+  - **AC-3.5c (typing, fresh QC audit of the same design, 16 hits per roster clip):** among emitted `hit`s no floor bounce, no ring
+    without a contact, no other court's ball — together ≤ 1 per clip; hit precision counting everything but a ball in the hand in
+    dead time ≥ 0.90; overall hit precision reported, not below round 4b (formal gate: round 6); hitter ≥ 0.90 of the decidable
+    true hits; of the verified true hits of the round-3, 4 and 4b audits ≥ 95 % still emitted as `hit`; every candidate is in
+    `contacts.parquet` with its type and `evidence`. Shots with a speed per hit: reported.
+  - **AC-3.4 (events labelling)** `pba label VIDEO --mode contact --run RUN` walks the run's candidates (a strobe of ±8 frames
+    around each), one key per verdict: paddle by player 1–6, hand, floor, no contact, other court; and marks a contact the run
+    missed at the current frame. `labels.json` 1.1 adds `contacts` `[{"frame", "kind", "player_id"|null, "origin"}]` (1.0 files
+    still load). `pba eval-events LABELS RUN` prints, inside the labelled rallies: hit precision, recall (± 3 frames), hitter
+    correct, bounce recall, and the candidates' types against the labels. Smoke test on a fixture; QC labels one rally of
+    `pirates-orlando-men` with it and the eval reproduces QC's count.
+  - Kept green: AC-3.0b/c, 3.1, 3.1b, 3.2, 3.3, 3.5a, env, runtime budget, identity / players hashes; budgets 28 keys (`ball:`
+    ≤ 14), ball + event + contact code ≤ 1,350 lines (1,200 until 2026-11-16).
+- **Round 6 (after the owner's labels: ≥ 30 rallies of `pirates-orlando-men` and of `pirates-daytona`, signed off):** the typing
+  is fitted on one clip's labels and measured on the other's, both ways — AC-3.5: hit precision ≥ 0.85, recall ≥ 0.85
+  (± 3 frames), hitter ≥ 0.90, bounce recall ≥ 0.80. M3 closes there.
   - Audio onsets were tried as an independent hit clock (2026-11-12): no correlation with the path breaks on these edited clips.
 - AC-3.6 [OWN] audio aid (optional, D7): if implemented, hit timing from audio onsets improves hit F1 on D-OWN-GT; if not, report why.
 

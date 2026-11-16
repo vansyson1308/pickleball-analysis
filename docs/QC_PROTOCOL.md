@@ -77,3 +77,9 @@ of the milestone does not contain is not applied (P1); QC's own labels are audit
   roster clips were missed paddle contacts on QC's strobes (the log is in the round's audit file under `crossings`).
 - With every verdict QC also checks which true events of the previous audit are still emitted (a retention check).
 - Precision still comes only from the audit (3b); recall in full only from the owner's labels (AC-3.5).
+- Corrected 2026-11-16 (round 4b): bounces inside overlays and end changes (± 1 s) and pairs across a jump cut are left out —
+  a promo card made a ball-coloured blob that the build took for a bounce. On `db8da2a` 6 of 24 judged unexplained crossings
+  were a false bounce (net 4, overlay 1, other court 1): the probe's denominator carries the build's bounce errors, so its value
+  is read with the strobe sample, never alone.
+- The audit sample (3b) is drawn with a fixed seed from the events outside intro, inserts, outros, overlays and end changes;
+  roster clips 16 hits + 6 bounces, `pirates-women` 10 + 4 (from round 4b; its tiles stay noisy on the green court).

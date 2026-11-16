@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-16 (QC: M3 round 4 RETURNED — the 3-D fit is kept, half of the real contacts are not; **round 4b = recall with depth**). Branch `v2`. Owner: Anh Sơn. Builder: Codex. QC: Claude.
+Updated: 2026-11-16 (QC: M3 round 4b — part A ACCEPTED, part B RETURNED; **round 5 = candidates, typing, evidence + contact labelling tool**). Branch `v2`. Owner: Anh Sơn. Builder: Codex. QC: Claude.
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -10,45 +10,58 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M1 Calibration | PASS (2026-11-07) | AC-1.4 to re-run on at-spec footage |
 | M2 Players v2 | CLOSED for v1 on D-PUB (2026-11-12) | AC-1.6, 1.7, 2.1–2.6, R15, R15b, R16 |
 | M3 Ball — rounds 1–3: 2-D track, contacts | ACCEPTED (`1b70f6c`, `1c347c5`, `4e4f85c`) | AC-3.0a/b/c, AC-3.1 |
-| M3 round 4: depth — the 3-D fit | **`e278744` RETURNED (QC 2026-11-16)** | AC-3.2 / 3.3 PASS, AC-3.5a PASS, no other-court ball in the audit; **crash under pandas copy-on-write; hit precision .71 / .70; crossings explained .33 / .43 / .16; ball + event stage ×16** |
-| **M3 round 4b: recall with depth** | **current** | `test_env.py` fails on `e278744`; AC-3.5b fails in all three clips; audit precision < .85 |
-| Events review / labelling tool + owner's labels (AC-3.4, AC-3.5) → M4 (+clips) → M5 → M6 → M7 | not started (ScoreEngine 82/82 merged) | — |
+| M3 round 4: depth — the 3-D fit | `e278744` RETURNED; fit kept | AC-3.2 / 3.3 / 3.5a PASS |
+| M3 round 4b: recall with depth | **`8f68f74` A ACCEPTED · `db8da2a` B RETURNED (QC 2026-11-16)** | env PASS, runtime PASS, identity unchanged; **crossings .842 / .626 / .531; hit precision 7/13 · 5/10 · 3/5** |
+| **M3 round 5: candidates, typing, evidence + `pba label --mode contact`** | **current** | AC-3.5b, AC-3.5c, AC-3.4 (ACCEPTANCE M3) |
+| Owner's labels (≥ 30 rallies × 2 roster clips) → M3 round 6 (AC-3.5 on labels; M3 closes) → M4 → M5 → M6 → M7 | not started | — |
 
-`qc/CURRENT_MILESTONE` = 3. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m3_round4_2026-11-16.md` = the builder's round-4 log, verbatim; evidence `M3_ROUND4_EVIDENCE.md`).
+`qc/CURRENT_MILESTONE` = 3. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m3_round4b_2026-11-16.md` = the builder's round-4b log, verbatim; evidence `M3_ROUND4B_EVIDENCE.md`).
 
-## QC verdict — M3 round 4 (`e278744`): RETURNED
-QC-owned paths untouched; ruff clean; budgets at their caps (ball keys 28/28 with `ball:` 14/14; ball + event lines 1,142/1,200).
-What is kept: the fit (AC-3.2 / 3.3 on D-SYN), the removal of another court's ball (0 of 78 audited events), metric shots where the
-flight is observed, `conf` that means something, identity untouched (players tables W = L to 1e-12; identity 129/130, 55/55).
+## QC verdict — M3 round 4b (`8f68f74` + `db8da2a`): A ACCEPTED, B RETURNED
+QC-owned paths untouched; ruff clean; budgets at their caps (27 keys; ball + event lines 1,200 / 1,200). Audit log:
+`qc/audits/m3_round4b_events_audit.json` (58 fresh events, 24 crossings, Daytona's lost hits, paddle evidence).
 
-| Check | Builder (W) | QC |
+| Check | Builder (W) | QC (L, pandas 3.0.5) |
 |---|---|---|
-| Full suite | 541 P / 151 S / 0 F (W, pandas 2.3.3) | **L (pandas 3.0.5): every analysis with a fitted flight crashes** — `physics/flights.py:210` writes into a read-only `to_numpy()` view. With a one-line `.copy()` in a scratch worktree: unit tests 355 P / **26 F** on `e278744` → 381 P / 0 F; AC-3.1 + 3.2 + 3.3 16 / 16 PASS (the builder's claim holds); the full L suite was stopped at 22 % after 3 h (stage ×16) |
-| Same build, W vs L (with the fix) | — | Orlando events identical (186 hits, 372 bounces, frames / types / players) |
-| AC-3.5a (possible contacts) | P / P / P | P / P / P |
-| Ball gates AC-3.0b/c | PASS | PASS (flight .991/.002 · .978/.009) |
-| **QC audit, 78 fresh events** (`qc/audits/m3_round4_events_audit.json`) | not verified | hit precision **.71** (12/17) · **.70** (14/20) · 1.00 (11/11); hitter 25/25; bounces 9/9 · 8/8 · 4/4; no other-court ball; **all 11 false hits = ball in the hand** (drop-serve release, toss, catch) |
-| Retention of round-3's verified events | — | true hits **14 of 30** still emitted (orlando 6/16, daytona 6/11, women 2/3); true bounces 15 of 17 |
-| Crossings explained (`pub_crossings.py`, label-free recall) | — | `4e4f85c` .798 / .703 / .559 → **`e278744` .327 / .425 / .161**; 12/12 unexplained crossings judged on strobes = missed paddle contacts; 2 of 3 need a FAR-side hitter |
-| D-SYN hit recall / precision (high_fps, end_change_match; clean / `weak_detector`) | AC-3.1 PASS | end_change_match (293 hits): `4e4f85c` clean .925 / .922, weak .819 / .842 → `e278744` .857 / .977, **.700** / .976 (new AC-3.1b fails on both); high_fps (44): .955 / .955, .977 / .896 → .909 / .952, .864 / 1.0 |
-| Ball + event stage | 61.8 → 1,001 s (orlando, W) | L 38.7 → 633 s (orlando; with the fix) |
-| Shots | speed for .71 / .74 / .59 of hits | speed median 10 m/s, p95 18, max 32; landing for 23 / 37 / 1 shots only |
+| A: copy-on-write | PASS | **PASS** — reanalyze of all three clips exits 0 (143 / 121 / 79 s) |
+| A: ball + event stage | 120 / 138 / 72 s ≤ 185 / 305 / 132 | **90.8 / 78.9 / 46.8 s ≤ 116 / 187 / 64 — PASS** |
+| Identity / players | unchanged | players hashes unchanged on L; identity 129/130, 55/55 |
+| AC-3.0b/c, AC-3.5a | PASS | PASS / PASS (behind-hitter .000 / .000 / .010) |
+| **AC-3.5b crossings** | .843 / .626 / .545 FAIL | **.842 / .626 / .531** (probe corrected: overlays, end changes, jump cuts — changes 1 crossing); `4e4f85c` .797 / .703 / .545 |
+| **Fresh audit, hit precision** | not verified | **7/13 · 5/10 · 3/5** decided (3 / 6 / 5 unclear); round 4 .71 / .70, round 3 .84 / .61 |
+| False hits (13) | — | 8 ball in the hand / at the feet in dead time · 2 floor bounces typed hit · 2 rings with no contact · 1 another player's contact |
+| Retention | R3 hits 25/30, R4 hits 36/37 | R3 true hits orl 15/16, day 8/11, wom 1/3; R4 true hits 36/37; **R3 false events back: 14 (6 another court's ball); R4 hand hits 10/11** |
+| Unexplained crossings, 24 on strobes | — | **13 a visible missed contact** · 2 hitter out of frame / occluded · 6 false bounce (net 4, overlay 1, other court 1) · 3 unclear |
+| Daytona regression | — | 16 crossings where round 3 had a hit and round 4b has **no event at all** (list in the audit) |
+| Paddle evidence | — | a paddle box within 40 px of the ball at **2 of 67** verified hits; 0 of 13 hand events; pose not stored |
+| Shots with a speed | 94 / 114 / 40 of 503 / 406 / 363 | reported (round 4: 132 / 151 / 33 of 186 / 203 / 56) |
+
+**Why M3 does not close — objective vs. method (QC + PM, 2026-11-16).**
+- *Objective (the inputs cannot tell):* a ball in the hand vs. on the paddle — the stored paddle boxes are no evidence and pose
+  is not stored, and dead time is about half of every clip; hitters at the frame edge or behind a near player (2 of 24);
+  `pirates-women`: the ball is tracked in a median 0.47 of the frames between two bounces (0.99 / 0.86 in the roster clips).
+- *Method (the information is in the frames):* 13 of 24 unexplained crossings are contacts a person sees; Daytona lost 16 of
+  round 3's crossings outright; round 4b dropped the depth veto without putting evidence in its place, so floor bounces and
+  rings without contact are typed hit and another court's ball is back; one decision does two jobs (is there a contact / what
+  touched it), and three rounds of tuning moved errors between precision and recall (.84/.61 → .71/.70 → .54/.50 vs.
+  crossings .80/.70 → .33/.43 → .84/.63).
+- *QC:* one probe flaw (overlays) — corrected; the women's 0.70 is moved to the M3b ledger (≥ 0.53, no regression).
+- **Decision:** keep A; split the event stage (SPEC §5.6 v2.9): **round 5** candidates (recall) + typing of the unambiguous kinds
+  + evidence in `contacts.parquet` + `pba label --mode contact` / `pba eval-events`; then the owner labels ≥ 30 rallies of the
+  two roster clips; **round 6** fits the typing on one clip's labels and is measured on the other's (AC-3.5 ≥ 0.85). No gate is
+  lowered for the roster clips; the formal precision gate moves to where the evidence exists (labels).
 
 ## Open QC findings
-- **F-v2-28 copy-on-write crash (round 4b, part A):** `pyproject.toml` allows pandas ≥ 2.0; pandas 3 makes `to_numpy()` views
-  read-only. Reproduced on pandas 2.3.3 with `mode.copy_on_write`; `tests/acceptance/test_env.py` (new, QC-owned) fails on
-  `e278744` there and on L, passes with QC's one-line scratch fix. The builder's machine cannot see it without the option.
-- **F-v2-29 recall (round 4b, the hypothesis):** "no supported metric flight" removed true contacts along with false ones. The
-  13 false hits that disappeared were removed mostly for that reason (builder's table: 10 of 13), not by depth contradicting
-  them; the same rule removed 16 of 30 verified true hits. SPEC §5.6 v2.8: depth vetoes only what it contradicts.
-- **F-v2-30 ball in the hand (round 4b):** 11 of 11 false hits of the fresh audit. Measured on them: contact z median 1.16 m
-  (true hits 0.75), speed_out ≈ 5 m/s where measured (true hits median 9.7, but 2.6 and 4.9 occur), apex ≈ contact height. No
-  single number separates them; what the ball does at the hand is the evidence. A real paddle tap before a serve stays a hit.
-- **F-v2-31 runtime:** ball + event stage ×16 (W 61.8 → 1,001 s; L 38.7 → 633 s); full suite on W 2 h 12 min. Budget from
-  round 4b: ≤ 3 × the round-3 time on the same machine (ACCEPTANCE M3).
-- **F-v2-25 near the lens** (unchanged), **hitter after Daytona's end change** (builder: 3 wrong ids at 485–497 s; QC's audits:
-  0 of 25 + 26 decidable), **`landing` for few shots** (23 / 37 / 1) and **net clearance < 0 for 10 / 9 / 2 shots** — reported.
-- F-v2-19 inserts (0 events inside; 1 in daytona's outro), K20 / K22 contact KPIs empty (M5).
+- **F-v2-32 dead-time handling (round 5 → 6):** 8 of 13 false hits, 10 of 11 round-4 hand hits still emitted. Not separable by one
+  number (height above the feet: hand median 1.17 m, true 0.71, true p90 1.22; speed out overlaps); the next-bounce side and the
+  rally around the contact are the evidence; fitted on labels in round 6.
+- **F-v2-33 Daytona regression (round 5):** 16 crossings (audit `daytona_lost_r3_hits`) — no event at all where round 3 had a hit.
+- **F-v2-34 unambiguous mistypes (round 5):** floor bounce typed hit (G209, G236), ring without contact (G238, G253), another
+  court's ball back (round-3 keys E37, E38, E46, E49, E50 and others).
+- **F-v2-35 false bounces at the net (round 5, reported):** 4 of 24 judged crossings start or end on a "bounce" at the net
+  (ball into the net / net cord). Bounce precision on the fresh sample 3/5 · 2/3 · 2/2.
+- **F-v2-25 near the lens**, **hitter after Daytona's end change**, **`landing` for few shots**, **net clearance < 0** — reported.
+- F-v2-19 inserts (0 events inside), K20 / K22 contact KPIs empty (M5). Closed: F-v2-28 (copy-on-write), F-v2-31 (runtime).
 
 ## Data
 `PBA_OWN_DIR` unset; at-spec D-OWN sessions/identity labels still missing. Own1 is **INTERIM**, not AC-2.4 evidence.
@@ -57,30 +70,22 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-**M3 round 4b hand-back: A fixed; B not gate-complete.** A (`8f68f74`): owned NumPy mask + compiled DOP853/sensitivity Jacobian. B hypothesis: missing metric depth does not veto supported 2-D contacts; measurable contradiction does; handling is not a paddle hit. [Full evidence: outputs, per-key retention, windows, hashes and limits](M3_ROUND4B_EVIDENCE.md).
-
-| Check | Before → final (W) |
-|---|---|
-| A: copy-on-write | FAIL → PASS; A reference/Jacobian/env 22 P; original M3 16 P |
-| A: stage seconds O / D / W | 1001/783/616 → A 123/129/74 → B **120/138/72**, budgets 185/305/132 |
-| B: AC-3.1b recall/precision | .857/.977; .700/.976 → clean 0.956/0.966; weak_detector 0.881/0.908 |
-| B: AC-3.5b crossings | .327/.425/.161 → **.843/.626/.545: FAIL** |
-| Retention R3 / R4 | R3 H 14→25/30 emitted (23 correct ids; 1 wrong, 1 undecidable), B 15/17; R4 H 37→36/37, B 21/21 |
-| Suite / style | **576 P / 151 S / 0 F**, 72.69 min W; ruff check/format PASS |
-| Ball / contact probes | AC-3.0b/c PASS both; AC-3.5a PASS all three; fresh QC precision unverified |
-| Identity / determinism | own1 .705/.812; identity 129/130, 55/55; coverage .852/.904; four players/input hashes unchanged; G.4 all four runs byte-identical |
-| Budgets | M3 **27 keys / 1200 lines** (2-D 148); M2 **25 / 1023**; QC-owned paths untouched |
-
-**Open:** R3 known-false events 3→14/16 (six foreign-ball keys); R4 false hand hits 11→10/11. F152 is five frames late. Thus B and M3 remain open despite the passing ball/identity probes. Null metric quantities remain null; per-clip hits/bounces, speed coverage, rally counts and complete probe output are in the evidence. Three complete rallies per clip, fresh audit and pandas 3 on L: **not verified by builder**. No new owner decision requested.
+_Round 5 hand-back goes here (round 4b's log, verbatim: `archive/CURRENT_m3_round4b_2026-11-16.md`)._
 
 ## Questions - owner/QC
 1. Owner decisions D16–D18 stand: v1 is accepted on the three public clips; low/corner cameras are in scope; runtime is reported.
-2. After round 4b: the events panel of the review page (AC-3.4); then **the owner labels ≥ 30 rallies of one clip** with it and
-   signs them off — the only way AC-3.5 (precision AND recall) is really measured.
-3. QC's own work: a fresh audit, a retention check and fresh ball windows at every verdict; identity labels to ≥ 200 per clip
-   with weight after Daytona's end change; a roster and ball labels for `pirates-women`.
+2. **After round 5 the owner labels ≥ 30 rallies of `pirates-orlando-men` and of `pirates-daytona`** with `pba label --mode contact`
+   (QC estimate: 45–60 min per clip with the run's candidates as proposals) and signs them off — the only way AC-3.5 is measured
+   and the only data the round-6 typing may be fitted on. QC labels one rally first to check the tool.
+3. Owner decision requested (DECISIONS): may round 6 fit a small learned contact classifier (on stored evidence + a ball crop)
+   if rules on the labels do not reach AC-3.5? QC recommends yes, with the held-out-clip rule and no new detector run.
+4. QC's own work: a fresh audit, retention, crossings strobes and fresh ball windows at every verdict; a roster and ball labels for
+   `pirates-women`; identity labels to ≥ 200 per clip with weight after Daytona's end change.
 
 ## QC log / backlog
+2026-11-16 (b): M3 round 4b — A accepted, B returned; audit of 58 events + 24 crossings + Daytona's 16 lost hits + paddle
+evidence; `pub_crossings.py` corrected (overlays, end changes, jump cuts; women ≥ 0.53); `keys.py` cap 1,350 with
+`events/contact*.py`; SPEC §4.2 `contacts`, §5.6 v2.9; ACCEPTANCE round 5 / round 6; API_CONTRACT; QC_PROTOCOL §3c; BUILD_BRIEF §1.
 2026-11-16: M3 round 4 returned; audit of 78 events + 16 crossings; `pub_crossings.py` (label-free recall, validated on sim
 truth and by strobe); `test_env.py` (copy-on-write); runtime budget; ACCEPTANCE M3 (AC-3.5b, round 4b), SPEC §5.6 v2.8,
 QC_PROTOCOL §3c, BUILD_BRIEF §1.4.

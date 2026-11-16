@@ -137,6 +137,8 @@ The run is **deterministic**: the same stream, config, roster and corrections gi
   (foot px), x, y (m), speed (m/s, smoothed), conf, interpolated(bool)
 `ball` — frame, t, u, v, conf, source (`det`/`interp`/`fit`), x, y, z (m, NaN when no 3-D estimate), segment_id
 `events` — event_id, type (`hit`,`bounce`,`net_cross`,`serve`,`rally_end`), frame, t, player_id (hits), x, y, z, conf, attrs(json)
+`contacts` **[v2.9, M3 round 5]** — contact_id, frame, t, kind (`paddle`,`hand`,`floor`,`none`,`foreign`), player_id (nearest
+  player in reach, or null), u, v, conf, event_id (the `events` row it became, or null), evidence(json) — every candidate of §5.6 v2.9
 `shots` — shot_id, rally_id, idx (1 = serve, 2 = return, 3 = third …), player_id, team, frame, t, contact_x, contact_y,
   contact_z, is_volley, shot_type, landing_x, landing_y, landing_zone, speed_out (m/s), apex_z, net_clearance (m),
   outcome (`in_play`,`winner`,`error_net`,`error_out`,`error_double_bounce`,`fault_two_bounce`,`fault_nvz`,`unknown`),
@@ -311,6 +313,18 @@ Event semantics:
   court's ball). Where the fit cannot tell, the 2-D contact stands, its depth-dependent values (contact z, speed, apex,
   clearance) stay null and its `conf` says so. **A hit is a paddle contact:** a ball in the hand — released for a drop serve,
   tossed, caught — is not an event (QC's round-4 audit: 11 of 11 false hits).
+- **[v2.9, 2026-11-16] Candidates and their evidence (M3 round 5).** Rounds 3, 4 and 4b traded precision for recall and back
+  (hit precision on fresh audits .84/.61 → .71/.70 → .54/.50; crossings explained .80/.70 → .33/.43 → .84/.63) because one
+  decision did two jobs: *is there a contact* and *what touched the ball*. They are separated. (1) **Candidates:** every break of
+  the match ball's path within reach of a player is a contact candidate — this layer is judged on recall (AC-3.5b) and must not
+  drop what it found in an earlier round without a stated reason. (2) **Typing:** each candidate is typed `paddle`, `hand`,
+  `floor`, `none` (no change of velocity at the contact pixel) or `foreign` (another court's ball), from evidence stored in
+  `events.attrs.evidence` (the ball's height above the hitter's feet and its speed in/out at the hitter's depth, the side of the
+  next bounce, the depth checks of v2.7/v2.8, paddle box distance or null); only `paddle` is a `hit`, `floor` is a `bounce`, the
+  rest are kept in `contacts.parquet` for review and labels, not in `events`. The stored paddle boxes are no evidence on D-PUB
+  (a box within 40 px of the ball at 2 of 67 verified hits) and pose is not stored: a ball in the hand in dead time is therefore
+  told apart by what the ball does and by the rally around it — the typing rules are fitted on human labels (AC-3.4/3.5), and
+  until those exist only physically unambiguous types are applied (`floor`, `none`, `foreign`).
 
 ### 5.7 Rallies, shots, rules, score
 - Rally start = serve: first hit after a dead-ball period (≥ `rally.min_dead_s`) whose hitter is behind the baseline inside a serving

@@ -2,8 +2,9 @@
 
 Counts the keys under `ball:`, `hits:` and `bounces:` in config/default.yaml (budget 28 from round 4, 24 before;
 `ball:` <= 14) and the non-blank, non-comment lines of the ball/event code: pickleball_analysis/track/ball*.py,
-pickleball_analysis/physics/, pickleball_analysis/events/{hits,bounces}*.py (cap 1,200 for the whole of M3; the 2-D
-tracker of round 1 <= 350). Exit code 1 when a budget is exceeded.
+pickleball_analysis/physics/, pickleball_analysis/events/{hits,bounces,contact}*.py (cap 1,350 for the whole of M3 from
+round 5 — 1,200 until 2026-11-16, +150 for the contact evidence/typing of round 5 and nothing else; the 2-D tracker of
+round 1 <= 350). Exit code 1 when a budget is exceeded.
 
     python qc/probes/m3/keys.py
 """
@@ -17,7 +18,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 KEY_BUDGET, BALL_KEY_BUDGET = 28, 14  # 24 until 2026-11-13; +4 for the 3-D fit of round 4, nothing else
-LINE_BUDGET, TRACK_LINE_BUDGET = 1200, 350
+LINE_BUDGET, TRACK_LINE_BUDGET = 1350, 350  # 1200 until 2026-11-16 (round 5: +150 for contact typing)
 
 
 def count_keys(d) -> int:
@@ -40,6 +41,7 @@ def main() -> int:
     track = sorted((pkg / "track").glob("ball*.py"))
     rest = sorted((pkg / "physics").glob("*.py")) if (pkg / "physics").is_dir() else []
     rest += sorted((pkg / "events").glob("hits*.py")) + sorted((pkg / "events").glob("bounces*.py"))
+    rest += sorted((pkg / "events").glob("contact*.py"))
     n_track = sum(code_lines(p) for p in track)
     n_all = n_track + sum(code_lines(p) for p in rest if p.name != "__init__.py")
     print(f"keys: {keys} = {sum(keys.values())} (budget {KEY_BUDGET}; ball <= {BALL_KEY_BUDGET})")
