@@ -41,26 +41,33 @@ def selected_sizes(ball: pd.DataFrame, stream) -> np.ndarray:
     return sizes
 
 
+def measured_states(fit: Flight, part: pd.DataFrame, cfg: Config) -> tuple[np.ndarray, bool]:
+    """Shared quality checks for free and ground-constrained fits."""
+    states = fit.at(part.t.to_numpy())
+    depth = (states[:, :3] @ fit.camera.R.T + fit.camera.t)[:, 2]
+    diameter = part.size_px.to_numpy() * depth / fit.camera.focal
+    valid = (
+        np.percentile(fit.residual_px, 95) <= cfg.ball.fit_max_residual_diag * np.hypot(*fit.camera.image_size)
+        and states[:, 2].min() >= -cfg.hits.contact_height_m[0]
+        and np.linalg.norm(states[:, 3:], axis=1).max() <= cfg.ball.max_fit_speed_mps
+        and np.nanmedian(diameter) >= cfg.hits.min_ball_diameter_m
+    )
+    return states, bool(valid)
+
+
+def inside_court(points: np.ndarray, cfg: Config, margin: float = 0) -> np.ndarray:
+    side, back = np.asarray(cfg.players.row_margin_m) + margin
+    lower, upper = [-side, -back], [COURT_WIDTH_M + side, COURT_LENGTH_M + back]
+    return np.all((points[..., :2] >= lower) & (points[..., :2] <= upper), axis=-1)
+
+
 def foreign_depth(fit: Flight | None, part: pd.DataFrame, cfg: Config) -> bool:
     """A well-observed free fit cannot be pulled onto our court by a proposed ground contact."""
     if fit is None:
         return False
     sigma = fit.uncertainty((fit.t0 + fit.t1) / 2)
-    states = fit.at(part.t.to_numpy())
-    depth = (states[:, :3] @ fit.camera.R.T + fit.camera.t)[:, 2]
-    diameter = part.size_px.to_numpy() * depth / fit.camera.focal
-    if (
-        sigma > cfg.hits.max_player_dist_m
-        or np.percentile(fit.residual_px, 95) > cfg.ball.fit_max_residual_diag * np.hypot(*fit.camera.image_size)
-        or states[:, 2].min() < -cfg.hits.contact_height_m[0]
-        or np.linalg.norm(states[:, 3:], axis=1).max() > cfg.ball.max_fit_speed_mps
-        or np.nanmedian(diameter) < cfg.hits.min_ball_diameter_m
-    ):
-        return False
-    side, back = cfg.players.row_margin_m
-    inside = (states[:, 0] >= -side - sigma) & (states[:, 0] <= COURT_WIDTH_M + side + sigma)
-    inside &= (states[:, 1] >= -back - sigma) & (states[:, 1] <= COURT_LENGTH_M + back + sigma)
-    return not bool(inside.any())
+    states, valid = measured_states(fit, part, cfg)
+    return bool(valid and sigma <= cfg.hits.max_player_dist_m and not inside_court(states, cfg, sigma).any())
 
 
 def fit_arc(part, a, b, bounds, events, timeline, cfg, critical, size_model):
@@ -81,22 +88,12 @@ def fit_arc(part, a, b, bounds, events, timeline, cfg, critical, size_model):
             fit = grounded
     arc = Arc(bounds[a], bounds[b], a, b, fit)
     if fit is not None:
-        states = fit.at(part.t.to_numpy())
+        states, valid = measured_states(fit, part, cfg)
         mid = (a + b) / 2
-        tolerance = cfg.ball.fit_max_residual_diag * np.hypot(*camera.image_size)
-        depth = (states[:, :3] @ camera.R.T + camera.t)[:, 2]
-        diameter = part["size_px"].to_numpy() * depth / camera.focal
-        arc.valid = bool(
-            np.percentile(fit.residual_px, 95) <= tolerance
-            and np.linalg.norm(states[:, 3:], axis=1).max() <= cfg.ball.max_fit_speed_mps
-            and np.linalg.norm(fit.at(np.array([a, b]))[:, 3:], axis=1).max() <= cfg.ball.max_fit_speed_mps
-            and states[:, 2].min() >= -cfg.hits.contact_height_m[0]
-            and np.nanmedian(diameter) >= cfg.hits.min_ball_diameter_m
+        arc.valid = bool(valid and np.linalg.norm(fit.at([a, b])[:, 3:], axis=1).max() <= cfg.ball.max_fit_speed_mps)
+        arc.outside = bool(
+            arc.valid and fit.uncertainty(mid) <= cfg.hits.max_player_dist_m and not inside_court(states, cfg).any()
         )
-        side, back = cfg.players.row_margin_m
-        inside = (states[:, 0] >= -side) & (states[:, 0] <= COURT_WIDTH_M + side)
-        inside &= (states[:, 1] >= -back) & (states[:, 1] <= COURT_LENGTH_M + back)
-        arc.outside = bool(arc.valid and fit.uncertainty(mid) <= cfg.hits.max_player_dist_m and not inside.any())
     return arc
 
 
@@ -135,11 +132,8 @@ def physical_arcs(ball: pd.DataFrame, events: pd.DataFrame, timeline, cfg: Confi
             index = arc.left if left else arc.right
             if index is None:
                 continue
-            a, b = (
-                (arc.start, min(arc.end, arc.start + cfg.hits.link_gap_s))
-                if left
-                else (max(arc.start, arc.end - cfg.hits.link_gap_s), arc.end)
-            )
+            a = arc.start if left else max(arc.start, arc.end - cfg.hits.link_gap_s)
+            b = min(arc.end, arc.start + cfg.hits.link_gap_s) if left else arc.end
             if a == arc.start and b == arc.end:
                 continue
             part = observations[observations.t.between(a + cfg.hits.separation_s, b - cfg.hits.separation_s)]
@@ -201,7 +195,7 @@ def reconstruct(ball: pd.DataFrame, contacts: pd.DataFrame, players: pd.DataFram
                 neighbours.setdefault(index, []).append(arc)
         if not arc.valid:
             continue
-        mask = ball.t.between(arc.start, arc.end).to_numpy()
+        mask = ball.t.between(arc.start, arc.end).to_numpy(copy=True)
         if arc.outside:
             removed |= mask
             continue
@@ -263,8 +257,7 @@ def reconstruct(ball: pd.DataFrame, contacts: pd.DataFrame, players: pd.DataFram
             kind, pid = "hit", people.player_id.iloc[nearest]
         if kind == "bounce":
             point = np.r_[best.fit.camera.image_to_ground([pixel])[0], 0.0]
-        side, back = cfg.players.row_margin_m
-        if not (-side <= point[0] <= COURT_WIDTH_M + side and -back <= point[1] <= COURT_LENGTH_M + back):
+        if not inside_court(point, cfg):
             decisions.append({"frame": int(row.frame), "before": row.type, "reason": "contact outside court volume"})
             continue
         depth_error = 0.0

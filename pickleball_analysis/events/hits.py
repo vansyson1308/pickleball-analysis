@@ -150,7 +150,6 @@ class Contact:
     velocity_before: np.ndarray
     velocity_after: np.ndarray
     coefficients: np.ndarray
-    strength: float
     noise: float
     player_hint: int | None = None
 
@@ -223,7 +222,7 @@ def gap_turns(values: np.ndarray, cfg: Config, known: list[Contact]) -> list[tup
             continue
         point = (before[index] + after[index]) / 2
         coef = np.array([point, va, a[2], delta, b[2] - a[2]])
-        found.append((Contact(t, point, va, vb, coef, float(delta @ delta), np.sqrt(max(0, uncertainty))), left, right))
+        found.append((Contact(t, point, va, vb, coef, np.sqrt(max(0, uncertainty))), left, right))
     return found
 
 
@@ -233,6 +232,7 @@ def turns(values: np.ndarray, cfg: Config) -> list[Contact]:
     if len(times) < 6:
         return []
     window = cfg.hits.fit_window_s
+    critical = chi2.ppf(cfg.hits.min_contact_conf, 2)
     step = np.median(np.diff(times))
     grid = np.arange(times[1], times[-2] + step / 2, step / 2)
     scores = np.zeros(len(grid))
@@ -252,7 +252,7 @@ def turns(values: np.ndarray, cfg: Config) -> list[Contact]:
         gain = np.mean(np.sum((points - smooth_design @ smooth) ** 2, axis=1)) - residual
         change = np.linalg.norm(coef[2]) * window
         variance = max(cfg.hits.noise_diag**2, residual) * max(0, np.linalg.pinv(design.T @ design)[2, 2])
-        significant = np.dot(coef[2], coef[2]) > chi2.ppf(cfg.hits.min_contact_conf, 2) * variance
+        significant = np.dot(coef[2], coef[2]) > critical * variance
         if significant and change >= cfg.hits.min_turn_diag and gain > cfg.hits.noise_diag**2:
             scores[i] = gain
             supports[i] = (lo, hi)
@@ -306,7 +306,7 @@ def turns(values: np.ndarray, cfg: Config) -> list[Contact]:
         else:
             uncertainty = np.sqrt(max(0, np.linalg.pinv(design.T @ design)[2, 2])) * cfg.hits.noise_diag
             coef = np.array([coef[0], coef[1], np.zeros(2), coef[2], np.zeros(2)])
-        selected.append(Contact(t, coef[0], coef[1], coef[1] + coef[3], coef, scores[i], uncertainty))
+        selected.append(Contact(t, coef[0], coef[1], coef[1] + coef[3], coef, uncertainty))
     for contact, left, right in gap_turns(values, cfg, selected):
         selected = [c for c in selected if not left - cfg.hits.separation_s <= c.t <= right + cfg.hits.separation_s]
         selected.append(contact)
@@ -441,17 +441,13 @@ def paddle_contacts(
                 continue
             design = _model(dt)
             coef = np.linalg.lstsq(design, values[use, 2:4], rcond=None)[0]
-            smooth = np.c_[design[:, :3], dt**3]
-            other = np.linalg.lstsq(smooth, values[use, 2:4], rcond=None)[0]
-            residual = np.mean(np.sum((values[use, 2:4] - design @ coef) ** 2, axis=1))
-            gain = np.mean(np.sum((values[use, 2:4] - smooth @ other) ** 2, axis=1)) - residual
             change = max(
                 np.linalg.norm(coef[3]) * cfg.hits.fit_window_s, np.linalg.norm(coef[4]) * cfg.hits.fit_window_s**2
             )
             if change <= cfg.hits.noise_diag:
                 continue
             uncertainty = np.sqrt(max(0, np.linalg.pinv(design.T @ design)[3, 3])) * cfg.hits.noise_diag
-            result.append((Contact(t, coef[0], coef[1], coef[1] + coef[3], coef, gain, uncertainty), pid))
+            result.append((Contact(t, coef[0], coef[1], coef[1] + coef[3], coef, uncertainty), pid))
     return result
 
 
@@ -528,7 +524,6 @@ def track_contacts(
                 contacts.append((c, kind, int(pid[0]), i))
         for c, pid in paddle_contacts(part, paddles, diagonal, cfg, contacts, reach, times):
             c.player_hint = pid
-            i = int(np.argmin(abs(times - c.t)))
             contacts = [
                 event
                 for event in contacts
