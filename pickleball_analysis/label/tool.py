@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 
 import cv2
@@ -13,12 +14,93 @@ from ..io.reader import probe
 from ..io.writers import read_table
 from .model import KINDS, Labels, LabelSession, sample_frames
 
+STROBE_SPAN, STROBE_RADIUS, STROBE_DIFF = 8, 15, 30  # frames, pixels, grey levels
+MODE_KEYS = {"I": "identity", "R": "rally", "H": "hit", "B": "bounce", "C": "ball"}
+
 
 def _tables(run_dir: str | None) -> dict:
     if not run_dir:
         return {}
     out = Path(run_dir)
-    return {name: read_table(out, name) for name in ("players", "rallies", "events", "ball")}
+    names = ("players", "rallies", "events", "ball")
+    present = [n for n in names if (out / f"{n}.parquet").exists() or (out / f"{n}.csv").exists()]
+    tables = {name: read_table(out, name) for name in present}  # a stage replay has no rallies table
+    if (out / "contacts.parquet").exists():  # contact candidates (M3 round 5); older runs have none
+        tables["contacts"] = pd.read_parquet(out / "contacts.parquet")
+    return tables
+
+
+def _point(row) -> tuple[int, int]:
+    return round(float(row.u)), round(float(row.v))
+
+
+def strobe(
+    frames: Mapping[int, np.ndarray],
+    center: int,
+    ball: pd.DataFrame,
+    players: pd.DataFrame,
+    ring: tuple[float, float] | None = None,
+    span: int = STROBE_SPAN,
+    radius: int = STROBE_RADIUS,
+) -> np.ndarray:
+    """Frame `center` with the ball crops of frames center-span..center+span pasted in place and numbered."""
+    base = frames[center]
+    image = base.copy()
+    height, width = image.shape[:2]
+    rows = ball[ball.frame.between(center - span, center + span) & (ball.frame != center)]
+    rows = rows.dropna(subset=["u", "v"]).drop_duplicates("frame")
+    order = sorted(
+        (r for r in rows.itertuples() if int(r.frame) in frames), key=lambda r: (-abs(r.frame - center), r.frame)
+    )
+    for row in order:  # nearest offsets pasted last, on top
+        u, v = _point(row)
+        top, left = max(0, v - radius), max(0, u - radius)
+        bottom, right = min(height, v + radius + 1), min(width, u + radius + 1)
+        if top < bottom and left < right:
+            crop, under = frames[int(row.frame)][top:bottom, left:right], base[top:bottom, left:right]
+            # Only pixels that differ from the base frame (the moving ball) so crops never hide each other's balls.
+            moved = np.abs(crop.astype(np.int16) - under).max(axis=2) > STROBE_DIFF
+            image[top:bottom, left:right][moved] = crop[moved]
+    for row in order:
+        u, v = _point(row)
+        text = f"{int(row.frame) - center:+d}"
+        cv2.putText(image, text, (u + radius // 2, v - radius // 2), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 230, 255), 1)
+    if ring is not None:
+        cv2.circle(image, (round(ring[0]), round(ring[1])), radius + 6, (60, 60, 255), 2)
+    for row in players[players.frame == center].dropna(subset=["u", "v"]).sort_values("player_id").itertuples():
+        u, v = _point(row)
+        cv2.circle(image, (u, v), 3, (255, 200, 0), -1)
+        cv2.putText(image, str(row.player_id), (u - 10, v + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 200, 0), 1)
+    return image
+
+
+def contact_image(frames: Mapping[int, np.ndarray], session: LabelSession, tables: dict) -> np.ndarray:
+    """Strobe around the current frame; ring at the run's candidate when the current frame is one."""
+    contacts, ring = tables.get("contacts"), None
+    if contacts is not None and not contacts.empty:
+        here = contacts[contacts.frame == session.frame].sort_values("contact_id")
+        here = here.dropna(subset=["u", "v"])
+        ring = (float(here.u.iloc[0]), float(here.v.iloc[0])) if len(here) else None
+    return strobe(frames, session.frame, tables["ball"], tables["players"], ring)
+
+
+def _read_window(
+    capture: cv2.VideoCapture, center: int, n_frames: int, cache: Mapping[int, np.ndarray], span: int
+) -> dict[int, np.ndarray]:
+    """Frames center-span..center+span, reusing cached ones; one seek and sequential reads for the rest."""
+    wanted = range(max(0, center - span), min(n_frames, center + span + 1))
+    frames = {f: cache[f] for f in wanted if f in cache}
+    missing = [f for f in wanted if f not in frames]
+    if missing:
+        capture.set(cv2.CAP_PROP_POS_FRAMES, missing[0])
+        for f in range(missing[0], missing[-1] + 1):
+            ok, image = capture.read()
+            if not ok:
+                break
+            frames.setdefault(f, image)
+    if center not in frames:
+        raise OSError(f"cannot read video frame {center}")
+    return frames
 
 
 def proposals(session: LabelSession, tables: dict) -> list[dict]:
@@ -68,11 +150,25 @@ def draw(image: np.ndarray, session: LabelSession, suggested: list[dict]) -> tup
                     color,
                     2,
                 )
-    lines = [
-        f"PBA LABEL | {session.mode.upper()} | frame {session.frame} | {session.frame / session.labels.data['fps']:.3f} s | player {session.player_id}",
-        "1-4: A1 A2 B1 B2 | 5-6: A3 B3 | I/R/H/B/C: mode | [ ]: frame | , .: sample / second",
-        "Click: foot / ball | Enter: accept proposal / mark hit or bounce | Rally: S start, a/b winner, E end",
-    ]
+    head = f"PBA LABEL | {session.mode.upper()} | frame {session.frame} | {session.frame / session.labels.data['fps']:.3f} s"
+    if session.mode == "contact":
+        here, rally = session.candidate_here(), session.rally_here()
+        frame = session.candidates[here] if here is not None else session.frame
+        done = {r["frame"]: r for r in session.labels.data["contacts"]}.get(frame)
+        verdict = f"{done['kind']} {done['player_id'] or ''}" if done else "-"
+        where = f"candidate {here + 1}/{len(session.candidates)} at {frame}" if here is not None else "no candidate"
+        state = "no rally" if rally is None else "rally COMPLETE" if rally.get("contacts_complete") else "rally open"
+        lines = [
+            f"{head} | {where} | label {verdict} | {state}" + (" | ADDING" if session.adding else ""),
+            "1-6: paddle A1 A2 B1 B2 A3 B3 | H hand | F floor | N none | O other court | M: add at this frame",
+            "Space: play to next candidate | [ ]: frame | , .: candidate | S, a/b, E: rally | C: rally complete",
+        ]
+    else:
+        lines = [
+            f"{head} | player {session.player_id}",
+            "1-4: A1 A2 B1 B2 | 5-6: A3 B3 | I/R/H/B/C: mode | [ ]: frame | , .: sample / second",
+            "Click: foot / ball | Enter: accept proposal / mark hit or bounce | Rally: S start, a/b winner, E end",
+        ]
     for i, line in enumerate(lines):
         cv2.putText(picture, line, (12, 25 + i * 25), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (230, 238, 226), 1)
     for i, line in enumerate(
@@ -99,13 +195,21 @@ def run_label(
     if not Path(video).is_file():
         raise FileNotFoundError(f"video not found: {video}")
     info, cfg = probe(video), load_config()
+    if mode == "contact" and not run_dir:
+        raise ValueError("--mode contact needs --run (contacts, ball and players tables)")
     tables = _tables(run_dir)
+    missing = [name for name in ("ball", "players") if mode == "contact" and name not in tables]
+    if missing:
+        raise ValueError(f"--mode contact needs {', '.join(missing)} table(s) in {run_dir}")
+    candidates = tables["contacts"].frame.astype(int).tolist() if "contacts" in tables else []
     rallies = tables["rallies"].to_dict("records") if "rallies" in tables else []
     labels = Labels(video, info.fps, (info.width, info.height), info.n_frames, Path(out), labeller)
     samples = sample_frames(
         info.n_frames, info.fps, interval_s if interval_s is not None else cfg.label.interval_s, rallies
     )
-    session = LabelSession(labels, mode, samples, cfg.label.step_s)
+    session = LabelSession(labels, mode, samples, cfg.label.step_s, candidates)
+    if mode == "contact" and "contacts" not in tables:
+        session.message = "Run has no contacts.parquet: only M (add contact) and rally keys apply."
     window, scale = "PBA Label - draft annotations", 1.0
     cv2.namedWindow(window, cv2.WINDOW_AUTOSIZE)
 
@@ -115,30 +219,31 @@ def run_label(
 
     cv2.setMouseCallback(window, mouse)
     capture = cv2.VideoCapture(str(video))
-    cached_frame, image = None, None
+    cached_frame, frames = None, {}
+    span = STROBE_SPAN if session.mode == "contact" else 0
     try:
         while True:
             if cached_frame != session.frame:
-                capture.set(cv2.CAP_PROP_POS_FRAMES, session.frame)
-                ok, image = capture.read()
-                if not ok:
-                    raise OSError(f"cannot read video frame {session.frame}")
+                frames = _read_window(capture, session.frame, info.n_frames, frames, span)
                 cached_frame = session.frame
-            suggested = proposals(session, tables)
+            if session.mode == "contact":
+                image, suggested = contact_image(frames, session, tables), []
+            else:
+                image, suggested = frames[session.frame], proposals(session, tables)
             shown, scale = draw(image, session, suggested)
             cv2.imshow(window, shown)
             raw = cv2.waitKeyEx(max(1, round(1000 / info.fps)) if session.playing else 40)
             if cv2.getWindowProperty(window, cv2.WND_PROP_VISIBLE) < 1:
                 break
             key = chr(raw) if 0 <= raw < 128 else ""
-            # Uppercase mode shortcuts leave lowercase b available for rally winner B.
-            if key in {"I": "identity", "R": "rally", "H": "hit", "B": "bounce", "C": "ball"}:
-                session.mode = {"I": "identity", "R": "rally", "H": "hit", "B": "bounce", "C": "ball"}[key]
+            # Uppercase mode shortcuts leave lowercase b for rally winner B; contact mode keeps H/B for itself.
+            if session.mode != "contact" and key in MODE_KEYS:
+                session.mode = MODE_KEYS[key]
                 session.message = f"Mode: {session.mode}"
             elif key and session.key(key, suggested) == "quit":
                 break
             elif session.playing:
-                session.move(1)
+                session.tick()
     finally:
         capture.release()
         cv2.destroyWindow(window)

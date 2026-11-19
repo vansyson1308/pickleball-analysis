@@ -67,10 +67,15 @@ def _build_parser() -> argparse.ArgumentParser:
     lab = sub.add_parser("label", help="keyboard-driven ground-truth labelling tool")
     lab.add_argument("video")
     lab.add_argument("--out", default="labels.json")
-    lab.add_argument("--mode", choices=["identity", "rally", "hit", "bounce", "ball"], default="identity")
-    lab.add_argument("--run", help="analysis directory: proposals and rally intervals for sparse sampling")
+    lab.add_argument("--mode", choices=["identity", "rally", "hit", "bounce", "ball", "contact"], default="identity")
+    lab.add_argument("--run", help="analysis directory: proposals, rally intervals; contact mode: contact candidates")
     lab.add_argument("--interval", type=float, help="identity sample interval in seconds (default 5)")
     lab.add_argument("--labeller", help="name of the human annotator (never signs off ground truth)")
+
+    ev = sub.add_parser("eval-events", help="score a run's hits/bounces/contact candidates against labels.json")
+    ev.add_argument("labels", help="labels.json with rallies and contacts (pba label --mode contact)")
+    ev.add_argument("run", help="analysis directory with events.parquet (and contacts.parquet)")
+    ev.add_argument("--json", dest="json_out", help="also write the numbers to this JSON file")
 
     sub.add_parser("gui", help="launch the optional desktop GUI (legacy, needs the [gui] extra)")
     return parser
@@ -212,6 +217,17 @@ def _cmd_label(args: argparse.Namespace) -> int:
     )
 
 
+def _cmd_eval_events(args: argparse.Namespace) -> int:
+    from .io.writers import write_json
+    from .label.eval_events import evaluate_events, format_report, load_labels
+
+    result = evaluate_events(load_labels(args.labels), args.run)
+    print(format_report(result))
+    if args.json_out:
+        print(write_json(result, Path(args.json_out)))
+    return 0
+
+
 def _cmd_qc(args: argparse.Namespace) -> int:
     from .checks import run_checks
     from .config import load_config
@@ -254,6 +270,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_review(args)
     if args.command == "label":
         return _cmd_label(args)
+    if args.command == "eval-events":
+        return _cmd_eval_events(args)
     return _cmd_not_implemented(args.command)
 
 
