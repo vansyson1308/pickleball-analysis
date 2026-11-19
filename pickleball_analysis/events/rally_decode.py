@@ -11,7 +11,7 @@ cost, never created. Costs are log-odds in one unit, `gain` (min_contact_conf ag
 unit, a broken rule or one piece of evidence half. Evidence: the 2-D type (paddle / floor), the pose (a ball in the hand),
 the ball's image speed around the candidate in person heights per second (play or handling, depth-free). Output: the
 rallies of the MAP path (Viterbi); inside a rally a candidate typed paddle or floor is an event when its posterior
-(forward–backward) says more likely than not, and after the rally's last event, while the path is live, a floor contact.
+(forward–backward) says more likely than not, and after the rally's last event, while the path is live, a bounce.
 """
 
 from __future__ import annotations
@@ -62,9 +62,8 @@ def moves(state: int, label: Label, miss: float, start: float, recent: bool = Fa
     formation, twice as much against it, never a gain over going on); a serve that lands in the non-volley zone
     breaks a rule. Within `rally.min_dead_s` of a decoded end (`recent`) a contact may resume the rally for a rally
     start instead, without a serve: a rally starts with a serve after a dead-ball period (SPEC 5.7), so that end was
-    misread. A shot
-    after the return in the full formation (server set behind his line, receiver set deep) is the pre-serve phase:
-    one broken rule. A rally first seen after its serve costs the start and the two contacts it missed."""
+    misread. A shot after the return in the full formation (server set behind his line, receiver set deep) is the
+    pre-serve phase: one broken rule. A rally first seen after its serve costs the start and the two contacts it missed."""
     family, side, shot = parts(state)
     nxt = min(shot + 1, 3)
     if label.kind == "none":
@@ -324,20 +323,23 @@ def serve_votes(window: pd.DataFrame, pid, cfg: Config) -> int:
 
 def options(row, where: pd.DataFrame, cfg: Config, serve) -> tuple[list[Label], np.ndarray]:
     """The labels of one candidate and their emission costs (-log likelihood ratio against the dead-time background);
-    `serve(row)` = the serve-formation votes of a paddle candidate's hitter."""
-    ev, none, per = json.loads(row.evidence), Label("none"), gain(cfg) / 2
+    `serve(row)` = the serve-formation votes of a paddle candidate's hitter. A paddle candidate may be a bounce at its
+    ground point (F-v2-42): the 2-D type is one vote for the hit and one against the bounce, the pose votes on the hit
+    (`hit_votes`), the rules decide. A floor candidate is never a hit: it has no fitted contact point and no shot (SPEC
+    5.6). Hand, none and foreign candidates are never events."""
+    ev, labels, votes = json.loads(row.evidence), [Label("none")], [0]
     if row.kind == "paddle" and (row.frame, row.player_id) in where.index:
         side = int(float(where.at[(row.frame, row.player_id), "y"]) >= NET_Y_M)
-        hit = Label("hit", side, row.player_id, serve=serve(row))
-        return [none, hit], np.array([0.0, -per * hit_votes(ev, cfg)])
+        labels.append(Label("hit", side, row.player_id, serve=serve(row)))
+        votes.append(hit_votes(ev, cfg))
     x, y = ev.get("ground_m") or (None, None)
-    if row.kind == "floor" and x is not None and y is not None:
+    if (row.kind == "floor" or len(labels) > 1) and x is not None and y is not None:
         # out only when clearly beyond a line (lines are in, an uncertain call scores in: USAP 8.B, 8.D)
         beyond = max(-x, x - COURT_WIDTH_M, -y, y - COURT_LENGTH_M)
         side = OUT if beyond > critical_value(cfg) * (ev.get("ground_sigma_m") or 0.0) else int(y >= NET_Y_M)
-        bounce = Label("bounce", side, deep=abs(y - NET_Y_M) > NVZ)
-        return [none, bounce], np.array([0.0, -per])  # the 2-D break typed floor
-    return [none], np.zeros(1)  # hand, none, foreign: never an event
+        labels.append(Label("bounce", side, deep=abs(y - NET_Y_M) > NVZ))
+        votes.append(1 if row.kind == "floor" else -1)
+    return labels, -gain(cfg) / 2 * np.array(votes, dtype=float)
 
 
 def decode_events(
@@ -377,15 +379,15 @@ def decode_events(
     rallies = rallies_from_path(rows.t.to_numpy(float), labels, path, why, team_of)
     # The rules find the rallies; inside one a candidate typed paddle or floor whose event is more likely than not is an
     # event even off the MAP path (the 2-D layer misses contacts, so a rule the stream seems to break is no reason to drop
-    # one). After the rally's last event, while the path is still live, only a floor contact: the last bounce.
+    # one). After the rally's last event, while the path is still live, only a bounce: the last one.
     inside = np.zeros(len(rows), dtype=bool)
     for r in rallies.itertuples():
         inside |= rows.t.between(r.t_start, r.t_end).to_numpy()
     for i, (options_i, _) in enumerate(candidates):
-        tail = live(path[i]) and options_i[-1].kind == "bounce"
-        likely = len(options_i) > 1 and posterior[i][1] >= 0.5  # the event more likely than not
-        if labels[i].kind == "none" and (inside[i] or tail) and likely:
-            labels[i], confidence[i] = options_i[1], float(posterior[i][1])
+        j = 1 + int(np.argmax(posterior[i][1:])) if len(options_i) > 1 else 0  # the likelier event
+        tail = live(path[i]) and options_i[j].kind == "bounce"
+        if labels[i].kind == "none" and j and (inside[i] or tail) and 1 - posterior[i][0] >= 0.5:  # an event, likely
+            labels[i], confidence[i] = options_i[j], float(posterior[i][j])
     keep = [i for i, label in enumerate(labels) if label.kind != "none"]
     clock, kinds = rows.t.to_numpy()[keep], np.array([labels[i].kind for i in keep])
     following = np.r_[rallies.t_start.to_numpy()[1:], np.inf][: len(rallies)]
@@ -394,6 +396,9 @@ def decode_events(
         rallies.loc[k, "t_end"] = max(float(rallies.t_end.iloc[k]), float(clock[mine].max()) if mine.any() else 0.0)
         rallies.loc[k, "n_shots"] = int((mine & (kinds == "hit")).sum())
     events = rows.loc[keep].copy()
+    for i in keep:  # a paddle candidate retyped a bounce is on the floor at its ground point
+        if labels[i].kind == "bounce" and rows.kind.iloc[i] == "paddle":
+            events.loc[i, ["x", "y", "z"]] = [*json.loads(rows.evidence.iloc[i])["ground_m"], 0.0]
     events["type"] = [labels[i].kind for i in keep]
     events["player_id"] = [labels[i].player for i in keep]
     events["conf"] = [confidence[i] for i in keep]

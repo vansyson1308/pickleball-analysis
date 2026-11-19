@@ -279,3 +279,29 @@ def test_a_tap_in_the_formation_is_dead_time():
     taps = [(8.0, "paddle", "A1", {}), (8.4, "paddle", "A1", {}), (8.8, "paddle", "A1", {})]
     _, events, rallies = _decode(taps + RALLY)
     assert len(rallies) == 1 and rallies.t_start.iloc[0] == 10.0 and events.t.min() == 10.0
+
+
+def test_a_floor_candidate_is_never_a_hit():
+    # B1's return typed floor by the 2-D layer (its nearest player B1): a hit needs a fitted contact point and a shot,
+    # so it is not retyped a hit, whatever the rules would prefer (SPEC 5.6)
+    seq = RALLY[:2] + [(11.4, "floor", (1.5, 13.0), {})] + RALLY[3:]
+    contacts = _contacts(seq)
+    contacts.loc[2, "player_id"] = "B1"
+    events, _ = R.decode_events(contacts, conform(None, "events"), _players(contacts.frame), load_config())
+    assert not ((events.t == 11.4) & (events.type == "hit")).any()
+
+
+def test_a_paddle_candidate_in_a_hand_where_the_serve_must_bounce_is_the_bounce():
+    # typed paddle for B1 when the serve bounces, the pose puts the ball in a hand: not B1's hit (it would volley the
+    # serve) but the bounce the return needs, placed on the floor at its ground point
+    held = dict(pose_wrist_fl=0.4, pose_wrist_speed=2.0, ground_m=[2.0, 10.0], ground_sigma_m=0.05)
+    events = _decode(RALLY[:1] + [(11.0, "paddle", "B1", held)] + RALLY[2:])[1]
+    assert list(events.type) == ["hit", "bounce", "hit", "bounce", "hit", "hit", "bounce"]
+    assert (events.x.iloc[1], events.y.iloc[1], events.z.iloc[1]) == (2.0, 10.0, 0.0)
+    # without the pose against the hit the 2-D type stands (a prior the rules do not overturn for one broken rule)
+    plain = dict(ground_m=[2.0, 10.0], ground_sigma_m=0.05)
+    events = _decode(RALLY[:1] + [(11.0, "paddle", "B1", plain)] + RALLY[2:])[1]
+    assert events.loc[events.t == 11.0, "type"].tolist() == ["hit"]
+    # where a hit fits, a paddle candidate with a ground point stays a hit
+    grounded = [(t, k, w, dict(e, ground_m=[2.0, 3.0]) if k == "paddle" else e) for t, k, w, e in RALLY]
+    assert list(_decode(grounded)[1].type) == ["hit", "bounce", "hit", "bounce", "hit", "hit", "bounce"]
