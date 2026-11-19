@@ -218,6 +218,7 @@ metrics:
 label:
   interval_s: 5.0       # sparse identity samples inside rallies
   step_s: 1.0           # coarse frame-step for other label modes
+  verify_max_s: 3.0     # verify mode: the longest item (a window) a sample may hold
 
 qc:
   max_player_speed_mps: 8.0

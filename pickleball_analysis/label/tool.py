@@ -42,6 +42,7 @@ def strobe(
     ring: tuple[float, float] | None = None,
     span: int = STROBE_SPAN,
     radius: int = STROBE_RADIUS,
+    every: int = 1,
 ) -> np.ndarray:
     """Frame `center` with the ball crops of frames center-span..center+span pasted in place and numbered."""
     base = frames[center]
@@ -61,7 +62,7 @@ def strobe(
             # Only pixels that differ from the base frame (the moving ball) so crops never hide each other's balls.
             moved = np.abs(crop.astype(np.int16) - under).max(axis=2) > STROBE_DIFF
             image[top:bottom, left:right][moved] = crop[moved]
-    for row in order:
+    for row in (r for r in order if (int(r.frame) - center) % every == 0):  # number every `every`-th crop
         u, v = _point(row)
         text = f"{int(row.frame) - center:+d}"
         cv2.putText(image, text, (u + radius // 2, v - radius // 2), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 230, 255), 1)
@@ -247,4 +248,81 @@ def run_label(
     finally:
         capture.release()
         cv2.destroyWindow(window)
+    return 0
+
+
+def verify_image(frames: Mapping[int, np.ndarray], session, tables: dict) -> np.ndarray:
+    """The item's strobe: an event +-8 frames with its ring, a window whole (every 10th crop numbered)."""
+    from .verify import span
+
+    first, centre, last = span(session.item)
+    shown = min(frames, key=lambda f: (abs(f - session.frame), f))  # a frame the decoder could not read: the nearest
+    item, half = session.item, max(centre - first, last - centre)
+    ring = (float(item["u"]), float(item["v"])) if "u" in item and "v" in item else None
+    every = 1 if half <= STROBE_SPAN else 10
+    return strobe(frames, shown, tables["ball"], tables["players"], ring, span=half, every=every)
+
+
+def draw_verify(image: np.ndarray, session) -> np.ndarray:
+    scale = min(1.0, 1280 / image.shape[1], 720 / image.shape[0])
+    picture = cv2.resize(image, (round(image.shape[1] * scale), round(image.shape[0] * scale)))
+    picture = cv2.copyMakeBorder(picture, 76, 52, 0, 0, cv2.BORDER_CONSTANT, value=(24, 31, 26))
+    item, total = session.item, len(session.sample["items"])
+    done = session.data["verdicts"].get(item["id"], {})
+    lines = [
+        f"PBA VERIFY | {session.index + 1}/{total} | {item['id']} | frame {session.frame} | verdict {done.get('verdict', '-')}"
+        + f" | note {session.note or '-'}"
+        + (" | TYPING" if session.typing else ""),
+        str(item.get("question", "")),
+    ]
+    for i, line in enumerate(lines):
+        cv2.putText(picture, line, (12, 25 + i * 25), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (230, 238, 226), 1)
+    footer = "Y yes | N no | U unsure | T note + Enter | , . item | [ ] frame | Q save & quit"
+    for i, line in enumerate([session.message, footer]):
+        y = picture.shape[0] - 30 + i * 22
+        cv2.putText(picture, line, (12, y), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (230, 238, 226), 1)
+    return picture
+
+
+def run_verify(sample_path: str, labeller: str | None = None) -> int:
+    """`pba label SAMPLE.json --mode verify` (QC_PROTOCOL 3d): the owner's spot-check of QC's verdicts."""
+    import json
+
+    from .verify import VerifySession, span
+
+    raw = json.loads(Path(sample_path).read_text(encoding="utf-8-sig"))
+    video, run_dir = Path(raw.get("video", "")), raw.get("run")
+    if not video.is_file():
+        raise FileNotFoundError(f"video not found: {video}")
+    if not run_dir:
+        raise ValueError("the sample names no run: its ball and players tables draw the strobe QC judged on")
+    run_path = Path(run_dir) if Path(run_dir).is_absolute() else Path(sample_path).parent / run_dir
+    tables = _tables(str(run_path if run_path.exists() else run_dir))
+    missing = [name for name in ("ball", "players") if name not in tables]
+    if missing:
+        raise ValueError(f"run {run_dir} lacks {', '.join(missing)}: the strobe cannot be drawn")
+    info, cfg = probe(str(video)), load_config()
+    session = VerifySession(sample_path, labeller, round(cfg.label.verify_max_s * info.fps), info.n_frames)
+    window = "PBA Verify"
+    cv2.namedWindow(window, cv2.WINDOW_AUTOSIZE)
+    capture, frames, shown_item = cv2.VideoCapture(str(video)), {}, None
+    try:
+        while True:
+            first, centre, last = span(session.item)
+            if shown_item != session.index:
+                frames = {}  # free the previous item's frames before reading the next
+                frames = _read_window(capture, centre, info.n_frames, {}, max(centre - first, last - centre))
+                shown_item = session.index
+            cv2.imshow(window, draw_verify(verify_image(frames, session, tables), session))
+            key_code = cv2.waitKeyEx(40)
+            if cv2.getWindowProperty(window, cv2.WND_PROP_VISIBLE) < 1:
+                session.save()
+                break
+            key = "\b" if key_code == 8 else chr(key_code) if 0 <= key_code < 128 else ""
+            if key and session.key(key) == "quit":
+                break
+    finally:
+        capture.release()
+        cv2.destroyWindow(window)
+    print(f"verdicts -> {session.path}")
     return 0

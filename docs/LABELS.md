@@ -91,6 +91,34 @@ Lệnh trên máy chủ sân (PowerShell, ở thư mục repo). Nhãn lưu **ngo
 Nhãn là sự thật theo khung, không phụ thuộc lần chạy: một lần chạy mới chỉ đổi các vòng đỏ gợi ý; nhãn đã có vẫn dùng được (mở lại
 cùng `--out` với `--run` mới).
 
+## Chế độ verify — kiểm tra 10 phút của chủ sân (D20, QC_PROTOCOL §3d)
+
+Mỗi milestone QC gửi một tệp mẫu (`SAMPLE.json`, khoảng 20 mục). Chủ sân chỉ trả lời từng mục: QC kết luận đúng hay sai.
+
+```powershell
+.venv\Scripts\pba.exe label C:\duong\dan\SAMPLE.json --mode verify --labeller owner
+```
+
+Mỗi mục hiện **ảnh strobe** như chế độ contact: một sự kiện (±8 khung, vòng đỏ ở chỗ QC hỏi) hoặc một cửa sổ 2 giây (cả đường
+bóng, đánh số mỗi 10 khung). Dòng thứ hai là câu hỏi của QC.
+
+| Phím | Tác dụng |
+|---|---|
+| `Y` / `N` / `U` | Đúng / sai / không chắc — ghi ngay và sang mục sau |
+| `T` | Ghi chú một từ (gõ chữ, `Enter` để giữ), rồi `Y`/`N`/`U` |
+| `,` / `.` | Mục trước / sau (để sửa câu đã trả lời) |
+| `[` / `]` | Lùi / tiến một khung trong mục |
+| `Q` hoặc `Esc` | Lưu rồi đóng |
+
+Mỗi lần trả lời `Y`/`N`/`U` được lưu ngay vào `verify.json` **cạnh tệp mẫu**; mở lại cùng lệnh để làm tiếp từ mục chưa trả
+lời (tệp `verify.json` của một mẫu khác bị từ chối: đổi tên nó trước). Không chắc thì `U`.
+
+Tệp mẫu (QC viết; `run` bắt buộc, đường dẫn tương đối tính từ thư mục của tệp mẫu; một cửa sổ dài tối đa
+`label.verify_max_s` = 3 s): `{"video": "...mp4", "run": "thư mục lần chạy (để vẽ strobe)", "items": [{"id": "G601", "frame": 12345,
+"u": 920, "v": 410, "question": "A1 chạm vợt?"}, {"id": "W03", "frame0": 2000, "frame1": 2120, "question": "mọi tiếp xúc đều có
+sự kiện?"}]}`. `verify.json`: `{"schema_version": "1.0", "sample": "SAMPLE.json", "fingerprint", "labeller", "date", "verdicts": {"G601":
+{"verdict": "Y", "note": ""}}}`.
+
 ## `labels.json`, phiên bản 1.1
 
 ```json

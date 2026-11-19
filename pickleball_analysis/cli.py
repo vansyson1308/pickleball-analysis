@@ -65,9 +65,11 @@ def _build_parser() -> argparse.ArgumentParser:
     q.add_argument("--config", default=None)
 
     lab = sub.add_parser("label", help="keyboard-driven ground-truth labelling tool")
-    lab.add_argument("video")
+    lab.add_argument("video", help="the video; in --mode verify, QC's SAMPLE.json (it names the video)")
     lab.add_argument("--out", default="labels.json")
-    lab.add_argument("--mode", choices=["identity", "rally", "hit", "bounce", "ball", "contact"], default="identity")
+    lab.add_argument(
+        "--mode", choices=["identity", "rally", "hit", "bounce", "ball", "contact", "verify"], default="identity"
+    )
     lab.add_argument("--run", help="analysis directory: proposals, rally intervals; contact mode: contact candidates")
     lab.add_argument("--interval", type=float, help="identity sample interval in seconds (default 5)")
     lab.add_argument("--labeller", help="name of the human annotator (never signs off ground truth)")
@@ -210,7 +212,10 @@ def _cmd_review(args: argparse.Namespace) -> int:
 
 
 def _cmd_label(args: argparse.Namespace) -> int:
-    from .label.tool import run_label
+    from .label.tool import run_label, run_verify
+
+    if args.mode == "verify":  # the positional argument is QC's SAMPLE.json
+        return run_verify(args.video, labeller=args.labeller)
 
     return run_label(
         args.video, args.out, mode=args.mode, run_dir=args.run, interval_s=args.interval, labeller=args.labeller
