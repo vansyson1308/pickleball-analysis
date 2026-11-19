@@ -42,8 +42,11 @@ def analyze_detections(
     match_meta: MatchMeta | None = None,
     camera: Camera | None = None,
     corrections: list[dict] | None = None,
+    pose: pd.DataFrame | None = None,
 ) -> MatchData:
     """Turn a FrameDetections stream into MatchData (tables + metrics). Never touches video or models.
+
+    `pose`: the frozen `pose.parquet` of `pba pose` (SPEC 5.6 v2.10), passed through unchanged and read as evidence.
 
     `camera`: a manual calibration (`pba calibrate`); then the camera is static and court keypoints are only
     checked against it. Otherwise the camera comes from the court keypoints (`calib.timeline`)."""
@@ -102,7 +105,9 @@ def analyze_detections(
         [fd.frame for fd in frames], [fd.t for fd in frames], [fd.balls for fd in frames], image_size, cfg
     )
     ball, candidates, ball_info = track_contacts(frames, players, timeline, image_size, cfg, baseline=initial_ball)
-    ball, contacts, contact_events, shots, fit_info = reconstruct(ball, candidates, players, frames, timeline, cfg)
+    ball, contacts, contact_events, shots, fit_info = reconstruct(
+        ball, candidates, players, frames, timeline, cfg, pose=pose
+    )
     ball_info.update(fit_info)
     ball_info["rows_removed_not_ours"] += fit_info.get("rows_removed_outside", 0)
     ball_seconds = time.perf_counter() - ball_start
@@ -126,7 +131,7 @@ def analyze_detections(
         contacts=contacts,
         shots=shots,
         rallies=rallies,
-        pose=empty_table("pose"),
+        pose=pose if pose is not None else empty_table("pose"),
         technique=empty_table("technique"),
         camera=timeline.main_camera(),
         meta=meta,
@@ -425,7 +430,7 @@ def reanalyze_dir(
     import json
 
     from .io.detections import DETECTIONS_FILE, load_detections
-    from .io.writers import write_json, write_match
+    from .io.writers import read_table, write_json, write_match
     from .report.review import write_review
 
     out = Path(out_dir)
@@ -439,7 +444,10 @@ def reanalyze_dir(
     ops = corrections if corrections is not None else run.get("corrections", [])
     stream = list(load_detections(out / DETECTIONS_FILE))
     started = time.perf_counter()
-    match = analyze_detections(stream, float(run["fps_source"]), size, cfg, meta, camera=manual, corrections=ops)
+    pose = read_table(out, "pose") if (out / "pose.parquet").exists() else None  # frozen input of `pba pose`
+    match = analyze_detections(
+        stream, float(run["fps_source"]), size, cfg, meta, camera=manual, corrections=ops, pose=pose
+    )
     elapsed = time.perf_counter() - started
     match.info["video"] = run.get("video")
     match.metrics["meta"]["video"] = run.get("video")

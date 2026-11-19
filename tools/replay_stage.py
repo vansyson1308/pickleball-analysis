@@ -87,7 +87,7 @@ def load_inputs(clip: str, use_cache: bool = True) -> dict:
     return data
 
 
-def run_stage(data: dict) -> tuple[dict[str, pd.DataFrame], dict]:
+def run_stage(data: dict, pose: pd.DataFrame | None = None) -> tuple[dict[str, pd.DataFrame], dict]:
     """The pipeline's ball + event stage on cached inputs; tables keyed by name and the stage info."""
     from pickleball_analysis.config import load_config
     from pickleball_analysis.events.hits import track_contacts
@@ -102,7 +102,7 @@ def run_stage(data: dict) -> tuple[dict[str, pd.DataFrame], dict]:
     )
     ball, candidates, info = track_contacts(frames, data["players"], data["timeline"], size, cfg, baseline=initial)
     ball, contacts, events, shots, fit_info = reconstruct(
-        ball, candidates, data["players"], frames, data["timeline"], cfg
+        ball, candidates, data["players"], frames, data["timeline"], cfg, pose=pose
     )
     info.update(fit_info)
     info["seconds"] = time.perf_counter() - started
@@ -123,14 +123,16 @@ def probe_commands(clip: str, out: Path) -> list[tuple[str, list[str]]]:
     ]
 
 
-def replay(clip: str, out: Path, probes: bool, use_cache: bool) -> None:
+def replay(clip: str, out: Path, probes: bool, use_cache: bool, pose_dir: str | None = None) -> None:
     from pickleball_analysis.io.writers import write_table
 
     out.mkdir(parents=True, exist_ok=True)
     for name in LINKED:
         if not (out / name).exists():
             os.link(PUB / clip / "run" / name, out / name)
-    tables, info = run_stage(load_inputs(clip, use_cache))
+    pose_file = Path(pose_dir) / clip / "pose.parquet" if pose_dir else None
+    pose = pd.read_parquet(pose_file) if pose_file is not None and pose_file.exists() else None
+    tables, info = run_stage(load_inputs(clip, use_cache), pose)
     for name, table in tables.items():
         write_table(table, name, out)
     events, contacts, shots = tables["events"], tables["contacts"], tables["shots"]
@@ -159,12 +161,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--round", default="m3r5", help="runs/<round>/ (default m3r5)")
     parser.add_argument("--no-probes", dest="probes", action="store_false", help="write the tables only")
     parser.add_argument("--no-cache", dest="cache", action="store_false", help="rebuild detections + timeline")
+    parser.add_argument("--pose-dir", help="folder with <clip>/pose.parquet (pba pose) to read as evidence")
     args = parser.parse_args(argv)
     unknown = sorted(set(args.clips) - set(CLIPS))
     if unknown:
         parser.error(f"unknown clip(s) {unknown}; choose from {list(CLIPS)}")
     for clip in args.clips:
-        replay(clip, ROOT / "runs" / args.round / args.tag / clip, args.probes, args.cache)
+        replay(clip, ROOT / "runs" / args.round / args.tag / clip, args.probes, args.cache, args.pose_dir)
     return 0
 
 

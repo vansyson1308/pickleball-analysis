@@ -64,6 +64,15 @@ def _build_parser() -> argparse.ArgumentParser:
     q.add_argument("dir")
     q.add_argument("--config", default=None)
 
+    po = sub.add_parser("pose", help="COCO-17 pose of the players near the ball -> DIR/pose.parquet (frozen input)")
+    po.add_argument("dir", help="analysis directory (ball, players, detections, run.json)")
+    po.add_argument("--video", required=True, help="the video the run was analysed from")
+    po.add_argument("--device", default="auto")
+    po.add_argument(
+        "--hw-decode", action="store_true", help="Media Foundation hardware decoding (Windows; other pixels)"
+    )
+    po.add_argument("--config")
+
     lab = sub.add_parser("label", help="keyboard-driven ground-truth labelling tool")
     lab.add_argument("video", help="the video; in --mode verify, QC's SAMPLE.json (it names the video)")
     lab.add_argument("--out", default="labels.json")
@@ -222,6 +231,32 @@ def _cmd_label(args: argparse.Namespace) -> int:
     )
 
 
+def _cmd_pose(args: argparse.Namespace) -> int:
+    from .config import load_config
+    from .detect.device import resolve_device
+    from .detect.pose import run_pose
+    from .io.detections import DETECTIONS_FILE, load_detections
+    from .io.writers import read_table, write_json, write_table
+
+    out = Path(args.dir)
+    run = json.loads((out / "run.json").read_text(encoding="utf-8"))
+    stream = sorted(load_detections(out / DETECTIONS_FILE), key=lambda fd: fd.frame)
+    cfg, device = load_config(args.config), resolve_device(args.device)
+    size = tuple(int(v) for v in run["image_size"])
+    ball, players = read_table(out, "ball"), read_table(out, "players")
+    pose, seconds, backend, targets = run_pose(
+        args.video, ball, players, stream, float(run["fps_source"]), size, cfg, device, hw=args.hw_decode
+    )
+    write_table(pose, "pose", out)
+    run.update(pose_seconds=round(seconds, 1), pose_rows=len(pose), pose_targets=targets, pose_device=device)
+    run["pose_video_backend"] = backend
+    write_json(run, out / "run.json")
+    print(
+        f"pose: {len(pose)} of {targets} player-frames in {seconds:.0f} s on {device} ({backend}) -> {out / 'pose.parquet'}"
+    )
+    return 0
+
+
 def _cmd_eval_events(args: argparse.Namespace) -> int:
     from .io.writers import write_json
     from .label.eval_events import evaluate_events, format_report, load_labels
@@ -275,6 +310,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_review(args)
     if args.command == "label":
         return _cmd_label(args)
+    if args.command == "pose":
+        return _cmd_pose(args)
     if args.command == "eval-events":
         return _cmd_eval_events(args)
     return _cmd_not_implemented(args.command)

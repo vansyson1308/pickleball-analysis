@@ -115,6 +115,43 @@ def place(mapper, xy: np.ndarray, pixel: np.ndarray, size: float, scale, critica
     return [bool(abs(on_floor) <= critical * spread), bool(abs(at_him) <= critical * np.hypot(spread, reach))]
 
 
+ARMS = ((7, 9), (8, 10))  # COCO-17 (elbow, wrist): left, right
+
+
+def wrist(kp: dict, key: tuple, arm: tuple[int, int], cfg: Config):
+    """(wrist pixel, elbow->wrist vector) of one arm at (frame, player), or None if either joint is unsure."""
+    points = kp.get(key)
+    if points is None or min(points[arm[0], 2], points[arm[1], 2]) < cfg.pose.kp_conf:
+        return None
+    forearm = points[arm[1], :2] - points[arm[0], :2]
+    return (points[arm[1], :2], forearm) if np.linalg.norm(forearm) > 0 else None
+
+
+def pose_evidence(kp: dict, frame: int, people, pixel: np.ndarray, fps: float, cfg: Config) -> dict:
+    """The ball against the players' wrists (SPEC 5.6 v2.10), in forearm lengths, for the nearest wrist: its distance,
+    the offset beyond it along the forearm (a paddle face sits 0.25-0.5 m beyond it, a ball in the hand at it), its
+    speed over +-1/30 s (per second) and its player, the one whose wrist explains the contact."""
+    best, step = None, max(1, round(fps / 30))
+    for pid in [] if people is None else people.player_id:
+        for arm in ARMS:
+            here = wrist(kp, (frame, pid), arm, cfg)
+            if here is None:
+                continue
+            (point, forearm), length = here, float(np.linalg.norm(here[1]))
+            fl = np.linalg.norm(pixel - point) / length
+            if best is None or fl < best[0]:
+                beyond = float((pixel - point) @ forearm) / length**2
+                ends = [wrist(kp, (frame + d, pid), arm, cfg) for d in (-step, step)]
+                speed = np.linalg.norm(ends[1][0] - ends[0][0]) / length * fps / (2 * step) if all(ends) else None
+                best = (fl, pid, beyond, speed)
+    if best is None:
+        return dict(pose_player=None)
+    fl, pid, beyond, speed = best
+    return dict(
+        pose_player=pid, pose_wrist_fl=number(fl), pose_beyond_fl=number(beyond), pose_wrist_speed=number(speed)
+    )
+
+
 def body(mapper, xy: np.ndarray, pixel: np.ndarray, attrs: dict, cfg: Config) -> dict:
     """The ball against the player's body axis, in metres at his depth (image measures, no airborne projection)."""
     foot, axis, scale = body_axis(mapper, xy, cfg)
@@ -191,6 +228,8 @@ def assess(row, attrs: dict, support: list, ball: pd.DataFrame, people, mapper, 
         evidence.update(body(mapper, positions[actor], pixel, attrs, cfg))
         evidence["size_ratio"] = number(size / evidence.pop("scale") / BALL_DIAMETER_M)
     evidence["size_floor_player"] = sized
+    if ctx.get("pose"):
+        evidence.update(pose_evidence(ctx["pose"], int(row.frame), people, pixel, ctx["fps"], cfg))
     foreign = kind == "floor" and not evidence["ground_inside"]  # a floor contact off this court (2-D ground point)
     # Without a flight, the box size: its depth outside the court volume, or a box less than half the ball's size
     # at the hitter's depth (the ball of a court behind him; QC round-3 audit E37, E38, E49).

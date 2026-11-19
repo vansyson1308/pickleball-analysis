@@ -149,7 +149,9 @@ def shot_values(arc: Arc, t: float) -> dict:
     return result
 
 
-def reconstruct(ball: pd.DataFrame, contacts: pd.DataFrame, players: pd.DataFrame, stream, timeline, cfg: Config):
+def reconstruct(
+    ball: pd.DataFrame, contacts: pd.DataFrame, players: pd.DataFrame, stream, timeline, cfg: Config, pose=None
+):
     """Fit observed flights, then type every contact candidate from its depth (events.contacts)."""
     ball = ball.copy()
     contacts = contacts.reset_index(drop=True).copy()
@@ -198,12 +200,23 @@ def reconstruct(ball: pd.DataFrame, contacts: pd.DataFrame, players: pd.DataFram
     critical = critical_value(cfg)
     rows, shots = [], []
     scale = box_scale(contacts, ball, timeline, cfg)
+    keypoints = (
+        {}
+        if pose is None
+        else {(f, p): np.reshape(k, (-1, 3)) for f, p, k in zip(pose.frame, pose.player_id, pose.kp, strict=True)}
+    )
+    # source frames per second (pose rows are keyed by source frame, whatever video.frame_stride)
+    fps = (
+        float(np.median(np.diff([fd.frame for fd in stream]) / np.diff([fd.t for fd in stream])))
+        if len(stream) > 1
+        else 0.0
+    )
     for index, row in contacts.iterrows():
         attrs = json.loads(row["attrs"])
         support = flight_support(index, row.t, np.array([attrs["u"], attrs["v"]]), neighbours, cfg, critical)
         credible = [arc for arc in neighbours.get(index, []) if arc.valid]
         ctx = dict(critical=critical, inside_court=inside_court, size_model=size_model, credible=credible)
-        ctx["box_scale"] = scale
+        ctx |= dict(box_scale=scale, pose=keypoints, fps=fps)
         people = by_frame.get(row.frame)
         kind, pid, point, conf, evidence = assess(
             row,
