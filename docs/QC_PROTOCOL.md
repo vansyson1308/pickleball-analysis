@@ -83,3 +83,19 @@ of the milestone does not contain is not applied (P1); QC's own labels are audit
   is read with the strobe sample, never alone.
 - The audit sample (3b) is drawn with a fixed seed from the events outside intro, inserts, outros, overlays and end changes;
   roster clips 16 hits + 6 bounces, `pirates-women` 10 + 4 (from round 4b; its tiles stay noisy on the green court).
+
+### 3d. Verification sampling instead of labels (added 2026-11-19, DECISIONS D20)
+No development ground truth is labelled by hand. Every verdict on D-PUB uses:
+- **Precision:** ≥ 60 emitted hits and ≥ 20 bounces per roster clip (women: 30 + 10, reported), drawn with a fixed seed from the
+  events outside intro / inserts / outros / overlays / end changes and ≥ 60 frames from every earlier audit, stratified by the
+  build's event confidence (tertiles, weighted back). Judged on strobe tiles (3b rules). Reported with a Wilson 95 % interval;
+  a gate is met when the point estimate meets it and the interval is printed beside it.
+- **Recall:** the crossings probe (3c) and ≥ 30 **miss-check windows** per roster clip — random 2-s windows inside the build's
+  rallies (and 10 outside them), judged on a strobe of the whole window: every visible paddle contact and floor contact is
+  counted, found (an event within ± 3 frames) or missed. Recall = found / (found + missed), Wilson interval.
+- **Rallies:** 20 random decoded rallies per roster clip — start within 1 s of the serve contact, end within 1 s after the ball is
+  dead; and 10 random stretches of the build's dead time, which must hold no live play.
+- **Owner calibration, once per milestone:** 20 of QC's verdicts (stratified: hits, bounces, misses), re-judged by the owner with
+  `pba label --mode verify` (Y / N / unsure). Agreement ≥ 90 % keeps QC's audits as the reference; below that, QC re-judges with
+  the owner's notes and states the change. QC's audits are never shown to the builder before the verdict; afterwards they join
+  the builder's dev set (`qc/audits/`).

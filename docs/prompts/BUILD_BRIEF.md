@@ -31,8 +31,9 @@ background on sub-steps. Read `AGENTS.md` first.
    half of the real contacts withheld → **round 4b (`db8da2a`: A accepted, B returned)** recall with depth: recall back in
    Orlando, lost in Daytona, precision down to .54 / .50 (dead-time handling typed hit) → **round 5 (`676a2b8` + `d760dea`, accepted
    as the candidate layer)** candidates, typing, evidence, `pba label --mode contact` + `pba eval-events` → **round 6
-   (current)** A: the fitted depth made consistent on D-PUB (F-v2-36); B: no event on a ball at rest; C: the typing fitted on
-   the owner's labels (≥ 30 complete rallies per roster clip), AC-3.5 leave-one-clip-out; M3 closes →
+   (current; DECISIONS D20/D21, no manual labels)** A: pose once per clip as a frozen input; B: a rally decoder (pickleball
+   rules over the candidates) types contacts and segments rallies; C: the fitted depth made consistent on D-PUB (F-v2-36);
+   D: `pba label --mode verify` for the owner's 10-minute calibration; measured by QC's verification sampling; M3 closes →
    `scripts/train_ball.py` only if the ledger says so (F-v2-25, women's green court). Frames that do not show the court
    (inserts) are handled in M4.
 5. **M4 rallies/shots/rules/score + M7-lite** — rallies, shot types v2, rules v2, score reconciliation, `clips/` **with overlay

@@ -325,6 +325,20 @@ Event semantics:
   (a box within 40 px of the ball at 2 of 67 verified hits) and pose is not stored: a ball in the hand in dead time is therefore
   told apart by what the ball does and by the rally around it — the typing rules are fitted on human labels (AC-3.4/3.5), and
   until those exist only physically unambiguous types are applied (`floor`, `none`, `foreign`).
+- **[v2.10, 2026-11-19, D20/D21] Typing by pose and by the rally, not by labels (M3 round 6).** The typing of v2.9 is no longer
+  fitted on human labels. Two sources of evidence are added: (1) **pose** — COCO-17 keypoints (§5.8 model) of every player whose
+  body is within reach of the ball, computed once per clip by `pba pose RUN --video VIDEO` into `pose.parquet` (a frozen input
+  like the detections: the event code reads it, never recomputes it; a run without it behaves as round 5); per candidate the
+  evidence adds the ball's distance from each wrist in forearm lengths and its offset beyond the wrist along the forearm (a paddle
+  face is 0.25–0.5 m beyond the wrist, a ball in the hand is at it), the wrist speed, and the player whose wrist explains the
+  contact; (2) **the rally decoder** — a sequence model over the candidates of the clip (Viterbi or equivalent; states at least
+  `dead`, `serve`, `live` by side), whose transitions are the rules of USAP pickleball: a rally starts with a serve (a paddle
+  contact behind the baseline after a ball in the hand or a drop), a paddle contact by side s is followed by a floor contact
+  on side ¬s or a contact by side ¬s (volley), the two-bounce rule, no two consecutive contacts by one side, the rally ends with
+  the ball dead (out, net, second bounce, lost); between rallies everything is `dead` (hand, at rest, rolling, dribbling) and
+  emits no `hit` or `bounce`. Emissions are the stored evidence; the decoder's output is the typed `events`, `rallies.parquet`
+  (start = serve contact, end = ball dead, `end_reason`) and a confidence per event. M4 adds shot types, faults and score on top.
+  Accuracy on D-PUB is measured by QC's verification sampling (QC_PROTOCOL §3d), not by labels.
 
 ### 5.7 Rallies, shots, rules, score
 - Rally start = serve: first hit after a dead-ball period (≥ `rally.min_dead_s`) whose hitter is behind the baseline inside a serving
@@ -372,6 +386,8 @@ Event semantics:
     the books rank drive first when the receivers are still back and drop first when they are at the line (AoP p.102–106).
 
 ### 5.8 Pose & technique
+- **[2026-11-19, D21]** From M3 round 6 the pose runs once per clip for the contact evidence (`pba pose`, §5.6 v2.10); M6
+  reuses `pose.parquet` and only adds what it needs beyond it.
 - Pose model: Ultralytics COCO-17 pose (internal use) run top-down on player crops only in windows around hits
   (`pose.window_s` before/after) and at opponent-contact frames. Map persons ↔ player_id via box IoU.
 - Checks (§3 of COACHING_DIGEST): ready_position (paddle/wrist height, knee angle), set_at_opponent_contact (speed + paddle up),

@@ -245,20 +245,31 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     the hitting side has no players row in at least half its frames** (identity is frozen: no contact of his can be attributed
     in M3; M4 infers those shots and flags them `inferred`). On `d760dea`: **.894 (9 left out) / .845 (9) / .679 (4)**;
     `db8da2a` .902 / .683 / .654. Gates unchanged (≥ 0.85 / 0.85 / 0.53): Orlando PASS, Daytona FAIL by 1 crossing.
-- **Round 6 — typing from labels, depth on real footage.** Parts A and B start now (no labels needed); C when the owner's
-  labels are signed off (≥ 30 rallies marked complete in `pirates-orlando-men` and in `pirates-daytona`; QC commits them as
-  `qc/fixtures/pub/<clip>_labels.json`).
-  - **A — the fitted depth on D-PUB (F-v2-36).** Implement the fix of the round-5 evidence (vertical acceleration per flight
-    with a prior, or the hitter's depth as a prior at the contact; σ with model and calibration terms). Gate: of the dev
-    audits' verified true hits with a fit, contradicted ≤ 5 % and |log(fitted / hitter depth)| ≤ log 1.1 for ≥ 0.80 (now 3/56
-    and 26/56), D05–D12 ≥ 6 of 8 within 10 %; then the depth may again veto and retype, and AC-3.1b weak precision and AC-3.1
-    bounce F1 return to 0.90. If the gate is not reached, report and keep depth as evidence only.
-  - **B — a ball at rest or rolling is not a contact** (audit G527, G538, G539): no event on a ball whose image speed before
-    and after is below what a contact can produce; measured on the dev audits (no verified true hit or bounce lost).
-  - **C — typing fitted on the labels.** Rules, or a small learned classifier if the owner allows it (DECISIONS D20), fitted on
-    one clip's labels and measured on the other's, both ways, **inside complete rallies only** (precision too) — **AC-3.5:
-    hit precision ≥ 0.85, recall ≥ 0.85 (± 3 frames), hitter ≥ 0.90, bounce recall ≥ 0.80**; plus QC's fresh audit
-    (AC-3.5c), crossings ≥ 0.85 / 0.85 / 0.53 (probe of 2026-11-19), retention ≥ 95 %. M3 closes there.
+- **Round 6 — typing by pose and by the rally (SPEC §5.6 v2.10; DECISIONS D20, D21: no manual labels).** Supersedes the
+  label-based round 6 of 2026-11-19 (a).
+  - **A — pose as a frozen input.** `pba pose RUN --video VIDEO` writes `pose.parquet` (SPEC §4.2 `pose`) for every player within
+    reach of the ball at least ± 8 frames around every 2-D break of the ball path (or more; never keyed to the current event
+    code's candidates only, so it does not have to be recomputed when the typing changes). Deterministic given the same device
+    and weights; ≤ 20 min per clip on the owner's PC (reported `pose_seconds`). Pose evidence in `contacts.evidence` (SPEC v2.10).
+  - **B — the rally decoder** types the candidates and writes `rallies.parquet` (start, end, `end_reason`, server side) and a
+    confidence per event; a ball at rest or rolling, a ball in the hand and dead-time handling become `dead` (no event).
+  - **C — the fitted depth on D-PUB (F-v2-36)**, as specified on 2026-11-19 (a): if its gate is met, the depth may again veto and
+    retype and the two simulator gates return to 0.90; if not, depth stays evidence.
+  - **D — `pba label --mode verify SAMPLE.json`**: shows QC's sample one event or window at a time (the strobe of contact mode);
+    keys Y / N / U and an optional one-word note; writes `verify.json`. For the owner's calibration (QC_PROTOCOL §3d).
+  - **Gates (QC verification sampling, QC_PROTOCOL §3d, on `pirates-orlando-men` and `pirates-daytona`; women reported):**
+    hit precision ≥ 0.85; hitter ≥ 0.90 of the decidable true hits; bounce precision ≥ 0.90; recall (miss-check windows)
+    ≥ 0.85; crossings ≥ 0.85 / 0.85 / 0.53 (probe of 2026-11-19 (b)); rallies: start and end right ≥ 0.85 of 20 sampled,
+    no live play in 10 sampled dead stretches. Kept: AC-3.0b/c, 3.1 (bounce F1 `end_change_match` ≥ 0.89 until C passes),
+    3.1b (weak precision ≥ 0.85 until C), 3.5a, retention ≥ 95 % of the verified true hits of every QC audit, players.parquet
+    byte-identical, env, runtime budget of the ball + event stage. Reported: simulator rallies against
+    `tests/acceptance/test_m4.py::test_ac_4_2_rally_count_exact` (M4 gates it).
+  - **Budgets:** the decoder (`events/rally*.py`) ≤ 450 lines and ≤ 6 keys under `rally:`; pose evidence (`detect/pose.py` +
+    `events/contact*.py` growth) inside the existing caps plus 150 lines (ball + event + contact ≤ 1,500); `pose:` keys ≤ 6.
+    QC counts them with `qc/probes/m3/keys.py`.
+  - M3 closes when these gates hold. A learned contact scorer (D21c) is allowed if the rules miss a gate: trained only on the
+    decoder's high-confidence events of the other clip (leave-one-clip-out), CPU, its training sample and its held-out numbers in
+    the evidence.
   - Audio onsets were tried as an independent hit clock (2026-11-12): no correlation with the path breaks on these edited clips.
 - AC-3.6 [OWN] audio aid (optional, D7): if implemented, hit timing from audio onsets improves hit F1 on D-OWN-GT; if not, report why.
 

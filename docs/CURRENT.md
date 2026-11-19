@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-19 (QC: **M3 round 5 — C ACCEPTED, A+B ACCEPTED as the candidate layer; round 6 = depth on real footage + typing from the owner's labels**). Branch `v2`. Owner: Anh Sơn. Builder: Claude Code (local; Codex until round 5). QC: Claude (cloud).
+Updated: 2026-11-19 (QC: M3 round 5 accepted as the candidate layer; **D20/D21: no manual labels — round 6 = pose + rally decoder + depth fix, measured by QC verification sampling**). Branch `v2`. Owner: Anh Sơn. Builder: Claude Code (local; Codex until round 5). QC: Claude (cloud).
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -13,8 +13,8 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M3 round 4: depth — the 3-D fit | `e278744` RETURNED; fit kept | AC-3.2 / 3.3 / 3.5a PASS |
 | M3 round 4b: recall with depth | **`8f68f74` A ACCEPTED · `db8da2a` B RETURNED (QC 2026-11-16)** | env PASS, runtime PASS, identity unchanged; **crossings .842 / .626 / .531; hit precision 7/13 · 5/10 · 3/5** |
 | M3 round 5: candidates, typing, evidence + `pba label --mode contact` | **`676a2b8` C ACCEPTED · `d760dea` A+B ACCEPTED as the candidate layer (QC 2026-11-19)** | crossings .894 / .845 / .679 (new probe); hit precision 8/14 · 10/14 · 2/5; AC-3.5c FAIL → round 6 |
-| **M3 round 6: depth on D-PUB (A), ball at rest (B), typing from labels (C)** | **current** — A, B now; C after the owner's labels | ACCEPTANCE M3 round 6 |
-| Owner's labels (≥ 30 complete rallies × 2 roster clips) → M3 closes → M4 → M5 → M6 → M7 | labelling now | — |
+| **M3 round 6: pose as evidence (A), rally decoder (B), depth on D-PUB (C), verify mode (D) — no manual labels (D20, D21)** | **current** | ACCEPTANCE M3 round 6; QC verification sampling (QC_PROTOCOL §3d) |
+| M3 closes → M4 (shot types, faults, score; rallies already decoded) → M5 → M6 (reuses pose) → M7 | not started | — |
 
 `qc/CURRENT_MILESTONE` = 3. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m3_round5_2026-11-19.md` = the builder's round-5 log and questions, verbatim; evidence `M3_ROUND5_EVIDENCE.md`).
 
@@ -71,11 +71,9 @@ _Round 6 hand-back goes here (round 5's log and questions, verbatim: `archive/CU
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
-2. **Owner, now:** label ≥ 30 rallies of `pirates-orlando-men` and of `pirates-daytona` (`docs/LABELS.md` › Quy trình cho một pha;
-   commands in the round-5 log), mark each finished rally `C`, then tell QC "labels done" — QC checks a sample, records the
-   sign-off and commits them as `qc/fixtures/pub/<clip>_labels.json`.
-3. **Owner decision D20 requested:** may round 6 C fit a small learned contact classifier (stored evidence + a crop around the
-   ball) if rules fitted on the labels do not reach AC-3.5? QC recommends yes: leave-one-clip-out, no new detector, CPU-only.
+2. ~~Owner labels 30 rallies per clip~~ — cancelled 2026-11-19 (D20). The owner's only task: once per milestone, re-judge 20 of
+   QC's verdicts with `pba label --mode verify` (~10 min) when QC sends the sample.
+3. ~~D20 learned classifier~~ — decided under D21 (c): allowed, trained only on the decoder's confident events of the other clip.
 4. QC's own work: fresh audit + crossings strobes at every verdict; roster and ball labels for `pirates-women`; identity labels.
 5. ~~Bounce F1 gate~~ — answered 2026-11-19: `end_change_match` ≥ 0.89 until round 6 A; then 0.90.
 6. ~~Out-of-frame hitters~~ — answered: option (a), in `pub_crossings.py` (≥ half the frames without a players row); M4 infers
@@ -83,6 +81,8 @@ _Round 6 hand-back goes here (round 5's log and questions, verbatim: `archive/CU
 7. ~~Box-size lift~~ — answered: kept (no false hit of QC's fresh sample is a lift); re-measured on the labels.
 
 ## QC log / backlog
+2026-11-19 (c): DECISIONS D20 (verify, don't annotate) and D21 (pose + rally decoder + self-training); SPEC §5.6 v2.10, §5.8;
+QC_PROTOCOL §3d (verification sampling); ACCEPTANCE round 6 rewritten; keys.py cap 1,500 + decoder 450 / rally 6 / pose 6.
 2026-11-19 (b): M3 round 5 verdict — C accepted, A+B accepted as the candidate layer; audit `m3_round5_events_audit` (58 events);
 `pub_crossings.py` leaves out unseen-hitter crossings (Q6); AC-3.1 bounce F1 `end_change_match` 0.89 (Q5); ACCEPTANCE round 6.
 2026-11-19: round-5 work in progress (owner's PC, uncommitted) staged and re-run on L — identical; audit `m3_round5_wip` (16 crossings,
