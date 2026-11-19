@@ -67,7 +67,29 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-_Round 6 hand-back goes here (round 5's log and questions, verbatim: `archive/CURRENT_m3_round5_2026-11-19.md`)._
+**M3 round 6 hand-back (2026-11-19, Claude Code)** — evidence [`M3_ROUND6_EVIDENCE.md`](M3_ROUND6_EVIDENCE.md). Commits `9113f2e` D,
+`dfbbd57` + `4effb84` A, `452c1b6` B, docs. Part C: no product code (gate not met).
+- **A pose:** `pba pose RUN --video VIDEO [--hw-decode]` → frozen `pose.parquet` (yolo26s-pose, sha256 pinned; one box per
+  player by the tracked foot; posed person by IoU ≥ 0.5; loud failures; deterministic per back-end). Posed 99.6 / 99.7 / 99.5 %
+  of 77,306 / 64,025 / 29,203 targets. **Runtime ≤ 20 min missed:** orlando 1,615 s idle, daytona 1,399 s, women 738 s (both
+  under load) — Q8. Pose player = audited hitter on 76/81 dev true hits; in-hand test fires on 16/24 near hand hits, 4/81 true.
+- **B decoder** (`events/rally_decode.py`): Viterbi + forward–backward over the candidates (DEAD, FLY/BNC by side and shot, an
+  event clock); evidence: 2-D type, in-hand pose, fitted-speed liveness (positive only, Q11). Rallies from the MAP path; inside a
+  rally every typed candidate is an event with its posterior. Dev (orlando + daytona): true hits 79/83 (round 5 81/83), in-hand
+  false hits 14/27 (26/27), true bounces 40/45; retention r3 27/27 · r4 25/26 · r4b 11/12 · r5 16/18 — **≥ 95 % missed** (Q12).
+- **D-PUB final** (`pba reanalyze`, idle): crossings **.898 / .882 / .727** (round 5 .894 / .845 / .679; gates .85 / .85 / .53);
+  hits 527 / 452 / 355, bounces 336 / 272 / 153, rallies 52 / 50 / 46; AC-3.5a, AC-3.0b/c PASS; `ball_events_seconds` 107.9 /
+  127.8 / 72.2 s; players.parquet byte-identical (3 hashes).
+- **Simulator:** AC-3.1b clean .927 / .959, weak .859 / .874 PASS; AC-3.1 bounce F1 `end_change_match` .893 PASS (≥ .89, was
+  .898: 3 bounces outside decoded rallies, sim-diagnose); decoded rallies 41 vs 43 (38 starts ≤ 1 s); acceptance suite 163 passed, 151 skipped, 0 failed.
+- **C depth: not met** (dev within 10 % .41–.42 vs .80; D05–D12 1/8 vs 6/8): depth and vertical acceleration are exactly
+  degenerate from one camera (rms flat over a_z −3…+8 m/s² while depth ×0.50…×1.31). Depth stays evidence; gates stay .89 / .85.
+- **Own sample** (seed 20261121, 60 + 20 per roster clip, tertile-weighted): hit precision **.69 / .80** (gate .85, missed),
+  hitter **.94 / .95**, bounce precision **.89 / .84** (gate .90, missed); women .41 / 9/10 / 9/9. False hits left: rings with no
+  contact, floor bounces typed hit, hand before a serve; women: other courts. Miss-check windows, rallies, dead stretches: not
+  sampled. QC's fresh sample decides.
+- **D verify mode:** `pba label SAMPLE.json --mode verify` (Y / N / U + note, resumable, fingerprinted); LABELS.md.
+- Trial folders deleted (kept `runs/m3r6/final/`); my processes ended (PIDs in the evidence).
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -79,6 +101,24 @@ _Round 6 hand-back goes here (round 5's log and questions, verbatim: `archive/CU
 6. ~~Out-of-frame hitters~~ — answered: option (a), in `pub_crossings.py` (≥ half the frames without a players row); M4 infers
    those shots (`inferred`). Hits for unseen players are not emitted in M3.
 7. ~~Box-size lift~~ — answered: kept (no false hit of QC's fresh sample is a lift); re-measured on the labels.
+8. **Pose runtime (round 6 A, ≤ 20 min per clip): not met.** With `--hw-decode`: orlando 1,615 s (idle), daytona 1,399 s, women
+   738 s (both under load); the default FFmpeg path is ~1.65× slower (window). Decode + crop ≈ GPU (8 ms per crop on the GTX
+   1650; FP16 4× slower) and they overlap badly on 6 cores. Options: (a) accept ~30 min per clip once (frozen like the
+   detections); (b) pose ± 8 frames around 2-D breaks of the ball path only (needs a definition not keyed to the event code);
+   (c) `pose.imgsz` 256. Not chosen by me.
+9. **Frame-set coverage (A):** the frame set is the run's ball path in reach ± 8 frames; on orlando 5 of 933 player-attributed
+   candidates fall outside it, against "every 2-D break". Adding every raw ball detection closes most of it for +48 % crops.
+10. **Dead-time contacts in the round-6 sampling:** QC_PROTOCOL §3b counts a paddle contact in dead time as right, and the miss-
+    check windows outside the build's rallies count every visible paddle / floor contact; SPEC §5.6 v2.10 says dead time emits
+    nothing. The decoder follows the SPEC (dead-time practice hits and dribbles are not events). Which rule holds?
+11. **Fitted-speed liveness vs F-v2-36:** being "dead" while the median fitted 3-D ball speed within ± `lost_ball_s` ≥ 4 m/s
+    costs half a unit (positive only: a slow ball vetoes no rally). Part C shows the depth scale (so the speed) is not pinned
+    (×0.5–1.45); 4 m/s was chosen on dev totals (3 / 4 / 5). Without it (dev, orlando + daytona): true hits 68/83, in-hand false
+    hits 6/27, true bounces 31/45; with it 79/83, 14/27, 40/45. Allowed as evidence?
+12. **Retention ≥ 95 % in every audit: not met** (r3 27/27, r4 25/26, r4b 11/12, r5 16/18). G211 is typed floor by the candidate
+    layer (lost in round 5 too); G505, G512, F152 lie in stretches decoded dead (serve or the other side's contacts not
+    candidates). Not traded against the in-hand removal; a QC/owner trade-off.
+13. **Server side** (ACCEPTANCE B) has no column in API_CONTRACT `rallies`; it is implied by `server_id` (team, half at the serve).
 
 ## QC log / backlog
 2026-11-19 (c): DECISIONS D20 (verify, don't annotate) and D21 (pose + rally decoder + self-training); SPEC §5.6 v2.10, §5.8;
