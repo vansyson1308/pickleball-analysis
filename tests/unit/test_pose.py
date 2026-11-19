@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from pickleball_analysis import load_config
-from pickleball_analysis.detect.pose import ball_points, crop, frames_of, iou, open_video, player_boxes, pose_targets
+from pickleball_analysis.detect.pose import crop, frames_of, iou, open_video, player_boxes, pose_targets
 from pickleball_analysis.events.contacts import pose_evidence
 from pickleball_analysis.types import Box, FrameDetections
 
@@ -87,14 +87,6 @@ def test_one_box_is_one_player():
     assert boxes.player_id.tolist() == ["B1"]
 
 
-def test_ball_points_join_the_frozen_detections():
-    cfg = load_config()
-    stream = _stream([5])
-    stream[0].balls.extend([Box(10, 10, 20, 20, 0.9), Box(30, 30, 40, 40, cfg.ball.conf / 2)])
-    points = ball_points(pd.DataFrame(dict(frame=[4], u=[1.0], v=[2.0])), stream, cfg)
-    assert sorted(map(tuple, points.to_numpy().tolist())) == [(4, 1.0, 2.0), (5, 15.0, 15.0)]  # the faint box is not
-
-
 class _Capture:
     def __init__(self, n):
         self.n, self.at, self.released = n, 0, False
@@ -134,3 +126,21 @@ def test_iou_and_the_mapping_back_through_the_crop():
     out, origin, side = crop(image, (900, 600, 1000, 900), 375)  # 375 px crop of a 375 px side: scale 1
     y, x = np.unravel_index(int(np.argmax(out[..., 0])), out.shape[:2])
     assert np.allclose(np.array([x, y]) * side / out.shape[0] + origin, [960, 700], atol=1)
+
+
+def test_the_reader_stops_when_asked_and_always_ends_the_queue():
+    import queue
+    import threading
+
+    from pickleball_analysis.detect.pose import crops_of
+
+    targets = pd.DataFrame(dict(frame=[1, 2, 3], player_id="A1", x1=0, y1=0, x2=1, y2=1))
+    by_frame = {f: g for f, g in targets.groupby("frame")}
+    out, failed, stop = queue.Queue(), [], threading.Event()
+    stop.set()
+    crops_of(_Capture(5), by_frame, 8, 1, out, failed, stop)
+    assert out.get(timeout=5) is None and not failed  # stopped before the first batch, the end marker still sent
+    out, failed = queue.Queue(), []
+    crops_of(_Capture(2), by_frame, 8, 1, out, failed, threading.Event())  # the video ends before frame 3
+    items = [out.get(timeout=5) for _ in range(2)]  # the batch of frame 1, then the end marker
+    assert items[-1] is None and isinstance(failed[0], ValueError)
