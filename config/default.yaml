@@ -158,6 +158,8 @@ rally:
   lost_ball_s: 2.0
   min_active_s: 1.0     # M0 activity segmentation: ignore shorter ball activity
   min_ball_dets: 5
+  rest_speed_mps: 4.0   # decoder: fitted ball median speed (+-lost_ball_s) below this = handled (dead), not play
+  serve_line_m: 1.0     # decoder: a server's feet within this of his baseline, or behind it
 
 kitchen:
   at_line_max_m: 0.6
@@ -199,6 +201,7 @@ pose:
   imgsz: 320                # top-down: one player crop per image
   window_s: 0.14            # pose +- this (>= 8 frames) around every frame the ball is within a player's reach
   kp_conf: 0.3
+  in_hand: [0.9, 10.0]      # decoder: ball <= [0] forearm lengths from a wrist moving < [1] forearm lengths/s
 
 technique:
   ready_knee_min_deg: 140.0

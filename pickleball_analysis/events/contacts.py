@@ -228,6 +228,11 @@ def assess(row, attrs: dict, support: list, ball: pd.DataFrame, people, mapper, 
         evidence.update(body(mapper, positions[actor], pixel, attrs, cfg))
         evidence["size_ratio"] = number(size / evidence.pop("scale") / BALL_DIAMETER_M)
     evidence["size_floor_player"] = sized
+    if kind == "floor":
+        evidence["ground_m"] = [number(ground[0]), number(ground[1])]  # its ground point: the decoder's side, in/out
+        noise = cfg.hits.noise_diag * np.hypot(*ctx["image_size"])  # its uncertainty: 2-D noise through the ground
+        cov = ground_covariances(mapper, pixel[None], noise, cfg.players.meas_sigma_min_m)[0]
+        evidence["ground_sigma_m"] = number(np.sqrt(np.linalg.eigvalsh(cov).max()))
     if ctx.get("pose"):
         evidence.update(pose_evidence(ctx["pose"], int(row.frame), people, pixel, ctx["fps"], cfg))
     foreign = kind == "floor" and not evidence["ground_inside"]  # a floor contact off this court (2-D ground point)

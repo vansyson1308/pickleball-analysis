@@ -20,7 +20,8 @@ from .calib.timeline import build_timeline
 from .config import Config, ensure_config
 from .events.hits import track_contacts
 from .events.identity_activity import identity_activity
-from .events.rally import rallies_from_ball, rally_end_events
+from .events.rally import rally_end_events
+from .events.rally_decode import decoded
 from .io.roster import meta_dict, parse_meta, roster_dict, roster_entry, validate_corrections
 from .io.tables import empty_table
 from .metrics import compute_metrics
@@ -108,14 +109,16 @@ def analyze_detections(
     ball, contacts, contact_events, shots, fit_info = reconstruct(
         ball, candidates, players, frames, timeline, cfg, pose=pose
     )
+    contact_events, shots, rallies = decoded(
+        contacts, contact_events, shots, players, cfg, ball
+    )  # the rally decoder (SPEC 5.6 v2.10)
     ball_info.update(fit_info)
     ball_info["rows_removed_not_ours"] += fit_info.get("rows_removed_outside", 0)
     ball_seconds = time.perf_counter() - ball_start
-    rallies = rallies_from_ball(ball, cfg, clip_end_t=clip_end_t)
     if corrections:
         apply_corrections(players, corrections, rallies=rallies, reports=correction_report, kinds={"rally", "score"})
     events = (
-        pd.concat([contact_events, rally_end_events(rallies, fps)], ignore_index=True)
+        pd.concat([contact_events, rally_end_events(rallies, fps, method="decoder")], ignore_index=True)
         .sort_values(["frame", "type"])
         .reset_index(drop=True)
     )

@@ -87,10 +87,13 @@ def load_inputs(clip: str, use_cache: bool = True) -> dict:
     return data
 
 
-def run_stage(data: dict, pose: pd.DataFrame | None = None) -> tuple[dict[str, pd.DataFrame], dict]:
+def run_stage(
+    data: dict, pose: pd.DataFrame | None = None, decoder: bool = True
+) -> tuple[dict[str, pd.DataFrame], dict]:
     """The pipeline's ball + event stage on cached inputs; tables keyed by name and the stage info."""
     from pickleball_analysis.config import load_config
     from pickleball_analysis.events.hits import track_contacts
+    from pickleball_analysis.events.rally_decode import decoded
     from pickleball_analysis.physics.flights import reconstruct
     from pickleball_analysis.track.ball import track_ball_2d
 
@@ -104,12 +107,16 @@ def run_stage(data: dict, pose: pd.DataFrame | None = None) -> tuple[dict[str, p
     ball, contacts, events, shots, fit_info = reconstruct(
         ball, candidates, data["players"], frames, data["timeline"], cfg, pose=pose
     )
+    rallies = None
+    if decoder:  # the pipeline's decoder stage (events typed by the rules, rallies)
+        events, shots, rallies = decoded(contacts, events, shots, data["players"], cfg, ball)
     info.update(fit_info)
     info["seconds"] = time.perf_counter() - started
     became = {json.loads(a).get("contact_id"): e for e, a in zip(events.event_id, events["attrs"], strict=True)}
     contacts = contacts.copy()
     contacts["event_id"] = pd.array([became.get(c) for c in contacts.contact_id], dtype="Int64")
-    return dict(ball=ball, events=events, contacts=contacts, shots=shots), info
+    tables = dict(ball=ball, events=events, contacts=contacts, shots=shots)
+    return tables | ({} if rallies is None else dict(rallies=rallies)), info
 
 
 def probe_commands(clip: str, out: Path) -> list[tuple[str, list[str]]]:
@@ -123,7 +130,9 @@ def probe_commands(clip: str, out: Path) -> list[tuple[str, list[str]]]:
     ]
 
 
-def replay(clip: str, out: Path, probes: bool, use_cache: bool, pose_dir: str | None = None) -> None:
+def replay(
+    clip: str, out: Path, probes: bool, use_cache: bool, pose_dir: str | None = None, decoder: bool = True
+) -> None:
     from pickleball_analysis.io.writers import write_table
 
     out.mkdir(parents=True, exist_ok=True)
@@ -132,7 +141,7 @@ def replay(clip: str, out: Path, probes: bool, use_cache: bool, pose_dir: str | 
             os.link(PUB / clip / "run" / name, out / name)
     pose_file = Path(pose_dir) / clip / "pose.parquet" if pose_dir else None
     pose = pd.read_parquet(pose_file) if pose_file is not None and pose_file.exists() else None
-    tables, info = run_stage(load_inputs(clip, use_cache), pose)
+    tables, info = run_stage(load_inputs(clip, use_cache), pose, decoder)
     for name, table in tables.items():
         write_table(table, name, out)
     events, contacts, shots = tables["events"], tables["contacts"], tables["shots"]
@@ -162,12 +171,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-probes", dest="probes", action="store_false", help="write the tables only")
     parser.add_argument("--no-cache", dest="cache", action="store_false", help="rebuild detections + timeline")
     parser.add_argument("--pose-dir", help="folder with <clip>/pose.parquet (pba pose) to read as evidence")
+    parser.add_argument("--no-decoder", dest="decoder", action="store_false", help="events from the typed kinds")
     args = parser.parse_args(argv)
     unknown = sorted(set(args.clips) - set(CLIPS))
     if unknown:
         parser.error(f"unknown clip(s) {unknown}; choose from {list(CLIPS)}")
     for clip in args.clips:
-        replay(clip, ROOT / "runs" / args.round / args.tag / clip, args.probes, args.cache, args.pose_dir)
+        replay(clip, ROOT / "runs" / args.round / args.tag / clip, args.probes, args.cache, args.pose_dir, args.decoder)
     return 0
 
 
