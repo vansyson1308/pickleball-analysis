@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-19 (QC: round-5 work in progress checked; **builder from now on = Claude Code on the owner's PC**, DECISIONS D19). Branch `v2`. Owner: Anh Sơn. Builder: Claude Code (local; Codex until round 5). QC: Claude (cloud).
+Updated: 2026-11-19 (QC: **M3 round 5 — C ACCEPTED, A+B ACCEPTED as the candidate layer; round 6 = depth on real footage + typing from the owner's labels**). Branch `v2`. Owner: Anh Sơn. Builder: Claude Code (local; Codex until round 5). QC: Claude (cloud).
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -12,50 +12,36 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M3 Ball — rounds 1–3: 2-D track, contacts | ACCEPTED (`1b70f6c`, `1c347c5`, `4e4f85c`) | AC-3.0a/b/c, AC-3.1 |
 | M3 round 4: depth — the 3-D fit | `e278744` RETURNED; fit kept | AC-3.2 / 3.3 / 3.5a PASS |
 | M3 round 4b: recall with depth | **`8f68f74` A ACCEPTED · `db8da2a` B RETURNED (QC 2026-11-16)** | env PASS, runtime PASS, identity unchanged; **crossings .842 / .626 / .531; hit precision 7/13 · 5/10 · 3/5** |
-| **M3 round 5: candidates, typing, evidence + `pba label --mode contact`** | **current** — work in progress uncommitted on the owner's PC (QC check 2026-11-19) | AC-3.5b .808 / .706 / .562 (FAIL / FAIL / PASS); AC-3.1b weak .849; AC-3.4 tool built |
-| Owner's labels (≥ 30 rallies × 2 roster clips) → M3 round 6 (AC-3.5 on labels; M3 closes) → M4 → M5 → M6 → M7 | not started | — |
+| M3 round 5: candidates, typing, evidence + `pba label --mode contact` | **`676a2b8` C ACCEPTED · `d760dea` A+B ACCEPTED as the candidate layer (QC 2026-11-19)** | crossings .894 / .845 / .679 (new probe); hit precision 8/14 · 10/14 · 2/5; AC-3.5c FAIL → round 6 |
+| **M3 round 6: depth on D-PUB (A), ball at rest (B), typing from labels (C)** | **current** — A, B now; C after the owner's labels | ACCEPTANCE M3 round 6 |
+| Owner's labels (≥ 30 complete rallies × 2 roster clips) → M3 closes → M4 → M5 → M6 → M7 | labelling now | — |
 
-`qc/CURRENT_MILESTONE` = 3. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m3_round4b_2026-11-16.md` = the builder's round-4b log, verbatim; evidence `M3_ROUND4B_EVIDENCE.md`).
+`qc/CURRENT_MILESTONE` = 3. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m3_round5_2026-11-19.md` = the builder's round-5 log and questions, verbatim; evidence `M3_ROUND5_EVIDENCE.md`).
 
-## QC verdict — M3 round 4b (`8f68f74` + `db8da2a`): A ACCEPTED, B RETURNED
-QC-owned paths untouched; ruff clean; budgets at their caps (27 keys; ball + event lines 1,200 / 1,200). Audit log:
-`qc/audits/m3_round4b_events_audit.json` (58 fresh events, 24 crossings, Daytona's lost hits, paddle evidence).
+## QC verdict — M3 round 5 (`676a2b8` C, `d760dea` A+B): C ACCEPTED, A+B ACCEPTED as the candidate layer
+QC paths untouched by the builder. L re-ran the three clips: identical to the hand-back (hits 600 / 499 / 416, crossings .828 /
+.777 / .594 on the old probe), players hashes unchanged, stage 77.6 / 82.9 / 49.7 s ≤ 116 / 187 / 64. Audit
+`qc/audits/m3_round5_events_audit.json` (58 fresh events).
 
-| Check | Builder (W) | QC (L, pandas 3.0.5) |
-|---|---|---|
-| A: copy-on-write | PASS | **PASS** — reanalyze of all three clips exits 0 (143 / 121 / 79 s) |
-| A: ball + event stage | 120 / 138 / 72 s ≤ 185 / 305 / 132 | **90.8 / 78.9 / 46.8 s ≤ 116 / 187 / 64 — PASS** |
-| Identity / players | unchanged | players hashes unchanged on L; identity 129/130, 55/55 |
-| AC-3.0b/c, AC-3.5a | PASS | PASS / PASS (behind-hitter .000 / .000 / .010) |
-| **AC-3.5b crossings** | .843 / .626 / .545 FAIL | **.842 / .626 / .531** (probe corrected: overlays, end changes, jump cuts — changes 1 crossing); `4e4f85c` .797 / .703 / .545 |
-| **Fresh audit, hit precision** | not verified | **7/13 · 5/10 · 3/5** decided (3 / 6 / 5 unclear); round 4 .71 / .70, round 3 .84 / .61 |
-| False hits (13) | — | 8 ball in the hand / at the feet in dead time · 2 floor bounces typed hit · 2 rings with no contact · 1 another player's contact |
-| Retention | R3 hits 25/30, R4 hits 36/37 | R3 true hits orl 15/16, day 8/11, wom 1/3; R4 true hits 36/37; **R3 false events back: 14 (6 another court's ball); R4 hand hits 10/11** |
-| Unexplained crossings, 24 on strobes | — | **13 a visible missed contact** · 2 hitter out of frame / occluded · 6 false bounce (net 4, overlay 1, other court 1) · 3 unclear |
-| Daytona regression | — | 16 crossings where round 3 had a hit and round 4b has **no event at all** (list in the audit) |
-| Paddle evidence | — | a paddle box within 40 px of the ball at **2 of 67** verified hits; 0 of 13 hand events; pose not stored |
-| Shots with a speed | 94 / 114 / 40 of 503 / 406 / 363 | reported (round 4: 132 / 151 / 33 of 186 / 203 / 56) |
+| Gate | Result |
+|---|---|
+| AC-3.4 labelling + `pba eval-events` | **PASS** — eval reproduces QC's own counts on a labelled sample (precision 8/14, hitter 6/8, confusion) |
+| AC-3.5b crossings (unseen-hitter crossings left out, Question 6) | **.894 PASS / .845 FAIL (1 crossing) / .679 PASS**; `db8da2a` .902 / .683 / .654 |
+| AC-3.5c fresh audit | **FAIL** — precision 8/14 · 10/14 · 2/5; floor / no-contact / at-rest among hits 4 · 4; without hand .67 / .71; hitter 5/7 · 8/8 |
+| AC-3.1 bounce F1 `end_change_match` | .898 — gate 0.89 until the depth fix (Question 5) |
+| AC-3.1b, AC-3.5a, AC-3.0b/c, retention 78/82, true bounces 44/45, budgets 27 / 1,349 | PASS |
 
-**Why M3 does not close — objective vs. method (QC + PM, 2026-11-16).**
-- *Objective (the inputs cannot tell):* a ball in the hand vs. on the paddle — the stored paddle boxes are no evidence and pose
-  is not stored, and dead time is about half of every clip; hitters at the frame edge or behind a near player (2 of 24);
-  `pirates-women`: the ball is tracked in a median 0.47 of the frames between two bounces (0.99 / 0.86 in the roster clips).
-- *Method (the information is in the frames):* 13 of 24 unexplained crossings are contacts a person sees; Daytona lost 16 of
-  round 3's crossings outright; round 4b dropped the depth veto without putting evidence in its place, so floor bounces and
-  rings without contact are typed hit and another court's ball is back; one decision does two jobs (is there a contact / what
-  touched it), and three rounds of tuning moved errors between precision and recall (.84/.61 → .71/.70 → .54/.50 vs.
-  crossings .80/.70 → .33/.43 → .84/.63).
-- *QC:* one probe flaw (overlays) — corrected; the women's 0.70 is moved to the M3b ledger (≥ 0.53, no regression).
-- **Decision:** keep A; split the event stage (SPEC §5.6 v2.9): **round 5** candidates (recall) + typing of the unambiguous kinds
-  + evidence in `contacts.parquet` + `pba label --mode contact` / `pba eval-events`; then the owner labels ≥ 30 rallies of the
-  two roster clips; **round 6** fits the typing on one clip's labels and is measured on the other's (AC-3.5 ≥ 0.85). No gate is
-  lowered for the roster clips; the formal precision gate moves to where the evidence exists (labels).
+Why: the candidate layer now finds what the 2-D path offers (Daytona +17 crossings explained on the same probe); what remains
+false — a ring with no contact, a ball at rest or rolling, a floor bounce typed hit, a ball in the hand — the builder measured as
+not separable by the 2-D evidence available, and QC's sample agrees. That is what the owner's labels are for (round 6 C). The
+3-D depth (F-v2-36) is the other open root cause; its fix is round 6 A. Question 7: the box-size lift stays (no false hit of
+the sample is a lift). QC excluded one cause of F-v2-36: the clips are true 59.94p (no duplicated frames).
 
 ## Open QC findings
 - **F-v2-32 dead-time handling (round 5 → 6):** 8 of 13 false hits, 10 of 11 round-4 hand hits still emitted. Not separable by one
   number (height above the feet: hand median 1.17 m, true 0.71, true p90 1.22; speed out overlaps); the next-bounce side and the
   rally around the contact are the evidence; fitted on labels in round 6.
-- **F-v2-33 Daytona regression (round 5):** 16 crossings (audit `daytona_lost_r3_hits`) — no event at all where round 3 had a hit.
+- F-v2-33 Daytona regression — closed in round 5 (11 of 16 explained, 4 pairs changed, 1 wrong side).
 - **F-v2-34 unambiguous mistypes (round 5):** floor bounce typed hit (G209, G236), ring without contact (G238, G253), another
   court's ball back (round-3 keys E37, E38, E46, E49, E50 and others).
 - **F-v2-36 3-D contact depth overconfident on D-PUB (round 5 → 3-D on real):** at true contacts the fit puts the ball 2–6 m from
@@ -66,6 +52,9 @@ QC-owned paths untouched; ruff clean; budgets at their caps (27 keys; ball + eve
   X401–X416 + the round-4b keys still open); 2 more are contacts typed floor (X412, X414).
 - **F-v2-38 QC fixture gap, closed 2026-11-19:** 9 promo overlays were missing from the three timelines (one made a false bounce);
   added from a 1-frame-per-3-s scan. Every probe number before 2026-11-19 used the older timelines.
+- **F-v2-39 ball at rest or rolling makes events (round 6 B):** G538 (hit on a still ball), G539 (bounce on a still ball), G527.
+- **F-v2-40 hitter on Orlando (round 6 C, labels):** fresh sample 5/7 decidable right (G505 same side, G508 across the net);
+  dev audits 77/78. Measured on the owner's labels.
 - **F-v2-35 false bounces at the net (round 5, reported):** 4 of 24 judged crossings start or end on a "bounce" at the net
   (ball into the net / net cord). Bounce precision on the fresh sample 3/5 · 2/3 · 2/2.
 - **F-v2-25 near the lens**, **hitter after Daytona's end change**, **`landing` for few shots**, **net clearance < 0** — reported.
@@ -78,54 +67,24 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-**M3 round 5 hand-back (Claude Code, 2026-11-19)** — evidence: [`M3_ROUND5_EVIDENCE.md`](M3_ROUND5_EVIDENCE.md). Commits `c5c93fb`
-(xdist), `676a2b8` (part C, pushed first), `d760dea` (A+B), docs. Hypothesis: candidates + typing from depth-independent evidence.
-- **C (AC-3.4):** `contacts_complete` (key `C`); verdict only on the candidate within ±3 frames, frame stays, Space pauses on
-  candidates; `eval-events` recall in complete rallies, precision in all, coverage printed; owner protocol + commands in LABELS.md.
-- **A (F-v2-36):** fitted depth is evidence only (no veto, no retype); hitter reassignment kept — cross-net 24 / 20 / 14
-  (Orlando / Daytona / women; QC D01, D03, D04 among them, right); dev hitter 77/78.
-- **B:** duplicates of one impulse merged whoever each copy names (2-D F-test); a 2-D upward turn in a player's reach becomes
-  his contact when the box size excludes the floor and fits him and the two depths are separable (per-clip box scale from
-  floor contacts away from players). Tried and rejected, with numbers: feet rule, reverse size rule, vertical reach.
-- **Sim:** AC-3.1b clean .927 / .959 PASS, weak .853 / .874 PASS (WIP .849); **AC-3.1 bounce F1 `end_change_match` .898 FAIL**
-  (Part A: the fit had retyped 2-D hits as floor) — Questions 5. Acceptance suite (`-n 6`): 161 passed, 151 skipped, 2 failed (those two).
-- **D-PUB final (`pba reanalyze`, idle):** crossings **.828 / .777 / .594** (WIP .808 / .706 / .562; gates .85 / .85 / .53:
-  FAIL / FAIL / PASS); AC-3.5a, AC-3.0b/c PASS; stage 116.5 / 136.2 / 67.1 s ≤ 185 / 305 / 132; players hashes unchanged;
-  hits 600 / 499 / 416, shots with a speed 163 / 170 / 75.
-- **Dev audits:** true hits still `hit` 78/82 (95.1 %); true bounces floor 44/45; contact typed floor 1/3 fixed (E59); floor
-  typed hit 0/4, ring 0/2, hand 0/23 caught (not separable in 2-D: round 6); other court 4/8 (E70 lost with `flights_outside`).
-- **F-v2-37 (17 crossings):** track gap 6, smooth path 1, reach 1.6 m 1, hitter without players row 1, fixed by part A 3,
-  by the size lift 4, one dissolved by a wrong lift (X314). Daytona's 16: explained 11, pair changed 4, wrong side 1 (26195).
-- **Part D:** error along the camera ray; far contacts 0.67–0.84 of the hitter's depth; not size term, drag or focal (court
-  points pin it); σ is pixel noise only; leading hypothesis spin — test and fix proposed in the evidence.
-- Not verified: QC's fresh audit (AC-3.5c); owner labels. Questions 5–6.
+_Round 6 hand-back goes here (round 5's log and questions, verbatim: `archive/CURRENT_m3_round5_2026-11-19.md`)._
 
 ## Questions - owner/QC
-1. Owner decisions D16–D18 stand: v1 is accepted on the three public clips; low/corner cameras are in scope; runtime is reported.
-2. **As soon as part C (the labelling tool) is pushed, the owner labels ≥ 30 rallies of `pirates-orlando-men` and of
-   `pirates-daytona`** with `pba label --mode contact` (QC estimate: 1–1.5 h per clip; mark each rally `C` = all contacts done) and signs them off — the only way AC-3.5 is measured
-   and the only data the round-6 typing may be fitted on. QC labels one rally first to check the tool.
-3. Owner decision requested (DECISIONS): may round 6 fit a small learned contact classifier (on stored evidence + a ball crop)
-   if rules on the labels do not reach AC-3.5? QC recommends yes, with the held-out-clip rule and no new detector run.
-4. QC's own work: a fresh audit, retention, crossings strobes and fresh ball windows at every verdict; a roster and ball labels for
-   `pirates-women`; identity labels to ≥ 200 per clip with weight after Daytona's end change.
-5. **Builder (round 5): AC-3.1 bounce F1 on `end_change_match` is .898 (≥ .90), auto and roster.** It passed in the WIP only
-   because the fitted depth retyped 2-D "hits" at a bounce as floor — the retype QC's 2026-11-19 change forbids (F-v2-36).
-   Simulator decomposition: 18 missed bounces are 2-D breaks typed hit within a player's reach; 5 false bounces are far
-   contacts outside the 1.5 m reach sphere. No 2-D evidence I measured separates them without costing D-PUB (evidence doc).
-   Same situation as AC-3.1b weak precision: QC to decide the gate until the depth fix (e.g. ≥ 0.89 like 0.85 there).
-6. **Builder: AC-3.5b Orlando .828 / Daytona .777.** Of the unexplained crossings, 9 / 15 are a visible break at the image edge
-   whose hitter has **no players row** (out of frame at the near corners); 6 of the 17 judged ones are a track gap ≥ 8 frames at
-   the contact. Emitting a hit for an unseen hitter (his position interpolated between his rows: 28 / 26 breaks per clip) would
-   break AC-3.5a "hits without a players row ≤ 0.02". Options: (a) exclude from AC-3.5b the crossings whose first-side player has
-   no players row at the hit (a camera limit, like `near_camera`); with them excluded: 101/113 = .89, 87/97 = .90;
-   (b) allow such hits and count them apart in AC-3.5a; (c) keep both gates — then 0.85 is out of reach on Daytona this round.
-7. **Builder: keep the box-size lift (floor → paddle)?** It retypes 14 / 19 / 9 candidates (Orlando / Daytona / women) and
-   explains X301, X404, X317, X406. My strobes of 8 of its lifts: 5 contacts, 2 floor bounces made hits (Daytona 24693, 45486),
-   1 unclear (27565); on the dev audits it fixes E59 and costs none. AC-3.5c counts floor bounces typed hit; without the lift the
-   crossings read about .81 / .73 (part A alone). Your fresh audit decides; dropping it is a one-line revert.
+1. Owner decisions D16–D19 stand.
+2. **Owner, now:** label ≥ 30 rallies of `pirates-orlando-men` and of `pirates-daytona` (`docs/LABELS.md` › Quy trình cho một pha;
+   commands in the round-5 log), mark each finished rally `C`, then tell QC "labels done" — QC checks a sample, records the
+   sign-off and commits them as `qc/fixtures/pub/<clip>_labels.json`.
+3. **Owner decision D20 requested:** may round 6 C fit a small learned contact classifier (stored evidence + a crop around the
+   ball) if rules fitted on the labels do not reach AC-3.5? QC recommends yes: leave-one-clip-out, no new detector, CPU-only.
+4. QC's own work: fresh audit + crossings strobes at every verdict; roster and ball labels for `pirates-women`; identity labels.
+5. ~~Bounce F1 gate~~ — answered 2026-11-19: `end_change_match` ≥ 0.89 until round 6 A; then 0.90.
+6. ~~Out-of-frame hitters~~ — answered: option (a), in `pub_crossings.py` (≥ half the frames without a players row); M4 infers
+   those shots (`inferred`). Hits for unseen players are not emitted in M3.
+7. ~~Box-size lift~~ — answered: kept (no false hit of QC's fresh sample is a lift); re-measured on the labels.
 
 ## QC log / backlog
+2026-11-19 (b): M3 round 5 verdict — C accepted, A+B accepted as the candidate layer; audit `m3_round5_events_audit` (58 events);
+`pub_crossings.py` leaves out unseen-hitter crossings (Q6); AC-3.1 bounce F1 `end_change_match` 0.89 (Q5); ACCEPTANCE round 6.
 2026-11-19: round-5 work in progress (owner's PC, uncommitted) staged and re-run on L — identical; audit `m3_round5_wip` (16 crossings,
 12 Daytona contacts); 9 overlays added to the timelines; AC-3.1b weak precision 0.85 (F-v2-36); AC-3.4 `contacts_complete`;
 DECISIONS D19 recorded; `CLAUDE.md` role split, `.claude/skills` + `.claude/agents` for the Claude Code builder.

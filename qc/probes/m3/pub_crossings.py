@@ -20,6 +20,10 @@ regression; 0.70 until 2026-11-16, moved to the M3b detector ledger).
 A hit may not be emitted BECAUSE two bounces lie on opposite sides: the probe measures, it is not a rule to implement
 (QC audits the frame and the hitter of emitted hits). With EVENTS_PARQUET (e.g. an earlier build's
 events) the probe reads that file instead of RUN_DIR/events.parquet, for before/after comparisons.
+Changed 2026-11-19 (round 5, QC + PM): a crossing the build does not explain is left out of the ratio when a player of the
+first bounce's side has no players row in at least half its frames (out of frame at the near corners, or hidden): no contact
+of his can be attributed in M3 (identity is frozen, so the build cannot move this). Reported as "hitter side unseen"; the
+rally layer (M4) infers those shots, flagged as inferred. An explained crossing is never left out.
 Corrected 2026-11-16 (round 4b): the first version excluded inserts and outros only; a promo overlay (pirate card,
 orlando 186-194 s) made a ball-coloured blob that the build took for a bounce, so overlays, end changes and pairs across
 a jump cut are now left out too (they are not rallies). Gates unchanged."""
@@ -54,6 +58,24 @@ def excluded(t):
 
 
 pos = {pid: g.set_index("frame")[["y"]] for pid, g in pl.groupby("player_id")}
+frames_of = {pid: np.sort(g.frame.to_numpy()) for pid, g in pl.groupby("player_id")}
+fps = float(pl.frame.max() / pl.t.max()) if len(pl) and pl.t.max() > 0 else 30.0
+
+
+def unseen_on_side(side_sign, f0, f1):
+    """A player of this side has no players row in at least half the frames between the bounces (out of frame, or hidden):
+    his contact cannot be attributed, whatever the build does. His side comes from his nearest rows within 10 s."""
+    for pid, fr in frames_of.items():
+        inside = int(((fr > f0) & (fr < f1)).sum())
+        if inside >= 0.5 * max(f1 - f0 - 1, 1):
+            continue
+        near = fr[(fr > f0 - 10 * fps) & (fr < f1 + 10 * fps)]
+        if not len(near):
+            continue
+        k = near[np.argmin(np.minimum(abs(near - f0), abs(near - f1)))]
+        if np.sign(pos[pid].loc[k, "y"] - NET_Y) == side_sign:
+            return True
+    return False
 
 
 def player_side(pid, frame):
@@ -79,17 +101,22 @@ for i in range(len(bb) - 1):
     h = hits[(hits.frame > r0.frame) & (hits.frame < r1.frame)]
     sides = [player_side(p, int(f)) for p, f in zip(h.player_id, h.frame, strict=True)]
     verdict = "explained" if s0 in sides else ("wrong side" if len(h) else "unexplained")
+    if verdict != "explained" and unseen_on_side(s0, int(r0.frame), int(r1.frame)):
+        verdict = "hitter side unseen"
     rows.append((int(r0.frame), int(r1.frame), round(float(r0.t), 2), round(float(r1.t - r0.t), 2), verdict))
 df = pd.DataFrame(rows, columns=["bounce0", "bounce1", "t0", "dt", "verdict"])
-n = max(len(df), 1)
 c = df.verdict.value_counts().to_dict()
+n = max(len(df) - c.get("hitter side unseen", 0), 1)
 vid = tl.get("video_id", run.name)
 print(
     f"{vid}: {len(b)} bounces on the court outside intro/inserts/outro; {len(df)} crossings (opposite sides, <= {GAP_MAX:g} s)"
 )
 print(
+    f"  left out (a player of the hitting side has no players row: out of frame or hidden): {c.get('hitter side unseen', 0)}"
+)
+print(
     f"  explained {c.get('explained', 0)} = {c.get('explained', 0) / n:.3f}; wrong side {c.get('wrong side', 0)} = {c.get('wrong side', 0) / n:.3f}; "
-    f"unexplained {c.get('unexplained', 0)} = {c.get('unexplained', 0) / n:.3f}"
+    f"unexplained {c.get('unexplained', 0)} = {c.get('unexplained', 0) / n:.3f}  (of {n})"
 )
 if "--list" in sys.argv:
     print(df[df.verdict != "explained"].to_string(index=False))

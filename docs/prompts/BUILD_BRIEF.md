@@ -29,11 +29,10 @@ background on sub-steps. Read `AGENTS.md` first.
    **rounds 1–3 (accepted, `1b70f6c`, `1c347c5`, `4e4f85c`)** the 2-D track is the match ball, sees the whole flight, and its
    breaks are contacts → **round 4 (`e278744`, returned)** the 3-D fit: AC-3.2 / AC-3.3 met, another court's ball gone, but
    half of the real contacts withheld → **round 4b (`db8da2a`: A accepted, B returned)** recall with depth: recall back in
-   Orlando, lost in Daytona, precision down to .54 / .50 (dead-time handling typed hit) → **round 5 (current)** *candidates,
-   typing, evidence, and the contact labelling tool* (SPEC §5.6 v2.9; AC-3.5b, AC-3.5c, AC-3.4): one layer finds contacts
-   (judged on recall), a second types them (`paddle`/`hand`/`floor`/`none`/`foreign`) from stored evidence — only the
-   physically unambiguous types are applied before labels exist; `pba label --mode contact` + `pba eval-events` let the owner
-   label ≥ 30 rallies per roster clip → **round 6** the typing fitted on those labels, AC-3.5 on a held-out clip; M3 closes →
+   Orlando, lost in Daytona, precision down to .54 / .50 (dead-time handling typed hit) → **round 5 (`676a2b8` + `d760dea`, accepted
+   as the candidate layer)** candidates, typing, evidence, `pba label --mode contact` + `pba eval-events` → **round 6
+   (current)** A: the fitted depth made consistent on D-PUB (F-v2-36); B: no event on a ball at rest; C: the typing fitted on
+   the owner's labels (≥ 30 complete rallies per roster clip), AC-3.5 leave-one-clip-out; M3 closes →
    `scripts/train_ball.py` only if the ledger says so (F-v2-25, women's green court). Frames that do not show the court
    (inserts) are handled in M4.
 5. **M4 rallies/shots/rules/score + M7-lite** — rallies, shot types v2, rules v2, score reconciliation, `clips/` **with overlay

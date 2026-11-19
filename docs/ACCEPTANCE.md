@@ -181,7 +181,7 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
   - **AC-3.5a (round 4), label-free, every clip — `qc/probes/m3/pub_events.py`:** hits farther than 2.0 m (in the image, at the hitter's depth) from the hitter's body axis ≤ 0.02; hits without a players row ≤ 0.02; **hits whose ball is behind the hitter (box size < 0.5 × the size of a 74 mm ball at the hitter's depth) ≤ 0.03** (`4e4f85c`: 0.004 · 0.004 · **0.204** on women); no event inside an insert.
   - **Round-4 verdict on real footage:** a fresh QC audit of the same design — hit precision ≥ 0.85 on `pirates-orlando-men` and on `pirates-daytona`, no audited event on another court's ball in either; `pirates-women` is judged by AC-3.5a and its audit is reported (QC's tiles are noisy on its green court). Ball handling before a serve that is a real paddle contact counts as correct here (the rally stage, M4, decides what is a shot); a floor bounce or a ball in the hand typed `hit` does not.
   - **State `e278744` (audit 2026-11-16, 78 events, `qc/audits/m3_round4_events_audit.json`):** hit precision **0.71** (Orlando, 12/17) · **0.70** (Daytona, 14/20) · 1.00 (women, 11/11); hitter correct in 25 of 25 decidable true hits; bounce precision 9/9 · 8/8 · 4/4; no audited event on another court's ball. **All 11 false hits are a ball in the hand** (released for a drop serve, tossed, caught). Of the 30 true hits of the round-3 audit, 14 are still emitted (orlando 6/16, daytona 6/11, women 2/3); of its 17 true bounces 15. → not met.
-- **AC-3.5b (round 4b) every crossing of the net is explained by a hit — label-free recall, `qc/probes/m3/pub_crossings.py`:** two consecutive bounces on opposite sides (≤ 4 s apart, outside intro, inserts, outros, overlays and end changes, not across a jump cut — corrected 2026-11-16) need a hit between them by a player of the first bounce's side. Explained ≥ **0.85** in `pirates-orlando-men` and `pirates-daytona`, ≥ **0.70** in `pirates-women` (from round 5: ≥ 0.53, see below). On the simulator's truth 1.000; `4e4f85c` 0.798 / 0.703 / 0.559; **`e278744` 0.327 / 0.425 / 0.161**; QC judged 12 of 12 unexplained crossings of the two roster clips on a strobe: each one a missed paddle contact, 49 of 74 / 44 of 69 by a far-side player (not the near-lens limit F-v2-25). A hit may not be emitted *because* two bounces lie on opposite sides: the probe measures; QC audits frame and hitter.
+- **AC-3.5b (round 4b) every crossing of the net is explained by a hit — label-free recall, `qc/probes/m3/pub_crossings.py`:** two consecutive bounces on opposite sides (≤ 4 s apart, outside intro, inserts, outros, overlays and end changes, not across a jump cut — corrected 2026-11-16) need a hit between them by a player of the first bounce's side. From 2026-11-19 an unexplained crossing is left out when a player of the hitting side has no players row in at least half its frames (reported as "hitter side unseen"). Explained ≥ **0.85** in `pirates-orlando-men` and `pirates-daytona`, ≥ **0.70** in `pirates-women` (from round 5: ≥ 0.53, see below). On the simulator's truth 1.000; `4e4f85c` 0.798 / 0.703 / 0.559; **`e278744` 0.327 / 0.425 / 0.161**; QC judged 12 of 12 unexplained crossings of the two roster clips on a strobe: each one a missed paddle contact, 49 of 74 / 44 of 69 by a far-side player (not the near-lens limit F-v2-25). A hit may not be emitted *because* two bounces lie on opposite sides: the probe measures; QC audits frame and hitter.
 - **Round-4b verdict on real footage:** a fresh QC audit — hit precision ≥ 0.85 on `pirates-orlando-men` and on `pirates-daytona`, no audited event on another court's ball, hitter correct ≥ 0.90 of the decidable true hits; AC-3.5a and AC-3.5b in all three clips.
   - **State `db8da2a` (QC 2026-11-16, `qc/audits/m3_round4b_events_audit.json`, 58 fresh events + 24 crossings):** part A ACCEPTED
     (pandas 3 on L: reanalyze exits 0; stage 90.8 / 78.9 / 46.8 s ≤ 116 / 187 / 64; players hashes unchanged). Part B RETURNED:
@@ -232,9 +232,33 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
       and prints how many rallies each figure covers. The tool ships first (own commit), so the owner can start labelling while
       parts A + B continue.
     - Parts A and B are committed together (the typing is what AC-3.1b and AC-3.5c judge); part C before them.
-- **Round 6 (after the owner's labels: ≥ 30 rallies of `pirates-orlando-men` and of `pirates-daytona`, signed off):** the typing
-  is fitted on one clip's labels and measured on the other's, both ways — AC-3.5: hit precision ≥ 0.85, recall ≥ 0.85
-  (± 3 frames), hitter ≥ 0.90, bounce recall ≥ 0.80. M3 closes there.
+  - **Verdict round 5 (`676a2b8` C, `d760dea` A+B; QC 2026-11-19, `qc/audits/m3_round5_events_audit.json`): C ACCEPTED,
+    A+B ACCEPTED AS THE CANDIDATE LAYER, typing carried to round 6.** L reproduces the hand-back exactly (hits 600 / 499 / 416,
+    crossings .828 / .777 / .594, players hashes unchanged, stage 77.6 / 82.9 / 49.7 s on L). `pba eval-events` reproduces QC's
+    own counts on a labelled sample (AC-3.4 PASS). Fresh audit: hit precision 8/14 · 10/14 · 2/5 (round 4b 7/13 · 5/10 · 3/5);
+    floor / no-contact / at-rest among hits 4 and 4 per roster clip; precision without the ball in the hand .67 / .71; hitter
+    5/7 · 8/8 — **AC-3.5c FAIL**, the classes left (ring without a contact, ball at rest or rolling, floor bounce, hand) are the
+    ones the builder measured as not separable by 2-D evidence: they go to the labels. No lift among the false hits (Question 7:
+    the box-size lift stays). Retention 78/82, true bounces 44/45, AC-3.5a, AC-3.0b/c, AC-3.1b PASS.
+  - **Question 5 → AC-3.1 bounce F1 on `end_change_match` ≥ 0.89** until the depth fix (same reason as AC-3.1b weak 0.85; both
+    back to 0.90 with round 6 part A). **Question 6 → `pub_crossings.py` leaves out an unexplained crossing when a player of
+    the hitting side has no players row in at least half its frames** (identity is frozen: no contact of his can be attributed
+    in M3; M4 infers those shots and flags them `inferred`). On `d760dea`: **.894 (9 left out) / .845 (9) / .679 (4)**;
+    `db8da2a` .902 / .683 / .654. Gates unchanged (≥ 0.85 / 0.85 / 0.53): Orlando PASS, Daytona FAIL by 1 crossing.
+- **Round 6 — typing from labels, depth on real footage.** Parts A and B start now (no labels needed); C when the owner's
+  labels are signed off (≥ 30 rallies marked complete in `pirates-orlando-men` and in `pirates-daytona`; QC commits them as
+  `qc/fixtures/pub/<clip>_labels.json`).
+  - **A — the fitted depth on D-PUB (F-v2-36).** Implement the fix of the round-5 evidence (vertical acceleration per flight
+    with a prior, or the hitter's depth as a prior at the contact; σ with model and calibration terms). Gate: of the dev
+    audits' verified true hits with a fit, contradicted ≤ 5 % and |log(fitted / hitter depth)| ≤ log 1.1 for ≥ 0.80 (now 3/56
+    and 26/56), D05–D12 ≥ 6 of 8 within 10 %; then the depth may again veto and retype, and AC-3.1b weak precision and AC-3.1
+    bounce F1 return to 0.90. If the gate is not reached, report and keep depth as evidence only.
+  - **B — a ball at rest or rolling is not a contact** (audit G527, G538, G539): no event on a ball whose image speed before
+    and after is below what a contact can produce; measured on the dev audits (no verified true hit or bounce lost).
+  - **C — typing fitted on the labels.** Rules, or a small learned classifier if the owner allows it (DECISIONS D20), fitted on
+    one clip's labels and measured on the other's, both ways, **inside complete rallies only** (precision too) — **AC-3.5:
+    hit precision ≥ 0.85, recall ≥ 0.85 (± 3 frames), hitter ≥ 0.90, bounce recall ≥ 0.80**; plus QC's fresh audit
+    (AC-3.5c), crossings ≥ 0.85 / 0.85 / 0.53 (probe of 2026-11-19), retention ≥ 95 %. M3 closes there.
   - Audio onsets were tried as an independent hit clock (2026-11-12): no correlation with the path breaks on these edited clips.
 - AC-3.6 [OWN] audio aid (optional, D7): if implemented, hit timing from audio onsets improves hit F1 on D-OWN-GT; if not, report why.
 

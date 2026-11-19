@@ -1,0 +1,685 @@
+{
+ "schema_version": "1.0",
+ "build": "d760dea (round 5 A+B; part C 676a2b8)",
+ "date": "2026-11-19",
+ "note": "QC verdict audit, M3 round 5. L re-ran the three clips on d760dea: hits 600/499/416, crossings .828/.777/.594 (probe of 47e997e), players hashes unchanged, stage 77.6/82.9/49.7 s. Fresh sample (numpy seed 20261120), outside intro/inserts/outros/overlays/end changes, >= 60 frames from every event of the earlier audits: 16 hits + 6 bounces per roster clip, 10 + 4 in women. Rule of AC-3.5: a paddle contact in dead time is correct; a ball in the hand, a floor bounce or a ring with no contact typed hit is not. pba eval-events on QC's labels of the Orlando sample (19 one-event rallies) reproduces these counts: precision 8 of 14 labelled hits (+1 unlabelled), hitter 6/8, confusion paddle row 8/2/1/3.",
+ "events": [
+  {
+   "key": "G501",
+   "video_id": "pirates-orlando-men",
+   "frame": 4953,
+   "type": "hit",
+   "player_id": "A1",
+   "u": 852.3,
+   "v": 570.4,
+   "verdict": "false",
+   "note": "near-lens floor bounce typed hit (a 2-D hit already in round 4b)"
+  },
+  {
+   "key": "G502",
+   "video_id": "pirates-orlando-men",
+   "frame": 10030,
+   "type": "hit",
+   "player_id": "A2",
+   "u": 461.8,
+   "v": 412.3,
+   "verdict": "false",
+   "note": "ball in the hand next to the near player's chest (pre-serve handling)"
+  },
+  {
+   "key": "G503",
+   "video_id": "pirates-orlando-men",
+   "frame": 24910,
+   "type": "hit",
+   "player_id": "A1",
+   "u": 1139.8,
+   "v": 225.2,
+   "verdict": "correct",
+   "note": "paddle contact by the near grey player; hitter not decidable in the tile"
+  },
+  {
+   "key": "G504",
+   "video_id": "pirates-orlando-men",
+   "frame": 25028,
+   "type": "hit",
+   "player_id": "A2",
+   "u": 1525.7,
+   "v": 477.8,
+   "verdict": "false",
+   "note": "no contact by A2: the ball falls at the net by the far player"
+  },
+  {
+   "key": "G505",
+   "video_id": "pirates-orlando-men",
+   "frame": 25344,
+   "type": "hit",
+   "player_id": "A1",
+   "u": 1025.2,
+   "v": 562.7,
+   "verdict": "correct",
+   "note": "red player's paddle contact; players table names him A2 at this frame, the event says A1 (hitter wrong)"
+  },
+  {
+   "key": "G506",
+   "video_id": "pirates-orlando-men",
+   "frame": 26992,
+   "type": "hit",
+   "player_id": "A2",
+   "u": 1078.6,
+   "v": 418.0,
+   "verdict": "correct",
+   "note": "A2 at the net"
+  },
+  {
+   "key": "G507",
+   "video_id": "pirates-orlando-men",
+   "frame": 27651,
+   "type": "hit",
+   "player_id": "B2",
+   "u": 1616.5,
+   "v": 341.3,
+   "verdict": "correct",
+   "note": "B2 far"
+  },
+  {
+   "key": "G508",
+   "video_id": "pirates-orlando-men",
+   "frame": 29792,
+   "type": "hit",
+   "player_id": "A1",
+   "u": 1588.6,
+   "v": 348.8,
+   "verdict": "correct",
+   "note": "the far white player (B2) hits; the event says A1 (hitter wrong); new in round 5"
+  },
+  {
+   "key": "G509",
+   "video_id": "pirates-orlando-men",
+   "frame": 33625,
+   "type": "hit",
+   "player_id": "B1",
+   "u": 1482.8,
+   "v": 455.7,
+   "verdict": "unclear",
+   "note": "ball at B1's feet at the net"
+  },
+  {
+   "key": "G510",
+   "video_id": "pirates-orlando-men",
+   "frame": 37380,
+   "type": "hit",
+   "player_id": "A2",
+   "u": 1383.3,
+   "v": 503.9,
+   "verdict": "correct",
+   "note": "A2"
+  },
+  {
+   "key": "G511",
+   "video_id": "pirates-orlando-men",
+   "frame": 39975,
+   "type": "hit",
+   "player_id": "B1",
+   "u": 1652.6,
+   "v": 381.7,
+   "verdict": "correct",
+   "note": "B1 far at the net"
+  },
+  {
+   "key": "G512",
+   "video_id": "pirates-orlando-men",
+   "frame": 40616,
+   "type": "hit",
+   "player_id": "A2",
+   "u": 780.0,
+   "v": 521.0,
+   "verdict": "correct",
+   "note": "A2 scoops the ball off the floor (paddle contact, dead ball: counts)"
+  },
+  {
+   "key": "G513",
+   "video_id": "pirates-orlando-men",
+   "frame": 41203,
+   "type": "hit",
+   "player_id": "A2",
+   "u": 313.9,
+   "v": 473.8,
+   "verdict": "false",
+   "note": "ball tossed by hand"
+  },
+  {
+   "key": "G514",
+   "video_id": "pirates-orlando-men",
+   "frame": 44836,
+   "type": "hit",
+   "player_id": "A1",
+   "u": 1423.1,
+   "v": 391.6,
+   "verdict": "unclear",
+   "note": "ring at the net tape by the red player"
+  },
+  {
+   "key": "G515",
+   "video_id": "pirates-orlando-men",
+   "frame": 51732,
+   "type": "hit",
+   "player_id": "B2",
+   "u": 1776.4,
+   "v": 366.4,
+   "verdict": "false",
+   "note": "ring on a ball by the net post, no player"
+  },
+  {
+   "key": "G516",
+   "video_id": "pirates-orlando-men",
+   "frame": 55870,
+   "type": "hit",
+   "player_id": "A2",
+   "u": 962.2,
+   "v": 462.9,
+   "verdict": "false",
+   "note": "ring on a straight path past A2's paddle: no deflection (the hit was near the lens)"
+  },
+  {
+   "key": "G517",
+   "video_id": "pirates-orlando-men",
+   "frame": 10697,
+   "type": "bounce",
+   "player_id": null,
+   "u": 328.4,
+   "v": 1136.9,
+   "verdict": "unclear",
+   "note": "ring out of the tile"
+  },
+  {
+   "key": "G518",
+   "video_id": "pirates-orlando-men",
+   "frame": 21046,
+   "type": "bounce",
+   "player_id": null,
+   "u": 1201.3,
+   "v": 625.3,
+   "verdict": "correct",
+   "note": "bounce"
+  },
+  {
+   "key": "G519",
+   "video_id": "pirates-orlando-men",
+   "frame": 45823,
+   "type": "bounce",
+   "player_id": null,
+   "u": 1434.5,
+   "v": 412.3,
+   "verdict": "correct",
+   "note": "bounce behind the net"
+  },
+  {
+   "key": "G520",
+   "video_id": "pirates-orlando-men",
+   "frame": 49825,
+   "type": "bounce",
+   "player_id": null,
+   "u": 1029.3,
+   "v": 817.0,
+   "verdict": "correct",
+   "note": "bounce"
+  },
+  {
+   "key": "G521",
+   "video_id": "pirates-orlando-men",
+   "frame": 53192,
+   "type": "bounce",
+   "player_id": null,
+   "u": 1454.0,
+   "v": 389.7,
+   "verdict": "correct",
+   "note": "pre-serve dribble bounce"
+  },
+  {
+   "key": "G522",
+   "video_id": "pirates-orlando-men",
+   "frame": 54748,
+   "type": "bounce",
+   "player_id": null,
+   "u": 651.0,
+   "v": 654.7,
+   "verdict": "correct",
+   "note": "bounce"
+  },
+  {
+   "key": "G523",
+   "video_id": "pirates-daytona",
+   "frame": 5151,
+   "type": "hit",
+   "player_id": "B1",
+   "u": 1493.7,
+   "v": 435.4,
+   "verdict": "unclear",
+   "note": "straight path past B1's paddle"
+  },
+  {
+   "key": "G524",
+   "video_id": "pirates-daytona",
+   "frame": 5854,
+   "type": "hit",
+   "player_id": "A1",
+   "u": 983.3,
+   "v": 487.3,
+   "verdict": "correct",
+   "note": "A1 at the net"
+  },
+  {
+   "key": "G525",
+   "video_id": "pirates-daytona",
+   "frame": 10152,
+   "type": "hit",
+   "player_id": "B1",
+   "u": 1395.9,
+   "v": 488.7,
+   "verdict": "correct",
+   "note": "B1 volley"
+  },
+  {
+   "key": "G526",
+   "video_id": "pirates-daytona",
+   "frame": 11433,
+   "type": "hit",
+   "player_id": "A1",
+   "u": 8.0,
+   "v": 725.4,
+   "verdict": "unclear",
+   "note": "contact at the left frame edge"
+  },
+  {
+   "key": "G527",
+   "video_id": "pirates-daytona",
+   "frame": 12512,
+   "type": "hit",
+   "player_id": "A2",
+   "u": 453.9,
+   "v": 786.1,
+   "verdict": "false",
+   "note": "ball rolling on the floor to the near player (no contact yet)"
+  },
+  {
+   "key": "G528",
+   "video_id": "pirates-daytona",
+   "frame": 12644,
+   "type": "hit",
+   "player_id": "A1",
+   "u": 936.5,
+   "v": 541.1,
+   "verdict": "correct",
+   "note": "A1 at the net"
+  },
+  {
+   "key": "G529",
+   "video_id": "pirates-daytona",
+   "frame": 13027,
+   "type": "hit",
+   "player_id": "B2",
+   "u": 1311.1,
+   "v": 493.0,
+   "verdict": "correct",
+   "note": "contact; hitter between the near dark player and B2 not decidable"
+  },
+  {
+   "key": "G530",
+   "video_id": "pirates-daytona",
+   "frame": 23264,
+   "type": "hit",
+   "player_id": "A1",
+   "u": 206.0,
+   "v": 645.6,
+   "verdict": "correct",
+   "note": "A1 low contact"
+  },
+  {
+   "key": "G531",
+   "video_id": "pirates-daytona",
+   "frame": 30735,
+   "type": "hit",
+   "player_id": "B2",
+   "u": 1029.9,
+   "v": 517.0,
+   "verdict": "correct",
+   "note": "B2"
+  },
+  {
+   "key": "G532",
+   "video_id": "pirates-daytona",
+   "frame": 32586,
+   "type": "hit",
+   "player_id": "A1",
+   "u": 1663.4,
+   "v": 545.7,
+   "verdict": "false",
+   "note": "ball at the bottom of the net, no paddle"
+  },
+  {
+   "key": "G533",
+   "video_id": "pirates-daytona",
+   "frame": 32742,
+   "type": "hit",
+   "player_id": "B1",
+   "u": 1300.8,
+   "v": 437.5,
+   "verdict": "correct",
+   "note": "near white player's paddle"
+  },
+  {
+   "key": "G534",
+   "video_id": "pirates-daytona",
+   "frame": 36897,
+   "type": "hit",
+   "player_id": "B2",
+   "u": 343.6,
+   "v": 894.5,
+   "verdict": "false",
+   "note": "floor bounce by the near player's shoe typed hit (a 2-D hit already in round 4b)"
+  },
+  {
+   "key": "G535",
+   "video_id": "pirates-daytona",
+   "frame": 38464,
+   "type": "hit",
+   "player_id": "A1",
+   "u": 1470.8,
+   "v": 434.8,
+   "verdict": "correct",
+   "note": "A1 volley at the net"
+  },
+  {
+   "key": "G536",
+   "video_id": "pirates-daytona",
+   "frame": 44563,
+   "type": "hit",
+   "player_id": "A2",
+   "u": 1622.4,
+   "v": 483.8,
+   "verdict": "correct",
+   "note": "A2 at the net"
+  },
+  {
+   "key": "G537",
+   "video_id": "pirates-daytona",
+   "frame": 49652,
+   "type": "hit",
+   "player_id": "B1",
+   "u": 362.3,
+   "v": 781.8,
+   "verdict": "correct",
+   "note": "paddle at the ball, low (dead-ball pickup counts)"
+  },
+  {
+   "key": "G538",
+   "video_id": "pirates-daytona",
+   "frame": 53312,
+   "type": "hit",
+   "player_id": "A2",
+   "u": 1175.3,
+   "v": 575.9,
+   "verdict": "false",
+   "note": "a ball lying still on the court, no player (round-4b bounce, now a hit reassigned B1 -> A2 by depth)"
+  },
+  {
+   "key": "G539",
+   "video_id": "pirates-daytona",
+   "frame": 13100,
+   "type": "bounce",
+   "player_id": null,
+   "u": 1472.0,
+   "v": 610.0,
+   "verdict": "false",
+   "note": "bounce on a ball lying still on the far court"
+  },
+  {
+   "key": "G540",
+   "video_id": "pirates-daytona",
+   "frame": 21792,
+   "type": "bounce",
+   "player_id": null,
+   "u": 379.7,
+   "v": 922.6,
+   "verdict": "correct",
+   "note": "bounce by the shoe"
+  },
+  {
+   "key": "G541",
+   "video_id": "pirates-daytona",
+   "frame": 32517,
+   "type": "bounce",
+   "player_id": null,
+   "u": 1047.4,
+   "v": 612.4,
+   "verdict": "correct",
+   "note": "bounce"
+  },
+  {
+   "key": "G542",
+   "video_id": "pirates-daytona",
+   "frame": 45258,
+   "type": "bounce",
+   "player_id": null,
+   "u": 1205.7,
+   "v": 539.5,
+   "verdict": "correct",
+   "note": "bounce at the net"
+  },
+  {
+   "key": "G543",
+   "video_id": "pirates-daytona",
+   "frame": 45691,
+   "type": "bounce",
+   "player_id": null,
+   "u": 1477.1,
+   "v": 586.2,
+   "verdict": "unclear",
+   "note": "ball at A2's paddle by the floor"
+  },
+  {
+   "key": "G544",
+   "video_id": "pirates-daytona",
+   "frame": 46297,
+   "type": "bounce",
+   "player_id": null,
+   "u": 1396.6,
+   "v": 506.8,
+   "verdict": "unclear",
+   "note": "single blob below a trail at the net"
+  },
+  {
+   "key": "G545",
+   "video_id": "pirates-women",
+   "frame": 1481,
+   "type": "hit",
+   "player_id": "A2",
+   "u": 554.3,
+   "v": 378.9,
+   "verdict": "false",
+   "note": "ring in mid-flight"
+  },
+  {
+   "key": "G546",
+   "video_id": "pirates-women",
+   "frame": 1494,
+   "type": "hit",
+   "player_id": "B1",
+   "u": 200.0,
+   "v": 302.1,
+   "verdict": "unclear",
+   "note": "ring on the net top"
+  },
+  {
+   "key": "G547",
+   "video_id": "pirates-women",
+   "frame": 2690,
+   "type": "hit",
+   "player_id": "A1",
+   "u": 1870.4,
+   "v": 490.9,
+   "verdict": "unclear",
+   "note": "ball at the right frame edge"
+  },
+  {
+   "key": "G548",
+   "video_id": "pirates-women",
+   "frame": 3414,
+   "type": "hit",
+   "player_id": "A2",
+   "u": 817.7,
+   "v": 398.3,
+   "verdict": "unclear",
+   "note": "noisy green court"
+  },
+  {
+   "key": "G549",
+   "video_id": "pirates-women",
+   "frame": 4434,
+   "type": "hit",
+   "player_id": "A2",
+   "u": 967.9,
+   "v": 344.8,
+   "verdict": "false",
+   "note": "ring in mid-flight over the net"
+  },
+  {
+   "key": "G550",
+   "video_id": "pirates-women",
+   "frame": 5215,
+   "type": "hit",
+   "player_id": "B1",
+   "u": 386.8,
+   "v": 489.4,
+   "verdict": "unclear",
+   "note": "far player digging low"
+  },
+  {
+   "key": "G551",
+   "video_id": "pirates-women",
+   "frame": 7758,
+   "type": "hit",
+   "player_id": "A1",
+   "u": 1637.6,
+   "v": 477.1,
+   "verdict": "false",
+   "note": "ring on a ball on the floor"
+  },
+  {
+   "key": "G552",
+   "video_id": "pirates-women",
+   "frame": 9751,
+   "type": "hit",
+   "player_id": "A2",
+   "u": 557.5,
+   "v": 651.1,
+   "verdict": "unclear",
+   "note": "near player's hip, paddle away"
+  },
+  {
+   "key": "G553",
+   "video_id": "pirates-women",
+   "frame": 10568,
+   "type": "hit",
+   "player_id": "B1",
+   "u": 311.4,
+   "v": 349.7,
+   "verdict": "correct",
+   "note": "B1 at the net"
+  },
+  {
+   "key": "G554",
+   "video_id": "pirates-women",
+   "frame": 24346,
+   "type": "hit",
+   "player_id": "B1",
+   "u": 224.3,
+   "v": 533.6,
+   "verdict": "correct",
+   "note": "B1 dig at the net"
+  },
+  {
+   "key": "G555",
+   "video_id": "pirates-women",
+   "frame": 18950,
+   "type": "bounce",
+   "player_id": null,
+   "u": 611.5,
+   "v": 430.3,
+   "verdict": "false",
+   "note": "ring on the near player's back, no ball"
+  },
+  {
+   "key": "G556",
+   "video_id": "pirates-women",
+   "frame": 18970,
+   "type": "bounce",
+   "player_id": null,
+   "u": 480.5,
+   "v": 450.2,
+   "verdict": "correct",
+   "note": "bounce"
+  },
+  {
+   "key": "G557",
+   "video_id": "pirates-women",
+   "frame": 24070,
+   "type": "bounce",
+   "player_id": null,
+   "u": 155.1,
+   "v": 449.4,
+   "verdict": "correct",
+   "note": "bounce"
+  },
+  {
+   "key": "G558",
+   "video_id": "pirates-women",
+   "frame": 25509,
+   "type": "bounce",
+   "player_id": null,
+   "u": 632.3,
+   "v": 572.3,
+   "verdict": "correct",
+   "note": "bounce (dropped ball)"
+  }
+ ],
+ "summary": {
+  "hit_precision_decided": {
+   "pirates-orlando-men": "8/14",
+   "pirates-daytona": "10/14",
+   "pirates-women": "2/5"
+  },
+  "hit_precision_without_hand": {
+   "pirates-orlando-men": "8/12",
+   "pirates-daytona": "10/14"
+  },
+  "floor_none_foreign_among_hits": {
+   "pirates-orlando-men": 4,
+   "pirates-daytona": 4
+  },
+  "hitter_correct_decidable": {
+   "pirates-orlando-men": "5/7",
+   "pirates-daytona": "8/8"
+  },
+  "false_hits_by_kind": {
+   "ring without a contact (ball passing, at the net)": 5,
+   "ball at rest or rolling on the floor": 3,
+   "floor bounce typed hit": 2,
+   "ball in the hand": 2,
+   "ring in mid-flight (women)": 2
+  },
+  "bounce_precision_decided": {
+   "pirates-orlando-men": "5/5",
+   "pirates-daytona": "3/4",
+   "pirates-women": "3/4"
+  },
+  "lifts": "no false hit of the sample is a box-size lift; G508 (new) is a true contact with the wrong hitter",
+  "probe_with_unseen_hitters_left_out": {
+   "pirates-orlando-men": ".894 (9 left out)",
+   "pirates-daytona": ".845 (9 left out)",
+   "pirates-women": ".679 (4 left out)",
+   "db8da2a": ".902 / .683 / .654"
+  },
+  "frame_duplication_check": "0 duplicate frames in 20 s of orlando and daytona (mpdecimate): the clips are true 59.94p, timing is not the depth error"
+ }
+}
