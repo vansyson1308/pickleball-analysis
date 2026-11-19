@@ -1,4 +1,4 @@
-"""The rally decoder (SPEC 5.6 v2.10): the rules of pickleball as a sequence model over the contact candidates."""
+"""The rally decoder (SPEC 5.6 v2.11): the rules of pickleball as a sequence model over the contact candidates."""
 
 from __future__ import annotations
 
@@ -10,14 +10,19 @@ import pandas as pd
 from pickleball_analysis import load_config
 from pickleball_analysis.events import rally_decode as R
 from pickleball_analysis.io.tables import TABLE_SCHEMAS, conform
+from pickleball_analysis.types import Box, FrameDetections
 
 FPS = 60.0
-PLACES = {"A1": (1.5, -0.5), "A2": (4.5, 4.0), "B1": (1.5, 13.9), "B2": (4.5, 9.4)}  # near pair A, far pair B
+# near pair A, far pair B, standing: A1 set to serve behind his baseline, B2 set deep on the diagonal to receive
+PLACES = {"A1": (1.5, -0.5), "A2": (4.5, 4.0), "B1": (1.5, 13.9), "B2": (4.5, 12.0)}
+KITCHEN = {"A1": (1.5, 4.0), "A2": (4.5, 4.0), "B1": (1.5, 9.4), "B2": (4.5, 9.4)}  # all four at the kitchen lines
 
 
-def _players(frames) -> pd.DataFrame:
+def _players(frames, places=PLACES, speed=0.0) -> pd.DataFrame:
     rows = [
-        dict(frame=f, t=f / FPS, player_id=p, team=p[0], x=xy[0], y=xy[1]) for f in frames for p, xy in PLACES.items()
+        dict(frame=f, t=f / FPS, player_id=p, team=p[0], x=xy[0], y=xy[1], speed=speed)
+        for f in frames
+        for p, xy in places.items()
     ]
     return pd.DataFrame(rows)
 
@@ -107,7 +112,7 @@ def test_a_lost_ball_ends_the_rally_and_a_new_serve_starts_the_next():
 def test_shot_counts_agree_with_the_events_and_the_serve_position():
     contacts, events, rallies = _decode(RALLY)
     assert rallies.n_shots.iloc[0] == (events.type == "hit").sum() == 4
-    # the same rally served from the kitchen line: one broken rule more, but still the only rally the stream supports
+    # the same rally served from the kitchen line: a dearer start (fewer formation votes), still the only rally
     near = [(10.0, "paddle", "A2", {})] + RALLY[1:]
     _, events, rallies = _decode(near)
     assert len(rallies) == 1 and rallies.server_id.iloc[0] == "A2"
@@ -150,37 +155,127 @@ def test_decoded_numbers_the_shots_of_each_rally():
     assert np.isin(shots.frame, events.loc[events.type == "hit", "frame"]).all()
 
 
-def _ball(t0, t1, speed):
-    """Fitted ball rows at 60 fps moving at `speed` m/s along x."""
-    t = np.arange(t0, t1, 1 / FPS)
-    return pd.DataFrame(dict(t=t, x=speed * (t - t0), y=3.0, z=1.0))
-
-
-def test_liveness_reads_the_fitted_ball_speed_around_each_candidate():
-    cfg = load_config()
-    ball = pd.concat([_ball(0.0, 5.0, 12.0), _ball(20.0, 25.0, 1.0)])
-    lively = R.liveness(ball, np.array([2.0, 22.0, 40.0]), cfg)
-    assert lively.tolist() == [1, -1, 0]  # play, handling, nothing fitted
-    assert R.liveness(None, np.array([1.0]), cfg).tolist() == [0]
-
-
-def test_play_like_ball_speed_keeps_contacts_without_a_seen_serve_in_a_rally():
-    # the serve and the return were not seen: the stream starts mid-rally away from the baseline
-    seq = [
-        (10.0, "paddle", "B2", {}),
-        (10.8, "floor", (2.5, 2.0), {}),
-        (11.2, "paddle", "A2", {}),
-        (12.0, "floor", (2.5, 11.0), {}),
-        (12.4, "paddle", "B1", {}),
+def _seen(t0, t1, px_per_s, height=200.0):
+    """Detected ball rows at 60 fps moving `px_per_s` pixels per second along u, and a detection stream with one person
+    box `height` pixels tall at the ball."""
+    frames = np.arange(int(round(t0 * FPS)), int(round(t1 * FPS)))
+    t = frames / FPS
+    ball = pd.DataFrame(dict(frame=frames, t=t, u=100.0 + px_per_s * (t - t0), v=300.0, source="det"))
+    stream = [
+        FrameDetections(int(f), float(f / FPS), None, [Box(u - 20.0, 300.0, u + 20.0, 300.0 + height, 0.9)], [], [])
+        for f, u in zip(frames, ball.u, strict=True)
     ]
+    return ball, stream
+
+
+def test_liveness_reads_the_ball_image_speed_in_person_heights():
+    cfg = load_config()
+    fast, slow = _seen(0.0, 5.0, 800.0), _seen(20.0, 25.0, 100.0)  # 4 and 0.5 heights per second
+    ball, stream = pd.concat([fast[0], slow[0]]), fast[1] + slow[1]
+    assert R.liveness(ball, stream, np.array([2.0, 22.0, 40.0]), cfg).tolist() == [1, -1, 0]  # play, handling, unseen
+    assert R.liveness(None, None, np.array([1.0]), cfg).tolist() == [0]
+    # depth-free: the same motion seen twice as large (a nearer player) reads the same
+    near = _seen(0.0, 5.0, 1600.0, height=400.0)
+    assert R.liveness(near[0], near[1], np.array([2.0]), cfg).tolist() == [1]
+    middle = _seen(0.0, 5.0, 300.0)  # 1.5 heights per second: between handling and play, no evidence
+    assert R.liveness(middle[0], middle[1], np.array([2.0]), cfg).tolist() == [0]
+
+
+def test_liveness_without_what_it_reads_is_no_evidence():
+    cfg = load_config()
+    ball, stream = _seen(0.0, 5.0, 800.0)
+    times = np.array([2.0])
+    assert R.liveness(ball, None, times, cfg).tolist() == [0]  # no detection stream
+    assert R.liveness(ball.assign(source="interp"), stream, times, cfg).tolist() == [0]  # no detected ball
+    empty = [FrameDetections(fd.frame, fd.t, None, [], [], []) for fd in stream]  # no person box to scale by
+    assert R.liveness(ball, empty, times, cfg).tolist() == [0]
+
+
+MID = [  # the serve and the return were not seen: the stream starts mid-rally with a volley, all four at the kitchen
+    (10.0, "paddle", "B2", {}),
+    (10.5, "paddle", "A2", {}),
+    (11.3, "floor", (2.5, 11.0), {}),
+    (11.7, "paddle", "B1", {}),
+    (12.5, "floor", (2.0, 2.5), {}),
+    (12.9, "paddle", "A1", {}),
+    (13.4, "paddle", "B2", {}),
+]
+
+
+def _mid(seq, ball=None, stream=None):
     contacts = _contacts(seq)
-    fast = R.decode_events(
-        contacts, conform(None, "events"), _players(contacts.frame), load_config(), _ball(9.0, 13.5, 12.0)
-    )
-    assert len(fast[1]) == 1 and len(fast[0]) == len(seq)  # the fitted ball moves like play: not dead time
-    # a slow ball vetoes nothing: the rules alone decide (here they keep it too)
-    slow = R.decode_events(
-        contacts, conform(None, "events"), _players(contacts.frame), load_config(), _ball(9.0, 13.5, 1.0)
-    )
-    none = R.decode_events(contacts, conform(None, "events"), _players(contacts.frame), load_config(), None)
-    assert slow[0].equals(none[0]) and slow[1].equals(none[1])
+    players = _players(contacts.frame, KITCHEN, speed=3.0)
+    return R.decode_events(contacts, conform(None, "events"), players, load_config(), ball, stream)
+
+
+def test_a_rally_first_seen_after_its_serve_is_picked_up_without_a_server():
+    events, rallies = _mid(MID)
+    # no serve fits (a serve is not volleyed), the rules hold all along after it: worth the start and two misses
+    assert len(events) == len(MID) and len(rallies) == 1
+    assert rallies.t_start.iloc[0] == 10.0 and rallies.server_id.isna().all()
+    events, rallies = _mid(MID[:3])  # three contacts are not: an unseen serve and return cost more than they explain
+    assert events.empty and rallies.empty
+    # the ball moving like handling around them costs being live: the same events, less sure; like play, surer
+    slow, fast = _mid(MID, *_seen(9.0, 14.0, 100.0))[0], _mid(MID, *_seen(9.0, 14.0, 800.0))[0]
+    plain = _mid(MID)[0]
+    assert slow.conf.mean() < plain.conf.mean() < fast.conf.mean()
+
+
+def test_serve_votes_read_the_formation():
+    cfg = load_config()
+    window = _players(range(540, 601))
+    assert R.serve_votes(window, "A1", cfg) == 3  # behind his line, standing; B2 standing deep on the diagonal
+    assert R.serve_votes(_players(range(540, 601), KITCHEN), "A1", cfg) == -1  # at the kitchen; nobody set to receive
+    assert R.serve_votes(_players(range(540, 601), speed=3.0), "A1", cfg) == -1  # everybody running
+    assert R.serve_votes(window[window.player_id != "B2"], "A1", cfg) == 2  # the receiver unseen: no vote against
+    assert R.serve_votes(window, "X9", cfg) == 0  # the hitter unseen: no evidence
+
+
+def test_a_ball_unseen_mid_rally_goes_on_and_a_long_gap_starts_a_new_rally():
+    # A serves, B returns; the ball is unseen for 3 s, then lands on A's side and the rally goes on: one rally
+    later = [(14.4, "floor", (2.5, 2.0), {}), (14.8, "paddle", "A2", {}), (15.5, "paddle", "B2", {})]
+    _, events, rallies = _decode(RALLY[:3] + later + [(16.3, "floor", (3.0, -1.5), {})])
+    assert len(events) == 7 and list(rallies.t_start) == [10.0] and rallies.end_reason.iloc[0] == "out"
+    # 4.6 s after the return (beyond lost_ball_s + min_dead_s) A2 serves: a new rally, not the lost one going on
+    late = [(16.0, "paddle", "A2", {}), (16.8, "floor", (2.0, 10.0), {})]
+    _, events, rallies = _decode(RALLY[:3] + late)
+    assert list(rallies.t_start) == [10.0, 16.0] and list(rallies.t_end) == [11.4, 16.8]
+    assert list(rallies.server_id) == ["A1", "A2"] and list(rallies.end_reason) == ["lost", "lost"]
+
+
+def test_a_long_dead_stretch_never_resumes_a_rally():
+    # a rally ends out; 40 s later a ball in the hand, a floor contact 0.1 s after it, then play seen mid-rally: the old
+    # rally stays closed (QC review: the last dead-clock step also stands for long dead and is never recent)
+    play = [(6.0, "paddle", "A2", {}), (6.8, "floor", (2.5, 11.0), {}), (7.2, "paddle", "B1", {})]
+    play += [(8.0, "floor", (2.0, 2.5), {}), (8.4, "paddle", "A1", {})]
+    later = [(t + 40.0, k, w, e) for t, k, w, e in [(5.0, "hand", None, {}), (5.1, "floor", (2.0, 3.0), {})] + play]
+    _, events, rallies = _decode(RALLY + later)
+    assert rallies.t_start.iloc[0] == 10.0 and rallies.t_end.iloc[0] == 14.3 and rallies.end_reason.iloc[0] == "out"
+    inside = sum(int(events.t.between(r.t_start, r.t_end).sum()) for r in rallies.itertuples())
+    assert inside == len(events), "an event outside every rally"
+
+
+def test_a_resumed_rally_is_the_same_rally():
+    hit = [R.Label("hit", s, p) for s, p in ((0, "A1"), (1, "B1"), (0, "A2"))]
+    labels = [hit[0], R.Label("bounce", 1), hit[1], R.Label("bounce", 1), hit[2]]
+    path = [R.FLY[(0, 1)], R.BNC[(1, 1)], R.FLY[(1, 2)], R.DEAD, R.FLY[(0, 3)]]
+    why = [None, None, None, "net", "resume"]  # a misread end at 13.0 s; A2 plays on at 13.5 s
+    rallies = R.rallies_from_path(np.array([10.0, 11.0, 11.4, 13.0, 13.5]), labels, path, why, lambda side, t: "A")
+    assert len(rallies) == 1 and (rallies.t_start.iloc[0], rallies.t_end.iloc[0]) == (10.0, 13.5)
+    assert rallies.n_shots.iloc[0] == 3 and rallies.server_id.iloc[0] == "A1"
+
+
+def test_a_misread_end_is_resumed_within_min_dead_s():
+    # after A1's shot two floor contacts on his own side (the ball did not cross: a net end), then A2 and B1 play on
+    # within min_dead_s: that end was misread, the rally resumes and stays one rally
+    tail = [(13.25, "floor", (2.0, 2.5), {}), (13.6, "floor", (2.0, 2.5), {})]
+    events, rallies = _mid(MID[:6] + tail + [(13.95, "paddle", "A2", {}), (14.3, "paddle", "B1", {})])
+    assert len(rallies) == 1 and (rallies.t_start.iloc[0], rallies.t_end.iloc[0]) == (10.0, 14.3)
+    assert list(events.t[-4:]) == [13.25, 13.6, 13.95, 14.3]  # both floor contacts kept (not dropped to stay live)
+
+
+def test_a_tap_in_the_formation_is_dead_time():
+    # the server taps the ball on his paddle, set in the formation, before he serves: not shots of a rally
+    taps = [(8.0, "paddle", "A1", {}), (8.4, "paddle", "A1", {}), (8.8, "paddle", "A1", {})]
+    _, events, rallies = _decode(taps + RALLY)
+    assert len(rallies) == 1 and rallies.t_start.iloc[0] == 10.0 and events.t.min() == 10.0

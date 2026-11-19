@@ -1,16 +1,17 @@
-"""The rally decoder (SPEC 5.6 v2.10, D21b): pickleball rules as a sequence model over the clip's contact candidates.
+"""The rally decoder (SPEC 5.6 v2.11, D21b): pickleball rules as a sequence model over the clip's contact candidates.
 
 States: DEAD, FLY(s, k) — the ball in flight after shot k by side s — and BNC(s, k) — it bounced once on side s after shot
-k from the other side (k = 1 serve, 2 return, 3 any later shot); live states also carry the time since the rally's last
-event. Each candidate is labelled `none`, a hit by its player, or a floor contact on a side (or clearly out). Transitions
-are the rules: a rally starts with a serve from DEAD (from behind the baseline, else one broken rule more), the serve and
-the return must bounce, shots alternate across the net, a second bounce, a ball out, a ball that does not cross or a ball
-not met within `rally.lost_ball_s` ends the rally; dead time is free and emits nothing. A contact the 2-D layer missed is
-tolerated at a cost, never created. Costs are log-odds in one unit, `gain` (min_contact_conf against its complement): a
-rally start one unit, a broken rule or one piece of evidence half. Evidence: the 2-D type (paddle / floor), the pose (a ball
-in the hand), the fitted ball's speed around the candidate (play or handling). Output: the rallies of the MAP path
-(Viterbi); inside a rally every candidate typed paddle or floor is an event with its posterior (forward–backward),
-and after its last event, while the path is live, a floor contact.
+k from the other side (k = 1 serve, 2 return, 3 any later shot); every state carries a clock (live: the time since the
+rally's last event; dead: since the rally ended). Each candidate is labelled `none`, a hit by its player, or a floor
+contact on a side (or clearly out). Transitions are the rules: a rally starts with a serve from DEAD, priced by the serve
+formation (players.parquet), or — its serve unseen — at the start and two missed contacts; the serve and the return must
+bounce, shots alternate across the net, a second bounce, a ball out, a ball that does not cross or a ball not met within
+`rally.lost_ball_s` ends the rally; dead time is free and emits nothing. A contact the 2-D layer missed is tolerated at a
+cost, never created. Costs are log-odds in one unit, `gain` (min_contact_conf against its complement): a rally start one
+unit, a broken rule or one piece of evidence half. Evidence: the 2-D type (paddle / floor), the pose (a ball in the hand),
+the ball's image speed around the candidate in person heights per second (play or handling, depth-free). Output: the
+rallies of the MAP path (Viterbi); inside a rally a candidate typed paddle or floor is an event when its posterior
+(forward–backward) says more likely than not, and after the rally's last event, while the path is live, a floor contact.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ import pandas as pd
 from scipy.special import logsumexp
 
 from ..config import Config
-from ..geometry import COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M
+from ..geometry import CENTER_X_M, COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, NVZ_NEAR_Y_M
 from ..io.tables import conform
 from .contacts import critical_value
 
@@ -31,6 +32,8 @@ DEAD, SIDES, SHOTS = 0, (0, 1), (1, 2, 3)  # side 0: the near half (y < net), 1:
 FLY = {(s, k): 1 + 3 * s + k - 1 for s in SIDES for k in SHOTS}
 BNC = {(s, k): 7 + 3 * s + k - 1 for s in SIDES for k in SHOTS}
 N_STATES, OUT = 13, 2  # bounce "side" 2 = outside the court
+NVZ = NET_Y_M - NVZ_NEAR_Y_M  # depth of the non-volley zone
+DEEP = NVZ + (NET_Y_M - NVZ) / 2  # beyond the middle of a service court: where a receiver waits
 
 
 @dataclass(frozen=True)
@@ -38,7 +41,8 @@ class Label:
     kind: str  # none | hit | bounce
     side: int = -1
     player: str | None = None
-    serve_ok: bool = True  # a hit: the hitter stands where a server may (behind his baseline)
+    serve: int = 0  # a hit: serve-formation votes (`serve_votes`)
+    deep: bool = True  # a bounce: beyond the non-volley zone (a serve must land there)
 
 
 def live(state: int) -> bool:
@@ -52,36 +56,46 @@ def parts(state: int) -> tuple[str, int, int]:
     return family, index // 3, index % 3 + 1
 
 
-def moves(state: int, label: Label, miss: float, start: float) -> list[tuple[int, float, str | None]]:
+def moves(state: int, label: Label, miss: float, start: float, recent: bool = False):
     """(next state, cost, end reason when the rally ends) for one label from one state; [] = impossible. A rally start
-    costs `start` (the background explains dead time for free), a serve from outside the serving area one miss more."""
+    costs `start` (the background explains dead time for free) times 1 - votes / 3 (`serve_votes`: free with the full
+    formation, twice as much against it, never a gain over going on); a serve that lands in the non-volley zone
+    breaks a rule. Within `rally.min_dead_s` of a decoded end (`recent`) a contact may resume the rally for a rally
+    start instead, without a serve: a rally starts with a serve after a dead-ball period (SPEC 5.7), so that end was
+    misread. A shot
+    after the return in the full formation (server set behind his line, receiver set deep) is the pre-serve phase:
+    one broken rule. A rally first seen after its serve costs the start and the two contacts it missed."""
     family, side, shot = parts(state)
     nxt = min(shot + 1, 3)
     if label.kind == "none":
         return [(state, 0.0, None)]
     if label.kind == "hit":
-        s = label.side
+        s, set_ = label.side, miss * (label.serve >= 3)
         if s not in SIDES:
             return []
-        if state == DEAD:
-            return [(FLY[(s, 1)], start + (0.0 if label.serve_ok else miss), None)]  # the serve
+        if state == DEAD:  # the serve: free with a full formation
+            seen = [(FLY[(s, 1)], start * (1 - label.serve / 3), None), (FLY[(s, 3)], start + 2 * miss + set_, None)]
+            return seen + [(FLY[(s, 3)], start + set_, "resume")] * recent
         if family == "bnc" and side == s:
-            return [(FLY[(s, nxt)], 0.0, None)]  # a groundstroke after the bounce on the hitter's side
+            return [(FLY[(s, nxt)], set_ * (nxt == 3), None)]  # a groundstroke after the bounce on the hitter's side
         if family == "fly" and side != s:  # a volley: allowed from shot 3 on (two-bounce rule)
-            return [(FLY[(s, nxt)], 0.0 if shot == 3 else miss, None)]
-        return [(FLY[(s, 3)], miss, None)]  # a contact missed in between (a new rally: end, then serve from DEAD)
+            return [(FLY[(s, nxt)], set_ * (nxt == 3) if shot == 3 else miss, None)]
+        # a contact missed in between (after a serve two: its bounce and the return); a new rally: end, then serve
+        return [(FLY[(s, 3)], set_ + miss * (2 if family == "fly" and shot == 1 else 1), None)]
     s = label.side
-    if state == DEAD:
-        return []  # dead time emits no floor contact
-    if s == OUT:
-        return [(DEAD, 0.0, "out" if family == "fly" else "double_bounce")]
+    if state == DEAD:  # dead time emits no floor contact
+        return [(BNC[(s, 3)], start, "resume")] if recent and s in SIDES else []
+    if s == OUT:  # a serve that lands out is a fault
+        return [(DEAD, start if family == "fly" and shot == 1 else 0.0, "out" if family == "fly" else "double_bounce")]
     if family == "fly" and side != s:
-        return [(BNC[(s, shot)], 0.0, None)]
+        return [(BNC[(s, shot)], miss if shot == 1 and not label.deep else 0.0, None)]
     if family == "bnc" and side == s:
         return [(DEAD, 0.0, "double_bounce")]
     if family == "fly" and side == s:
         # did not cross (a serve that bounces on the server's side is a fault: rare), or a missed contact over there
-        return [(DEAD, start if shot == 1 else 0.0, "net"), (BNC[(s, 3)], miss, None)]
+        if shot == 1:
+            return [(DEAD, start, "net")]
+        return [(DEAD, 0.0, "net"), (BNC[(s, 3)], miss, None)]
     return [(BNC[(s, 3)], miss, None)]  # bounced on both sides: a contact missed in between
 
 
@@ -90,35 +104,54 @@ def gain(cfg: Config) -> float:
     return float(np.log(cfg.hits.min_contact_conf / (1 - cfg.hits.min_contact_conf)))
 
 
-CLOCK = 8  # live states carry the time since the rally's last event, in lost_ball_s / CLOCK steps
+CLOCK = 8  # every state carries a clock: live, the time since the rally's last event (lost_ball_s / (CLOCK - 1)
+#            steps); dead, the time since the rally ended (min_dead_s / CLOCK steps)
 
 
 def expanded(state: int) -> tuple[int, int]:
-    """(rally state, clock step) of an expanded state; 0 is DEAD."""
-    return (DEAD, 0) if state == DEAD else (1 + (state - 1) // CLOCK, (state - 1) % CLOCK)
+    """(rally state, clock step) of an expanded state; states 0 .. CLOCK - 1 are DEAD."""
+    return (DEAD, state) if state < CLOCK else (1 + (state - CLOCK) // CLOCK, (state - CLOCK) % CLOCK)
 
 
 def transitions(labels: list[Label], costs: np.ndarray, gap: float, cfg: Config, miss: float, start: float):
     """Per candidate: log-weight tensor W[prev, label, next] over the expanded states and the end reasons. A live ball
     meets a paddle or the floor within `rally.lost_ball_s` of the rally's last event: past that the rally ends (lost)
     for free and going on costs a broken rule per `lost_ball_s` without an event (a ball unseen that long is rarely in
-    play); before it, ending without a reason costs one. Dead time is free."""
-    step, size = cfg.rally.lost_ball_s / CLOCK, 1 + (N_STATES - 1) * CLOCK
+    play); before it, ending without a reason costs one; a serve not followed by any event is a fault. Dead time is
+    free."""
+    # live: CLOCK - 1 steps up to lost_ball_s, the last step past it (a ball unseen that long goes on at a cost)
+    step, dead_step, size = cfg.rally.lost_ball_s / (CLOCK - 1), cfg.rally.min_dead_s / CLOCK, N_STATES * CLOCK
     weight = np.full((size, len(labels), size), -np.inf)
     reasons: dict[tuple[int, int, int], str] = {}
     for prev in range(size):
         rally, clock = expanded(prev)
-        starts = [(DEAD, 0.0, None, 0.0)]
+        dead = (
+            clock + 0.5
+        ) * dead_step + gap  # the last step also stands for long dead (the clip's start): never recent
+        starts = [(DEAD, 0.0, None, dead, clock < CLOCK - 1 and dead < cfg.rally.min_dead_s)]
         if live(rally):
             elapsed = (clock + 0.5) * step + gap
             lost = elapsed > cfg.rally.lost_ball_s
             unseen = miss * elapsed / cfg.rally.lost_ball_s if lost else 0.0
-            starts = [(rally, unseen, None, elapsed), (DEAD, 0.0 if lost else miss, "lost", 0.0)]
-        for mid, c0, why0, elapsed in starts:
+            fault = start if rally in (FLY[(0, 1)], FLY[(1, 1)]) else 0.0  # a serve is followed by its bounce
+            # a lost ball ended its rally lost_ball_s after the last event: the dead clock runs from there
+            since = max(0.0, elapsed - cfg.rally.lost_ball_s)
+            gone = (
+                DEAD,
+                fault + (0.0 if lost else miss),
+                "lost",
+                since,
+                clock < CLOCK - 1 and since < cfg.rally.min_dead_s,
+            )
+            starts = [(rally, unseen, None, elapsed, False), gone]
+        for mid, c0, why0, elapsed, recent in starts:
             for j, label in enumerate(labels):
-                for nxt, c1, why1 in moves(mid, label, miss, start):
-                    ticks = 0 if label.kind != "none" else int(min(CLOCK - 1, elapsed / step))
-                    index = DEAD if nxt == DEAD else 1 + (nxt - 1) * CLOCK + ticks
+                for nxt, c1, why1 in moves(mid, label, miss, start, recent):
+                    if nxt == DEAD:  # the dead clock runs on through dead time; a rally that ends restarts it
+                        index = int(min(CLOCK - 1, elapsed / dead_step)) if mid == DEAD and label.kind == "none" else 0
+                    else:
+                        ticks = 0 if label.kind != "none" else int(min(CLOCK - 1, elapsed / step))
+                        index = CLOCK + (nxt - 1) * CLOCK + ticks
                     w = -(c0 + c1 + costs[j])
                     if w > weight[prev, j, index]:
                         weight[prev, j, index] = w
@@ -129,8 +162,7 @@ def transitions(labels: list[Label], costs: np.ndarray, gap: float, cfg: Config,
 def decode(candidates: list[tuple[list[Label], np.ndarray]], times: np.ndarray, cfg: Config, lively=None):
     """MAP label index per candidate (Viterbi), its posterior probability (forward–backward), the state path and the
     end reasons. `candidates[i]` = (labels, emission costs = -log likelihood); `lively` = `liveness` per candidate:
-    being dead while the ball moves like play costs one piece of evidence (the fitted speed scale is uncertain:
-    F-v2-36, part C; it only keeps play alive, it never removes a rally)."""
+    being dead while the ball moves like play, or live while it moves like handling, costs one piece of evidence."""
     start = gain(cfg)  # a rally start (and a serve fault) against the dead-time background
     miss = start / 2  # a rule broken through an unseen contact: as much as one piece of evidence
     n = len(candidates)
@@ -139,11 +171,14 @@ def decode(candidates: list[tuple[list[Label], np.ndarray]], times: np.ndarray, 
         transitions(labels, costs, float(times[i] - times[i - 1]) if i else np.inf, cfg, miss, start)
         for i, (labels, costs) in enumerate(candidates)
     ]
-    for (w, _), sign in zip(steps, lively, strict=True):
-        w[:, :, DEAD] -= miss * max(sign, 0)  # play-like ball speed argues against dead time; a slow one vetoes nothing
-    size = 1 + (N_STATES - 1) * CLOCK
+    for i, ((w, _), sign) in enumerate(zip(steps, lively, strict=True)):
+        # evidence of the ball's motion weighs by time, not by how many candidates the 2-D layer made of it
+        weight = miss * min(1.0, (times[i] - times[i - 1]) / cfg.rally.lost_ball_s) if i else miss
+        w[:, :, :CLOCK] -= weight * max(sign, 0)
+        w[:, :, CLOCK:] -= weight * max(-sign, 0)
+    size = N_STATES * CLOCK
     start = np.full(size, -np.inf)
-    start[DEAD] = 0.0
+    start[CLOCK - 1] = 0.0  # the clip opens in dead time, long dead
     alpha, beta = np.zeros((n, size)), np.zeros((n, size))
     prev = start
     for i, (w, _) in enumerate(steps):
@@ -186,10 +221,14 @@ def loser(prev: int, label: Label, reason: str | None) -> int | None:
 
 
 def rallies_from_path(times: np.ndarray, labels: list[Label], path: list[int], why: list, team_of) -> pd.DataFrame:
-    """Rallies from the decoded path: start at the serve contact, end at the rally's last event when the ball is dead."""
+    """Rallies from the decoded path: start at the serve contact (or the first hit seen), end at the rally's last event
+    when the ball is dead."""
     rows, open_rally, prev = [], None, DEAD
     for t, label, state, reason in zip(times, labels, path, why, strict=True):
-        serve = label.kind == "hit" and state == FLY[(label.side, 1)] and (prev == DEAD or reason == "lost")
+        # the previous end was misread: the rally goes on (a resume is only `recent` after a decoded end of a rally)
+        if reason == "resume" and open_rally is None and rows:
+            open_rally = rows.pop()
+        serve = label.kind == "hit" and state != DEAD and (prev == DEAD or reason == "lost") and reason != "resume"
         if open_rally is not None and (serve or state == DEAD):
             lost = None if serve else loser(prev, label, reason)
             if not serve and label.kind != "none":
@@ -199,7 +238,8 @@ def rallies_from_path(times: np.ndarray, labels: list[Label], path: list[int], w
             rows.append(open_rally)
             open_rally = None
         if serve:
-            open_rally = dict(t_start=float(t), t_end=float(t), server_id=label.player, receiver_id=None, n_shots=1)
+            server = label.player if state == FLY[(label.side, 1)] else None  # a rally first seen after its serve
+            open_rally = dict(t_start=float(t), t_end=float(t), server_id=server, receiver_id=None, n_shots=1)
             open_rally["side"] = label.side
         elif open_rally is not None and label.kind != "none":
             open_rally["t_end"] = float(t)
@@ -226,46 +266,82 @@ def hit_votes(ev: dict, cfg: Config) -> int:
     return -1 if held else 1
 
 
-def liveness(ball: pd.DataFrame | None, times: np.ndarray, cfg: Config) -> np.ndarray:
-    """Per candidate: +1 when the fitted ball moves like play around it (median 3-D speed of consecutive fitted rows
-    within +-`rally.lost_ball_s` >= `rally.rest_speed_mps`), -1 when it is slower (handled, rolling), 0 when unknown.
-    Many rows aggregated: robust where one contact's speed is not (the depth is evidence, never a type)."""
+MIN_BOX_PX = 1.0  # a degenerate person box never divides by zero
+
+
+def liveness(ball: pd.DataFrame | None, stream, times: np.ndarray, cfg: Config) -> np.ndarray:
+    """Per candidate: +1 when the ball moves like play around it, -1 like handling, 0 unknown. Depth-free (F-v2-36): the
+    median over +-`rally.lost_ball_s` of the ball's image speed in heights per second of the person box nearest it (a
+    detected person: the players' rows carry no box), against `rally.live_hps`, neutral between its two values. Many
+    observations aggregated: steadier than one contact's speed."""
     out = np.zeros(len(times), dtype=int)
-    fitted = None if ball is None else ball.dropna(subset=["x", "y", "z"]).sort_values("t")
-    if fitted is None or len(fitted) < 2:
+    seen = None if ball is None or stream is None else ball[ball.source == "det"].dropna(subset=["u", "v"])
+    if seen is None or len(seen) < 2:
         return out
-    clock, xyz = fitted.t.to_numpy(float), fitted[["x", "y", "z"]].to_numpy(float)
+    seen = seen.sort_values("t")
+    boxes = {fd.frame: fd.persons for fd in stream}
+    clock, uv, frame = seen.t.to_numpy(float), seen[["u", "v"]].to_numpy(float), seen.frame.to_numpy()
+    height = np.full(len(seen), np.nan)
+    for k, (f, (u, v)) in enumerate(zip(frame, uv, strict=True)):
+        people = boxes.get(int(f), [])
+        if people:
+            near = min(people, key=lambda b: (b.center[0] - u) ** 2 + (b.center[1] - v) ** 2)
+            height[k] = max(near.height, MIN_BOX_PX)
     dt = np.diff(clock)
-    speed = np.linalg.norm(np.diff(xyz, axis=0), axis=1) / np.maximum(dt, 1e-9)
-    speed[dt > cfg.ball.max_gap_s] = np.nan  # only consecutive fitted rows
+    speed = np.linalg.norm(np.diff(uv, axis=0), axis=1) / np.maximum(dt, 1e-9) / height[1:]
+    speed[dt > cfg.ball.max_gap_s] = np.nan  # only consecutive observations
     mid, w = (clock[1:] + clock[:-1]) / 2, cfg.rally.lost_ball_s
     for i, t in enumerate(times):
         near = speed[(mid > t - w) & (mid < t + w)]
         near = near[np.isfinite(near)]
         if len(near):
-            out[i] = 1 if np.median(near) >= cfg.rally.rest_speed_mps else -1
+            slow, fast = cfg.rally.live_hps
+            out[i] = 1 if np.median(near) >= fast else -1 if np.median(near) < slow else 0
     return out
 
 
-def options(row, where: pd.DataFrame, cfg: Config) -> tuple[list[Label], np.ndarray]:
-    """The labels of one candidate and their emission costs (-log likelihood ratio against the dead-time background)."""
+def serve_votes(window: pd.DataFrame, pid, cfg: Config) -> int:
+    """Serve formation (SPEC 5.6 v2.11) over the window before a paddle contact, +1 / -1 each: the hitter within
+    `rally.serve_line_m` of his baseline or behind it; the hitter standing (`technique.stationary_max_speed_mps`); an
+    opponent standing deep on the diagonal half (unknown, 0, unless both opponents are tracked). 0 for an unseen hitter."""
+    still, own = cfg.technique.stationary_max_speed_mps, window[window.player_id == pid]
+    if own.empty:
+        return 0
+    x, y = float(own.x.iloc[-1]), float(own.y.iloc[-1])
+    far = y >= NET_Y_M
+    behind = y >= COURT_LENGTH_M - cfg.rally.serve_line_m if far else y <= cfg.rally.serve_line_m
+    votes = (1 if behind else -1) + (1 if own.speed.mean() <= still else -1)
+    others = [g for _, g in window[window.team != own.team.iloc[-1]].groupby("player_id")]
+    ready = any(
+        (float(g.x.iloc[-1]) > CENTER_X_M) != (x > CENTER_X_M)
+        and abs(float(g.y.iloc[-1]) - NET_Y_M) >= DEEP
+        and (float(g.y.iloc[-1]) >= NET_Y_M) != far
+        and g.speed.mean() <= still
+        for g in others
+    )
+    return votes + (1 if ready else -1 if len(others) >= 2 else 0)
+
+
+def options(row, where: pd.DataFrame, cfg: Config, serve) -> tuple[list[Label], np.ndarray]:
+    """The labels of one candidate and their emission costs (-log likelihood ratio against the dead-time background);
+    `serve(row)` = the serve-formation votes of a paddle candidate's hitter."""
     ev, none, per = json.loads(row.evidence), Label("none"), gain(cfg) / 2
     if row.kind == "paddle" and (row.frame, row.player_id) in where.index:
-        y = float(where.at[(row.frame, row.player_id), "y"])
-        side = int(y >= NET_Y_M)
-        serve_ok = (y <= cfg.rally.serve_line_m) if side == 0 else (y >= COURT_LENGTH_M - cfg.rally.serve_line_m)
-        return [none, Label("hit", side, row.player_id, bool(serve_ok))], np.array([0.0, -per * hit_votes(ev, cfg)])
+        side = int(float(where.at[(row.frame, row.player_id), "y"]) >= NET_Y_M)
+        hit = Label("hit", side, row.player_id, serve=serve(row))
+        return [none, hit], np.array([0.0, -per * hit_votes(ev, cfg)])
     x, y = ev.get("ground_m") or (None, None)
     if row.kind == "floor" and x is not None and y is not None:
         # out only when clearly beyond a line (lines are in, an uncertain call scores in: USAP 8.B, 8.D)
         beyond = max(-x, x - COURT_WIDTH_M, -y, y - COURT_LENGTH_M)
         side = OUT if beyond > critical_value(cfg) * (ev.get("ground_sigma_m") or 0.0) else int(y >= NET_Y_M)
-        return [none, Label("bounce", side)], np.array([0.0, -per])  # the 2-D break typed floor
+        bounce = Label("bounce", side, deep=abs(y - NET_Y_M) > NVZ)
+        return [none, bounce], np.array([0.0, -per])  # the 2-D break typed floor
     return [none], np.zeros(1)  # hand, none, foreign: never an event
 
 
 def decode_events(
-    contacts, typed: pd.DataFrame, players: pd.DataFrame, cfg: Config, ball: pd.DataFrame | None = None
+    contacts, typed: pd.DataFrame, players: pd.DataFrame, cfg: Config, ball: pd.DataFrame | None = None, stream=None
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The clip's typed events (a posterior confidence each) and its rallies, decoded from the contact candidates;
     `typed` = the events of the typed kinds of the same stage, whose x, y, z the events keep."""
@@ -278,9 +354,17 @@ def decode_events(
     if rows.empty:
         return conform(None, "events"), conform(None, "rallies")
     where = players.set_index(["frame", "player_id"])[["y", "team"]]
-    candidates = [options(r, where, cfg) for r in rows.itertuples()]
+    ordered = players.sort_values("t", kind="stable").reset_index(drop=True)
+    clock = ordered.t.to_numpy(float)
+
+    def serve(row) -> int:  # the formation is set over the second half of the dead-ball period before the serve
+        since = row.t - cfg.rally.min_dead_s / 2
+        window = ordered.iloc[np.searchsorted(clock, since) : np.searchsorted(clock, row.t, side="right")]
+        return serve_votes(window, row.player_id, cfg)
+
+    candidates = [options(r, where, cfg, serve) for r in rows.itertuples()]
     times = rows.t.to_numpy(float)
-    chosen, confidence, path, why, posterior = decode(candidates, times, cfg, liveness(ball, times, cfg))
+    chosen, confidence, path, why, posterior = decode(candidates, times, cfg, liveness(ball, stream, times, cfg))
     labels = [c[0][j] for c, j in zip(candidates, chosen, strict=True)]
     frames = np.sort(players.frame.unique())
 
@@ -291,15 +375,16 @@ def decode_events(
         return here.mode().iloc[0] if len(here) else None
 
     rallies = rallies_from_path(rows.t.to_numpy(float), labels, path, why, team_of)
-    # The rules find the rallies; inside one every candidate typed paddle or floor is an event (the 2-D layer misses
-    # contacts, so a rule the stream seems to break is no reason to drop one), with its posterior. After the rally's last
-    # event, while the path is still live (ending "lost"), only a floor contact: the ball's last bounce, not its handling.
+    # The rules find the rallies; inside one a candidate typed paddle or floor whose event is more likely than not is an
+    # event even off the MAP path (the 2-D layer misses contacts, so a rule the stream seems to break is no reason to drop
+    # one). After the rally's last event, while the path is still live, only a floor contact: the last bounce.
     inside = np.zeros(len(rows), dtype=bool)
     for r in rallies.itertuples():
         inside |= rows.t.between(r.t_start, r.t_end).to_numpy()
     for i, (options_i, _) in enumerate(candidates):
         tail = live(path[i]) and options_i[-1].kind == "bounce"
-        if labels[i].kind == "none" and (inside[i] or tail) and len(options_i) > 1:
+        likely = len(options_i) > 1 and posterior[i][1] >= 0.5  # the event more likely than not
+        if labels[i].kind == "none" and (inside[i] or tail) and likely:
             labels[i], confidence[i] = options_i[1], float(posterior[i][1])
     keep = [i for i, label in enumerate(labels) if label.kind != "none"]
     clock, kinds = rows.t.to_numpy()[keep], np.array([labels[i].kind for i in keep])
@@ -320,9 +405,9 @@ def decode_events(
     return conform(events, "events"), conform(rallies, "rallies")
 
 
-def decoded(contacts, typed: pd.DataFrame, shots: pd.DataFrame, players: pd.DataFrame, cfg: Config, ball=None):
+def decoded(contacts, typed, shots: pd.DataFrame, players: pd.DataFrame, cfg: Config, ball=None, stream=None):
     """The decoder stage of the pipeline: events, the shots of its hits (rally id, index in the rally) and rallies."""
-    events, rallies = decode_events(contacts, typed, players, cfg, ball)
+    events, rallies = decode_events(contacts, typed, players, cfg, ball, stream)
     shots = shots[shots.frame.isin(events.loc[events.type == "hit", "frame"])].sort_values("t").copy()
     shots["shot_id"], ids = np.arange(1, len(shots) + 1), np.zeros(len(shots), dtype=int)
     for r in rallies.itertuples():

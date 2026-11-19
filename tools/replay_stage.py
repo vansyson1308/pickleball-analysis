@@ -109,7 +109,7 @@ def run_stage(
     )
     rallies = None
     if decoder:  # the pipeline's decoder stage (events typed by the rules, rallies)
-        events, shots, rallies = decoded(contacts, events, shots, data["players"], cfg, ball)
+        events, shots, rallies = decoded(contacts, events, shots, data["players"], cfg, ball, frames)
     info.update(fit_info)
     info["seconds"] = time.perf_counter() - started
     became = {json.loads(a).get("contact_id"): e for e, a in zip(events.event_id, events["attrs"], strict=True)}
