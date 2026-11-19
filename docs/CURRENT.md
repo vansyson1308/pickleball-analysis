@@ -78,7 +78,27 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-_Round 5 hand-back goes here (round 4b's log, verbatim: `archive/CURRENT_m3_round4b_2026-11-16.md`)._
+**M3 round 5 hand-back (Claude Code, 2026-11-19)** — evidence: [`M3_ROUND5_EVIDENCE.md`](M3_ROUND5_EVIDENCE.md). Commits `c5c93fb`
+(xdist), `676a2b8` (part C, pushed first), `d760dea` (A+B), docs. Hypothesis: candidates + typing from depth-independent evidence.
+- **C (AC-3.4):** `contacts_complete` (key `C`); verdict only on the candidate within ±3 frames, frame stays, Space pauses on
+  candidates; `eval-events` recall in complete rallies, precision in all, coverage printed; owner protocol + commands in LABELS.md.
+- **A (F-v2-36):** fitted depth is evidence only (no veto, no retype); hitter reassignment kept — cross-net 24 / 20 / 14
+  (Orlando / Daytona / women; QC D01, D03, D04 among them, right); dev hitter 77/78.
+- **B:** duplicates of one impulse merged whoever each copy names (2-D F-test); a 2-D upward turn in a player's reach becomes
+  his contact when the box size excludes the floor and fits him and the two depths are separable (per-clip box scale from
+  floor contacts away from players). Tried and rejected, with numbers: feet rule, reverse size rule, vertical reach.
+- **Sim:** AC-3.1b clean .927 / .959 PASS, weak .853 / .874 PASS (WIP .849); **AC-3.1 bounce F1 `end_change_match` .898 FAIL**
+  (Part A: the fit had retyped 2-D hits as floor) — Questions 5. Acceptance suite (`-n 6`): 161 passed, 151 skipped, 2 failed (those two).
+- **D-PUB final (`pba reanalyze`, idle):** crossings **.828 / .777 / .594** (WIP .808 / .706 / .562; gates .85 / .85 / .53:
+  FAIL / FAIL / PASS); AC-3.5a, AC-3.0b/c PASS; stage 116.5 / 136.2 / 67.1 s ≤ 185 / 305 / 132; players hashes unchanged;
+  hits 600 / 499 / 416, shots with a speed 163 / 170 / 75.
+- **Dev audits:** true hits still `hit` 78/82 (95.1 %); true bounces floor 44/45; contact typed floor 1/3 fixed (E59); floor
+  typed hit 0/4, ring 0/2, hand 0/23 caught (not separable in 2-D: round 6); other court 4/8 (E70 lost with `flights_outside`).
+- **F-v2-37 (17 crossings):** track gap 6, smooth path 1, reach 1.6 m 1, hitter without players row 1, fixed by part A 3,
+  by the size lift 4, one dissolved by a wrong lift (X314). Daytona's 16: explained 11, pair changed 4, wrong side 1 (26195).
+- **Part D:** error along the camera ray; far contacts 0.67–0.84 of the hitter's depth; not size term, drag or focal (court
+  points pin it); σ is pixel noise only; leading hypothesis spin — test and fix proposed in the evidence.
+- Not verified: QC's fresh audit (AC-3.5c); owner labels. Questions 5–6.
 
 ## Questions - owner/QC
 1. Owner decisions D16–D18 stand: v1 is accepted on the three public clips; low/corner cameras are in scope; runtime is reported.
@@ -89,6 +109,21 @@ _Round 5 hand-back goes here (round 4b's log, verbatim: `archive/CURRENT_m3_roun
    if rules on the labels do not reach AC-3.5? QC recommends yes, with the held-out-clip rule and no new detector run.
 4. QC's own work: a fresh audit, retention, crossings strobes and fresh ball windows at every verdict; a roster and ball labels for
    `pirates-women`; identity labels to ≥ 200 per clip with weight after Daytona's end change.
+5. **Builder (round 5): AC-3.1 bounce F1 on `end_change_match` is .898 (≥ .90), auto and roster.** It passed in the WIP only
+   because the fitted depth retyped 2-D "hits" at a bounce as floor — the retype QC's 2026-11-19 change forbids (F-v2-36).
+   Simulator decomposition: 18 missed bounces are 2-D breaks typed hit within a player's reach; 5 false bounces are far
+   contacts outside the 1.5 m reach sphere. No 2-D evidence I measured separates them without costing D-PUB (evidence doc).
+   Same situation as AC-3.1b weak precision: QC to decide the gate until the depth fix (e.g. ≥ 0.89 like 0.85 there).
+6. **Builder: AC-3.5b Orlando .828 / Daytona .777.** Of the unexplained crossings, 9 / 15 are a visible break at the image edge
+   whose hitter has **no players row** (out of frame at the near corners); 6 of the 17 judged ones are a track gap ≥ 8 frames at
+   the contact. Emitting a hit for an unseen hitter (his position interpolated between his rows: 28 / 26 breaks per clip) would
+   break AC-3.5a "hits without a players row ≤ 0.02". Options: (a) exclude from AC-3.5b the crossings whose first-side player has
+   no players row at the hit (a camera limit, like `near_camera`); with them excluded: 101/113 = .89, 87/97 = .90;
+   (b) allow such hits and count them apart in AC-3.5a; (c) keep both gates — then 0.85 is out of reach on Daytona this round.
+7. **Builder: keep the box-size lift (floor → paddle)?** It retypes 14 / 19 / 9 candidates (Orlando / Daytona / women) and
+   explains X301, X404, X317, X406. My strobes of 8 of its lifts: 5 contacts, 2 floor bounces made hits (Daytona 24693, 45486),
+   1 unclear (27565); on the dev audits it fixes E59 and costs none. AC-3.5c counts floor bounces typed hit; without the lift the
+   crossings read about .81 / .73 (part A alone). Your fresh audit decides; dropping it is a one-line revert.
 
 ## QC log / backlog
 2026-11-19: round-5 work in progress (owner's PC, uncommitted) staged and re-run on L — identical; audit `m3_round5_wip` (16 crossings,
