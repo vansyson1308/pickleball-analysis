@@ -167,7 +167,8 @@
    "u": 556.8,
    "v": 374.1,
    "verdict": "correct",
-   "note": "paddle contact in dead time (ball fed to the other side)"
+   "note": "paddle contact in dead time (ball fed to the other side)",
+   "dead_time": true
   },
   {
    "key": "F116",
@@ -992,5 +993,8 @@
    "verdict": "unclear",
    "note": "green court: the ball-colour mask is noisy, the path cannot be read"
   }
+ ],
+ "amendments": [
+  "2026-11-19: correct events in dead time flagged dead_time=true (QC_PROTOCOL 3b from round 6: a dead-time contact is not an event; retention counts only in-play events)."
  ]
 }

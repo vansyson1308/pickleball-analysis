@@ -48,7 +48,9 @@ QC never edits `pickleball_analysis/`; to reproduce a finding QC runs the builde
 - One tile per event: the event frame itself, with the ball-coloured moving blobs of the 8 frames before and after pasted in and
   numbered — independent of the pipeline's track — the event pixel ringed, the players table's ids at the foot points.
 - Verdict: `correct` (a contact of the emitted type within 3 frames; for a hit a paddle contact), `false`, or `unclear` (left out of
-  the rates, counted in the log). Hitter by shirt colour against the roster. The log goes to `qc/audits/` (frames and verdicts, no
+  the rates, counted in the log). Hitter by shirt colour against the roster. **From M3 round 6 (2026-11-19, SPEC v2.10): a
+  contact or a floor contact in dead time (pre-serve dribble, pickup, feeding the ball back, a rolling ball) emitted as an event
+  is `false`** — the product's events are the ones of play; earlier audits mark such verdicts `dead_time: true`. The log goes to `qc/audits/` (frames and verdicts, no
   imagery); the builder can rebuild any tile from frame and clip.
 
 ## 4. Manual-action count (DECISIONS D11)
@@ -93,8 +95,11 @@ No development ground truth is labelled by hand. Every verdict on D-PUB uses:
 - **Recall:** the crossings probe (3c) and ≥ 30 **miss-check windows** per roster clip — random 2-s windows inside the build's
   rallies (and 10 outside them), judged on a strobe of the whole window: every visible paddle contact and floor contact is
   counted, found (an event within ± 3 frames) or missed. Recall = found / (found + missed), Wilson interval.
-- **Rallies:** 20 random decoded rallies per roster clip — start within 1 s of the serve contact, end within 1 s after the ball is
-  dead; and 10 random stretches of the build's dead time, which must hold no live play.
+- **Rallies:** `qc/probes/m3/pub_rallies.py` (serve from behind the baseline, serve landing, no event outside a rally, durations)
+  on every clip; strobe stills of rally edges proved undecidable (2026-11-19), so rally start / end is checked by the owner on
+  video in his calibration (10 random rally edges played back) and by QC on full-frame strobes only where the probe flags one.
+- **Sample size:** the full sample above for any PASS; when the builder's own sample already fails a gate, QC may confirm the
+  FAIL with half (30 hits + 10 bounces per roster clip), and says so.
 - **Owner calibration, once per milestone:** 20 of QC's verdicts (stratified: hits, bounces, misses), re-judged by the owner with
   `pba label --mode verify` (Y / N / unsure). Agreement ≥ 90 % keeps QC's audits as the reference; below that, QC re-judges with
   the owner's notes and states the change. QC's audits are never shown to the builder before the verdict; afterwards they join

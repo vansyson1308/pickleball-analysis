@@ -244,7 +244,8 @@
    "u": 286.7,
    "v": 720.6,
    "verdict": "correct",
-   "note": "floor bounce of a pre-serve dribble"
+   "note": "floor bounce of a pre-serve dribble",
+   "dead_time": true
   },
   {
    "key": "G223",
@@ -354,7 +355,8 @@
    "u": 553.0,
    "v": 709.2,
    "verdict": "correct",
-   "note": "ball handled on the paddle face (paddle contact, dead ball: counts per AC-3.5 note)"
+   "note": "ball handled on the paddle face (paddle contact, dead ball: counts per AC-3.5 note)",
+   "dead_time": true
   },
   {
    "key": "G233",
@@ -376,7 +378,8 @@
    "u": 129.2,
    "v": 665.0,
    "verdict": "correct",
-   "note": "rolling ball scooped up with the paddle (paddle contact, dead ball: counts)"
+   "note": "rolling ball scooped up with the paddle (paddle contact, dead ball: counts)",
+   "dead_time": true
   },
   {
    "key": "G235",
@@ -948,5 +951,8 @@
    "false_bounce (net 4, overlay 1, other court 1)": 6,
    "unclear": 3
   }
- }
+ },
+ "amendments": [
+  "2026-11-19: correct events in dead time flagged dead_time=true (QC_PROTOCOL 3b from round 6: a dead-time contact is not an event; retention counts only in-play events)."
+ ]
 }

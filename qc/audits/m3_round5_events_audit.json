@@ -134,7 +134,8 @@
    "u": 780.0,
    "v": 521.0,
    "verdict": "correct",
-   "note": "A2 scoops the ball off the floor (paddle contact, dead ball: counts)"
+   "note": "A2 scoops the ball off the floor (paddle contact, dead ball: counts)",
+   "dead_time": true
   },
   {
    "key": "G513",
@@ -233,7 +234,8 @@
    "u": 1454.0,
    "v": 389.7,
    "verdict": "correct",
-   "note": "pre-serve dribble bounce"
+   "note": "pre-serve dribble bounce",
+   "dead_time": true
   },
   {
    "key": "G522",
@@ -409,7 +411,8 @@
    "u": 362.3,
    "v": 781.8,
    "verdict": "correct",
-   "note": "paddle at the ball, low (dead-ball pickup counts)"
+   "note": "paddle at the ball, low (dead-ball pickup counts)",
+   "dead_time": true
   },
   {
    "key": "G538",
@@ -681,5 +684,8 @@
    "db8da2a": ".902 / .683 / .654"
   },
   "frame_duplication_check": "0 duplicate frames in 20 s of orlando and daytona (mpdecimate): the clips are true 59.94p, timing is not the depth error"
- }
+ },
+ "amendments": [
+  "2026-11-19: correct events in dead time flagged dead_time=true (QC_PROTOCOL 3b from round 6: a dead-time contact is not an event; retention counts only in-play events)."
+ ]
 }

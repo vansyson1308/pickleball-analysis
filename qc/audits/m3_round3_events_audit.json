@@ -530,7 +530,8 @@
    "u": 819.3,
    "v": 609.7,
    "verdict": "correct",
-   "note": "paddle tap before the serve (dead ball)"
+   "note": "paddle tap before the serve (dead ball)",
+   "dead_time": true
   },
   {
    "key": "E49",
@@ -862,5 +863,8 @@
    "verdict": "correct",
    "note": ""
   }
+ ],
+ "amendments": [
+  "2026-11-19: correct events in dead time flagged dead_time=true (QC_PROTOCOL 3b from round 6: a dead-time contact is not an event; retention counts only in-play events)."
  ]
 }

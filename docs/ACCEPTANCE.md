@@ -179,7 +179,7 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
   - **How it is measured until the owner's labels exist (QC_PROTOCOL §3b):** *precision* by QC's audit of emitted events (a sample fixed before looking, 20 hits + 10 bounces per labelled clip, each judged on a tile; log in `qc/audits/`); *recall* only on anchors (kinks of QC's own labelled ball paths — clean flights, so an upper bound) and from the builder's own stretch reviews. The formal gate needs ≥ 30 rallies of one clip labelled by a person with the events review tool (AC-3.4) and signed off by the owner.
   - **State `4e4f85c` (audit 2026-11-13, 78 events):** hit precision **0.84** (Orlando, 16/19) · **0.61** (Daytona, 11/18) · 0.38 (women, 3/8); hitter correct in 26 of 26 decidable true hits of the two roster clips; bounce precision 8/8 · 7/8. The 15 false hits: 6 ball handling in dead time (ball in the hand, bounced on the floor or caught before a serve), 8 the ball of another court, 1 contact 8 frames off. Anchors: event within 3 frames for 12 of 13 flight kinks, 0 of 2 near the lens (F-v2-25). → not met.
   - **AC-3.5a (round 4), label-free, every clip — `qc/probes/m3/pub_events.py`:** hits farther than 2.0 m (in the image, at the hitter's depth) from the hitter's body axis ≤ 0.02; hits without a players row ≤ 0.02; **hits whose ball is behind the hitter (box size < 0.5 × the size of a 74 mm ball at the hitter's depth) ≤ 0.03** (`4e4f85c`: 0.004 · 0.004 · **0.204** on women); no event inside an insert.
-  - **Round-4 verdict on real footage:** a fresh QC audit of the same design — hit precision ≥ 0.85 on `pirates-orlando-men` and on `pirates-daytona`, no audited event on another court's ball in either; `pirates-women` is judged by AC-3.5a and its audit is reported (QC's tiles are noisy on its green court). Ball handling before a serve that is a real paddle contact counts as correct here (the rally stage, M4, decides what is a shot); a floor bounce or a ball in the hand typed `hit` does not.
+  - **Round-4 verdict on real footage:** a fresh QC audit of the same design — hit precision ≥ 0.85 on `pirates-orlando-men` and on `pirates-daytona`, no audited event on another court's ball in either; `pirates-women` is judged by AC-3.5a and its audit is reported (QC's tiles are noisy on its green court). Ball handling before a serve that is a real paddle contact counts as correct here (the rally stage, M4, decides what is a shot — superseded from round 6: dead-time contacts are false, QC_PROTOCOL 3b); a floor bounce or a ball in the hand typed `hit` does not.
   - **State `e278744` (audit 2026-11-16, 78 events, `qc/audits/m3_round4_events_audit.json`):** hit precision **0.71** (Orlando, 12/17) · **0.70** (Daytona, 14/20) · 1.00 (women, 11/11); hitter correct in 25 of 25 decidable true hits; bounce precision 9/9 · 8/8 · 4/4; no audited event on another court's ball. **All 11 false hits are a ball in the hand** (released for a drop serve, tossed, caught). Of the 30 true hits of the round-3 audit, 14 are still emitted (orlando 6/16, daytona 6/11, women 2/3); of its 17 true bounces 15. → not met.
 - **AC-3.5b (round 4b) every crossing of the net is explained by a hit — label-free recall, `qc/probes/m3/pub_crossings.py`:** two consecutive bounces on opposite sides (≤ 4 s apart, outside intro, inserts, outros, overlays and end changes, not across a jump cut — corrected 2026-11-16) need a hit between them by a player of the first bounce's side. From 2026-11-19 an unexplained crossing is left out when a player of the hitting side has no players row in at least half its frames (reported as "hitter side unseen"). Explained ≥ **0.85** in `pirates-orlando-men` and `pirates-daytona`, ≥ **0.70** in `pirates-women` (from round 5: ≥ 0.53, see below). On the simulator's truth 1.000; `4e4f85c` 0.798 / 0.703 / 0.559; **`e278744` 0.327 / 0.425 / 0.161**; QC judged 12 of 12 unexplained crossings of the two roster clips on a strobe: each one a missed paddle contact, 49 of 74 / 44 of 69 by a far-side player (not the near-lens limit F-v2-25). A hit may not be emitted *because* two bounces lie on opposite sides: the probe measures; QC audits frame and hitter.
 - **Round-4b verdict on real footage:** a fresh QC audit — hit precision ≥ 0.85 on `pirates-orlando-men` and on `pirates-daytona`, no audited event on another court's ball, hitter correct ≥ 0.90 of the decidable true hits; AC-3.5a and AC-3.5b in all three clips.
@@ -270,6 +270,39 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
   - M3 closes when these gates hold. A learned contact scorer (D21c) is allowed if the rules miss a gate: trained only on the
     decoder's high-confidence events of the other clip (leave-one-clip-out), CPU, its training sample and its held-out numbers in
     the evidence.
+  - **Verdict round 6 (`9113f2e` D, `dfbbd57` + `4effb84` A, `452c1b6` B; QC 2026-11-19, `qc/audits/m3_round6_events_audit.json`):
+    A, D ACCEPTED; B ACCEPTED as the decoder, its gates FAIL; C not closed.** L reproduces the hand-back exactly with the frozen
+    pose (events 915 / 774 / 554, rallies 52 / 50 / 46); crossings .898 / .882 / .727 PASS; AC-3.5a, AC-3.0b/c, keys, unit tests
+    PASS. Fresh sample (half size, confirming the builder's own FAIL; dead-time events false): **hits .55 (12/23) / .84 (21/25),
+    bounces 5/9 · 4/10, hitter 11/12 · 19/19**; most false events are dead-time handling (dribbles, pickups, feeds, rolling balls:
+    18 of 30); confidence ranks them (top tertile 6/7 · 8/9, bottom 2/9 · 5/8). Retention (in-play verified true hits, pooled)
+    91/96 = .948 (gate .95); 5 of 6 audited dead-time contacts still emitted. `pub_rallies.py`: serve from behind the baseline
+    .822 / .936 / .622, serve lands beyond the NVZ .400 / .532 / .178. Part C: the λ / a_z degeneracy holds for a free flight,
+    but the fit never used the anchors that break it (a bounce is on z = 0; the contact is within reach of the posed hitter,
+    whose ground position is known) — not closed.
+  - **Answers (Questions 8–13):** 8 → pose runtime gate is **≤ 2.0 × the clip's duration** on the owner's PC (D-PUB 1.66 / 1.50 /
+    0.81 × — PASS); `pose.imgsz` 256 only if the dev-set pose evidence does not degrade. 9 → frame set accepted (5 of 933
+    candidates outside). 10 → **SPEC holds: dead time emits nothing**; QC_PROTOCOL 3b amended; audits flag `dead_time`. 11 →
+    fitted speed allowed as positive evidence only until round 7 replaces it with a depth-free liveness (ball image speed in
+    units of the nearest player's pixel height per second); if kept, the result must not change with the fitted speeds scaled
+    × 0.7 and × 1.4. 12 → **retention gate pooled over all QC audits, in-play verified true hits ≥ 0.95** (per-audit n 12–36
+    made 95 % a zero-loss rule: QC's design error); per audit reported. 13 → no new column: the server side is the side of
+    `server_id` at the serve.
+- **Round 7 — dead time out, play in (SPEC §5.6 v2.11).**
+  - **A — the serve and the players segment the match.** A rally starts at a serve: the server behind his baseline, the
+    receiver on the diagonal, both standing (≤ 1 m/s over the second before the contact); a rally ends when the ball is dead and
+    the players' motion says so (they walk, turn, gather). These come from `players.parquet` (frozen identity, reliable) and
+    weigh as strongly as the ball evidence in the decoder. Depth-free liveness replaces the fitted speed (Question 11).
+  - **B — the decoder may retype paddle ↔ floor** from the pose (ball beyond the wrist on a swing → paddle; far from every wrist,
+    at the floor's height in the image → floor), the ground point and the rules; the 2-D type stays a prior.
+  - **C — the anchored depth fit** (F-v2-36): fit each flight with its bounce on z = 0 (with the ground point's σ) and its contact
+    within reach of the posed hitter (prior σ ≈ 0.7 m); report λ and a_z per flight and the round-6 C gate. Pass → depth may
+    veto and retype, the simulator gates return to 0.90.
+  - **D — self-training (D21c)** if A–C miss a gate.
+  - **Gates (QC verification sampling, full size, dead-time events false):** hit precision ≥ 0.85, bounce precision ≥ 0.90,
+    hitter ≥ 0.90, recall (miss-check windows) ≥ 0.85 on Orlando and Daytona; crossings ≥ 0.85 / 0.85 / 0.53; `pub_rallies.py`
+    serve from behind ≥ 0.90 and no event outside a rally; retention pooled ≥ 0.95; AC-3.0b/c, 3.1 (0.89), 3.1b (0.85), 3.5a;
+    players byte-identical; runtime (stage, pose ≤ 2 × clip); budgets. Women reported. M3 closes when these hold.
   - Audio onsets were tried as an independent hit clock (2026-11-12): no correlation with the path breaks on these edited clips.
 - AC-3.6 [OWN] audio aid (optional, D7): if implemented, hit timing from audio onsets improves hit F1 on D-OWN-GT; if not, report why.
 

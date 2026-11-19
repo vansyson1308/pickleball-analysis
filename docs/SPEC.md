@@ -339,6 +339,12 @@ Event semantics:
   emits no `hit` or `bounce`. Emissions are the stored evidence; the decoder's output is the typed `events`, `rallies.parquet`
   (start = serve contact, end = ball dead, `end_reason`) and a confidence per event. M4 adds shot types, faults and score on top.
   Accuracy on D-PUB is measured by QC's verification sampling (QC_PROTOCOL §3d), not by labels.
+- **[v2.11, 2026-11-19] Dead time is decided by the serve and the players, not by the ball (M3 round 7).** Round 6 left most
+  false events in dead time (dribbles, pickups, feeds, rolling balls: 18 of 30 in QC's sample). The decoder's rally start needs a
+  serve formation from `players.parquet`: the hitter behind his baseline and nearly still in the second before the contact, the
+  receiver in the diagonal service court; the rally's end is supported by the players' motion (walking, gathering) as well as
+  the dead ball. Liveness from the ball uses its image speed in units of the nearest player's pixel height per second (depth-
+  free; F-v2-36). The decoder may retype a candidate paddle ↔ floor from pose, ground point and rules, the 2-D type a prior.
 
 ### 5.7 Rallies, shots, rules, score
 - Rally start = serve: first hit after a dead-ball period (≥ `rally.min_dead_s`) whose hitter is behind the baseline inside a serving
