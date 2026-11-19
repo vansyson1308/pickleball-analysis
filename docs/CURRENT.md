@@ -72,7 +72,26 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-_Round 7 hand-back goes here (round 6's log and questions 8–13, verbatim: `archive/CURRENT_m3_round6_2026-11-19.md`)._
+**M3 round 7 hand-back (2026-11-20)** — `bcc0589` A, `7624855` B, docs (this commit); evidence
+[`M3_ROUND7_EVIDENCE.md`](M3_ROUND7_EVIDENCE.md). Hypothesis: the serve formation and the rules segment the match; dead time
+emits nothing. C and D changed no product code (C: bounce-anchored λ .76–.86 on Daytona's D keys, 0/8; D: held-out the
+scorer does not beat the decoder's own posterior consistently, not wired).
+- **A** (decoder): serve-formation votes from players.parquet price every rally start (free with the full formation, twice
+  the cost against it); serve faults; a full-formation shot after the return is pre-serve; depth-free liveness
+  (`rally.live_hps`; fitted speed gone); a clock on every state (resume a misread end within min_dead_s; lost ball); pickup
+  of a rally seen after its serve. The diff review found two clock-saturation bugs: fixed, with regression tests.
+- **B**: ground point of every candidate; a paddle candidate may be the bounce. Floor → hit (no fitted point, no shots row)
+  and the floor-height vote (AC-3.1 −1 bounce) measured, not shipped (Q 18): dev set and simulator unchanged, D-PUB +7
+  events (1 retyped bounce); H636, H680, G501, G534 stay wrong.
+- **Dev set** (audits r3–r6, dead-time events false): dead-time events 38/50 → 19/50 (**FAIL**, must be 0); in-play true
+  hits 124/129 → 114/129 = .884 (r3–r5 .948 → .865; **FAIL** ≥ .95); true bounces 58 → 48 of 63.
+- **D-PUB** (`pba reanalyze`, idle): crossings .910 / .884 / .778 PASS; serve from behind .937 / .960 (women .721) and 0 events
+  outside rallies PASS; AC-3.0b/c, 3.5a PASS; stage 123.5 / 132.4 / 72.7 s PASS; players byte-identical; hits 397 / 398 / 313.
+- **Simulator**: AC-3.1b clean P .930 R .959, weak P .889 R .870; AC-3.1 bounce F1 .890 (≥ .89); rallies 43 vs 43.
+- **Own sample, new rule** (seeds 20261123 / 20261124): hits .728 / .669 (**FAIL** .85), bounces .618 / .659 (**FAIL** .90),
+  hitter .925 / .889 (Daytona **FAIL** by one), miss-check recall .890 / .855 PASS. ⅔ of the false events are dead time.
+- Players' motion: off the court / partners apart separate dead time (.57 vs .08), speed and walking do not; as evidence it
+  also drops rally-final shots (Q 15). Tests: acceptance 163 passed, 0 failed; unit 464 passed (16 min, -n 4); keys OK (decoder 446/450).
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -87,6 +106,26 @@ _Round 7 hand-back goes here (round 6's log and questions 8–13, verbatim: `arc
 8–13. Answered 2026-11-19 in ACCEPTANCE M3 › "Answers (Questions 8–13)": pose ≤ 2 × clip; frame set accepted; dead time emits
    nothing (QC_PROTOCOL 3b amended); fitted speed positive-only until a depth-free liveness replaces it; retention pooled; no
    server-side column.
+14. **Retention against dead time is a trade-off the evidence does not remove (product decision).** Per event on the dev set
+   every rule that removes dead-time events also removes true play: round 6 124/129 true hits · 58/63 true bounces · 38/50
+   dead-time events → shipped 114 · 48 · 19 (the pre-review decoder z11: 116 · 48 · 20; with players apart, z13: 112 · 47 ·
+   17). Lost true hits by cause:
+   no paddle candidate upstream (F152, E63, E71), typed floor (G211), pose "held" (E11, G505, H601), short stretches whose
+   serve is unseen (E16, E18, H626, F176, F182, G249), kept only by the long-dead resume bug (E7, E19). Keep ≥ .95 and accept
+   dead-time events, or accept ~.88 for fewer? I shipped the middle and tuned no threshold to either total.
+15. **Players' motion drops the winning shot.** ≥ half the players outside the court lines within min_dead_s after a contact:
+   true contacts from a rally's 4th event on .08, dead-time .57 (`runs/m3r7/motion.log`). As evidence, on the pre-review
+   decoder (z11 → z13): 7 dead-time/false events fewer, 4 true hits + 1 bounce lost, 3 of them a rally's last or
+   second-to-last event. Not re-measured on the shipped decoder. Acceptable? Not shipped.
+16. **Bounce precision ≥ .90 looks out of reach with this candidate set:** own sample .618 / .659; dribbles and dead-ball
+   bounces at rally tails look like play to every evidence the decoder has. A lower interim gate, or report-only until D-OWN?
+17. **Part C fails as round 6, with a lead:** with the next bounce pinned on z = 0 the fit no longer collapses, yet λ is
+   .76–.86 on every Daytona D key (D11 1.36) — one factor for one camera — while Orlando's anchored flights scatter (.40 to
+   1.01). Is a check of Daytona's calibration (focal / k1) in scope for M3, or does depth stay evidence until M4?
+18. **Part B's only separating evidence trips AC-3.1.** Ball ≤ `hits.contact_height_m[0]` above the hitter's feet as one vote
+   against the hit: dev false hits 21 → 17, dead 19 → 18, but low digs E44, G554 and 2 true bounces lost, and on
+   `end_change_match` one weak rally (its hit 0.13 m above the feet) is not started: bounce F1 .890 → .888 (< .89). Shipped
+   without it. May it ship with the gate at .888, or stay out?
 
 ## QC log / backlog
 2026-11-19 (d): M3 round 6 verdict — A, D accepted; B gates fail (dead time); audit `m3_round6_events_audit`; probe
