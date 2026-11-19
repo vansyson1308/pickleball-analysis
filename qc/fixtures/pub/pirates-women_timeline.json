@@ -14,6 +14,18 @@
   },
   {
    "kind": "overlay",
+   "t0": 28.5,
+   "t1": 37.5,
+   "what": "promo card with a paddle graphic (BALLR code); approximate (QC scan at 1 frame per 3 s, 2026-11-19)"
+  },
+  {
+   "kind": "overlay",
+   "t0": 55.5,
+   "t1": 64.5,
+   "what": "promo card with a paddle graphic; approximate (QC scan at 1 frame per 3 s, 2026-11-19)"
+  },
+  {
+   "kind": "overlay",
    "t0": 219.3,
    "t1": 220.5,
    "what": "flying ball emoji"

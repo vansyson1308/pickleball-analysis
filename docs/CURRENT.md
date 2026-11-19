@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-16 (QC: M3 round 4b — part A ACCEPTED, part B RETURNED; **round 5 = candidates, typing, evidence + contact labelling tool**). Branch `v2`. Owner: Anh Sơn. Builder: Codex. QC: Claude.
+Updated: 2026-11-19 (QC: round-5 work in progress checked; **builder from now on = Claude Code on the owner's PC**, DECISIONS D19). Branch `v2`. Owner: Anh Sơn. Builder: Claude Code (local; Codex until round 5). QC: Claude (cloud).
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -12,7 +12,7 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M3 Ball — rounds 1–3: 2-D track, contacts | ACCEPTED (`1b70f6c`, `1c347c5`, `4e4f85c`) | AC-3.0a/b/c, AC-3.1 |
 | M3 round 4: depth — the 3-D fit | `e278744` RETURNED; fit kept | AC-3.2 / 3.3 / 3.5a PASS |
 | M3 round 4b: recall with depth | **`8f68f74` A ACCEPTED · `db8da2a` B RETURNED (QC 2026-11-16)** | env PASS, runtime PASS, identity unchanged; **crossings .842 / .626 / .531; hit precision 7/13 · 5/10 · 3/5** |
-| **M3 round 5: candidates, typing, evidence + `pba label --mode contact`** | **current** | AC-3.5b, AC-3.5c, AC-3.4 (ACCEPTANCE M3) |
+| **M3 round 5: candidates, typing, evidence + `pba label --mode contact`** | **current** — work in progress uncommitted on the owner's PC (QC check 2026-11-19) | AC-3.5b .808 / .706 / .562 (FAIL / FAIL / PASS); AC-3.1b weak .849; AC-3.4 tool built |
 | Owner's labels (≥ 30 rallies × 2 roster clips) → M3 round 6 (AC-3.5 on labels; M3 closes) → M4 → M5 → M6 → M7 | not started | — |
 
 `qc/CURRENT_MILESTONE` = 3. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m3_round4b_2026-11-16.md` = the builder's round-4b log, verbatim; evidence `M3_ROUND4B_EVIDENCE.md`).
@@ -58,6 +58,14 @@ QC-owned paths untouched; ruff clean; budgets at their caps (27 keys; ball + eve
 - **F-v2-33 Daytona regression (round 5):** 16 crossings (audit `daytona_lost_r3_hits`) — no event at all where round 3 had a hit.
 - **F-v2-34 unambiguous mistypes (round 5):** floor bounce typed hit (G209, G236), ring without contact (G238, G253), another
   court's ball back (round-3 keys E37, E38, E46, E49, E50 and others).
+- **F-v2-36 3-D contact depth overconfident on D-PUB (round 5 → 3-D on real):** at true contacts the fit puts the ball 2–6 m from
+  the hitter with σ 0.05–0.5 m (Daytona D05–D12, 8 of 8 strobe-checked; audits 3/56), while on the simulator the same test only
+  removes false hits. Until fixed, depth may not veto or retype a contact; AC-3.1b `weak_detector` precision 0.85 (0.90 returns
+  with the fix). Speeds and landing points use the same fit: their accuracy on real footage is unverified (M4/M5 risk).
+- **F-v2-37 missed far-side contacts at the net (round 5):** 17 of 32 judged unexplained crossings (audit `m3_round5_wip`,
+  X401–X416 + the round-4b keys still open); 2 more are contacts typed floor (X412, X414).
+- **F-v2-38 QC fixture gap, closed 2026-11-19:** 9 promo overlays were missing from the three timelines (one made a false bounce);
+  added from a 1-frame-per-3-s scan. Every probe number before 2026-11-19 used the older timelines.
 - **F-v2-35 false bounces at the net (round 5, reported):** 4 of 24 judged crossings start or end on a "bounce" at the net
   (ball into the net / net cord). Bounce precision on the fresh sample 3/5 · 2/3 · 2/2.
 - **F-v2-25 near the lens**, **hitter after Daytona's end change**, **`landing` for few shots**, **net clearance < 0** — reported.
@@ -74,8 +82,8 @@ _Round 5 hand-back goes here (round 4b's log, verbatim: `archive/CURRENT_m3_roun
 
 ## Questions - owner/QC
 1. Owner decisions D16–D18 stand: v1 is accepted on the three public clips; low/corner cameras are in scope; runtime is reported.
-2. **After round 5 the owner labels ≥ 30 rallies of `pirates-orlando-men` and of `pirates-daytona`** with `pba label --mode contact`
-   (QC estimate: 45–60 min per clip with the run's candidates as proposals) and signs them off — the only way AC-3.5 is measured
+2. **As soon as part C (the labelling tool) is pushed, the owner labels ≥ 30 rallies of `pirates-orlando-men` and of
+   `pirates-daytona`** with `pba label --mode contact` (QC estimate: 1–1.5 h per clip; mark each rally `C` = all contacts done) and signs them off — the only way AC-3.5 is measured
    and the only data the round-6 typing may be fitted on. QC labels one rally first to check the tool.
 3. Owner decision requested (DECISIONS): may round 6 fit a small learned contact classifier (on stored evidence + a ball crop)
    if rules on the labels do not reach AC-3.5? QC recommends yes, with the held-out-clip rule and no new detector run.
@@ -83,6 +91,9 @@ _Round 5 hand-back goes here (round 4b's log, verbatim: `archive/CURRENT_m3_roun
    `pirates-women`; identity labels to ≥ 200 per clip with weight after Daytona's end change.
 
 ## QC log / backlog
+2026-11-19: round-5 work in progress (owner's PC, uncommitted) staged and re-run on L — identical; audit `m3_round5_wip` (16 crossings,
+12 Daytona contacts); 9 overlays added to the timelines; AC-3.1b weak precision 0.85 (F-v2-36); AC-3.4 `contacts_complete`;
+DECISIONS D19 recorded; `CLAUDE.md` role split, `.claude/skills` + `.claude/agents` for the Claude Code builder.
 2026-11-16 (b): M3 round 4b — A accepted, B returned; audit of 58 events + 24 crossings + Daytona's 16 lost hits + paddle
 evidence; `pub_crossings.py` corrected (overlays, end changes, jump cuts; women ≥ 0.53); `keys.py` cap 1,350 with
 `events/contact*.py`; SPEC §4.2 `contacts`, §5.6 v2.9; ACCEPTANCE round 5 / round 6; API_CONTRACT; QC_PROTOCOL §3c; BUILD_BRIEF §1.

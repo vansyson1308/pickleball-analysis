@@ -19,6 +19,24 @@
   },
   {
    "kind": "overlay",
+   "t0": 73.5,
+   "t1": 82.5,
+   "what": "promo card with a paddle graphic (Engage code); approximate (QC scan at 1 frame per 3 s, 2026-11-19)"
+  },
+  {
+   "kind": "overlay",
+   "t0": 109.5,
+   "t1": 118.5,
+   "what": "pirate figure card (JustPaddles.com); approximate (QC scan at 1 frame per 3 s, 2026-11-19)"
+  },
+  {
+   "kind": "overlay",
+   "t0": 151.5,
+   "t1": 163.5,
+   "what": "promo card with a paddle graphic (Gearbox code); approximate (QC scan at 1 frame per 3 s, 2026-11-19)"
+  },
+  {
+   "kind": "overlay",
    "t0": 239.3,
    "t1": 240.5,
    "what": "flying ball emoji"
@@ -32,6 +50,12 @@
   {
    "kind": "jump_cut",
    "t": 245.0
+  },
+  {
+   "kind": "overlay",
+   "t0": 331.5,
+   "t1": 340.5,
+   "what": "promo card with a paddle graphic, yellow text (Six Zero code); approximate (QC scan at 1 frame per 3 s, 2026-11-19)"
   },
   {
    "kind": "end_change",

@@ -59,3 +59,7 @@ models/*
 *.mkv
 *.avi
 .claude/worktrees/
+
+# Claude Code, builder machine only (DECISIONS D19)
+CLAUDE.local.md
+.claude/settings.local.json

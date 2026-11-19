@@ -210,6 +210,28 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     `pirates-orlando-men` with it and the eval reproduces QC's count.
   - Kept green: AC-3.0b/c, 3.1, 3.1b, 3.2, 3.3, 3.5a, env, runtime budget, identity / players hashes; budgets 28 keys (`ball:`
     ≤ 14), ball + event + contact code ≤ 1,350 lines (1,200 until 2026-11-16).
+  - **QC of the work in progress (2026-11-19, `qc/audits/m3_round5_wip_audit.json`; the owner's PC working tree, re-run on L:
+    identical numbers).** Crossings .808 / .706 / .562 on the timelines with the 9 promo overlays QC had missed (`db8da2a` on
+    the same probe .856 / .633 / .548); of 32 unexplained crossings judged on strobes: 17 a visible missed contact (mostly far
+    side at the net — the builder's "bounce at the net in the image" is not the cause), 2 a contact typed floor, 6 hitter out
+    of frame or at its edge, 4 a false bounce, 3 unclear. Typing on the dev audits: floor 0/4, no contact 0/2, hand 0/23,
+    other court 5/8 caught. AC-3.1b `weak_detector` precision .849 (`db8da2a` .908): 16 of the 18 new false hits are the depth
+    veto removed (9) or depth reassignment (7). On real footage the same depth test contradicts true contacts with confidence
+    (Daytona D05–D12: 8 of 8 strobe-checked removed contacts are true, error 2–6 m at σ 0.05–0.5 m; audits: 3 of 56 true hits,
+    0 of 16 false) — the fitted contact depth is overconfident on D-PUB (F-v2-36). Depth reassignment of the hitter: 3 of 3
+    decidable right.
+  - **Changes for the rest of round 5 (QC + PM, 2026-11-19):**
+    - A fitted depth never vetoes or retypes a contact until F-v2-36 is fixed; it may reassign the hitter when the 2-D player is
+      contradicted and another is consistent (reported per clip, with the cross-net ones listed).
+    - AC-3.1b `weak_detector` precision ≥ **0.85** (0.90 until 2026-11-19; recall ≥ 0.80 and `clean` 0.92 / 0.92 unchanged).
+      The 0.90 was reached only by the depth veto that the real footage refutes (real footage is the referee, P2 / D16); the
+      0.90 returns with the depth veto once the fit's depth is consistent on D-PUB: of the dev audits' verified true hits with a
+      fit, ≤ 5 % contradicted (now 3/56, and 8/8 of the Daytona sample).
+    - AC-3.4: `rallies[]` gain `"contacts_complete": true|false` (key `C` in contact mode marks the rally done; default false);
+      `pba eval-events` computes recall and bounce recall only inside complete rallies, precision inside every labelled rally,
+      and prints how many rallies each figure covers. The tool ships first (own commit), so the owner can start labelling while
+      parts A + B continue.
+    - Parts A and B are committed together (the typing is what AC-3.1b and AC-3.5c judge); part C before them.
 - **Round 6 (after the owner's labels: ≥ 30 rallies of `pirates-orlando-men` and of `pirates-daytona`, signed off):** the typing
   is fitted on one clip's labels and measured on the other's, both ways — AC-3.5: hit precision ≥ 0.85, recall ≥ 0.85
   (± 3 frames), hitter ≥ 0.90, bounce recall ≥ 0.80. M3 closes there.

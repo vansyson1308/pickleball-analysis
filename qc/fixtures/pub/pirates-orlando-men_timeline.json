@@ -18,14 +18,32 @@
    "what": "intro captions (names, format) over live play"
   },
   {
+   "kind": "overlay",
+   "t0": 91.5,
+   "t1": 100.5,
+   "what": "lower-third graphic bar; approximate (QC scan at 1 frame per 3 s, 2026-11-19)"
+  },
+  {
    "kind": "jump_cut",
    "t": 101.6
+  },
+  {
+   "kind": "overlay",
+   "t0": 124.5,
+   "t1": 133.5,
+   "what": "promo card with a paddle graphic (CRBN code); approximate (QC scan at 1 frame per 3 s, 2026-11-19)"
   },
   {
    "kind": "overlay",
    "t0": 186.0,
    "t1": 194.0,
    "what": "promo card with a paddle graphic, bottom right (approximate)"
+  },
+  {
+   "kind": "overlay",
+   "t0": 307.5,
+   "t1": 319.5,
+   "what": "QR code and phone graphic; approximate (QC scan at 1 frame per 3 s, 2026-11-19)"
   },
   {
    "kind": "overlay",
