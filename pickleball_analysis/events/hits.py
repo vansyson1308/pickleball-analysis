@@ -132,6 +132,10 @@ class Reach:
         return result
 
 
+def finite(value: float) -> float | None:
+    return float(value) if np.isfinite(value) else None
+
+
 def paddle_at(paddles: dict, index: int, uv: np.ndarray) -> tuple[float, int]:
     options = [(np.linalg.norm(uv - xy) / scale, pid) for xy, pid, scale in paddles.get(index, []) if scale > 0]
     return min(options, default=(np.inf, -1))
@@ -167,10 +171,15 @@ def contact_window(values: np.ndarray, clock: float, contacts: list[Contact], cf
     return values[(values[:, 1] > lo) & (values[:, 1] < hi)]
 
 
-def continuous_motion(values: np.ndarray, contact: Contact, cfg: Config) -> bool:
-    """Prefer a continuous-velocity hand motion when an impulse adds no observed explanatory power."""
+def continuous_motion(values: np.ndarray, contact: Contact, cfg: Config, clocks: Sequence[float] = ()) -> bool:
+    """No velocity change at the contact pixel: an impulse adds no observed explanatory power.
+
+    The evidence is the flight on each side of this break only, never across a neighbouring candidate."""
     rounding = np.finfo(float).eps * max(1, abs(contact.t)) * 8
-    nearby = values[np.abs(values[:, 1] - contact.t) <= cfg.hits.fit_window_s / 2 + rounding]
+    others = np.asarray([t for t in clocks if abs(t - contact.t) > cfg.hits.separation_s])
+    lo = max(contact.t - cfg.hits.fit_window_s / 2 - rounding, others[others < contact.t].max(initial=-np.inf))
+    hi = min(contact.t + cfg.hits.fit_window_s / 2 + rounding, others[others > contact.t].min(initial=np.inf))
+    nearby = values[(values[:, 1] >= lo) & (values[:, 1] <= hi)]
     dt, uv = nearby[:, 1] - contact.t, nearby[:, 2:4]
     if min((dt < 0).sum(), (dt > 0).sum()) < 3:
         return False
@@ -460,7 +469,10 @@ def track_contacts(
     for part in np.split(values, np.flatnonzero(np.diff(values[:, 1]) > cfg.hits.link_gap_s) + 1):
         found = turns(part, cfg)
         bounds = sorted(c.t for c in found)
-        for left, right in zip(bounds, bounds[1:], strict=False):
+        # A strong break swamps a weaker one beside it: search again on each side of every break, including
+        # before the first and after the last (a hit just after a bounce at the start or end of a path).
+        edges = [-np.inf, *bounds, np.inf] if bounds else []
+        for left, right in zip(edges, edges[1:], strict=False):
             inner = part[(part[:, 1] > left) & (part[:, 1] < right)]
             found.extend(c for c in turns(inner, cfg) if min(abs(c.t - np.asarray(bounds))) > cfg.hits.separation_s)
         for c in sorted(found, key=lambda c: c.t):
@@ -484,10 +496,11 @@ def track_contacts(
             ]
             i = int(np.argmin(abs(times - c.t)))
             contacts.append((c, "hit", pid, i))
-    rows = []
+    rows, clocks = [], [c.t for c, *_ in contacts]
     for c, kind, pid, i in sorted(contacts, key=lambda item: (item[0].t, item[1])):
-        if kind == "hit" and c.player_hint is None and continuous_motion(values, c, cfg):
-            continue
+        # Every break is a candidate; "no velocity change" is its type (contacts.py), not a removal.
+        smooth = kind == "hit" and c.player_hint is None and continuous_motion(values, c, cfg, clocks)
+        reach_m, who = reach.nearest(np.array([i]), c.uv[None] * diagonal)
         xyz = np.full(3, np.nan)
         if kind == "hit":
             pid = c.player_hint if c.player_hint is not None else reach.hitter(i, c.uv * diagonal, pid)
@@ -505,11 +518,21 @@ def track_contacts(
                 **dict(zip(("x", "y", "z"), xyz, strict=True)),
                 conf=1.0,
                 attrs=json.dumps(
-                    dict(zip(("u", "v"), c.uv * diagonal, strict=True), ground_anchor=c.player_hint is None)
+                    dict(
+                        zip(("u", "v"), c.uv * diagonal, strict=True),
+                        ground_anchor=c.player_hint is None,
+                        smooth=bool(smooth),
+                        v_in=(c.velocity_before * diagonal).tolist(),
+                        v_out=(c.velocity_after * diagonal).tolist(),
+                        paddle_m=finite(paddle_at(paddles, i, c.uv * diagonal)[0]),
+                        near=reach.ids[who[0]] if reach_m[0] <= cfg.hits.max_player_dist_m else None,
+                    )
                 ),
             )
         )
         # Interpolation must follow each side of the hinge, not the chord joining its endpoints.
+        if smooth:
+            continue
         left = ball[(ball.t < c.t) & (ball.source == "det")].tail(1)
         right = ball[(ball.t >= c.t) & (ball.source == "det")].head(1)
         if len(left) and len(right):

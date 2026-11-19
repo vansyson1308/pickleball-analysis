@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pandas as pd
 
+from ..io.tables import CONTACT_KINDS
 from ..io.writers import read_table
 
 TOLERANCE_FRAMES = 3
-CONTACT_KINDS = ("paddle", "hand", "floor", "none", "foreign")
 UNLABELLED, NO_CANDIDATE = "unlabelled", "no candidate"
 
 

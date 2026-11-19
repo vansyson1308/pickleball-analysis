@@ -102,6 +102,7 @@ class MatchData:
     players: pd.DataFrame = field(default_factory=_empty_df)
     ball: pd.DataFrame = field(default_factory=_empty_df)
     events: pd.DataFrame = field(default_factory=_empty_df)
+    contacts: pd.DataFrame = field(default_factory=_empty_df)  # contact candidates, SPEC 4.2 / 5.6 v2.9
     shots: pd.DataFrame = field(default_factory=_empty_df)
     rallies: pd.DataFrame = field(default_factory=_empty_df)
     pose: pd.DataFrame = field(default_factory=_empty_df)
@@ -112,7 +113,16 @@ class MatchData:
     meta: MatchMeta = field(default_factory=MatchMeta)
     info: dict[str, Any] = field(default_factory=dict)  # fps, image_size, n_frames, timings, ...
 
-    TABLE_NAMES: ClassVar[tuple[str, ...]] = ("players", "ball", "events", "shots", "rallies", "pose", "technique")
+    TABLE_NAMES: ClassVar[tuple[str, ...]] = (
+        "players",
+        "ball",
+        "events",
+        "contacts",
+        "shots",
+        "rallies",
+        "pose",
+        "technique",
+    )
 
     def tables(self) -> dict[str, pd.DataFrame]:
         return {name: getattr(self, name) for name in self.TABLE_NAMES}

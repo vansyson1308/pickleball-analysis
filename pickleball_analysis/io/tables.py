@@ -44,6 +44,18 @@ TABLE_SCHEMAS: dict[str, dict[str, str]] = {
         "conf": "float64",
         "attrs": "str",
     },
+    "contacts": {
+        "contact_id": "int64",
+        "frame": "int64",
+        "t": "float64",
+        "kind": "str",
+        "player_id": "str",
+        "u": "float64",
+        "v": "float64",
+        "conf": "float64",
+        "event_id": "Int64",
+        "evidence": "str",
+    },
     "shots": {
         "shot_id": "int64",
         "rally_id": "int64",
@@ -102,6 +114,7 @@ TABLE_SCHEMAS: dict[str, dict[str, str]] = {
 TABLE_NAMES: tuple[str, ...] = tuple(TABLE_SCHEMAS)
 
 EVENT_TYPES = ("hit", "bounce", "net_cross", "serve", "rally_end")
+CONTACT_KINDS = ("paddle", "hand", "floor", "none", "foreign")
 BALL_SOURCES = ("det", "interp", "fit")
 SHOT_OUTCOMES = (
     "in_play",

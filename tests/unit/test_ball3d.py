@@ -95,7 +95,7 @@ def test_a_hitter_prior_cannot_pull_another_courts_observed_flight_onto_ours():
     )
     timeline = CalibrationTimeline(IMAGE_SIZE)
     timeline.manual = camera
-    ball, events, shots, info = reconstruct(
+    ball, contacts, events, shots, info = reconstruct(
         conform(pd.DataFrame(balls), "ball"),
         conform(pd.DataFrame([event]), "events"),
         conform(pd.DataFrame(people), "players"),
@@ -104,6 +104,7 @@ def test_a_hitter_prior_cannot_pull_another_courts_observed_flight_onto_ours():
         load_config(overrides={"ball": {"drag_k": 0}}),
     )
     assert ball.empty and events.empty and shots.empty
+    assert list(contacts.kind) == ["foreign"]  # kept as a candidate; foreign by its box size (SPEC 5.6 v2.9)
     assert info["rows_removed_outside"] == len(times)
 
 
@@ -139,7 +140,7 @@ def test_fitted_contact_and_shot_share_the_same_metric_flight(end_kind):
         )
     timeline = CalibrationTimeline(IMAGE_SIZE)
     timeline.manual = camera
-    ball, events, shots, info = reconstruct(
+    ball, table, events, shots, info = reconstruct(
         conform(pd.DataFrame(balls), "ball"),
         conform(pd.DataFrame(contacts), "events"),
         conform(pd.DataFrame(people), "players"),
@@ -147,17 +148,22 @@ def test_fitted_contact_and_shot_share_the_same_metric_flight(end_kind):
         timeline,
         load_config(overrides={"ball": {"drag_k": 0}}),
     )
-    assert list(events.type) == ["hit", "bounce"]
-    assert len(shots) == 1 and shots.player_id.iloc[0] == "A1"
+    # The fitted depth is evidence only (QC F-v2-36): a 2-D hit whose fitted point lies on the ground stays a hit.
+    assert list(events.type) == ["hit", {"bounce": "bounce", "hit": "hit"}[end_kind]]
+    assert json.loads(table.evidence.iloc[-1])["on_ground"] is True
+    assert len(shots) == (end_kind == "hit") + 1 and shots.player_id.iloc[0] == "A1"
     np.testing.assert_allclose(ball[["x", "y", "z"]], states[:, :3], atol=0.02)
     np.testing.assert_allclose(shots[["contact_x", "contact_y", "contact_z"]].iloc[0], state[:3], atol=0.02)
     assert abs(shots.speed_out.iloc[0] - np.linalg.norm(state[3:])) < 0.05
     np.testing.assert_allclose(shots[["landing_x", "landing_y"]].iloc[0], states[-1, :2], atol=0.02)
     assert np.isfinite(shots.net_clearance.iloc[0])
-    assert events.loc[events.type == "bounce", "z"].iloc[0] == 0
+    if end_kind == "bounce":
+        assert events.loc[events.type == "bounce", "z"].iloc[0] == 0
     assert events.conf.between(0, 1, inclusive="both").all()
     assert events.conf.nunique() > 1
     assert info["fitted_flights"] == 1
+    kinds = ["paddle", "floor" if end_kind == "bounce" else "paddle"]
+    assert list(table.kind) == kinds and list(table.event_id.isna()) == [True, True]
 
 
 def test_a_player_prior_does_not_turn_ambiguous_depth_into_an_observed_hit():
@@ -188,7 +194,7 @@ def test_a_player_prior_does_not_turn_ambiguous_depth_into_an_observed_hit():
     )
     timeline = CalibrationTimeline(IMAGE_SIZE)
     timeline.manual = camera
-    ball, events, shots, _ = reconstruct(
+    ball, table, events, shots, _ = reconstruct(
         conform(pd.DataFrame(balls), "ball"),
         conform(pd.DataFrame([contact]), "events"),
         conform(pd.DataFrame(people), "players"),
@@ -196,7 +202,7 @@ def test_a_player_prior_does_not_turn_ambiguous_depth_into_an_observed_hit():
         timeline,
         load_config(overrides={"ball": {"drag_k": 0}}),
     )
-    assert events.empty and shots.empty
+    assert events.empty and shots.empty and list(table.kind) == ["none"]  # one side unobserved
     assert ball[["x", "y", "z"]].isna().all().all()
 
 
@@ -226,7 +232,7 @@ def test_supported_two_sided_contact_survives_an_unobservable_metric_flight():
         conf=1,
         attrs=json.dumps(dict(u=pixel[0], v=pixel[1])),
     )
-    ball, events, shots, _ = reconstruct(
+    ball, _, events, shots, _ = reconstruct(
         conform(pd.DataFrame(balls), "ball"),
         conform(pd.DataFrame([contact]), "events"),
         conform(pd.DataFrame(people), "players"),
@@ -269,7 +275,7 @@ def test_observed_depth_resolves_overlapping_players_without_moving_their_tracks
     timeline.manual = camera
     players = conform(pd.DataFrame(people), "players")
     unchanged = players.copy(deep=True)
-    _, events, shots, _ = reconstruct(
+    _, _, events, shots, _ = reconstruct(
         conform(pd.DataFrame(balls), "ball"),
         conform(pd.DataFrame([contact]), "events"),
         players,

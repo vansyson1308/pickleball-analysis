@@ -101,8 +101,8 @@ def analyze_detections(
     initial_ball = track_ball_2d(
         [fd.frame for fd in frames], [fd.t for fd in frames], [fd.balls for fd in frames], image_size, cfg
     )
-    ball, contacts, ball_info = track_contacts(frames, players, timeline, image_size, cfg, baseline=initial_ball)
-    ball, contacts, shots, fit_info = reconstruct(ball, contacts, players, frames, timeline, cfg)
+    ball, candidates, ball_info = track_contacts(frames, players, timeline, image_size, cfg, baseline=initial_ball)
+    ball, contacts, contact_events, shots, fit_info = reconstruct(ball, candidates, players, frames, timeline, cfg)
     ball_info.update(fit_info)
     ball_info["rows_removed_not_ours"] += fit_info.get("rows_removed_outside", 0)
     ball_seconds = time.perf_counter() - ball_start
@@ -110,17 +110,20 @@ def analyze_detections(
     if corrections:
         apply_corrections(players, corrections, rallies=rallies, reports=correction_report, kinds={"rally", "score"})
     events = (
-        pd.concat([contacts, rally_end_events(rallies, fps)], ignore_index=True)
+        pd.concat([contact_events, rally_end_events(rallies, fps)], ignore_index=True)
         .sort_values(["frame", "type"])
         .reset_index(drop=True)
     )
     events["event_id"] = range(1, len(events) + 1)
+    became = {json.loads(a).get("contact_id"): e for e, a in zip(events.event_id, events["attrs"], strict=True)}
+    contacts["event_id"] = pd.array([became.get(c) for c in contacts.contact_id], dtype="Int64")
 
     t0 = frames[0].t if frames else 0.0
     match = MatchData(
         players=players,
         ball=ball,
         events=events,
+        contacts=contacts,
         shots=shots,
         rallies=rallies,
         pose=empty_table("pose"),

@@ -9,12 +9,15 @@ from ..config import Config
 from .hits import _model, regression
 
 
-def prune_handling(ball: pd.DataFrame, events: pd.DataFrame, players: pd.DataFrame, timeline, cfg: Config):
+def prune_handling(ball: pd.DataFrame, table: pd.DataFrame, players: pd.DataFrame, timeline, cfg: Config):
+    """Paddle candidates the ball stays attached to (held: the hand rule) and duplicate estimates of one impulse.
+
+    `table` has columns kind, player_id, t, frame; returns (held, duplicates) as index labels of `table`."""
     actors = {pid: part.set_index("frame")[["x", "y"]] for pid, part in players.groupby("player_id")}
     noise = cfg.hits.noise_diag * np.hypot(*timeline.image_size)
     observed = ball[ball.source == "det"]
-    drop = []
-    for index, row in events[events.type == "hit"].iterrows():
+    held = []
+    for index, row in table[(table.kind == "paddle") & table.player_id.isin(actors)].iterrows():
         for sign in (-1, 1):
             elapsed = (observed.t - row.t) * sign
             part = observed[elapsed.between(cfg.hits.separation_s, cfg.hits.link_gap_s)]
@@ -26,13 +29,16 @@ def prune_handling(ball: pd.DataFrame, events: pd.DataFrame, players: pd.DataFra
             relative = part[["u", "v"]].to_numpy()[valid] - feet
             residual = np.sum((relative - relative.mean(axis=0)) ** 2)
             if residual <= chi2.ppf(cfg.hits.min_contact_conf, relative.size - 2) * noise**2:
-                drop.append(index)
+                held.append(index)
                 break
-    keep = list(events.drop(index=drop).sort_values("t").index)
+    events = table[table.kind.isin(["paddle", "floor"]) & ~table.index.isin(held)]
+    keep, duplicates = list(events.sort_values("t").index), []
     i = 0
     while i + 1 < len(keep):
         a, b = events.loc[keep[i]], events.loc[keep[i + 1]]
-        if a.type != "hit" or b.type != "hit" or a.player_id != b.player_id or b.t - a.t > cfg.hits.fit_window_s:
+        # One impulse estimated twice is one contact whoever each copy names (depth may have renamed one): the
+        # 2-D path decides whether there were two impulses, not the player ids.
+        if a.kind != "paddle" or b.kind != "paddle" or b.t - a.t > cfg.hits.fit_window_s:
             i += 1
             continue
         lo = max(a.t - cfg.hits.fit_window_s, events.loc[keep[i - 1], "t"] if i else -np.inf)
@@ -51,6 +57,6 @@ def prune_handling(ball: pd.DataFrame, events: pd.DataFrame, players: pd.DataFra
         if gain > f_distribution.ppf(cfg.hits.min_contact_conf, 4, dof):
             i += 1
             continue
-        keep.pop(i + int(single[1] > single[0]))
+        duplicates.append(keep.pop(i + int(single[1] > single[0])))
         i = max(0, i - 1)
-    return events.loc[keep].reset_index(drop=True)
+    return held, duplicates

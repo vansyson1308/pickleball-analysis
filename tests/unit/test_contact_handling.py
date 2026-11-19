@@ -24,16 +24,8 @@ def scene(fps, y, positions, clocks):
         "ball",
     )
     players = conform(pd.DataFrame(dict(frame=np.arange(len(times)), t=times, player_id="tagged", x=2, y=y)), "players")
-    events = conform(
-        pd.DataFrame(
-            [
-                dict(event_id=i + 1, frame=round(t * fps), t=t, type="hit", player_id="tagged")
-                for i, t in enumerate(clocks)
-            ]
-        ),
-        "events",
-    )
-    return ball, events, players, timeline, load_config()
+    table = pd.DataFrame([dict(frame=round(t * fps), t=t, kind="paddle", player_id="tagged") for t in clocks])
+    return ball, table, players, timeline, load_config()
 
 
 @pytest.mark.parametrize("fps", [30, 60])
@@ -43,8 +35,8 @@ def test_ball_attached_to_player_is_not_a_slow_paddle_hit(fps, y, catch):
     times = np.arange(round(fps * 0.9)) / fps - 0.4
     velocity = np.where(times < 0, -4.0, 0.0 if catch else 2.6)
     positions = np.c_[2 + velocity * times, np.full(len(times), y), np.ones(len(times))]
-    result = prune_handling(*scene(fps, y, positions, [0.4]))
-    assert result.empty == catch
+    held, duplicates = prune_handling(*scene(fps, y, positions, [0.4]))
+    assert bool(held) == catch and not duplicates  # held: typed `hand`, a candidate row all the same
 
 
 @pytest.mark.parametrize("two_impulses", [False, True])
@@ -55,5 +47,21 @@ def test_repeated_estimates_need_evidence_for_a_second_impulse(two_impulses):
     if two_impulses:
         x += 6 * np.maximum(times - 0.4, 0)
     positions = np.c_[x, np.full(len(times), 2.0), np.ones(len(times))]
-    result = prune_handling(*scene(fps, 2.0, positions, [0.4, 0.5]))
-    assert list(result.frame) == ([24, 30] if two_impulses else [30])
+    args = scene(fps, 2.0, positions, [0.4, 0.5])
+    held, duplicates = prune_handling(*args)
+    assert not held and list(args[1].drop(index=duplicates).frame) == ([24, 30] if two_impulses else [30])
+
+
+@pytest.mark.parametrize("two_impulses", [False, True])
+def test_one_impulse_is_one_contact_whoever_each_estimate_names(two_impulses):
+    """Duplicates are decided by the 2-D path, not the player ids (depth may rename one copy: QC weak_detector FPs)."""
+    fps = 60
+    times = np.arange(61) / fps
+    x = 2 + 4 * times - 8 * np.maximum(times - 0.5, 0)
+    if two_impulses:
+        x += 6 * np.maximum(times - 0.4, 0)
+    positions = np.c_[x, np.full(len(times), 2.0), np.ones(len(times))]
+    args = scene(fps, 2.0, positions, [0.4, 0.5])
+    args[1].loc[0, "player_id"] = "teammate"
+    held, duplicates = prune_handling(*args)
+    assert not held and list(args[1].drop(index=duplicates).frame) == ([24, 30] if two_impulses else [30])
