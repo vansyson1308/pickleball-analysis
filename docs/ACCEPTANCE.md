@@ -303,6 +303,51 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     hitter ≥ 0.90, recall (miss-check windows) ≥ 0.85 on Orlando and Daytona; crossings ≥ 0.85 / 0.85 / 0.53; `pub_rallies.py`
     serve from behind ≥ 0.90 and no event outside a rally; retention pooled ≥ 0.95; AC-3.0b/c, 3.1 (0.89), 3.1b (0.85), 3.5a;
     players byte-identical; runtime (stage, pose ≤ 2 × clip); budgets. Women reported. M3 closes when these hold.
+  - **Verdict round 7 (`bcc0589` A, `7624855` B; QC 2026-11-20, `qc/audits/m3_round7_events_audit.json`): A, B ACCEPTED as
+    steps (dead time halved, nothing broken); the round's gates FAIL; C, D not shipped (correctly).** L reproduces the hand-back
+    exactly (events 739 / 694 / 491, rallies 69 / 53 / 44); crossings .909 / .884 / .778, AC-3.5a, AC-3.0b/c, keys PASS; dev set
+    (L, the builder's `dev_eval.py` logic): retention 114/129 = **.884** (round 6 .961), dead-time contacts emitted 19/50 (38),
+    in-play true bounces 48/63 (58). Fresh sample (half size, confirming the builder's own FAIL): **hits .700 (21/30) /
+    .748 (21/28), bounces 4/9 · 6/9, hitter 18/21 · 20/21**; 17 of the 24 false events are dead time (**all 8 false bounces**);
+    the confidence tertiles no longer rank Orlando's hits (6/10, 8/10, 7/10). Blind re-judge of 20 of the builder's verdicts:
+    14/16 decided agree, both disagreements QC stricter — the builder's own sample is a fair instrument. New referee
+    `pub_score.py` (the score overlay changes when a rally ends; QC-checked at 8 changes): Daytona end matched .805, one rally
+    per point .697 (4 points missed, 6 split), **0.56 events per point in the 3 s of dead time right after it** (round 6 .90);
+    women .432 / .657 / .73. `pub_rallies.py`'s serve-from-behind is now partly by construction (`rally.serve_line_m` = the
+    probe's 0.5 m): kept as a report, no longer a gate. Timelines: the two overlays the builder found are real; QC's round-6
+    overlay scan ended ~2 s early — 8 overlay ends corrected (F-v2-38 follow-up).
+  - **Answers (Questions 14–18):** 14 → **neither trade: both gates stay** (retention ≥ 0.95, dead time emits nothing). The
+    trade-off comes from deciding rally boundaries contact by contact; round 8 decides them per point (one change point between
+    two serves), where a rule that ends a point no longer removes the true shots before it. 15 → players' motion is allowed
+    as evidence **on going on past a contact, never against the contact itself**: a walk-off after contact c prices the
+    continuation after c, so the winner stays the rally's last event and what follows is dead. 16 → **bounce precision stays
+    0.90**: every false bounce of QC's sample is dead time, the in-play bounces judged were right (10/10); the gate falls with
+    the dead time. 17 → depth stays evidence in M3; the per-camera λ ≈ 0.8 on Daytona is logged as F-v2-44 and checked at M5
+    (3-D metrics) with a label-free probe QC will write then (net tape 0.914 m at the posts / 0.864 m at the centre reprojected
+    by the calibration). Not in round 8 (one hypothesis per round). 18 → **not shipped, AC-3.1 stays 0.89**: −4 false hits for
+    −2 true hits, −1 true bounce and one simulator rally lost is no gain.
+- **Round 8 — one point, one rally (SPEC §5.6 v2.12).** Offline, with hindsight: the match is cut into points first, the
+  contacts are typed inside them second.
+  - **A — point segmentation** (`events/point*.py`, before the decoder): find the serves (formation from `players.parquet` +
+    the server's paddle contact behind his baseline; when the contact is unseen, the formation's break); between two serves
+    there is **exactly one rally and one end** — choose the end as a single change point that best splits play before it from
+    dead time after it (rules: alternating sides, the ball crossing, ≤ 1 bounce per side, the bounce's ground point in or out,
+    the two-bounce rule; ball liveness in image units; players' motion after the point, Question 15; ball at rest, held). A
+    point may also start at the clip start, a jump cut or the end of an insert (edited footage). Nothing between an end and the
+    next serve is an event. The resume / pickup / clock machinery of round 7 goes.
+  - **B — typing inside the point** with the existing decoder, restricted to [serve, end]; the receiver is known from the
+    formation, so **the return is hit by the receiver** and the serve by the server (F-v2-43: J7O40 and the builder's OR035 are
+    serve returns typed to the receiver's partner in front of him). Inside a point the alternation is strict (one hit per side
+    between crossings, at most one bounce per side): a floor contact typed hit next to the true hit of the same side (J7O03,
+    J7O19, J7D03, J7D42 — the second error class after dead time) breaks it and is retyped.
+  - **Gates (QC verification sampling, full size, dead-time events false):** hit precision ≥ 0.85, bounce precision ≥ 0.90,
+    hitter ≥ 0.90, recall (miss-check windows) ≥ 0.85 on Orlando and Daytona; **`pub_score.py` Daytona: end matched ≥ 0.85, one
+    rally per point ≥ 0.80, ≤ 0.10 events per point in its dead 3 s** (women reported); crossings ≥ 0.85 / 0.85 / 0.53; no event
+    outside a rally; retention pooled ≥ 0.95 and dead-time contacts emitted ≤ 5 of the 67 audited (rounds 3–7); AC-3.0b/c, 3.1
+    (0.89), 3.1b (0.85), 3.5a; players byte-identical; runtime; budgets (`keys.py`: `events/{rally,point}*.py` ≤ 520 lines,
+    `rally:` ≤ 8 keys). `pub_rallies.py` reported. M3 closes when these hold; then the owner's 10-minute calibration check.
+  - The score overlay is a referee for QC only: **the product never reads it** (club footage has none), and no threshold may be
+    tuned to one clip's overlay — the evidence shows Orlando too (own sample, `pub_rallies.py`).
   - Audio onsets were tried as an independent hit clock (2026-11-12): no correlation with the path breaks on these edited clips.
 - AC-3.6 [OWN] audio aid (optional, D7): if implemented, hit timing from audio onsets improves hit F1 on D-OWN-GT; if not, report why.
 

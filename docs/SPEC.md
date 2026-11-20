@@ -345,6 +345,15 @@ Event semantics:
   receiver in the diagonal service court; the rally's end is supported by the players' motion (walking, gathering) as well as
   the dead ball. Liveness from the ball uses its image speed in units of the nearest player's pixel height per second (depth-
   free; F-v2-36). The decoder may retype a candidate paddle ↔ floor from pose, ground point and rules, the 2-D type a prior.
+- **[v2.12, 2026-11-20] One point, one rally: the match is segmented into points before contacts are typed (M3 round 8).**
+  Round 7 halved dead-time events, but every contact-level rule that removed more also removed true play (Question 14). The
+  analysis is offline, so it uses hindsight: serves are found first (formation from `players.parquet` + the server's paddle
+  contact behind his baseline, or the formation's break when the contact is unseen; a clip start, jump cut or insert end may
+  also open a point on edited footage). Between two consecutive serves there is exactly one rally; its end is one change point
+  that best separates play (rules, ball liveness) from dead time (players' motion after the point, ball at rest or held). The
+  decoder types contacts only inside [serve, end]; the server hits the serve and the receiver the return. Nothing between an end
+  and the next serve is an event. Drills without serves (D4, `--no-score`): no segmentation, the decoder types the whole clip. Score overlays of edited
+  videos are a QC referee only (`qc/probes/m3/pub_score.py`); the product never reads them.
 
 ### 5.7 Rallies, shots, rules, score
 - Rally start = serve: first hit after a dead-ball period (≥ `rally.min_dead_s`) whose hitter is behind the baseline inside a serving

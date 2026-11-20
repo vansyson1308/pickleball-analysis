@@ -20,8 +20,8 @@
   {
    "kind": "overlay",
    "t0": 73.5,
-   "t1": 82.5,
-   "what": "promo card with a paddle graphic (Engage code); approximate (QC scan at 1 frame per 3 s, 2026-11-19)"
+   "t1": 85.0,
+   "what": "promo card with a paddle graphic (Engage code); approximate (QC scan at 1 frame per 3 s, 2026-11-19) End corrected 2026-11-20 (QC rescan at 1 frame per s; the round-6 scan ended ~2 s early)."
   },
   {
    "kind": "overlay",
@@ -32,8 +32,14 @@
   {
    "kind": "overlay",
    "t0": 151.5,
-   "t1": 163.5,
-   "what": "promo card with a paddle graphic (Gearbox code); approximate (QC scan at 1 frame per 3 s, 2026-11-19)"
+   "t1": 164.5,
+   "what": "promo card with a paddle graphic (Gearbox code); approximate (QC scan at 1 frame per 3 s, 2026-11-19) End corrected 2026-11-20 (QC rescan at 1 frame per s; the round-6 scan ended ~2 s early)."
+  },
+  {
+   "kind": "overlay",
+   "t0": 187.5,
+   "t1": 195.5,
+   "what": "caption \"Check the description for players information and discounts\" (found by the builder round 7, window DAW08; QC scan at 1 frame per s, 2026-11-20)"
   },
   {
    "kind": "overlay",
@@ -54,8 +60,8 @@
   {
    "kind": "overlay",
    "t0": 331.5,
-   "t1": 340.5,
-   "what": "promo card with a paddle graphic, yellow text (Six Zero code); approximate (QC scan at 1 frame per 3 s, 2026-11-19)"
+   "t1": 343.5,
+   "what": "promo card with a paddle graphic, yellow text (Six Zero code); approximate (QC scan at 1 frame per 3 s, 2026-11-19) End corrected 2026-11-20 (QC rescan at 1 frame per s; the round-6 scan ended ~2 s early)."
   },
   {
    "kind": "end_change",

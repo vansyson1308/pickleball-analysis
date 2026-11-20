@@ -30,14 +30,14 @@
   {
    "kind": "overlay",
    "t0": 124.5,
-   "t1": 133.5,
-   "what": "promo card with a paddle graphic (CRBN code); approximate (QC scan at 1 frame per 3 s, 2026-11-19)"
+   "t1": 136.5,
+   "what": "promo card with a paddle graphic (CRBN code); approximate (QC scan at 1 frame per 3 s, 2026-11-19) End corrected 2026-11-20 (QC rescan at 1 frame per s; the round-6 scan ended ~2 s early)."
   },
   {
    "kind": "overlay",
    "t0": 186.0,
-   "t1": 194.0,
-   "what": "promo card with a paddle graphic, bottom right (approximate)"
+   "t1": 197.5,
+   "what": "promo card with a paddle graphic, bottom right (approximate) End corrected 2026-11-20 (QC rescan at 1 frame per s; the round-6 scan ended ~2 s early). Content: promo card \"Use code PIRATES15 for 15% OFF LUZZ\" (builder round 7, window ORW31)."
   },
   {
    "kind": "overlay",

@@ -24,13 +24,15 @@ $c = "pirates-orlando-men"; $r = "runs/<round>/<tag>/$c"
 python qc/probes/m3/pub_crossings.py $r qc/fixtures/pub/${c}_timeline.json --list
 python qc/probes/m3/pub_events.py    $r qc/fixtures/pub/${c}_timeline.json qc/fixtures/pub/${c}_ball_gt.json
 python qc/probes/m3/pub_ball.py      $r qc/fixtures/pub/${c}_ball_gt.json qc/fixtures/pub/${c}_timeline.json --windows   # not women
+python qc/probes/m3/pub_rallies.py   $r qc/fixtures/pub/${c}_timeline.json
+python qc/probes/m3/pub_score.py     $r qc/fixtures/pub/${c}_timeline.json qc/fixtures/pub/${c}_score.json --list   # Daytona, women
 python qc/probes/m3/keys.py
 ```
 `pub_events.py` and `pub_crossings.py` read an optional earlier `events.parquet` for before/after (see their docstrings).
 
 ## 3. Retention against QC's audits (dev set)
-`qc/audits/m3_round3_events_audit.json`, `m3_round4_events_audit.json`, `m3_round4b_events_audit.json` hold verified events
-(`verdict` correct / false / unclear, `note` says why). Report: verified true hits still emitted as `hit` (any player and right
+`qc/audits/m3_round{3,4,4b,5,6,7}_events_audit.json` hold verified events (`verdict` correct / false / unclear, `note` says
+why, `dead_time: true` for dead-time contacts — false under QC_PROTOCOL 3b since 2026-11-19). Report: verified true hits still emitted as `hit` (any player and right
 player), verified true bounces still `bounce`, false events still emitted, by key. These audits are a **dev set**: tune on them,
 but QC judges every round on a fresh, held-out audit you cannot see. Never key a rule to an audited frame.
 

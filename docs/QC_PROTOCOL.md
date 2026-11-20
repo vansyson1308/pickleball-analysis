@@ -98,6 +98,14 @@ No development ground truth is labelled by hand. Every verdict on D-PUB uses:
 - **Rallies:** `qc/probes/m3/pub_rallies.py` (serve from behind the baseline, serve landing, no event outside a rally, durations)
   on every clip; strobe stills of rally edges proved undecidable (2026-11-19), so rally start / end is checked by the owner on
   video in his calibration (10 random rally edges played back) and by QC on full-frame strobes only where the probe flags one.
+  From 2026-11-20 the rally referee is `qc/probes/m3/pub_score.py`: on edited videos with a score overlay (Daytona, women)
+  each change marks a rally's end (QC-checked at 8 changes: the rally ends 0–2 s before it, players walk 1–4 s after it);
+  `pub_rallies.py` is reported (its serve rule is also a decoder rule since round 7).
+- **Dead time on stills (2026-11-20):** when a strobe tile cannot tell play from dead time, QC judges on a context strip —
+  the full frame at −1, −⅓, 0, +⅓, +1 s — by the players: ready positions and a continuing exchange = play; walking,
+  standing upright with the ball in hand, a ball fed to the server, a ball at rest = dead time. Still undecided = unclear.
+- **The builder as judge (2026-11-20):** QC shuffles 10 of the builder's own-sample events per roster clip into its own tiles,
+  blind, and reports the agreement on the decided ones (round 7: 14/16, both differences QC stricter).
 - **Sample size:** the full sample above for any PASS; when the builder's own sample already fails a gate, QC may confirm the
   FAIL with half (30 hits + 10 bounces per roster clip), and says so.
 - **Owner calibration, once per milestone:** 20 of QC's verdicts (stratified: hits, bounces, misses), re-judged by the owner with

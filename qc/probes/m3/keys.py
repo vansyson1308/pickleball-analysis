@@ -5,7 +5,9 @@ Counts the keys under `ball:`, `hits:` and `bounces:` in config/default.yaml (bu
 pickleball_analysis/physics/, pickleball_analysis/events/{hits,bounces,contact}*.py (cap 1,350 for the whole of M3 from
 round 5 — 1,200 until 2026-11-16, +150 for the contact evidence/typing of round 5 and nothing else; the 2-D tracker of
 round 1 <= 350). From round 6 (2026-11-19): cap 1,500 (+150 for the pose evidence); the rally decoder events/rally*.py
-<= 450 lines, `rally:` <= 6 keys, `pose:` <= 6 keys, counted apart. Exit code 1 when a budget is exceeded.
+<= 450 lines, `rally:` <= 6 keys, `pose:` <= 6 keys, counted apart. From round 8 (2026-11-20): the point segmentation
+(events/point*.py) and the decoder (events/rally*.py) together <= 520 lines, `rally:` <= 8 keys (the round removes the
+resume / pickup machinery of round 7). Exit code 1 when a budget is exceeded.
 
     python qc/probes/m3/keys.py
 """
@@ -23,7 +25,7 @@ LINE_BUDGET, TRACK_LINE_BUDGET = (
     1500,
     350,
 )  # 1200 until 2026-11-16, 1350 until 2026-11-19 (round 6: +150 for pose evidence)
-DECODER_LINES, RALLY_KEYS, POSE_KEYS = 450, 6, 6  # round 6 (DECISIONS D21): events/rally*.py, `rally:` and `pose:` keys
+DECODER_LINES, RALLY_KEYS, POSE_KEYS = 520, 8, 6  # round 8: events/{rally,point}*.py, `rally:`; round 6: 450, 6, 6
 
 
 def count_keys(d) -> int:
@@ -54,11 +56,11 @@ def main() -> int:
     print(f"ball + event code lines = {n_all} (cap {LINE_BUDGET})")
     for p in track + rest:
         print(f"  {p.relative_to(pkg)!s:28s} {code_lines(p)}")
-    decoder = sorted((pkg / "events").glob("rally*.py"))
+    decoder = sorted((pkg / "events").glob("rally*.py")) + sorted((pkg / "events").glob("point*.py"))
     n_dec = sum(code_lines(p) for p in decoder)
     k_rally, k_pose = count_keys(cfg.get("rally", {})), count_keys(cfg.get("pose", {}))
     print(
-        f"rally decoder lines (events/rally*.py) = {n_dec} (cap {DECODER_LINES}); rally keys {k_rally} (<= {RALLY_KEYS}); pose keys {k_pose} (<= {POSE_KEYS})"
+        f"point segmentation + rally decoder lines (events/rally*.py + point*.py) = {n_dec} (cap {DECODER_LINES}); rally keys {k_rally} (<= {RALLY_KEYS}); pose keys {k_pose} (<= {POSE_KEYS})"
     )
     ok = (
         n_dec <= DECODER_LINES

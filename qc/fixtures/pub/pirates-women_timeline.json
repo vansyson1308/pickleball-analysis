@@ -15,14 +15,14 @@
   {
    "kind": "overlay",
    "t0": 28.5,
-   "t1": 37.5,
-   "what": "promo card with a paddle graphic (BALLR code); approximate (QC scan at 1 frame per 3 s, 2026-11-19)"
+   "t1": 40.0,
+   "what": "promo card with a paddle graphic (BALLR code); approximate (QC scan at 1 frame per 3 s, 2026-11-19) End corrected 2026-11-20 (QC rescan at 1 frame per s; the round-6 scan ended ~2 s early)."
   },
   {
    "kind": "overlay",
    "t0": 55.5,
-   "t1": 64.5,
-   "what": "promo card with a paddle graphic; approximate (QC scan at 1 frame per 3 s, 2026-11-19)"
+   "t1": 66.5,
+   "what": "promo card with a paddle graphic; approximate (QC scan at 1 frame per 3 s, 2026-11-19) End corrected 2026-11-20 (QC rescan at 1 frame per s; the round-6 scan ended ~2 s early)."
   },
   {
    "kind": "overlay",
