@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 NOT_IMPLEMENTED_EXIT = 2
+NO_SCORE = "drills without serves: no point segmentation (sets rally.points false; give it again to reanalyze)"
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -31,6 +32,7 @@ def _build_parser() -> argparse.ArgumentParser:
     a.add_argument("--calib", default=None, help="calib.json from `pba calibrate` (static camera, court model skipped)")
     a.add_argument("--roster", help="confirmed roster.json")
     a.add_argument("--corrections", help="ordered corrections.json")
+    a.add_argument("--no-score", action="store_true", help=NO_SCORE)
 
     c = sub.add_parser("calibrate", help="one-time manual camera calibration -> calib.json")
     c.add_argument("video")
@@ -45,6 +47,7 @@ def _build_parser() -> argparse.ArgumentParser:
     ra.add_argument("--singles", action="store_true")
     ra.add_argument("--roster", help="confirmed roster.json (otherwise retain the run's roster)")
     ra.add_argument("--corrections", help="corrections.json (otherwise retain the run's operations)")
+    ra.add_argument("--no-score", action="store_true", help=NO_SCORE)
     calibration = ra.add_mutually_exclusive_group()
     calibration.add_argument("--points", help="named points.json from review panel 0 (no inference)")
     calibration.add_argument("--calib", help="reuse a confirmed calib.json")
@@ -99,8 +102,8 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
     from .report import write_report
     from .types import MatchMeta
 
-    overrides = {"video": {"frame_stride": int(args.stride)}} if args.stride else None
-    cfg = load_config(args.config, overrides=overrides)
+    overrides = {"video": {"frame_stride": int(args.stride)}} if args.stride else {}
+    cfg = load_config(args.config, overrides=overrides | _no_score(args))
     meta = MatchMeta(mode="singles" if args.singles else "doubles")
     if args.roster:
         meta.roster = load_roster(args.roster)
@@ -130,6 +133,11 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
         f"at {run.get('processed_fps') or 0:.2f} processed fps -> {args.out}"
     )
     return 0
+
+
+def _no_score(args: argparse.Namespace) -> dict:
+    """`--no-score` (SPEC 8, drills without serves): no point segmentation, the decoder types the whole clip."""
+    return {"rally": {"points": False}} if args.no_score else {}
 
 
 def _needs_calibration(match, directory: str) -> bool:
@@ -179,7 +187,7 @@ def _cmd_reanalyze(args: argparse.Namespace) -> int:
         meta.mode = "singles"
     if args.roster:
         meta.roster = load_roster(args.roster)
-    cfg = load_config(args.config)
+    cfg = load_config(args.config, overrides=_no_score(args))
     camera = camera_for_replay(args.points, args.calib, tuple(run["image_size"]), cfg)
     match = reanalyze_dir(
         args.dir,

@@ -83,3 +83,14 @@ def test_later_milestone_commands_exit_not_implemented(argv: list[str], capsys: 
 def test_label_reports_missing_video_without_opening_a_window(capsys):
     assert main(["label", "missing-label-source.mp4"]) == 1
     assert "video not found" in capsys.readouterr().err
+
+
+def test_no_score_switches_the_point_segmentation_off() -> None:
+    from pickleball_analysis.cli import _build_parser, _no_score
+    from pickleball_analysis.config import load_config
+
+    parser = _build_parser()
+    drill = parser.parse_args(["analyze", "drill.mp4", "--out", "out", "--no-score"])
+    assert load_config(overrides=_no_score(drill)).rally.points is False
+    assert load_config(overrides=_no_score(parser.parse_args(["reanalyze", "run", "--no-score"]))).rally.points is False
+    assert load_config(overrides=_no_score(parser.parse_args(["reanalyze", "run"]))).rally.points is True
