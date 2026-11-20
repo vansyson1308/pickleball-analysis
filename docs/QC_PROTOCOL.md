@@ -89,7 +89,8 @@ of the milestone does not contain is not applied (P1); QC's own labels are audit
 ### 3d. Verification sampling instead of labels (added 2026-11-19, DECISIONS D20)
 No development ground truth is labelled by hand. Every verdict on D-PUB uses:
 - **Precision:** ≥ 60 emitted hits and ≥ 20 bounces per roster clip (women: 30 + 10, reported), drawn with a fixed seed from the
-  events outside intro / inserts / outros / overlays / end changes and ≥ 60 frames from every earlier audit, stratified by the
+  events outside intro / inserts / outros / overlays / end changes and ≥ 60 frames (from 2026-11-21: ≥ 15 frames, a different
+  contact — at 60 frames Daytona's pool ran out at 31 hits after seven audits) from every earlier audit, stratified by the
   build's event confidence (tertiles, weighted back). Judged on strobe tiles (3b rules). Reported with a Wilson 95 % interval;
   a gate is met when the point estimate meets it and the interval is printed beside it.
 - **Recall:** the crossings probe (3c) and ≥ 30 **miss-check windows** per roster clip — random 2-s windows inside the build's
@@ -106,6 +107,10 @@ No development ground truth is labelled by hand. Every verdict on D-PUB uses:
   standing upright with the ball in hand, a ball fed to the server, a ball at rest = dead time. Still undecided = unclear.
 - **The builder as judge (2026-11-20):** QC shuffles 10 of the builder's own-sample events per roster clip into its own tiles,
   blind, and reports the agreement on the decided ones (round 7: 14/16, both differences QC stricter).
+  Round 8: 19/20 — the one change was QC's own: a tile judged alone (K8O07) that its context strip showed as a feed. From
+  2026-11-21 QC opens the context strip for every hit or bounce whose players are not plainly in a rally, before the verdict.
+- **In-play precision (2026-11-21, DECISIONS D22):** true / (true + false events that are not dead time), reported beside the
+  precision with dead-time events false; M3 gates the first, M4 (AC-4.5) the second.
 - **Sample size:** the full sample above for any PASS; when the builder's own sample already fails a gate, QC may confirm the
   FAIL with half (30 hits + 10 bounces per roster clip), and says so.
 - **Owner calibration, once per milestone:** 20 of QC's verdicts (stratified: hits, bounces, misses), re-judged by the owner with

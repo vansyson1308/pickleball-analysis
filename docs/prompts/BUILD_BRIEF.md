@@ -33,8 +33,9 @@ background on sub-steps. Read `AGENTS.md` first.
    as the candidate layer)** candidates, typing, evidence, `pba label --mode contact` + `pba eval-events` → **round 6
    (D20/D21, no manual labels; pose + verify accepted, decoder gates fail)** pose as a frozen input, the rally decoder,
    `pba label --mode verify` → **round 7 (dead time halved, gates fail)** serve formation and players in the decoder, paddle →
-   bounce retype → **round 8 (current)** one point, one rally: serves found first, one end per point chosen with hindsight,
-   contacts typed inside the point (SPEC v2.12; referee `pub_score.py`); QC verification sampling; M3 closes →
+   bounce retype → **round 8 (in play right, gates fail)** one point, one rally (SPEC v2.12; referee `pub_score.py`) →
+   **round 9 (current, M3's last — D22)** one rally per point (start without a found serve once per setup group, free end
+   when the players relax), a candidate for every contact; M3 closes on the contact layer, the rally's edges → M4 AC-4.5 →
    `scripts/train_ball.py` only if the ledger says so (F-v2-25, women's green court). Frames that do not show the court
    (inserts) are handled in M4.
 5. **M4 rallies/shots/rules/score + M7-lite** — rallies, shot types v2, rules v2, score reconciliation, `clips/` **with overlay

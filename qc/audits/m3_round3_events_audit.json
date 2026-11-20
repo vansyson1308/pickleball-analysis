@@ -122,8 +122,9 @@
    "player_id": "B1",
    "u": 1432.3,
    "v": 319.9,
-   "verdict": "correct",
-   "note": ""
+   "verdict": "false",
+   "note": "re-judged 2026-11-21 (builder Question 20, QC context check): B1 behind his baseline bounces the ball before serving (483.3-484.6 s, serve 486.7 s): pre-serve dribble = dead time; was \"correct\"",
+   "dead_time": true
   },
   {
    "key": "E12",

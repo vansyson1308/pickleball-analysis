@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-20 (QC: **M3 round 7 — dead time halved, gates FAIL; round 8 = one point, one rally (segment serve to serve, then type)**). Branch `v2`. Owner: Anh Sơn. Builder: Claude Code (local; Codex until round 5). QC: Claude (cloud).
+Updated: 2026-11-21 (QC: **M3 round 8 — in play the events are right, dead time and lost points keep the gates short; round 9 = M3's last round (D22): one rally per point, a candidate for every contact**). Branch `v2`. Owner: Anh Sơn. Builder: Claude Code (local; Codex until round 5). QC: Claude (cloud).
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -15,29 +15,31 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M3 round 5: candidates, typing, evidence + `pba label --mode contact` | **`676a2b8` C ACCEPTED · `d760dea` A+B ACCEPTED as the candidate layer (QC 2026-11-19)** | crossings .894 / .845 / .679 (new probe); hit precision 8/14 · 10/14 · 2/5; AC-3.5c FAIL → round 6 |
 | M3 round 6: pose (A), rally decoder (B), depth (C), verify mode (D) — no manual labels (D20, D21) | **A, D ACCEPTED · B gates FAIL · C open (QC 2026-11-19)** | hits .55 / .84, bounces 5/9 · 4/10, hitter 11/12 · 19/19, crossings PASS |
 | M3 round 7: serve + players segment the match (A), paddle ↔ floor (B), anchored depth (C), self-training (D) | **A, B ACCEPTED as steps · gates FAIL · C, D not shipped (QC 2026-11-20)** | hits .70 / .75, bounces 4/9 · 6/9, hitter 18/21 · 20/21, retention .884, dead 19/50 |
-| **M3 round 8: point segmentation serve to serve (A), typing inside the point (B)** | **current** | ACCEPTANCE M3 round 8; new referee `pub_score.py` |
+| M3 round 8: point segmentation serve to serve (A), typing inside the point (B) | **A, B ACCEPTED as steps · gates FAIL (QC 2026-11-21)** | hits .67 / .90 (in play .83 / .96), bounces 9/10 · 5/8, recall .82 / .81, retention .830, `pub_score` Daytona PASS |
+| **M3 round 9 — last M3 round (D22): one rally per point (A), a candidate for every contact (B)** | **current** | ACCEPTANCE M3 round 9; dead-time gates → M4 AC-4.5 |
 | M3 closes → M4 (shot types, faults, score; rallies already decoded) → M5 → M6 (reuses pose) → M7 | not started | — |
 
-`qc/CURRENT_MILESTONE` = 3. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m3_round7_2026-11-20.md` = the builder's round-7 log and questions 14–18, verbatim; evidence `M3_ROUND7_EVIDENCE.md`).
+`qc/CURRENT_MILESTONE` = 3. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m3_round8_2026-11-21.md` = the builder's round-8 log and questions 19–25, verbatim; evidence `M3_ROUND8_EVIDENCE.md`).
 
-## QC verdict — M3 round 7 (`bcc0589` A, `7624855` B): A, B ACCEPTED as steps; gates FAIL; C, D not shipped
-QC paths untouched (only Builder log and Questions). L re-ran the clips with round 6's frozen `pose.parquet`: events and
-rallies identical (739 / 694 / 491; 69 / 53 / 44), probes and keys identical. Audit `qc/audits/m3_round7_events_audit.json`.
+## QC verdict — M3 round 8 (`dbf2353` A, `fa79230` B): A, B ACCEPTED as steps; gates FAIL; M3 does not close
+QC paths untouched (only Builder log and Questions). L re-ran the clips (round 6's frozen pose): events and rallies identical
+(62 / 55 / 53 rallies); probes and keys identical. Audit `qc/audits/m3_round8_events_audit.json`; E11 re-judged false.
 
-| Gate | Builder (own sample, new rule) | QC (fresh, half size, dead-time events false) |
+| Gate | Builder (own sample) | QC (fresh, half size) |
 |---|---|---|
-| Hit precision (≥ .85) | .728 / .669 | **.700 (21/30) / .748 (21/28)** — tertiles no longer rank on Orlando (6/10 · 8/10 · 7/10) |
-| Bounce precision (≥ .90) | .618 / .659 | **4/9 · 6/9** — all 8 false bounces are dead time |
-| Hitter (≥ .90) | .925 / .889 | **18/21** · 20/21 — errors: a serve return and a shot typed to the partner, two across the net |
-| Recall, miss-check windows (≥ .85) | .890 / .855 | not re-sampled (FAIL decided) |
-| Retention pooled / dead-time emitted (dev set) | .884 / 19 of 50 | same on L: **.884** (round 6 .961), 19/50 (38), true bounces 48/63 (58) |
-| `pub_score.py` (new) Daytona: end matched / one per point / events in the dead 3 s | — | .805 / .697 / **0.56 per point** (round 6 .780 / .788 / 0.90); women .432 / .657 / .73 |
-| Crossings, AC-3.0b/c, 3.5a, `pub_rallies` | PASS | same, PASS (serve from behind now partly by construction: reported) |
-| Builder as judge | — | blind re-judge of 20 of its verdicts: 14/16 agree, both differences QC stricter |
+| Hit precision, dead time false (≥ .85) | .718 / .792 | **.667 (20/30) / .900 (27/30)** |
+| — in play (dead-time events left out) | — | **.833 (20/24) / .964 (27/28)** |
+| Bounce precision (≥ .90) | .730 / .785 | 9/10 · 5/8 — in play 9/9 · 5/5 |
+| Hitter (≥ .90) | .976 / .957 | 19/20 · 25/27 PASS |
+| Recall, miss-check windows (≥ .85) | **.816 / .805** — 12 of 16 Daytona misses have no candidate | not re-sampled |
+| Retention / dead-time contacts (dev set) | .830 / 22 of 68 | same on L: **.830** (round 7 .912); 39 of 51 lost true events lie in points that got no rally |
+| `pub_score` Daytona (end / one per point / dead 3 s) | .951 / .818 / .05 | same, **PASS**; women .432 / .400 / .08 |
+| Crossings, AC-3.0b/c, 3.1, 3.1b, 3.5a, budgets | PASS | same |
+| Builder as judge | — | 19/20 agree (QC corrected its own K8O07 on context) |
 
-Why: 17 of 24 false events are still dead time — feeds over the net, pickups, dribbles, catches — inside decoded rallies.
-Every contact-level rule that removed more of them also removed true play (Question 14). A point has one serve and one end;
-round 8 finds the serves, then chooses one end per point with hindsight, and types contacts only inside it.
+Why: in play the decoder is now right; what stays false is dead time at a rally's edges (QC: last event 5, inside a long rally
+5, first or second 2 of 12) and what stays missed is upstream (no candidate) or whole points never opened (no pickup since
+round 8). Round 9 closes the point's boundaries and the candidate gap; the edge-of-rally precision moves to M4 (D22).
 
 ## Open QC findings
 - **F-v2-32 dead-time handling (round 5 → 6):** 8 of 13 false hits, 10 of 11 round-4 hand hits still emitted. Not separable by one
@@ -55,8 +57,12 @@ round 8 finds the serves, then chooses one end per point with hindsight, and typ
 - **F-v2-38 QC fixture gap, closed 2026-11-19, corrected 2026-11-20:** 9 promo overlays were missing (one made a false bounce);
   added from a 1-frame-per-3-s scan that ended ~2 s early: 8 overlay ends corrected and Daytona 187.5–195.5 added at a 1-fps
   rescan (the builder found it, and Orlando's 186–194 → 197.5). Probe numbers barely move (crossings .910 → .909).
-- **F-v2-41 dead time leaks into rallies (round 7 A → round 8 A):** round 7 halved it (dev 38 → 19 of 50; `pub_score` 0.90 →
-  0.56 events in the 3 s after a point) at the cost of retention .961 → .884; still 17 of QC's 24 false events.
+- **F-v2-41 dead time at a rally's edges (rounds 7–8 → round 9 A, then M4 AC-4.5):** dev 38 → 19 → 22 of 68; `pub_score`
+  0.90 → 0.56 → 0.05 per point; still 12 of QC's 17 false events (rally's last 5, inside 5).
+- **F-v2-46 whole points lost (round 8 → round 9 A):** with no pickup, 39 of 51 lost true events of the audits sit in points
+  where a setup was found but no rally opened (`runs/m3r8/lostwhy_final.txt`); retention .912 → .830.
+- **F-v2-47 no candidate for the contact (round 8 → round 9 B):** 12 of Daytona's 16 window misses; 3 more are a bounce and
+  a hit 2–5 frames apart given as one floor candidate.
 - **F-v2-42 paddle contact typed bounce / floor typed hit (round 7 B → open):** B ships the paddle → bounce path; H636, H680,
   G501, G534 still wrong (pose does not show them); fresh floor-typed hits J7O03, J7O19, J7D03, J7D42.
 - **F-v2-43 hitter (round 7 → round 8 B):** serve returns typed to the receiver's partner in front of him (J7O40; the builder's
@@ -79,24 +85,7 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-**M3 round 8 — one point, one rally** (builder, 2026-11-20). Evidence: [`M3_ROUND8_EVIDENCE.md`](M3_ROUND8_EVIDENCE.md).
-Commits: A `dbf2353` point segmentation (`events/point.py`; round 7's resume / pickup / clock / serve votes out; one serve per
-setup group; `--no-score`); B `fa79230` typing inside the point (crossing bound `rally.cross_s`, confidence tie-break); docs: the commit adding this log.
-- Dev set r3–r7 (round 7's audit added), round 7 → A → B: retention .912 → .854 → **.830** (142/171); dead-time contacts
-  emitted 37 → 21 → **22** of 68; other false 31 → 25 → 21 of 47; true bounces 58 → 50 → 51 of 73; hitter 137/142.
-- `pub_score` Daytona end matched .805 → .927 → **.951**, one rally per point .697 → .818 → **.818**, events in the dead 3 s
-  .56 → .05 → **.05** per point: PASS. Women .432 / .657 / .73 → .432 / .400 / .08 (reported).
-- Own sample (seeds 20261126 / 20261127, dead time false; Orlando / Daytona): hit precision **.718 / .792**, bounce **.730 /
-  .785**, hitter .976 / .957, recall **.816 / .805**: FAIL. 26 of 38 false events are dead time (21 a rally's first, second
-  or last event); 12 of Daytona's 16 missed contacts have no contact candidate (2-D layer).
-- Crossings .932 / .855 / .714, 0 events outside rallies, AC-3.0b/c, AC-3.5a (far .006 / .003 / .016) PASS; players.parquet
-  identical; stage 124.0 / 151.7 / 77.7 s (idle, `fa79230`); keys OK (490 / 520 lines, `rally:` 8).
-- Simulator (A → B): AC-3.1 F1 .894 → **.897**; AC-3.1b clean P .930 → **.943**, R .956 → **.952**; weak P .884 → **.910**,
-  R .860 → .863; rallies 42 → **43** / 43.
-- F-v2-42: J7O03, G534 gone; J7O19, J7D42, G501, H636, H680 remain. F-v2-43 tried and removed (Question 23).
-- Tests on `fa79230`: unit 472 passed (13 min); acceptance 163 passed, 151 skipped, 0 failed (30 min, `-n 6`); ruff check + format clean. diff-reviewer: no blocking finding; fixes applied (tests, a
-  docstring, `--no-score`), the rest in Questions 22 and 24.
-- Processes: my runs (final 14524, timing 6536, test suites) all exited; none left. Trial folders under `runs/m3r8/` removed (kept `final/`, `own/`, `windows/`, scripts, logs).
+_Round 9 hand-back goes here (round 8's log and questions 19–25, verbatim: `archive/CURRENT_m3_round8_2026-11-21.md`)._
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -114,37 +103,15 @@ setup group; `--no-score`); B `fa79230` typing inside the point (crossing bound 
 14–18. Answered 2026-11-20 in ACCEPTANCE M3 › "Answers (Questions 14–18)": both gates stay (decide per point, not per contact);
    players' motion prices going on past a contact, never the contact; bounce precision stays 0.90 (its misses are dead time);
    depth stays evidence, Daytona's scale checked at M5 (F-v2-44); the floor-height vote stays out, AC-3.1 stays 0.89.
-19. **Retention without pickups.** Pooled r3–r7 retention .912 (round 7) → .830, dead-time contacts emitted 37 → 22 of 68.
-    Of 51 lost true hits and bounces, 42 lie between decoded rallies, 39 of them with a setup found around them: no rally was
-    opened there (`runs/m3r8/lostwhy_final.txt`). Round 8 has no pickup. Is a rally start without a found serve acceptable
-    (e.g. three in-play shots in a row, priced one unit like round 7's pickup, outside a setup's dead time), or does the
-    retention gate move to the per-point measure (`pub_score`)?
-20. **E11** (round-3 audit, verdict correct) reads as a pre-serve dribble on its context: B1 behind his baseline bounces the
-    ball (floor 483.32 s, 483.77 s; paddle 483.65 s with the ball in hand by pose, 483.95 s) and serves at 486.70 s. Re-judge?
-21. **Women: one rally per point .657 → .400** (reported clip): a contact-free stretch ≥ `rally.min_dead_s` separates two
-    points (SPEC 5.7; without it 5 of the simulator's 43 rallies merge), and women's sparse far-side candidates leave such
-    stretches inside a point. Twice `min_dead_s` gives women .600 and the same simulator, but that factor would be chosen on
-    women's overlay; the SPEC value is kept. Keep it?
-22. **Constants without a config key** (unitless or derived; chosen once, compared on the audit set, not tuned): `TIE` 0.1
-    vote × the candidate's confidence (two candidates of one contact); setup bins `min_dead_s / 8`, gaps up to 3 bins bridged
-    (0.75 s), ≥ 4 bins kept (1.0 s), a setup's side by majority; "deep" = beyond half-way between the kitchen line and the
-    baseline; `serve_line_m` reused as the relaxed cue's tolerances (beyond a sideline by more than it; partners ≥ court
-    width − 2 `serve_line_m` = 5.1 m apart) — changing the serve-line tolerance moves the cue (review #3, #4). Keys, or as is?
-23. **F-v2-43 (server serves, receiver returns) removed after evidence.** Relabelling the serve and return from the
-    formation moved hits to players 2.3–4 m from the ball where the 2-D nearest player was 0.2–0.6 m away: women's AC-3.5a
-    far hits .016 → .032 (FAIL); the dev hitter is 137/142 without it, 136/142 with it; J7O40 is ambiguous in the frame (A1
-    0.32 m, A2 1.0 m). Keep the 2-D hitter for the serve and return in M3 and leave the roles to M4's shot model?
-24. **The players' walk-off prices going on, not ending (Q15 as read).** Ending a rally before `lost_ball_s` keeps its
-    price (one piece of evidence) when the cue fires. The diff review's computed case: a winner, the players walk off, a pickup
-    tap ~1 s later: going on with the tap as a volley ≈ −0.08 (the cue's cost against the paddle candidate's emission), ending 1.47:
-    the tap becomes a hit. Waiving the early-end price when the players relax would price the **end** (not the contact). Allowed
-    under Q15? (Not changed this round: the own sample was judged on these events.)
-25. **What limits the gates now** (own sample): of Daytona's 16 missed contacts, 12 have no contact candidate within 6
-    frames and 3 are a bounce and a hit 2–5 frames apart given as one floor candidate — upstream of the decoder (2-D contact
-    layer). Of 38 false events 26 are dead time; by position 21 sit at a rally's ends, 17 inside. Is round 9 the contact
-    layer (a second candidate after a bounce, far-side dinks), the rally's ends (Question 24), or both in order?
+19–25. Answered 2026-11-21 in ACCEPTANCE M3 › "Answers (Questions 19–25)": a rally may start without a found serve once per
+   setup group; E11 false; women's factor not tuned; constants as is, documented; 2-D hitter for serve and return (roles in
+   M4); the end is free when the players relax; round 9 = A then B, M3's last round (DECISIONS D22).
 
 ## QC log / backlog
+2026-11-21: M3 round 8 verdict — A, B accepted as steps, gates fail; audit `m3_round8_events_audit` (80 events + 20 blind);
+E11 re-judged false (dead time); DECISIONS D22 (M3 closes on the contact layer, the rally's edges move to M4 AC-4.5);
+ACCEPTANCE round-8 verdict, answers 19–25, round 9, AC-4.5; QC_PROTOCOL 3d (15-frame exclusion, context strips, in-play
+precision); BUILD_BRIEF.
 2026-11-20: M3 round 7 verdict — A, B accepted as steps, gates fail; audit `m3_round7_events_audit` (80 events + 20 blind
 re-judged builder verdicts); new referee `qc/probes/m3/pub_score.py` + `qc/tools/score_changes.py` + `<clip>_score.json`
 (Daytona, women); timelines: 8 overlay ends corrected, Daytona 187.5–195.5 added; `keys.py` round 8 (520 lines with

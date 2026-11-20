@@ -348,6 +348,40 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     `rally:` ≤ 8 keys). `pub_rallies.py` reported. M3 closes when these hold; then the owner's 10-minute calibration check.
   - The score overlay is a referee for QC only: **the product never reads it** (club footage has none), and no threshold may be
     tuned to one clip's overlay — the evidence shows Orlando too (own sample, `pub_rallies.py`).
+  - **Verdict round 8 (`dbf2353` A, `fa79230` B; QC 2026-11-21, `qc/audits/m3_round8_events_audit.json`): A, B ACCEPTED as
+    steps; the round's gates FAIL — M3 does not close.** L reproduces the hand-back exactly (rallies 62 / 55 / 53); crossings
+    .932 / .855 / .714, AC-3.5a, keys PASS; **`pub_score` Daytona PASS (.951 / .818 / .05 per point)**; women .432 / .400 / .08.
+    Dev set (rounds 3–7): retention 142/171 = **.830** (round 7 .912), dead-time contacts emitted 22/68 (37), true bounces
+    51/73. Fresh sample (half size): **hits .667 (20/30) / .900 (27/30), bounces 9/10 · 5/8, hitter 19/20 · 25/27**; 12 of the
+    17 false events are dead time — the rally's last event 5, inside a long rally 5, first or second 2. **In play the events
+    are right**: with dead-time events left out, hits 20/24 · 27/28 and bounces 9/9 · 5/5. Pooled with the builder's own sample
+    (blind agreement 19/20): hits .70 / .83, bounces .79 / .74. Recall (builder's windows) .816 / .805: 12 of Daytona's 16
+    misses have no contact candidate. Daytona's eligible hit pool at ≥ 60 frames from every audit was 31 — the exclusion is cut
+    to 15 frames (QC_PROTOCOL 3d). E11 re-judged false (pre-serve dribble; builder Question 20).
+  - **Answers (Questions 19–25), 2026-11-21:** 19 → **yes, once per point**: in a setup group that has no rally, a rally may
+    start without a found serve at the first contact that opens a legal exchange (the serve's bounce on the receiving side,
+    the return, or two alternating crossings), one unit; never a second rally in a group, never outside a group. The retention
+    gate stays (0.95): the points lost whole are 39 of the 51 lost true events. 20 → E11 false + `dead_time` (QC context check
+    agrees). 21 → keep the SPEC value; no factor chosen on one clip's overlay; women stay reported. 22 → as is (derived, not
+    tuned); list them in `events/point.py`'s docstring with what each derives from; no new keys. 23 → **yes**: the 2-D hitter
+    stays for the serve and the return in M3 (hitter passes, .95 / .93 on QC's sample); roles are M4's shot model.
+    24 → **yes, wanted**: when the players' relaxed cue fires after a shot from the third on, **ending there is free** — it
+    prices the end, not the contact (Q15); 5 of QC's 12 dead-time false events are a rally's last event. 25 → both, in that
+    order (round 9 A then B), and **round 9 is M3's last round** (DECISIONS D22).
+- **Round 9 — M3's last round: every point gets one rally, every contact a candidate (DECISIONS D22).**
+  - **A — the point's boundaries** (decoder): Question 19's start without a found serve (once per setup group) and Question
+    24's free end when the players relax; a decoded rally that spans two setup groups is split at the second group's serve.
+  - **B — the contact layer's recall** (`events/contact*.py`): a second candidate where a bounce and a hit fall 2–5 frames
+    apart (the path turns twice: down–up, then away), and paddle candidates for far-side dinks at the net (the 12 of 16 window
+    misses with no candidate). Measured on the miss-check windows (fresh seed) and AC-3.1 / 3.1b.
+  - **M3 closes (D22) when these hold** (QC verification sampling, full size; Orlando + Daytona; women reported): recall
+    (miss-check windows) ≥ 0.85; **in-play precision** (true / (true + false events that are not dead time)) hits ≥ 0.85,
+    bounces ≥ 0.90; hitter ≥ 0.90; retention pooled ≥ 0.95 (rounds 3–8 audits); `pub_score` Daytona; crossings; no event
+    outside a rally; AC-3.0b/c, 3.1 (0.89), 3.1b (0.85), 3.5a; players byte-identical; runtime; budgets. **Carried to M4's exit
+    gates, reported every round from now and never worse than round 9:** precision with dead-time events false (hits ≥ 0.85,
+    bounces ≥ 0.90) and dead-time contacts emitted ≤ 5 of the audited ones — M4's faults (out, net, second bounce, kitchen
+    volley) and its score model end the rallies. If the M3 gates still miss after round 9, round 10 trains the contact scorer
+    on the verified corpus (D22); then M3 closes and any gate still short is carried to M4's exit gates the same way.
   - Audio onsets were tried as an independent hit clock (2026-11-12): no correlation with the path breaks on these edited clips.
 - AC-3.6 [OWN] audio aid (optional, D7): if implemented, hit timing from audio onsets improves hit F1 on D-OWN-GT; if not, report why.
 
@@ -356,6 +390,7 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
 - AC-4.2 D-SYN: rally count exact; rally winner correct ≥ 95 %; shot idx correct ≥ 95 %; shot type accuracy ≥ 85 % (macro over types present); two-bounce faults detected ≥ 90 %; `uncertain` line calls count as in.
 - AC-4.3 Score reconstruction on D-SYN full games: final score exact for ≥ 90 % of games; parity check flags injected position errors; first server auto-detected.
 - AC-4.4 [OWN] rally count within ±5 % of D-OWN-GT; winner team correct ≥ 85 %; every rally has a clip; score mismatches are flagged in review (not silently fixed).
+- **AC-4.5 [D-PUB] the rally's boundaries (carried from M3 by DECISIONS D22):** QC verification sampling with dead-time events false — hit precision ≥ 0.85, bounce precision ≥ 0.90 on Orlando and Daytona; dead-time contacts emitted ≤ 5 of the audited ones; `pub_score.py` Daytona gate holds; women reported. Measured every M3/M4 round, never worse than M3 round 9.
 
 ## M5 — Metrics
 - AC-5.1 Every KPI K1–K24 of SPEC §7 v2 implemented (MVP eight first, hand-back allowed after the eight); `tests/acceptance/test_metrics.py` hand-computed fixtures pass (tolerance 1 %).
