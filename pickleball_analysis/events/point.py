@@ -1,9 +1,6 @@
-"""Point segmentation (SPEC 5.6 v2.12): where a rally may start and where the players end a point, from the players alone.
-A serve is set up: every tracked player of the serving team stands still deep in his half, one within
-`rally.serve_line_m` of his baseline or behind it, for half a dead-ball period (`rally.min_dead_s`, read in eighths of
-it); its zone lasts half a period after the formation breaks. A rally under way may also open at the clip start or
-after a stretch without players (an insert, a cut). Without segmentation (`rally.points` off: drills) none of it holds.
-"""
+"""Team setups and end cues. Sample at min_dead_s/8: bridge two missing bins, require four for a half-period hold.
+A server is within serve_line_m of the baseline; all tracked partners are still beyond mid-service-court depth.
+Relaxed partners span court width less two line tolerances. A clip opening can expose a rally already under way."""
 
 from __future__ import annotations
 
@@ -62,9 +59,7 @@ def openings(players: pd.DataFrame, cfg: Config) -> np.ndarray:
 
 
 def start(t: float, team, side: int, deep: bool, zones: list[Setup], opened: np.ndarray, cfg: Config) -> int:
-    """How a label at t may open a rally: the serve, by a deep player of the set team in its zone; under way after an
-    opening (or always without segmentation: drills); after a serve unseen, the other team's contact or a floor contact
-    on the other half (`team` None); else never (0)."""
+    """Admit a set team's deep serve, a receiving-side contact, or play already under way at a clip opening."""
     hold = cfg.rally.min_dead_s / 2
     zoned = [z for z in zones if z.t0 + hold <= t <= z.t1 + hold] if cfg.rally.points else []
     if team is not None and deep and any(z.team == team for z in zoned):
@@ -74,7 +69,7 @@ def start(t: float, team, side: int, deep: bool, zones: list[Setup], opened: np.
     return UNSEEN if any(z.team != team if team is not None else z.side != side for z in zoned) else 0
 
 
-def groups(times: np.ndarray, zones: list[Setup], cfg: Config) -> np.ndarray:
+def groups(times: np.ndarray, zones: list[Setup], cfg: Config, through_play: bool = False) -> np.ndarray:
     """Per candidate time: the index of the setup it is in (overlapping serve zones of both teams are one), -1 none."""
     spans: list[list[float]] = []
     for z in sorted(zones if cfg.rally.points else [], key=lambda z: z.t0):  # drills: no setups
@@ -86,13 +81,18 @@ def groups(times: np.ndarray, zones: list[Setup], cfg: Config) -> np.ndarray:
     out = np.full(len(times), -1)
     for k, (a, b) in enumerate(spans):
         out[(times >= a) & (times <= b)] = k
+    if through_play and spans:
+        # Each formation owns the point through the beginning of the next formation.
+        # A further complete setup during a contact-free interval can serve a new point.
+        starts = np.array([a for a, _ in spans]) - cfg.rally.min_dead_s / 2
+        owner = np.searchsorted(starts, times, side="right") - 1
+        new_setup = np.r_[False, np.diff(times) >= cfg.rally.min_dead_s] & (out >= 0)
+        out = np.where(owner >= 0, owner + np.cumsum(new_setup), -1)
     return out
 
 
 def relaxed(times: np.ndarray, players: pd.DataFrame, cfg: Config) -> np.ndarray:
-    """Per candidate time: the players say the point is over within half a dead-ball period after it — one of them
-    beyond a sideline by more than the line tolerance (`rally.serve_line_m`), or two partners farther apart than the
-    court is wide less that tolerance at both lines (partners in play cover one half each). Not in drills."""
+    """Check whether the players spread apart or leave the court in the half-period following each contact."""
     out, ordered = np.zeros(len(times), dtype=bool), players.sort_values("t", kind="stable")
     clock, line = ordered.t.to_numpy(float), cfg.rally.serve_line_m
     for i, t in enumerate(times if cfg.rally.points else []):

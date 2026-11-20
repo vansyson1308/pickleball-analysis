@@ -204,7 +204,8 @@ def test_the_players_after_a_contact_price_going_on_once_the_return_is_played():
     live[[R.DEAD, R.HALF + R.DEAD]] = False
     assert np.isclose(plain[third, 0, live].max() - after[third, 0, live].max(), 1.0)  # one piece of evidence to go on
     assert np.isclose(plain[serve, 0, live].max(), after[serve, 0, live].max())  # not after the serve or the return
-    assert np.isclose(after[third, 0, R.DEAD], plain[third, 0, R.DEAD])  # ending is priced as without it (Q15)
+    assert plain[third, 0, R.DEAD] == -1.0 and after[third, 0, R.DEAD] == 0.0  # Q24: free end after the third shot
+    assert plain[serve, 0, R.DEAD] == after[serve, 0, R.DEAD]
 
 
 def test_a_rally_still_live_when_the_next_setup_forms_is_over():
@@ -421,3 +422,49 @@ def test_a_paddle_candidate_in_a_hand_where_the_serve_must_bounce_is_the_bounce(
     # where a hit fits, a paddle candidate with a ground point stays a hit
     grounded = [(t, k, w, dict(e, ground_m=[2.0, 3.0]) if k == "paddle" else e) for t, k, w, e in RALLY]
     assert list(_decode(grounded)[1].type) == ["hit", "bounce", "hit", "bounce", "hit", "hit", "bounce"]
+
+
+def test_missing_serve_first_exchange_after_formation_opens_its_point_once():
+    # The formation breaks before the first ball observation, leaving only the exchange at the kitchen.
+    seq = [(t + 3, k, p, ev) for t, k, p, ev in MID]
+    _, events, rallies = _decode(seq, _served(10.0))
+    assert len(rallies) == 1 and rallies.t_start.iloc[0] == seq[0][0]
+    assert rallies.server_id.isna().all()
+    assert list(events.t) == [r[0] for r in seq]
+
+
+def test_recovered_exchange_needs_a_setup_and_cannot_reopen_after_ending():
+    seq = [(t + 3, k, p, ev) for t, k, p, ev in MID]
+    later = [(t + 20, k, p, ev) for t, k, p, ev in MID]
+    no_setup = [(0.0, KITCHEN, 3.0)]
+    assert _decode(seq, no_setup)[2].empty
+    _, events, rallies = _decode(seq + [(17.0, "floor", (3, -1.6), {})] + later, _served(10.0))
+    assert len(rallies) == 1 and rallies.t_start.iloc[0] == seq[0][0]
+    assert events.t.max() < later[0][0]
+
+
+def test_observed_second_serve_splits_the_point_at_contact():
+    # Opponents can take up a formation before the previous exchange ends.
+    second = [(t + 7, k, p, ev) for t, k, p, ev in RALLY]
+    script = [(0, SET, 0.0), (10.05, KITCHEN, 3.0), (14.1, SET, 0.0), (17.05, KITCHEN, 3.0)]
+    seq = RALLY[:6] + [(14.3, "paddle", "A2", {}), (15.0, "paddle", "B1", {})] + second
+    _, events, rallies = _decode(seq, script)
+    assert list(rallies.t_start) == [10.0, 17.0]
+    assert rallies.t_end.iloc[0] == 15.0 and events.t.is_unique
+    for landing in ((2.0, 11.0), (2.0, 15.0)):
+        unreturned = seq[: -len(second)] + [second[0], (17.8, "floor", landing, {})]
+        _, _, points = _decode(unreturned, script)
+        assert points.t_start.tolist() == [10.0, 17.0] and points.t_end.tolist() == [15.0, 17.8]
+
+
+def test_unused_formation_does_not_open_an_exchange_after_a_long_dead_stretch():
+    seq = [(t + 40, k, p, ev) for t, k, p, ev in MID]
+    _, events, rallies = _decode(seq, _served(10.0))
+    assert rallies.empty and events.empty
+
+
+def test_receiver_taps_after_an_unused_setup_are_not_an_exchange():
+    for kind, location in (("paddle", "B2"), ("floor", (2.0, 11.0))):
+        sequence = [(t, kind, location, {}) for t in (13.0, 13.2)]
+        _, events, rallies = _decode(sequence, _served(10.0))
+        assert events.empty and rallies.empty
