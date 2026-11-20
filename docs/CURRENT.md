@@ -79,7 +79,24 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-_Round 8 hand-back goes here (round 7's log and questions 14–18, verbatim: `archive/CURRENT_m3_round7_2026-11-20.md`)._
+**M3 round 8 — one point, one rally** (builder, 2026-11-20). Evidence: [`M3_ROUND8_EVIDENCE.md`](M3_ROUND8_EVIDENCE.md).
+Commits: A `dbf2353` point segmentation (`events/point.py`; round 7's resume / pickup / clock / serve votes out; one serve per
+setup group; `--no-score`); B `fa79230` typing inside the point (crossing bound `rally.cross_s`, confidence tie-break); docs: the commit adding this log.
+- Dev set r3–r7 (round 7's audit added), round 7 → A → B: retention .912 → .854 → **.830** (142/171); dead-time contacts
+  emitted 37 → 21 → **22** of 68; other false 31 → 25 → 21 of 47; true bounces 58 → 50 → 51 of 73; hitter 137/142.
+- `pub_score` Daytona end matched .805 → .927 → **.951**, one rally per point .697 → .818 → **.818**, events in the dead 3 s
+  .56 → .05 → **.05** per point: PASS. Women .432 / .657 / .73 → .432 / .400 / .08 (reported).
+- Own sample (seeds 20261126 / 20261127, dead time false; Orlando / Daytona): hit precision **.718 / .792**, bounce **.730 /
+  .785**, hitter .976 / .957, recall **.816 / .805**: FAIL. 26 of 38 false events are dead time (21 a rally's first, second
+  or last event); 12 of Daytona's 16 missed contacts have no contact candidate (2-D layer).
+- Crossings .932 / .855 / .714, 0 events outside rallies, AC-3.0b/c, AC-3.5a (far .006 / .003 / .016) PASS; players.parquet
+  identical; stage 124.0 / 151.7 / 77.7 s (idle, `fa79230`); keys OK (490 / 520 lines, `rally:` 8).
+- Simulator (A → B): AC-3.1 F1 .894 → **.897**; AC-3.1b clean P .930 → **.943**, R .956 → **.952**; weak P .884 → **.910**,
+  R .860 → .863; rallies 42 → **43** / 43.
+- F-v2-42: J7O03, G534 gone; J7O19, J7D42, G501, H636, H680 remain. F-v2-43 tried and removed (Question 23).
+- Tests on `fa79230`: unit 472 passed (13 min); acceptance 163 passed, 151 skipped, 0 failed (30 min, `-n 6`); ruff check + format clean. diff-reviewer: no blocking finding; fixes applied (tests, a
+  docstring, `--no-score`), the rest in Questions 22 and 24.
+- Processes: my runs (final 14524, timing 6536, test suites) all exited; none left. Trial folders under `runs/m3r8/` removed (kept `final/`, `own/`, `windows/`, scripts, logs).
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -97,6 +114,35 @@ _Round 8 hand-back goes here (round 7's log and questions 14–18, verbatim: `ar
 14–18. Answered 2026-11-20 in ACCEPTANCE M3 › "Answers (Questions 14–18)": both gates stay (decide per point, not per contact);
    players' motion prices going on past a contact, never the contact; bounce precision stays 0.90 (its misses are dead time);
    depth stays evidence, Daytona's scale checked at M5 (F-v2-44); the floor-height vote stays out, AC-3.1 stays 0.89.
+19. **Retention without pickups.** Pooled r3–r7 retention .912 (round 7) → .830, dead-time contacts emitted 37 → 22 of 68.
+    Of 51 lost true hits and bounces, 42 lie between decoded rallies, 39 of them with a setup found around them: no rally was
+    opened there (`runs/m3r8/lostwhy_final.txt`). Round 8 has no pickup. Is a rally start without a found serve acceptable
+    (e.g. three in-play shots in a row, priced one unit like round 7's pickup, outside a setup's dead time), or does the
+    retention gate move to the per-point measure (`pub_score`)?
+20. **E11** (round-3 audit, verdict correct) reads as a pre-serve dribble on its context: B1 behind his baseline bounces the
+    ball (floor 483.32 s, 483.77 s; paddle 483.65 s with the ball in hand by pose, 483.95 s) and serves at 486.70 s. Re-judge?
+21. **Women: one rally per point .657 → .400** (reported clip): a contact-free stretch ≥ `rally.min_dead_s` separates two
+    points (SPEC 5.7; without it 5 of the simulator's 43 rallies merge), and women's sparse far-side candidates leave such
+    stretches inside a point. Twice `min_dead_s` gives women .600 and the same simulator, but that factor would be chosen on
+    women's overlay; the SPEC value is kept. Keep it?
+22. **Constants without a config key** (unitless or derived; chosen once, compared on the audit set, not tuned): `TIE` 0.1
+    vote × the candidate's confidence (two candidates of one contact); setup bins `min_dead_s / 8`, gaps up to 3 bins bridged
+    (0.75 s), ≥ 4 bins kept (1.0 s), a setup's side by majority; "deep" = beyond half-way between the kitchen line and the
+    baseline; `serve_line_m` reused as the relaxed cue's tolerances (beyond a sideline by more than it; partners ≥ court
+    width − 2 `serve_line_m` = 5.1 m apart) — changing the serve-line tolerance moves the cue (review #3, #4). Keys, or as is?
+23. **F-v2-43 (server serves, receiver returns) removed after evidence.** Relabelling the serve and return from the
+    formation moved hits to players 2.3–4 m from the ball where the 2-D nearest player was 0.2–0.6 m away: women's AC-3.5a
+    far hits .016 → .032 (FAIL); the dev hitter is 137/142 without it, 136/142 with it; J7O40 is ambiguous in the frame (A1
+    0.32 m, A2 1.0 m). Keep the 2-D hitter for the serve and return in M3 and leave the roles to M4's shot model?
+24. **The players' walk-off prices going on, not ending (Q15 as read).** Ending a rally before `lost_ball_s` keeps its
+    price (one piece of evidence) when the cue fires. The diff review's computed case: a winner, the players walk off, a pickup
+    tap ~1 s later: going on with the tap as a volley ≈ −0.08 (the cue's cost against the paddle candidate's emission), ending 1.47:
+    the tap becomes a hit. Waiving the early-end price when the players relax would price the **end** (not the contact). Allowed
+    under Q15? (Not changed this round: the own sample was judged on these events.)
+25. **What limits the gates now** (own sample): of Daytona's 16 missed contacts, 12 have no contact candidate within 6
+    frames and 3 are a bounce and a hit 2–5 frames apart given as one floor candidate — upstream of the decoder (2-D contact
+    layer). Of 38 false events 26 are dead time; by position 21 sit at a rally's ends, 17 inside. Is round 9 the contact
+    layer (a second candidate after a bounce, far-side dinks), the rally's ends (Question 24), or both in order?
 
 ## QC log / backlog
 2026-11-20: M3 round 7 verdict — A, B accepted as steps, gates fail; audit `m3_round7_events_audit` (80 events + 20 blind
