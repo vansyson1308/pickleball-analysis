@@ -105,7 +105,9 @@ def analyze_detections(
     initial_ball = track_ball_2d(
         [fd.frame for fd in frames], [fd.t for fd in frames], [fd.balls for fd in frames], image_size, cfg
     )
-    ball, candidates, ball_info = track_contacts(frames, players, timeline, image_size, cfg, baseline=initial_ball)
+    ball, candidates, ball_info = track_contacts(
+        frames, players, timeline, image_size, cfg, baseline=initial_ball, pose=pose
+    )
     ball, contacts, contact_events, shots, fit_info = reconstruct(
         ball, candidates, players, frames, timeline, cfg, pose=pose
     )

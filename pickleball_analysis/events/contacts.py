@@ -1,11 +1,8 @@
 """Contact candidates: the physically unambiguous types and the evidence for the rest (SPEC 5.6 v2.9).
 
-Every candidate of the 2-D layer becomes one `contacts` row. Applied before human labels exist, from image measures
-and the calibration only (the fitted contact depth is evidence, never a type: QC F-v2-36): `floor` -> bounce (the
-2-D upward turn away from the reach of a player), `paddle` for an upward turn whose
-box size puts the ball at a player in reach rather than on the floor behind him, `none` (no velocity change at the
-contact pixel), `foreign` (a floor contact off this court, or a box too small for the hitter's depth without a flight),
-`hand` only by the held-ball rule. Everything else stays `paddle` -> hit, with its evidence for review and labels.
+Each 2-D candidate retains its image and calibration evidence. Floor turns away from the player become bounces;
+reach and box size support paddle contacts. The remaining types record unchanged velocity, a foreign ball or
+a held ball. Fitted contact depth is supporting evidence (QC F-v2-36).
 """
 
 from __future__ import annotations
@@ -121,7 +118,7 @@ ARMS = ((7, 9), (8, 10))  # COCO-17 (elbow, wrist): left, right
 def wrist(kp: dict, key: tuple, arm: tuple[int, int], cfg: Config):
     """(wrist pixel, elbow->wrist vector) of one arm at (frame, player), or None if either joint is unsure."""
     points = kp.get(key)
-    if points is None or min(points[arm[0], 2], points[arm[1], 2]) < cfg.pose.kp_conf:
+    if points is None or not np.all(points[list(arm), 2] >= cfg.pose.kp_conf):
         return None
     forearm = points[arm[1], :2] - points[arm[0], :2]
     return (points[arm[1], :2], forearm) if np.linalg.norm(forearm) > 0 else None

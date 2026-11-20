@@ -416,8 +416,11 @@ def track_contacts(
     cfg: Config,
     *,
     baseline: pd.DataFrame | None = None,
+    pose: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """Keep observed flights connected to a tracked player; classify their image-plane breaks."""
+    from .contact_turns import local_breaks, paddle_faces
+
     if baseline is not None and baseline.empty:
         return baseline.copy(), conform(pd.DataFrame(), "events"), {"rows_removed_not_ours": 0}
     frames = np.asarray([fd.frame for fd in stream], dtype=np.int64)
@@ -427,7 +430,7 @@ def track_contacts(
     if not len(obs):
         return conform(pd.DataFrame(), "ball"), conform(pd.DataFrame(), "events"), {"rows_removed_not_ours": 0}
     reach = Reach(players, timeline, frames, cfg, stream)
-    paddles = reach.paddles(stream)
+    paddles, faces = reach.paddles(stream), paddle_faces(pose, reach, cfg)
     distance, who = reach.nearest(obs[:, 0].astype(int), obs[:, 2:4] * diagonal)
     raw_paths = _paths(obs, cfg.ball)
     paths = join_paths(obs, raw_paths, cfg)
@@ -467,6 +470,7 @@ def track_contacts(
     ]
     contacts = []
     for part in np.split(values, np.flatnonzero(np.diff(values[:, 1]) > cfg.hits.link_gap_s) + 1):
+        first = len(contacts)
         found = turns(part, cfg)
         bounds = sorted(c.t for c in found)
         # A strong break swamps a weaker one beside it: search again on each side of every break, including
@@ -487,15 +491,14 @@ def track_contacts(
         for c, pid in paddle_contacts(part, paddles, diagonal, cfg, contacts, times):
             c.player_hint = pid
             contacts = [
-                event
-                for event in contacts
-                if not (
-                    abs(event[0].t - c.t) < cfg.hits.separation_s
-                    or (event[1] == "hit" and event[2] == pid and abs(event[0].t - c.t) < cfg.hits.link_gap_s)
-                )
+                e
+                for e in contacts
+                if abs(e[0].t - c.t) >= cfg.hits.separation_s
+                and (e[1] != "hit" or e[2] != pid or abs(e[0].t - c.t) >= cfg.hits.link_gap_s)
             ]
             i = int(np.argmin(abs(times - c.t)))
             contacts.append((c, "hit", pid, i))
+        contacts.extend(local_breaks(part, contacts[first:], reach, times, frames, diagonal, cfg, faces))
     rows, clocks = [], [c.t for c, *_ in contacts]
     for c, kind, pid, i in sorted(contacts, key=lambda item: (item[0].t, item[1])):
         # Every break is a candidate; "no velocity change" is its type (contacts.py), not a removal.

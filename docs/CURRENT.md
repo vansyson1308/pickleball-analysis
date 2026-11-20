@@ -85,7 +85,17 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-_Round 9 hand-back goes here (round 8's log and questions 19–25, verbatim: `archive/CURRENT_m3_round8_2026-11-21.md`)._
+
+**M3 round 9, builder hand-back. M3 remains open on the measured gates.** [Evidence](M3_ROUND9_EVIDENCE.md) · [Fresh sample, 280 items](M3_ROUND9_AUDIT.jsonl)
+
+- **A** (`a8d707b`). Recover one supported exchange when the serve is missed, split at the next setup's serve, and let a relaxed point end freely from its third shot. Retention on published rounds 3–8 went from 189/217 to 192/217. Audited dead-time contacts went from 34/81 to 33/81.
+- **B**. Fit a second observed turn near a paddle or floor contact. At the net, require a paddle consistent with the forearm and a departing ball. Final retention was **188/217 (.866), target 207/217**. Of 29 missing hits, 17 have paddle candidates outside rallies and eight have them inside.
+- Fresh Orlando / Daytona recall was **61/76 (.803) / 57/83 (.687)**, below .85. In-play hit precision **.853 / .804**, bounce precision **.938 / 1.000**, hitter **.978 / .911**. Women reported **.478 / .838 / .817** for in-play hit / bounce / hitter.
+- M4 AC-4.5 baseline, counting dead time as false, is .768/.750 for hits and .791/.901 for bounces (Orlando/Daytona). Women .427/.473. The final build emits 33/81 audited dead-time contacts including 22/38 explicitly flagged by QC.
+- Daytona score passes (.927/.818/.07). Women .405/.400/.14. Explained crossings .932/.889/.733, contacts outside rallies 0/0/0. Rallies 65/56/53. AC-3.0b/c and AC-3.5a pass on the labelled clips.
+- Idle ball/event seconds on W were 145.02/154.18/93.33. All four player-table hashes match. own1 L5 .705/.812, public identity 129/130 and 55/55, coverage .852/.904. Budgets 27 keys, ball/event 1,500 lines, decoder 520, identity 25 keys and 1,023 lines.
+- Simulator clean hit P/R .946/.956, bounce F1 .912. Weak hit P/R .910/.863. AC-3.1/3.1b passed. G.4 matched 51/51 SHA256 comparisons. Ruff passed. Unit 483 passed (40m35s), acceptance 163 passed/151 skipped (48m13s), smoke 57 passed/3 skipped, R15/R15b passed.
+- Removed trial and test folders (6,874 file entries) and 11 temporary source-review files. PID and cleanup records are in the evidence. QC's independent full-size sample and verdict are pending under D22.
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
