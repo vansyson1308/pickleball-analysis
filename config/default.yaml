@@ -161,6 +161,7 @@ rally:
   live_hps: [1.0, 2.0]   # decoder: ball image speed in nearest-person heights/s (median +-lost_ball_s): >= play, < handling
   serve_line_m: 0.5     # point segmentation: a server's feet within this of his baseline (pub_rallies.py); line tolerance
   points: true          # point segmentation: a rally starts only at a serve the players set up (false: drills)
+  cross_s: 0.3          # decoder: the ball crosses the net in no less (a kitchen volley, ~20 m/s over ~6 m)
 
 kitchen:
   at_line_max_m: 0.6

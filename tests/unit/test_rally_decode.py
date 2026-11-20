@@ -167,6 +167,34 @@ def test_a_tap_in_the_formation_is_dead_time_and_one_setup_serves_once():
     assert len(rallies) == 1 and rallies.t_start.iloc[0] == 10.0 and events.t.min() == 10.0
 
 
+def test_a_missed_contact_needs_time_for_the_ball_to_cross():
+    label = R.Label("hit", 0, "A1")
+    assert R.moves(R.FLY[(0, 3)], label, 1.0, 2.0, crossings=2) == [(R.FLY[(0, 3)], 1.0, None)]  # B's shot unseen
+    assert R.moves(R.FLY[(0, 3)], label, 1.0, 2.0, crossings=1) == []  # the ball cannot have crossed twice
+    assert R.moves(R.BNC[(1, 3)], label, 1.0, 2.0, crossings=0) == []  # nor once
+    bounce = R.Label("bounce", 0)
+    assert R.moves(R.FLY[(0, 3)], bounce, 1.0, 2.0, crossings=1) == [(R.DEAD, 0.0, "net")]  # did not cross: over
+
+
+def test_the_clock_counts_the_time_passed_and_adds_up_close_candidates():
+    cfg, labels, costs = load_config(), [R.Label("none"), R.Label("hit", 0, "A1")], np.zeros(2)
+    third = 1 + (R.FLY[(0, 3)] - 1) * R.CLOCK  # A's shot in flight, right after it (clock 0)
+    soon = R.transitions(labels, costs, 0.5, cfg, 1.0, 2.0)[0]  # A hits again 0.5 s later: B's shot cannot fit
+    assert np.isinf(soon[third, 1]).all()
+    later = R.transitions(labels, costs, 0.7, cfg, 1.0, 2.0)[0]  # 0.7 s later two crossings fit: a missed contact
+    assert np.isfinite(later[third, 1]).any()
+    # 0.1 s of a 2/7-s step: the clock stays (share .65) or advances (.35); the MAP path follows the likelier for free
+    w, _, fix = R.transitions(labels, costs, 0.1, cfg, 1.0, 2.0)
+    assert np.isclose(np.exp(w[third, 0, third]), 0.65) and np.isclose(np.exp(w[third, 0, third + 1]), 0.35)
+    assert np.isclose(fix[third], -np.log(0.65)) and fix[R.DEAD] == 0.0
+    # A2 plays at 12.8 s, nine candidates that are no contact follow every 0.1 s, A1 plays at 13.8 s and the rally goes
+    # on: the time adds up to two crossings (B's shot missed in between), so A1's hit stands (a MAP path that never let
+    # the clock advance over the nine would have to drop it)
+    dense = RALLY[:5] + [(round(12.8 + 0.1 * k, 1), "none", "A2", {}) for k in range(1, 10)]
+    dense += [(13.8, "paddle", "A1", {}), (14.6, "paddle", "B2", {}), (15.4, "floor", (3.0, -1.5), {})]
+    assert (_decode(dense)[1].t == 13.8).any()
+
+
 def test_the_players_after_a_contact_price_going_on_once_the_return_is_played():
     cfg, labels, costs = load_config(), [R.Label("none")], np.zeros(1)
     plain = R.transitions(labels, costs, 0.3, cfg, 1.0, 2.0)[0]
@@ -220,6 +248,25 @@ def test_a_lost_ball_ends_the_rally_and_the_next_setup_serves_the_next():
     again = [(t + 30.0, k, w, e) for t, k, w, e in RALLY]
     _, events, rallies = _decode(RALLY[:4] + again, _served(10.0, 40.0))
     assert len(rallies) == 2 and rallies.t_end.iloc[0] < 20.0
+
+
+def test_the_receiver_of_one_rally_is_not_the_next_rallys():
+    # A1 serves out; 30 s later B serves (unseen) and A2 returns: A2 is that rally's receiver, not the last one's
+    seq = [(10.0, "paddle", "A1", {}), (11.0, "floor", (2.0, 15.0), dict(ground_sigma_m=0.05))]
+    seq += [(40.0, "floor", (4.5, 1.0), {}), (40.4, "paddle", "A2", {}), (41.4, "floor", (2.0, 11.0), {})]
+    script = _served(10.0) + [(34.0, SET_B, 0.0), (40.05, KITCHEN, 3.0)]
+    _, events, rallies = _decode(seq, script)
+    assert len(rallies) == 2 and events.loc[events.t == 40.4, "player_id"].tolist() == ["A2"]
+    assert rallies.receiver_id.iloc[1] == "A2" and rallies.server_id.iloc[1] is None
+
+
+def test_two_candidates_of_one_contact_keep_the_surer_one():
+    # B2's return seen twice 0.1 s apart (no time for the ball to cross twice): the candidate layer's confidence decides
+    twice = RALLY[:2] + [(11.4, "paddle", "B2", dict(conf=0.6)), (11.5, "paddle", "B2", dict(conf=0.05))] + RALLY[3:]
+    events = _decode(twice)[1]
+    assert events.loc[events.t.between(11.3, 11.6), "t"].tolist() == [11.4]
+    swapped = RALLY[:2] + [(11.4, "paddle", "B2", dict(conf=0.05)), (11.5, "paddle", "B2", dict(conf=0.6))] + RALLY[3:]
+    assert _decode(swapped)[1].loc[lambda e: e.t.between(11.3, 11.6), "t"].tolist() == [11.5]
 
 
 def test_an_uncertain_line_call_is_in_and_a_clear_one_ends_the_rally():
@@ -357,3 +404,20 @@ def test_a_floor_candidate_is_never_a_hit():
     players = _players(_served(10.0), contacts.t.max())
     events, _ = R.decode_events(contacts, conform(None, "events"), players, load_config())
     assert not ((events.t == 11.4) & (events.type == "hit")).any()
+
+
+def test_a_paddle_candidate_in_a_hand_where_the_serve_must_bounce_is_the_bounce():
+    # typed paddle for B2 when the serve bounces, the pose puts the ball in a hand: not B2's hit (it would volley the
+    # serve) but the bounce the return needs, placed on the floor at its ground point
+    held = dict(pose_wrist_fl=0.4, pose_wrist_speed=2.0, ground_m=[2.0, 10.0], ground_sigma_m=0.05)
+    events = _decode(RALLY[:1] + [(11.0, "paddle", "B2", held)] + RALLY[2:])[1]
+    assert list(events.type) == ["hit", "bounce", "hit", "bounce", "hit", "hit", "bounce"]
+    assert (events.x.iloc[1], events.y.iloc[1], events.z.iloc[1]) == (2.0, 10.0, 0.0)
+    # without the pose too: B2 cannot hit at 11.0 and again at 11.4 (no time for the ball to cross twice), so the
+    # alternation retypes the first a bounce (F-v2-42: a floor contact typed hit next to the same side's true hit)
+    plain = dict(ground_m=[2.0, 10.0], ground_sigma_m=0.05)
+    events = _decode(RALLY[:1] + [(11.0, "paddle", "B2", plain)] + RALLY[2:])[1]
+    assert events.loc[events.t.isin([11.0, 11.4]), "type"].tolist() == ["bounce", "hit"]
+    # where a hit fits, a paddle candidate with a ground point stays a hit
+    grounded = [(t, k, w, dict(e, ground_m=[2.0, 3.0]) if k == "paddle" else e) for t, k, w, e in RALLY]
+    assert list(_decode(grounded)[1].type) == ["hit", "bounce", "hit", "bounce", "hit", "hit", "bounce"]

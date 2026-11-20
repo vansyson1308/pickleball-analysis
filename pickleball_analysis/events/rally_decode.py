@@ -49,9 +49,10 @@ def parts(state: int) -> tuple[str, int, int]:
     return family, index // 3, index % 3 + 1
 
 
-def moves(state: int, label: Label, miss: float, start: float):
+def moves(state: int, label: Label, miss: float, start: float, crossings: int = 2):
     """(next state, cost, end reason) for one label from one state; [] = impossible. From DEAD: the serve (free), the
-    bounce or return of an unseen serve (one or two contacts missed), a contact under way (one unit)."""
+    bounce or return of an unseen serve (one or two contacts missed), a contact under way (one unit). A contact missed in
+    between needs `crossings` of the net in the time since the last event (a tap or a dribble has none)."""
     family, side, shot = parts(state)
     nxt, s = min(shot + 1, 3), label.side
     if label.kind == "none":
@@ -73,7 +74,7 @@ def moves(state: int, label: Label, miss: float, start: float):
             return [(FLY[(s, nxt)], 0.0 if shot == 3 else miss, None)]
         # a contact missed in between (after a serve two: its bounce and the return); back over the net once or twice
         cost = miss * (2 if family == "fly" and shot == 1 else 1)
-        return [(FLY[(s, 3)], cost, None)]
+        return [(FLY[(s, 3)], cost, None)] if crossings >= 1 + (family == "fly") else []
     if s == OUT:  # a serve that lands out is a fault
         return [(DEAD, start if family == "fly" and shot == 1 else 0.0, "out" if family == "fly" else "double_bounce")]
     if family == "fly" and side != s:
@@ -84,8 +85,8 @@ def moves(state: int, label: Label, miss: float, start: float):
         # did not cross (a serve that bounces on the server's side is a fault: rare), or a missed contact over there
         if shot == 1:
             return [(DEAD, start, "net")]
-        return [(DEAD, 0.0, "net"), (BNC[(s, 3)], miss, None)]
-    return [(BNC[(s, 3)], miss, None)]  # bounced on both sides: a contact missed in between
+        return [(DEAD, 0.0, "net")] + [(BNC[(s, 3)], miss, None)] * (crossings >= 2)
+    return [(BNC[(s, 3)], miss, None)] * (crossings >= 1)  # bounced on both sides: a contact missed in between
 
 
 def gain(cfg: Config) -> float:
@@ -133,7 +134,7 @@ def transitions(labels, costs, gap, cfg: Config, miss: float, start: float, fres
             ticks = [(int(x), 1 - x % 1), (int(x) + 1, x % 1)] if x < CLOCK - 1 else [(CLOCK - 1, 1.0)]
             fix[prev] = -np.log(max(s for _, s in ticks)) if mid != DEAD else fix[prev]
             for j, label in enumerate(labels):
-                for nxt, c1, why1 in moves(mid, label, miss, start):
+                for nxt, c1, why1 in moves(mid, label, miss, start, int(min(elapsed / cfg.rally.cross_s, 2))):
                     opened = mid == DEAD and nxt != DEAD
                     for tick, share in ticks if nxt != DEAD and label.kind == "none" else [(0, 1.0)]:
                         if (opened and used) or share <= 0:
@@ -233,6 +234,9 @@ def rallies_from_path(times: np.ndarray, labels: list[Label], path: list[int], w
     return pd.DataFrame(rows, columns=names).assign(rally_id=np.arange(1, len(rows) + 1))[["rally_id", *names]]
 
 
+TIE = 0.1  # a tenth of a vote: the candidate layer's confidence orders two candidates of one contact
+
+
 def hit_votes(ev: dict, cfg: Config) -> int:
     """Evidence for a paddle contact in play, in half-units of `gain`: the 2-D break typed paddle (+1), unless the pose
     puts the ball in a hand (-2: at a wrist that does not swing, `pose.in_hand`). The ball's image speed does not vote."""
@@ -282,7 +286,7 @@ def options(row, where: pd.DataFrame, cfg: Config, begin) -> tuple[list[Label], 
         side = int(float(y) >= NET_Y_M)
         deep = abs(float(y) - NET_Y_M) >= point.DEEP  # a server stands deep (his feet are seen inside the far line)
         labels.append(Label("hit", side, row.player_id, start=begin(row.t, team, side, deep)))
-        votes.append(hit_votes(ev, cfg))
+        votes.append(hit_votes(ev, cfg) + TIE * float(np.nan_to_num(row.conf)))
     x, y = ev.get("ground_m") or (None, None)
     if (row.kind == "floor" or len(labels) > 1) and x is not None and y is not None:
         # out only when clearly beyond a line (lines are in, an uncertain call scores in: USAP 8.B, 8.D)
