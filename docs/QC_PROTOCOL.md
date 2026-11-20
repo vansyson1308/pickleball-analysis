@@ -109,6 +109,11 @@ No development ground truth is labelled by hand. Every verdict on D-PUB uses:
   blind, and reports the agreement on the decided ones (round 7: 14/16, both differences QC stricter).
   Round 8: 19/20 — the one change was QC's own: a tile judged alone (K8O07) that its context strip showed as a feed. From
   2026-11-21 QC opens the context strip for every hit or bounce whose players are not plainly in a rally, before the verdict.
+- **The builder's sample as the measurement (2026-11-21, DECISIONS D23):** from M3 round 10 the builder's full-size sample
+  (ledger committed as `docs/M3_ROUND<n>_AUDIT.jsonl`: seeds, strata, populations, per-item verdict and note) is the round's
+  measurement when QC's blind re-judge of ≥ 24 of its items (12 per roster clip, context strip each) agrees on ≥ 85 % of the
+  decided ones; below that QC draws its own full-size sample. QC always reproduces the run on L, runs every probe and the dev
+  set, and keeps its right to a fresh sample of its own (it draws one for every milestone close). Round 9: 19/20.
 - **In-play precision (2026-11-21, DECISIONS D22):** true / (true + false events that are not dead time), reported beside the
   precision with dead-time events false; M3 gates the first, M4 (AC-4.5) the second.
 - **Sample size:** the full sample above for any PASS; when the builder's own sample already fails a gate, QC may confirm the

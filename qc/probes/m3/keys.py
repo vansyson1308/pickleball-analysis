@@ -26,6 +26,10 @@ LINE_BUDGET, TRACK_LINE_BUDGET = (
     350,
 )  # 1200 until 2026-11-16, 1350 until 2026-11-19 (round 6: +150 for pose evidence)
 DECODER_LINES, RALLY_KEYS, POSE_KEYS = 520, 8, 6  # round 8: events/{rally,point}*.py, `rally:`; round 6: 450, 6, 6
+SCORER_LINES, SCORER_KEYS = (
+    250,
+    4,
+)  # round 10 (DECISIONS D23): events/scorer*.py, `scorer:` keys; the model JSON is data, not code
 
 
 def count_keys(d) -> int:
@@ -62,8 +66,15 @@ def main() -> int:
     print(
         f"point segmentation + rally decoder lines (events/rally*.py + point*.py) = {n_dec} (cap {DECODER_LINES}); rally keys {k_rally} (<= {RALLY_KEYS}); pose keys {k_pose} (<= {POSE_KEYS})"
     )
+    n_sc = sum(code_lines(p) for p in sorted((pkg / "events").glob("scorer*.py")))
+    k_sc = count_keys(cfg.get("scorer", {}))
+    print(
+        f"contact scorer lines (events/scorer*.py) = {n_sc} (cap {SCORER_LINES}); scorer keys {k_sc} (<= {SCORER_KEYS})"
+    )
     ok = (
         n_dec <= DECODER_LINES
+        and n_sc <= SCORER_LINES
+        and k_sc <= SCORER_KEYS
         and k_rally <= RALLY_KEYS
         and k_pose <= POSE_KEYS
         and sum(keys.values()) <= KEY_BUDGET

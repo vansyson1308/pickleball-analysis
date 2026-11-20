@@ -1,0 +1,252 @@
+{
+ "schema_version": "1.0",
+ "build": "56224b6 (round 9: A a8d707b, B 56224b6)",
+ "date": "2026-11-21",
+ "note": "QC verdict audit, M3 round 9. L re-ran the three clips: hits/bounces/rallies identical to the hand-back (325/229/65, 350/220/56, 195/100/53). No QC fresh sample: 24 items of the builder's full-size sample (docs/M3_ROUND9_AUDIT.jsonl; numpy seed 20261121, 12 per roster clip) re-judged blind on strobe tiles + 5-frame context strips. Decided by both: 20; agree 19 (the difference R9O07: builder stricter). QC_PROTOCOL 3d (2026-11-21): the builder's sample is the round's measurement while this agreement is >= 85 %.",
+ "summary": {
+  "agreement": "19/20 decided (4 QC unclear)",
+  "rounds_7_to_9": "52/56; QC stricter in 3 of the 4 differences"
+ },
+ "builder_rejudge": [
+  {
+   "qc_key": "R9O01",
+   "builder_id": "OR9P072",
+   "video_id": "pirates-orlando-men",
+   "frame": 52770,
+   "type": "hit",
+   "builder": "true",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "R9O02",
+   "builder_id": "OR9P026",
+   "video_id": "pirates-orlando-men",
+   "frame": 21991,
+   "type": "hit",
+   "builder": "true",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "R9O03",
+   "builder_id": "OR9P055",
+   "video_id": "pirates-orlando-men",
+   "frame": 41338,
+   "type": "bounce",
+   "builder": "true",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "R9O04",
+   "builder_id": "OR9P006",
+   "video_id": "pirates-orlando-men",
+   "frame": 5105,
+   "type": "hit",
+   "builder": "true",
+   "qc": "unclear",
+   "qc_note": "low ball at red: hit by tile, but far pair upright — play or feed undecided on the strip"
+  },
+  {
+   "qc_key": "R9O05",
+   "builder_id": "OR9P058",
+   "video_id": "pirates-orlando-men",
+   "frame": 42802,
+   "type": "hit",
+   "builder": "true",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "R9O06",
+   "builder_id": "OR9P068",
+   "video_id": "pirates-orlando-men",
+   "frame": 45844,
+   "type": "hit",
+   "builder": "true",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "R9O07",
+   "builder_id": "OR9P043",
+   "video_id": "pirates-orlando-men",
+   "frame": 34516,
+   "type": "bounce",
+   "builder": "dead_time",
+   "qc": "correct",
+   "qc_note": "QC on the 5-frame strip: rally-final landing; builder (consecutive frames): a hop after the point — builder stricter, its verdict stands"
+  },
+  {
+   "qc_key": "R9O08",
+   "builder_id": "OR9P045",
+   "video_id": "pirates-orlando-men",
+   "frame": 36262,
+   "type": "hit",
+   "builder": "true",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "R9O09",
+   "builder_id": "OR9P002",
+   "video_id": "pirates-orlando-men",
+   "frame": 1706,
+   "type": "bounce",
+   "builder": "true",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "R9O10",
+   "builder_id": "OR9P076",
+   "video_id": "pirates-orlando-men",
+   "frame": 53600,
+   "type": "bounce",
+   "builder": "false",
+   "qc": "unclear",
+   "qc_note": "ring at red paddle face near the floor: half-volley or paddle contact typed bounce, undecided"
+  },
+  {
+   "qc_key": "R9O11",
+   "builder_id": "OR9P074",
+   "video_id": "pirates-orlando-men",
+   "frame": 52986,
+   "type": "hit",
+   "builder": "dead_time",
+   "qc": "dead_time",
+   "qc_note": "dead time: far pair walking together after the point"
+  },
+  {
+   "qc_key": "R9O12",
+   "builder_id": "OR9P070",
+   "video_id": "pirates-orlando-men",
+   "frame": 49629,
+   "type": "hit",
+   "builder": "dead_time",
+   "qc": "dead_time",
+   "qc_note": "dead time: pre-serve dribble, ball in grey hand"
+  },
+  {
+   "qc_key": "R9D01",
+   "builder_id": "DA9P053",
+   "video_id": "pirates-daytona",
+   "frame": 39659,
+   "type": "bounce",
+   "builder": "true",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "R9D02",
+   "builder_id": "DA9P075",
+   "video_id": "pirates-daytona",
+   "frame": 50198,
+   "type": "hit",
+   "builder": "true",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "R9D03",
+   "builder_id": "DA9P077",
+   "video_id": "pirates-daytona",
+   "frame": 51156,
+   "type": "hit",
+   "builder": "true",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "R9D04",
+   "builder_id": "DA9P080",
+   "video_id": "pirates-daytona",
+   "frame": 54348,
+   "type": "bounce",
+   "builder": "true",
+   "qc": "unclear",
+   "qc_note": "landing by the near-left baseline while white walks back: winner or feed, undecided"
+  },
+  {
+   "qc_key": "R9D05",
+   "builder_id": "DA9P017",
+   "video_id": "pirates-daytona",
+   "frame": 12590,
+   "type": "hit",
+   "builder": "true",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "R9D06",
+   "builder_id": "DA9P058",
+   "video_id": "pirates-daytona",
+   "frame": 43144,
+   "type": "hit",
+   "builder": "true",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "R9D07",
+   "builder_id": "DA9P012",
+   "video_id": "pirates-daytona",
+   "frame": 10098,
+   "type": "hit",
+   "builder": "true",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "R9D08",
+   "builder_id": "DA9P008",
+   "video_id": "pirates-daytona",
+   "frame": 6301,
+   "type": "hit",
+   "builder": "true",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "R9D09",
+   "builder_id": "DA9P033",
+   "video_id": "pirates-daytona",
+   "frame": 25261,
+   "type": "hit",
+   "builder": "dead_time",
+   "qc": "dead_time",
+   "qc_note": "dead time: red flips the ball while players walk to position"
+  },
+  {
+   "qc_key": "R9D10",
+   "builder_id": "DA9P034",
+   "video_id": "pirates-daytona",
+   "frame": 25969,
+   "type": "hit",
+   "builder": "false",
+   "qc": "false",
+   "qc_note": "ring at a ball in flight above the net, no paddle near: false in play"
+  },
+  {
+   "qc_key": "R9D11",
+   "builder_id": "DA9P002",
+   "video_id": "pirates-daytona",
+   "frame": 1618,
+   "type": "bounce",
+   "builder": "true",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "R9D12",
+   "builder_id": "DA9P062",
+   "video_id": "pirates-daytona",
+   "frame": 44768,
+   "type": "bounce",
+   "builder": "true",
+   "qc": "unclear",
+   "qc_note": "ring at grey blade near the floor: half-volley or paddle typed bounce, undecided"
+  }
+ ]
+}

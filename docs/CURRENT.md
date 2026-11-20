@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-21 (QC: **M3 round 8 — in play the events are right, dead time and lost points keep the gates short; round 9 = M3's last round (D22): one rally per point, a candidate for every contact**). Branch `v2`. Owner: Anh Sơn. Builder: Claude Code (local; Codex until round 5). QC: Claude (cloud).
+Updated: 2026-11-21 (QC: **M3 round 9 — D22 gates still short (recall, in-play hits, retention); round 10 = M3's last round: a learned contact scorer judged leave-one-clip-out, then M3 closes (D23)**). Branch `v2`. Owner: Anh Sơn. Builder: Claude Code (local; Codex until round 5). QC: Claude (cloud).
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -16,30 +16,28 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M3 round 6: pose (A), rally decoder (B), depth (C), verify mode (D) — no manual labels (D20, D21) | **A, D ACCEPTED · B gates FAIL · C open (QC 2026-11-19)** | hits .55 / .84, bounces 5/9 · 4/10, hitter 11/12 · 19/19, crossings PASS |
 | M3 round 7: serve + players segment the match (A), paddle ↔ floor (B), anchored depth (C), self-training (D) | **A, B ACCEPTED as steps · gates FAIL · C, D not shipped (QC 2026-11-20)** | hits .70 / .75, bounces 4/9 · 6/9, hitter 18/21 · 20/21, retention .884, dead 19/50 |
 | M3 round 8: point segmentation serve to serve (A), typing inside the point (B) | **A, B ACCEPTED as steps · gates FAIL (QC 2026-11-21)** | hits .67 / .90 (in play .83 / .96), bounces 9/10 · 5/8, recall .82 / .81, retention .830, `pub_score` Daytona PASS |
-| **M3 round 9 — last M3 round (D22): one rally per point (A), a candidate for every contact (B)** | **current** | ACCEPTANCE M3 round 9; dead-time gates → M4 AC-4.5 |
+| M3 round 9 (D22): one rally per point (A), a candidate for every contact (B) | **A, B ACCEPTED · D22 gates FAIL (QC 2026-11-21)** | recall .80 / .69, in-play hits .85 / .80, bounces .94 / 1.00, hitter .98 / .91, retention .866 |
+| **M3 round 10 — last (D23): learned contact scorer on the verified corpus, leave-one-clip-out; then M3 closes** | **current** | ACCEPTANCE M3 round 10; shortfalls → M4 AC-4.6 |
 | M3 closes → M4 (shot types, faults, score; rallies already decoded) → M5 → M6 (reuses pose) → M7 | not started | — |
 
-`qc/CURRENT_MILESTONE` = 3. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m3_round8_2026-11-21.md` = the builder's round-8 log and questions 19–25, verbatim; evidence `M3_ROUND8_EVIDENCE.md`).
+`qc/CURRENT_MILESTONE` = 3. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m3_round9_2026-11-21.md` = the builder's round-9 log, verbatim; evidence `M3_ROUND9_EVIDENCE.md`, sample `M3_ROUND9_AUDIT.jsonl`).
 
-## QC verdict — M3 round 8 (`dbf2353` A, `fa79230` B): A, B ACCEPTED as steps; gates FAIL; M3 does not close
-QC paths untouched (only Builder log and Questions). L re-ran the clips (round 6's frozen pose): events and rallies identical
-(62 / 55 / 53 rallies); probes and keys identical. Audit `qc/audits/m3_round8_events_audit.json`; E11 re-judged false.
+## QC verdict — M3 round 9 (`a8d707b` A, `56224b6` B): A, B ACCEPTED; D22 gates FAIL → round 10 (D23)
+QC paths untouched. L re-ran the clips: events and rallies identical; probes, keys and dev set identical. Audit
+`qc/audits/m3_round9_events_audit.json` (blind re-judge of 24 builder items: 19/20 agree → the builder's sample is the measurement).
 
-| Gate | Builder (own sample) | QC (fresh, half size) |
-|---|---|---|
-| Hit precision, dead time false (≥ .85) | .718 / .792 | **.667 (20/30) / .900 (27/30)** |
-| — in play (dead-time events left out) | — | **.833 (20/24) / .964 (27/28)** |
-| Bounce precision (≥ .90) | .730 / .785 | 9/10 · 5/8 — in play 9/9 · 5/5 |
-| Hitter (≥ .90) | .976 / .957 | 19/20 · 25/27 PASS |
-| Recall, miss-check windows (≥ .85) | **.816 / .805** — 12 of 16 Daytona misses have no candidate | not re-sampled |
-| Retention / dead-time contacts (dev set) | .830 / 22 of 68 | same on L: **.830** (round 7 .912); 39 of 51 lost true events lie in points that got no rally |
-| `pub_score` Daytona (end / one per point / dead 3 s) | .951 / .818 / .05 | same, **PASS**; women .432 / .400 / .08 |
-| Crossings, AC-3.0b/c, 3.1, 3.1b, 3.5a, budgets | PASS | same |
-| Builder as judge | — | 19/20 agree (QC corrected its own K8O07 on context) |
+| Gate (D22) | Orlando | Daytona | Target |
+|---|---|---|---|
+| Recall, miss-check windows | **.803** (61/76) | **.687** (57/83) | .85 |
+| In-play hit precision | .853 | **.804** | .85 |
+| In-play bounce precision | .938 | 1.000 | .90 |
+| Hitter | .978 | .911 | .90 |
+| Retention (dev, rounds 3–8) | **.866** (188/217) | | .95 |
+| `pub_score` Daytona / crossings / AC tests / budgets | | PASS (.927/.818/.07) | budgets at cap |
+| M4 AC-4.5 baseline (dead time false): hits / bounces; dead-time contacts | .768 / .791 | .750 / .901 | 33/81 |
 
-Why: in play the decoder is now right; what stays false is dead time at a rally's edges (QC: last event 5, inside a long rally
-5, first or second 2 of 12) and what stays missed is upstream (no candidate) or whole points never opened (no pickup since
-round 8). Round 9 closes the point's boundaries and the candidate gap; the edge-of-rally precision moves to M4 (D22).
+Why round 10 is a learned scorer: 25 of the 29 lost audit hits had the right candidate within 3 frames (17 outside a decoded
+rally, 8 inside) — the decoder's choice, not the evidence, is what remains, and every hand-tuned budget is at its cap.
 
 ## Open QC findings
 - **F-v2-32 dead-time handling (round 5 → 6):** 8 of 13 false hits, 10 of 11 round-4 hand hits still emitted. Not separable by one
@@ -61,7 +59,9 @@ round 8). Round 9 closes the point's boundaries and the candidate gap; the edge-
   0.90 → 0.56 → 0.05 per point; still 12 of QC's 17 false events (rally's last 5, inside 5).
 - **F-v2-46 whole points lost (round 8 → round 9 A):** with no pickup, 39 of 51 lost true events of the audits sit in points
   where a setup was found but no rally opened (`runs/m3r8/lostwhy_final.txt`); retention .912 → .830.
-- **F-v2-47 no candidate for the contact (round 8 → round 9 B):** 12 of Daytona's 16 window misses; 3 more are a bounce and
+- **F-v2-48 the decoder drops offered candidates (round 9 → round 10):** 25 of 29 lost audit hits have a paddle candidate within
+  3 frames (17 outside a rally, 8 inside); hand-tuned emission costs at their budget caps.
+- **F-v2-47 no candidate for the contact (round 8 → round 9 B, partly; rest → AC-4.6 if short):** 12 of Daytona's 16 window misses; 3 more are a bounce and
   a hit 2–5 frames apart given as one floor candidate.
 - **F-v2-42 paddle contact typed bounce / floor typed hit (round 7 B → open):** B ships the paddle → bounce path; H636, H680,
   G501, G534 still wrong (pose does not show them); fresh floor-typed hits J7O03, J7O19, J7D03, J7D42.
@@ -85,17 +85,7 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-
-**M3 round 9, builder hand-back. M3 remains open on the measured gates.** [Evidence](M3_ROUND9_EVIDENCE.md) · [Fresh sample, 280 items](M3_ROUND9_AUDIT.jsonl)
-
-- **A** (`a8d707b`). Recover one supported exchange when the serve is missed, split at the next setup's serve, and let a relaxed point end freely from its third shot. Retention on published rounds 3–8 went from 189/217 to 192/217. Audited dead-time contacts went from 34/81 to 33/81.
-- **B**. Fit a second observed turn near a paddle or floor contact. At the net, require a paddle consistent with the forearm and a departing ball. Final retention was **188/217 (.866), target 207/217**. Of 29 missing hits, 17 have paddle candidates outside rallies and eight have them inside.
-- Fresh Orlando / Daytona recall was **61/76 (.803) / 57/83 (.687)**, below .85. In-play hit precision **.853 / .804**, bounce precision **.938 / 1.000**, hitter **.978 / .911**. Women reported **.478 / .838 / .817** for in-play hit / bounce / hitter.
-- M4 AC-4.5 baseline, counting dead time as false, is .768/.750 for hits and .791/.901 for bounces (Orlando/Daytona). Women .427/.473. The final build emits 33/81 audited dead-time contacts including 22/38 explicitly flagged by QC.
-- Daytona score passes (.927/.818/.07). Women .405/.400/.14. Explained crossings .932/.889/.733, contacts outside rallies 0/0/0. Rallies 65/56/53. AC-3.0b/c and AC-3.5a pass on the labelled clips.
-- Idle ball/event seconds on W were 145.02/154.18/93.33. All four player-table hashes match. own1 L5 .705/.812, public identity 129/130 and 55/55, coverage .852/.904. Budgets 27 keys, ball/event 1,500 lines, decoder 520, identity 25 keys and 1,023 lines.
-- Simulator clean hit P/R .946/.956, bounce F1 .912. Weak hit P/R .910/.863. AC-3.1/3.1b passed. G.4 matched 51/51 SHA256 comparisons. Ruff passed. Unit 483 passed (40m35s), acceptance 163 passed/151 skipped (48m13s), smoke 57 passed/3 skipped, R15/R15b passed.
-- Removed trial and test folders (6,874 file entries) and 11 temporary source-review files. PID and cleanup records are in the evidence. QC's independent full-size sample and verdict are pending under D22.
+_Round 10 hand-back goes here (round 9's log, verbatim: `archive/CURRENT_m3_round9_2026-11-21.md`)._
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -118,6 +108,9 @@ Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.9
    M4); the end is free when the players relax; round 9 = A then B, M3's last round (DECISIONS D22).
 
 ## QC log / backlog
+2026-11-21: M3 round 9 verdict — A, B accepted, D22 gates fail; audit `m3_round9_events_audit` (24 builder items blind,
+19/20); DECISIONS D23 (round 10 = learned scorer, LOCO, then M3 closes; builder's sample = measurement while agreement ≥ 85 %);
+ACCEPTANCE round-9 verdict, round 10, AC-4.6; QC_PROTOCOL 3d; `keys.py` scorer budget; BUILD_BRIEF.
 2026-11-21: M3 round 8 verdict — A, B accepted as steps, gates fail; audit `m3_round8_events_audit` (80 events + 20 blind);
 E11 re-judged false (dead time); DECISIONS D22 (M3 closes on the contact layer, the rally's edges move to M4 AC-4.5);
 ACCEPTANCE round-8 verdict, answers 19–25, round 9, AC-4.5; QC_PROTOCOL 3d (15-frame exclusion, context strips, in-play

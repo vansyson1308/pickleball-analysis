@@ -382,6 +382,37 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     bounces ≥ 0.90) and dead-time contacts emitted ≤ 5 of the audited ones — M4's faults (out, net, second bounce, kitchen
     volley) and its score model end the rallies. If the M3 gates still miss after round 9, round 10 trains the contact scorer
     on the verified corpus (D22); then M3 closes and any gate still short is carried to M4's exit gates the same way.
+  - **Verdict round 9 (`a8d707b` A, `56224b6` B; QC 2026-11-21): A, B ACCEPTED; the D22 closing gates FAIL → round 10 (D22).**
+    L reproduces the hand-back exactly (hits / bounces / rallies 325/229/65, 350/220/56, 195/100/53); crossings .932 / .889 /
+    .733, `pub_score` Daytona PASS (.927 / .818 / .07), women .405 / .400 / .14; budgets at their caps (ball + event + contact
+    1,500, decoder 520); dev retention **188/217 = .866** (round 8 .830; gate .95), dead-time contacts 33/81. Builder's full-size
+    sample (`docs/M3_ROUND9_AUDIT.jsonl`, 280 items, seeds recorded): recall **.803 / .687**, in-play hits **.853 / .804**,
+    in-play bounces .938 / 1.000, hitter .978 / .911; with dead time false hits .768 / .750, bounces .791 / .901 (AC-4.5 baseline).
+    **QC accepts the builder's sample as the round's measurement:** blind re-judge of 24 of its items, 19/20 decided agree (the
+    one difference: QC on a 5-frame strip, the builder on consecutive frames — a second hop after the point, builder stricter);
+    over rounds 7–9 the builder-as-judge agreement is 52/56 and in 3 of the 4 differences QC was the stricter. Where the rounds
+    stand: in play the decoder is near target; what is left is (1) which candidate the decoder keeps — 25 of the 29 lost audit
+    hits have a paddle candidate within 3 frames (17 outside a decoded rally, 8 inside) — and (2) contacts with no candidate
+    (Orlando 9 of 15 window misses). Hand-tuned rules have reached their budgets; each one now trades one error for another.
+- **Round 10 — M3's last round: a learned contact scorer on the verified corpus (DECISIONS D22, D23).**
+  - **A — the scorer** (`events/scorer*.py` + `tools/train_contact_scorer.py`): for every contact candidate, two calibrated
+    probabilities from the evidence the pipeline already computes (`contacts.parquet` evidence, pose, formation and the
+    players' motion): **contact type** (paddle / floor / none) and **in play** (vs dead time). Labels: the verified corpus —
+    QC audits rounds 3–9, the builder's judged samples and miss-check windows of rounds 7–9 — matched to candidates within
+    ±3 frames; unclear verdicts left out. Model: logistic regression or shallow trees, CPU; training may use a dev-only
+    library, the product loads plain coefficients / thresholds (JSON in the package, ≤ 200 kB) with numpy; seed recorded,
+    training reproducible on L. The decoder's emission costs become −log of these probabilities; its rules (alternation,
+    crossings, bounces per side, one rally per point) stay. Hand-tuned emission rules that the scorer replaces are removed.
+  - **Honest evaluation — leave one clip out (no exception):** every gate number on a clip comes from a model **not trained on
+    that clip**: Orlando is run with the model trained on Daytona's corpus and vice versa; women is never in training (reported
+    with the Orlando+Daytona model). Dev retention and dead-time counts are LOCO too. The product ships the model trained on both
+    roster clips; its numbers on those clips are reported but are not gates. QC's fresh sample is drawn on the LOCO runs.
+  - **M3 closes after round 10 (D22, D23)** on the LOCO numbers QC measures, whatever they are: recall, in-play precision,
+    hitter, retention, `pub_score` Daytona, crossings, AC-3.0b/c, 3.1 (0.89), 3.1b (0.85), 3.5a, players byte-identical,
+    runtime, budgets. **A gate still short becomes an M4 exit gate (AC-4.6), unchanged in value and never worse than round 10.**
+    Then the owner's 10-minute calibration check (`pba label --mode verify`) — the only manual step of M3.
+  - Budgets (`keys.py`): scorer code ≤ 250 lines (counted apart), `scorer:` ≤ 4 keys; ball + event + contact and decoder caps
+    unchanged — the scorer must pay for itself by removing rules.
   - Audio onsets were tried as an independent hit clock (2026-11-12): no correlation with the path breaks on these edited clips.
 - AC-3.6 [OWN] audio aid (optional, D7): if implemented, hit timing from audio onsets improves hit F1 on D-OWN-GT; if not, report why.
 
@@ -391,6 +422,7 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
 - AC-4.3 Score reconstruction on D-SYN full games: final score exact for ≥ 90 % of games; parity check flags injected position errors; first server auto-detected.
 - AC-4.4 [OWN] rally count within ±5 % of D-OWN-GT; winner team correct ≥ 85 %; every rally has a clip; score mismatches are flagged in review (not silently fixed).
 - **AC-4.5 [D-PUB] the rally's boundaries (carried from M3 by DECISIONS D22):** QC verification sampling with dead-time events false — hit precision ≥ 0.85, bounce precision ≥ 0.90 on Orlando and Daytona; dead-time contacts emitted ≤ 5 of the audited ones; `pub_score.py` Daytona gate holds; women reported. Measured every M3/M4 round, never worse than M3 round 9.
+- **AC-4.6 [D-PUB] the contact layer's shortfalls (carried from M3 by DECISIONS D23):** every M3 round-10 gate QC measured short (recall ≥ 0.85, in-play hit precision ≥ 0.85, in-play bounce precision ≥ 0.90, hitter ≥ 0.90, retention ≥ 0.95, as recorded in the round-10 verdict) is an M4 exit gate at its M3 value, measured leave-one-clip-out every M4 round, never worse than M3 round 10.
 
 ## M5 — Metrics
 - AC-5.1 Every KPI K1–K24 of SPEC §7 v2 implemented (MVP eight first, hand-back allowed after the eight); `tests/acceptance/test_metrics.py` hand-computed fixtures pass (tolerance 1 %).
