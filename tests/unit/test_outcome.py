@@ -1,0 +1,187 @@
+"""The point's outcome and the score after the decoder (SPEC 5.7, ACCEPTANCE M4 round 1 B): shot index, volley and
+faults from the events and the court, the winner reconciled with the next serve, the score and parity."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+
+from pickleball_analysis import load_config
+from pickleball_analysis.events import outcome as O
+from pickleball_analysis.io.tables import conform
+from pickleball_analysis.types import MatchMeta
+
+FPS = 30.0
+# A1 near right (x > centre), A2 near left, B1 far right (x < centre as B faces the net), B2 far left
+HOME = {"A1": (4.5, 1.0), "A2": (1.5, 1.0), "B1": (1.5, 12.4), "B2": (4.5, 12.4)}
+
+
+def _players(t_end: float, moves=None) -> pd.DataFrame:
+    """Every frame; `moves` = {player: [(from t, x, y), ...]} overrides the home court."""
+    rows = []
+    for f in range(int(t_end * FPS) + 1):
+        t = f / FPS
+        for p, (x, y) in HOME.items():
+            for t0, x1, y1 in (moves or {}).get(p, []):
+                if t >= t0:
+                    x, y = x1, y1
+            rows.append(dict(frame=f, t=t, player_id=p, team=p[0], x=x, y=y, speed=0.0))
+    return pd.DataFrame(rows)
+
+
+def _state(player: str, shot: int) -> int:
+    side = int(HOME[player][1] > 6.7056)
+    return 1 + 3 * side + min(shot, 3) - 1
+
+
+def _events(seq) -> pd.DataFrame:
+    """seq: (t, "hit", player, shot) or (t, "bounce", (x, y))."""
+    rows = []
+    for t, kind, what, *rest in seq:
+        ev = {"speed_in_mps": 10.0, **(rest[1] if len(rest) > 1 else {})} if kind == "hit" else {}
+        ev = ev if kind == "hit" else {"ground_m": list(what), "ground_sigma_m": 0.05}
+        state = _state(what, rest[0]) if kind == "hit" else 0
+        rows.append(dict(event_id=len(rows) + 1, type=kind, frame=int(round(t * FPS)), t=t,
+                         player_id=what if kind == "hit" else None, x=np.nan, y=np.nan, z=np.nan, conf=0.9,
+                         attrs=json.dumps(dict(evidence=ev, state=state))))  # fmt: skip
+    return conform(pd.DataFrame(rows), "events")
+
+
+def _shots(events: pd.DataFrame) -> pd.DataFrame:
+    hits = events[events.type == "hit"]
+    rows = [dict(shot_id=i + 1, rally_id=1, idx=i + 1, player_id=h.player_id, team=h.player_id[0], frame=h.frame, t=h.t,
+                 outcome="unknown", confidence=0.9) for i, h in enumerate(hits.itertuples())]  # fmt: skip
+    return conform(pd.DataFrame(rows), "shots")
+
+
+def _rallies(starts, ends) -> pd.DataFrame:
+    rows = [
+        dict(rally_id=i + 1, t_start=a, t_end=b, n_shots=0, end_reason="lost")
+        for i, (a, b) in enumerate(zip(starts, ends, strict=True))
+    ]
+    return conform(pd.DataFrame(rows), "rallies")
+
+
+def _floors(*items) -> pd.DataFrame:
+    return pd.DataFrame([dict(t=t, kind="floor", evidence=json.dumps(dict(ground_m=list(g)))) for t, g in items],
+                        columns=["t", "kind", "evidence"])  # fmt: skip
+
+
+def _run(seq, starts, ends, floors=None, moves=None, t_end=None):
+    events = _events(seq)
+    players = _players(t_end or max(ends) + 2.0, moves)
+    contacts = floors if floors is not None else _floors()
+    return O.apply(_shots(events), _rallies(starts, ends), events, contacts, players, MatchMeta(), load_config())
+
+
+RALLY = [(10.0, "hit", "A1", 1), (10.7, "bounce", (1.5, 11.0)), (11.2, "hit", "B1", 2), (11.9, "bounce", (2.0, 2.0)),
+         (12.3, "hit", "A2", 3), (13.0, "bounce", (3.0, 14.5))]  # fmt: skip
+
+
+def test_a_rally_numbers_its_shots_and_an_out_ball_loses_it():
+    shots, rallies, summary, flags = _run(RALLY, [10.0], [13.0])
+    assert shots.idx.tolist() == [1, 2, 3] and shots.outcome.tolist() == ["in_play", "in_play", "error_out"]
+    assert shots.shot_type.tolist()[:2] == ["serve", "return"] and shots.is_volley.tolist()[1:] == [False, False]
+    assert rallies.winner_team.tolist() == ["B"] and rallies.end_reason.tolist() == ["out"]
+    assert rallies.score_before.tolist() == ["0-0-2"] and rallies.score_after.tolist() == ["0-0-1"]  # side out
+    assert summary["final"] == [0, 0] and rallies.server_id.tolist() == ["A1"]
+
+
+def test_the_return_volleyed_is_a_two_bounce_fault_unless_a_floor_candidate_leaves_doubt():
+    volley = [(10.0, "hit", "A1", 1), (10.6, "hit", "B1", 2), (11.3, "bounce", (2.0, 2.0))]
+    shots, rallies, _, _ = _run(volley, [10.0], [11.3])
+    assert shots.outcome.tolist() == ["in_play", "fault_two_bounce"] and shots.is_volley.iloc[1]
+    assert rallies.winner_team.tolist() == ["A"] and rallies.end_reason.tolist() == ["fault_two_bounce"]
+    doubt = _floors((10.4, (1.5, 11.0)))  # an undecoded floor candidate on the receiver's half
+    shots, rallies, _, _ = _run(volley, [10.0], [11.3], floors=doubt)
+    assert shots.outcome.tolist()[1] != "fault_two_bounce" and rallies.end_reason.tolist() != ["fault_two_bounce"]
+
+
+def test_a_volley_with_the_feet_inside_the_kitchen_is_a_fault_at_the_line_unknown():
+    seq = RALLY[:5] + [(12.9, "hit", "B2", 4)] + [(13.5, "bounce", (3.0, 2.0))]
+    inside = {"B2": [(12.5, 4.5, 6.7056 + 2.1336 - 0.5)]}  # 0.5 m inside the far NVZ when B2 volleys
+    shots, rallies, _, _ = _run(seq, [10.0], [13.5], moves=inside)
+    assert shots.outcome.iloc[3] == "fault_nvz" and rallies.winner_team.tolist() == ["A"]
+    at_line = {"B2": [(12.5, 4.5, 6.7056 + 2.1336 - 0.05)]}
+    shots, rallies, _, _ = _run(seq, [10.0], [13.5], moves=at_line)
+    assert shots.outcome.iloc[3] == "unknown" and rallies.winner_team.tolist() == ["B"]  # play goes on: B's ball lands
+
+
+def test_a_serve_into_the_wrong_court_is_a_service_fault():
+    seq = [(10.0, "hit", "A1", 1), (10.7, "bounce", (4.5, 11.0)), (11.2, "hit", "B2", 2)]  # A1 right: must go x < c
+    shots, rallies, _, _ = _run(seq, [10.0], [11.2])
+    assert rallies.end_reason.tolist() == ["service_fault"] and rallies.winner_team.tolist() == ["B"]
+    assert shots.outcome.tolist() == ["error_out", "unknown"]
+
+
+def test_a_contact_missed_in_between_counts_in_the_index():
+    seq = [(10.0, "hit", "A1", 1), (10.7, "bounce", (1.5, 11.0)), (11.2, "hit", "B1", 2), (12.3, "hit", "B2", 3)]
+    shots, _, _, _ = _run(seq, [10.0], [12.3])
+    assert shots.idx.tolist() == [1, 2, 4]  # A's third shot was not seen
+
+
+def test_the_next_serve_reconciles_the_winner_and_the_score_follows():
+    # rally 1: A1 serves, the events say A lost (net) but A1 serves again: A won the point (the net ball was none)
+    first = [(10.0, "hit", "A1", 1), (10.7, "bounce", (1.5, 11.0)), (11.2, "hit", "B1", 2), (11.9, "bounce", (2.0, 2.0)),
+             (12.3, "hit", "A2", 3), (12.8, "bounce", (2.0, 3.0))]  # fmt: skip
+    second = [(20.0, "hit", "A1", 1), (20.7, "bounce", (4.5, 11.0))]
+    moves = {"A1": [(15.0, 1.5, 1.0)], "A2": [(15.0, 4.5, 1.0)]}  # after the point A1 serves from the left court
+    shots, rallies, summary, flags = _run(first + second, [10.0, 20.0], [12.8, 20.7], moves=moves)
+    assert rallies.winner_team.tolist()[0] == "A" and flags[1] == ["score_mismatch"]
+    assert summary["progression"][0]["notes"] == ["winner from the next serve"]
+    assert rallies.score_after.tolist()[0] == "1-0-2" and rallies.score_before.tolist()[1] == "1-0-2"
+    assert rallies.parity_ok.tolist() == [True, True]
+
+
+def test_parity_flags_a_team_standing_in_swapped_courts():
+    rally = [(10.0, "hit", "A1", 1), (10.7, "bounce", (1.5, 11.0)), (11.2, "hit", "B1", 2), (11.9, "bounce", (2.0, 2.0)),
+             (12.2, "bounce", (2.5, 2.5))]  # B wins: side out  # fmt: skip
+    nxt = [(20.0, "hit", "B1", 1), (20.7, "bounce", (4.5, 2.0)), (21.2, "hit", "A1", 2), (21.6, "bounce", (2.0, 3.0))]
+    third = [(30.0, "hit", "B1", 1), (30.7, "bounce", (1.5, 2.0)), (31.2, "hit", "A1", 2), (31.9, "bounce", (2.0, 12.0)),
+             (32.2, "bounce", (2.5, 12.5))]  # fmt: skip
+    # B serves at 0-0-1, wins (A's return into its own half), B1 serves again at 1-0-1 from the left (B1 and B2
+    # switch); at 30 s A stands in swapped courts
+    moves = {"B1": [(25.0, 4.5, 12.4)], "B2": [(25.0, 1.5, 12.4)], "A1": [(29.0, 1.5, 1.0)], "A2": [(29.0, 4.5, 1.0)]}
+    _, rallies, summary, flags = _run(rally + nxt + third, [10.0, 20.0, 30.0], [12.2, 21.6, 32.2], moves=moves)
+    assert rallies.score_before.tolist() == ["0-0-2", "0-0-1", "1-0-1"]
+    assert rallies.parity_ok.tolist() == [True, True, False] and summary["parity_violations"] == 1
+    assert flags[3] == ["score_mismatch"] and summary["progression"][2]["notes"] == ["parity"]
+
+
+def test_a_return_without_a_fitted_incoming_flight_is_doubt_not_a_fault():
+    volley = [(10.0, "hit", "A1", 1), (10.6, "hit", "B1", 2, {"speed_in_mps": None}), (11.3, "bounce", (2.0, 2.0))]
+    shots, rallies, _, _ = _run(volley, [10.0], [11.3])
+    assert shots.outcome.tolist() == ["in_play", "unknown"] and pd.isna(shots.is_volley.iloc[1])
+    assert rallies.end_reason.tolist() != ["fault_two_bounce"]
+
+
+def test_a_serve_from_near_the_centre_line_is_not_judged_for_its_half_and_a_line_call_is_flagged():
+    seq = [(10.0, "hit", "A1", 1), (10.7, "bounce", (4.5, 11.0)), (11.2, "hit", "B2", 2), (11.9, "bounce", (2.0, 2.0)),
+           (12.3, "hit", "A2", 3), (13.0, "bounce", (6.12, 12.0))]  # fmt: skip
+    near_centre = {"A1": [(0.0, 3.3, 1.0)]}  # 0.25 m right of the centre line
+    _, rallies, _, flags = _run(seq, [10.0], [13.0], moves=near_centre)
+    assert rallies.end_reason.tolist() != ["service_fault"]
+    assert "uncertain_line_call" in flags[1]  # 2.4 cm beyond the sideline with 5 cm uncertainty: in, flagged
+
+
+def test_a_game_won_starts_the_next_with_a_fresh_score():
+    seq, starts, ends = [], [], []
+    for k in range(11):  # A1 serves and wins eleven points (0-0-2 start: A's only server)
+        t = 10.0 + 10 * k
+        seq += [
+            (t, "hit", "A1", 1),
+            (t + 0.7, "bounce", (1.5 if k % 2 == 0 else 4.5, 11.0)),
+            (t + 1.2, "hit", "B1" if k % 2 == 0 else "B2", 2),
+            (t + 1.6, "bounce", (2.0, 11.0)),
+        ]  # B's net
+        starts.append(t)
+        ends.append(t + 1.6)
+    moves = {p: [(10.0 + 10 * k + 5, *(HOME[p] if k % 2 else HOME[q])) for k in range(11)] for p, q in
+             (("A1", "A2"), ("A2", "A1"))}  # fmt: skip
+    _, rallies, summary, _ = _run(seq + [(130.0, "hit", "B1", 1), (130.7, "bounce", (4.5, 2.0))], [*starts, 130.0],
+                                  [*ends, 130.7], moves=moves)  # fmt: skip
+    assert rallies.score_after.tolist()[10] == "11-0-2" and summary["games"][0]["winner"] == "A"
+    assert rallies.score_before.tolist()[11] == "0-0-2" and summary["games"][1]["first_server_team"] == "B"
+    assert summary["final"] == [0, 1]  # game 2: B's serve lands in and nothing comes back

@@ -175,6 +175,7 @@ zones:
 rules:
   nvz_clear_margin_m: 0.15
   inout_uncertainty_m: 0.05
+  nvz_momentum_s: 0.7   # NVZ volley check: the feet from contact until the momentum stops (USAP 11.A, SPEC 5.7)
 
 score:
   scoring: sideout      # sideout | rally

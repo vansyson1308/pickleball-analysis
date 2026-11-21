@@ -477,3 +477,14 @@ def test_weights_take_the_likeliest_way_into_a_cell_and_the_constants_enter_line
         w1[R.DEAD, 0, R.DEAD] == 0.0
         and R.weights(step, THETA, np.array([np.inf, 0.0]))[0][R.DEAD, 0, R.DEAD] == -np.inf
     )
+
+
+def test_the_decoders_own_serve_that_crossed_and_landed_opens_the_point():
+    # A ball in A1's hand just before the serve (no fresh start) and a weak return: the old confirmation fails at the
+    # serve, while A2's deep third shot in the still-held formation passes it. The serve crossed and landed: it opens.
+    seq = [(9.8, "none", "A1", {}), (10.0, "paddle", "A1", {}), (10.8, "floor", (2.0, 11.5), {}),
+           (11.3, "paddle", "B1", {"p_type": (0.1, 0.2, 0.7)}), (12.0, "floor", (2.5, 2.0), {}),
+           (12.4, "paddle", "A2", {}), (13.1, "floor", (2.0, 11.0), {}), (13.5, "paddle", "B2", {}),
+           (14.3, "floor", (3.0, -1.5), {})]  # fmt: skip
+    _, events, rallies = _decode(seq, [(6.0, SET, 0.0), (13.5, KITCHEN, 3.0)])
+    assert len(rallies) == 1 and rallies.t_start.iloc[0] == 10.0 and rallies.server_id.iloc[0] == "A1"

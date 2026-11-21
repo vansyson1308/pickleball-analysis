@@ -287,6 +287,8 @@ def point_anchors(candidates, times, owners, zones, chosen, path, why, cfg):
             if serve and landing and (reset or return_seen):
                 fallback = i, SERVE
                 break
+            if i == old and path[i] in SERVED and landing:  # the decoder's own serve crossed and landed: point opened
+                break
             if fallback is None and i < old and not (i and live(path[i - 1]) and live(path[i])):
                 returned = a.kind == "hit" and b.side in SIDES and a.side != b.side
                 landed = a.kind == "bounce" and a.deep and b.kind == "hit" and a.side == b.side

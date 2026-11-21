@@ -20,6 +20,7 @@ from .calib.timeline import build_timeline
 from .config import Config, ensure_config
 from .events.hits import track_contacts
 from .events.identity_activity import identity_activity
+from .events.outcome import apply as point_outcomes
 from .events.rally import rally_end_events
 from .events.rally_decode import decoded
 from .io.roster import meta_dict, parse_meta, roster_dict, roster_entry, validate_corrections
@@ -114,6 +115,8 @@ def analyze_detections(
     contact_events, shots, rallies = decoded(
         contacts, contact_events, shots, players, cfg, ball, frames
     )  # the rally decoder (SPEC 5.6 v2.12); the detection stream scales the scorer's ball image speed
+    # the point's outcome, the winner and the score (SPEC 5.7); manual rally / score corrections still override it
+    shots, rallies, score, score_flags = point_outcomes(shots, rallies, contact_events, contacts, players, meta, cfg)
     ball_info.update(fit_info)
     ball_info["rows_removed_not_ours"] += fit_info.get("rows_removed_outside", 0)
     ball_seconds = time.perf_counter() - ball_start
@@ -156,9 +159,10 @@ def analyze_detections(
         match.info["roster_proposal"] = {**roster_dict(tracker.proposal), "proposed": True}
     review_needed = annotate_identity(rallies, players, tracker, fps)
     for index, rally in rallies.iterrows():
+        flags = json.loads(rally.review_flags) + score_flags.get(int(rally.rally_id), [])
         if timeline.status == "unlocked":
-            flags = json.loads(rally.review_flags)
-            rallies.at[index, "review_flags"] = json.dumps([*flags, "calibration_unlocked"])
+            flags.append("calibration_unlocked")
+        rallies.at[index, "review_flags"] = json.dumps(flags)
         touched = any(
             op.get("rally_id") == rally.rally_id
             if op["op"] in ("rally", "score")
@@ -173,6 +177,7 @@ def analyze_detections(
             flags = json.loads(rallies.at[index, "review_flags"])
             rallies.at[index, "review_flags"] = json.dumps([*flags, "manual_correction"])
     match.metrics = compute_metrics(match, cfg)
+    match.metrics["score"] = score
     match.metrics["ball_tracking"] = ball_info
     per_side = 1 if meta.mode == "singles" else 2
     match.metrics["tracking"] = {

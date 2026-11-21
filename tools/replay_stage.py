@@ -93,9 +93,11 @@ def run_stage(
     """The pipeline's ball + event stage on cached inputs; tables keyed by name and the stage info."""
     from pickleball_analysis.config import load_config
     from pickleball_analysis.events.hits import track_contacts
+    from pickleball_analysis.events.outcome import apply as point_outcomes
     from pickleball_analysis.events.rally_decode import decoded
     from pickleball_analysis.physics.flights import reconstruct
     from pickleball_analysis.track.ball import track_ball_2d
+    from pickleball_analysis.types import MatchMeta
 
     cfg = load_config()
     frames, size = data["stream"], data["size"]
@@ -110,6 +112,7 @@ def run_stage(
     rallies = None
     if decoder:  # the pipeline's decoder stage (events typed by the rules, rallies)
         events, shots, rallies = decoded(contacts, events, shots, data["players"], cfg, ball, frames)
+        shots, rallies, _, _ = point_outcomes(shots, rallies, events, contacts, data["players"], MatchMeta(), cfg)
     info.update(fit_info)
     info["seconds"] = time.perf_counter() - started
     became = {json.loads(a).get("contact_id"): e for e, a in zip(events.event_id, events["attrs"], strict=True)}
