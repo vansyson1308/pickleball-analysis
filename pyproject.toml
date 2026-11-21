@@ -34,6 +34,7 @@ include = ["pickleball_analysis*"]
 
 [tool.setuptools.package-data]
 "pickleball_analysis.report" = ["*.html", "*.js"]
+"pickleball_analysis.events" = ["scorer_model.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

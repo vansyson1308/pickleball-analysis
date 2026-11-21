@@ -8,7 +8,8 @@ detections.jsonl.gz) — the builder's frozen round-9 runs, or QC's reproduction
 from committed sources only: QC's audits (rounds 3–9: their events, and their blind re-judgements of builder items, which override the
 builder's verdict; an item QC found unclear leaves), the builder's judged samples and miss-check windows of rounds 7–8
 (docs/M3_BUILDER_SAMPLES_R7_R8.jsonl) and round 9 (docs/M3_ROUND9_AUDIT.jsonl). Each item is matched to the nearest
-candidate within ±3 frames; unclear verdicts and unmatched items are left out (counted in the log). Women (pirates-women)
+candidate within ±3 frames; unclear verdicts, items without a label and unmatched items are left out (counted in the
+log). Women (pirates-women)
 never trains. Both heads are boosted depth-2 trees (default; one vs rest for the type) or logistic regressions (--kind lr),
 their size (or L2 strength) chosen by grouped cross-validation inside the training clips; every training row also enters
 once with its pose masked (the simulator and some clips have none). The model records the input tables' and the corpus'
@@ -38,12 +39,14 @@ AUDITS = [f"m3_round{r}_events_audit.json" for r in ("3", "4", "4b", "5", "6", "
 LEDGERS = ["docs/M3_ROUND9_AUDIT.jsonl", "docs/M3_BUILDER_SAMPLES_R7_R8.jsonl"]
 WOMEN = "pirates-women"
 DEAD_WORDS = ("dead time", "dribble", "pre-serve", "rolling", "picks", "picked", "scooped", "tossed", "dropped", "fed back",
-              "walking", "caught", "carried")  # fmt: skip
+              "walking", "caught", "carried", "dead ball", "dead-time", "before the serve")  # fmt: skip
 NEGATIONS = ("no contact", "no paddle", "ring with no", "not a contact", "no ball", "no player", "no deflection",
              "another court", "court behind")  # fmt: skip
 NONE_WORDS = ("in the hand", "by hand", "in his hand", "hand,", "hand)", "hand ", "tossed", "released", "caught", "catch",
               "carried", "mid-flight", "in flight", "middle of a flight", "lying still", "at rest", "rolling")  # fmt: skip
 PADDLE = re.compile(r"paddle contact|scoop|\btaps?\b|on the paddle")
+# a false event's note that shows the ball in play
+IN_FLIGHT = ("mid-flight", "in flight", "middle of a flight", "play on", "plays it after")
 LAMBDAS = (0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0)  # L2 strength per training row
 TOL = 3  # frames: an item matches the nearest candidate this close
 POSE_WEIGHT = 0.5  # weight of a training row's pose-masked copy
@@ -80,7 +83,9 @@ def labelled(item_type: str, verdict: str, dead: bool, note: str) -> tuple[str |
         return emitted(item_type), (0 if dead else 1), "verdict"
     if dead:
         return true_type(note), 0, "dead"
-    return true_type(note), None, "note"
+    kind = true_type(note)  # not a contact of its type, not dead time: in play when the note shows play
+    live = kind in ("paddle", "floor") or any(w in note.lower() for w in IN_FLIGHT)
+    return kind, (1 if live else None), "note"
 
 
 QC_VERDICT = {"Y": "true", "correct": "true", "N": "false", "false": "false", "U": "unclear", "unclear": "unclear",
@@ -131,25 +136,30 @@ def corpus_items() -> list[dict]:
     return out
 
 
+def _frame(f) -> int:
+    return int(f["frame"]) if isinstance(f, dict) else int(f)
+
+
 def window_items(x: dict, src: str) -> list[dict]:
     """Contacts a judged window names (typed in round 9), and the window itself for its other candidates."""
     span = (int(x["start"]), int(x["end"]))
-    base = dict(clip=x["clip"], source=f"{src}:window", rule="window", window=None)
+    base = dict(clip=x["clip"], source=f"{src}:window", rule="window", window=None, live=None)
     if x["where"] == "outside":  # judged dead time: every candidate inside is not in play
         return [dict(base, frame=-1, type=None, play=0, rule="outside", window=span)]
-    items = []
-    for key, kind in (("found_hits", "paddle"), ("missed_hits", "paddle"), ("found_bounces", "floor"),
-                      ("missed_bounces", "floor"), ("false_emissions", "none")):  # fmt: skip
-        for f in x.get(key, []):
-            frame = int(f["frame"]) if isinstance(f, dict) else int(f)
-            items.append(dict(base, frame=frame, type=kind, play=None if kind == "none" else 1))
-    for f in x.get("missed_frames", []):  # round 8: contacts missed in play, type not recorded
-        items.append(dict(base, frame=int(f), type=None, play=1))
-    listed = "found_hits" in x and not x.get("unclear")
-    if listed:  # fully listed: any other candidate in the window is no contact
-        items.append(dict(base, frame=-1, type="none", play=None, rule="unlisted", window=span))
-    elif not x.get("false") and x.get("found") == len(x.get("emitted", [])):  # rounds 7–8: every ring a real contact
-        items.extend(dict(base, frame=int(e["frame"]), type=None, play=1) for e in x.get("emitted", []))
+    played = [(_frame(f), kind) for key, kind in (("found_hits", "paddle"), ("missed_hits", "paddle"),
+              ("found_bounces", "floor"), ("missed_bounces", "floor")) for f in x.get(key, [])]  # fmt: skip
+    # round 8: contacts missed in play, type not recorded
+    played += [(int(f), None) for f in x.get("missed_frames", [])]
+    all_real = not x.get("false") and x.get("found") == len(x.get("emitted", []))  # rounds 7–8: every ring a contact
+    if "found_hits" not in x and all_real:
+        played += [(int(e["frame"]), None) for e in x.get("emitted", [])]
+    items = [dict(base, frame=f, type=kind, play=1) for f, kind in played]
+    # between two contacts of play a second apart the ball is in play: a non-contact there is labelled in play
+    live = (min(f for f, _ in played), max(f for f, _ in played)) if len(played) > 1 else None
+    for f in map(_frame, x.get("false_emissions", [])):
+        items.append(dict(base, frame=f, type="none", play=1 if live and live[0] <= f <= live[1] else None))
+    if "found_hits" in x and not x.get("unclear"):  # fully listed: any other candidate in the window is no contact
+        items.append(dict(base, frame=-1, type="none", play=None, rule="unlisted", window=span, live=live))
     return items
 
 
@@ -189,9 +199,16 @@ def clip_tables(run: Path, cfg) -> tuple[pd.DataFrame, np.ndarray]:
 
 
 def match(items: list[dict], contacts: pd.DataFrame) -> tuple[list[tuple[int, dict]], dict]:
-    """(candidate index, item) pairs; first item wins a candidate (QC audits come first), later ones are counted."""
-    frames, taken, pairs, stats = contacts.frame.to_numpy(), {}, [], {"unmatched": 0, "duplicate": 0, "disagree": 0}
+    """(candidate index, labels) pairs. Each label (type, play) of a candidate comes from the first item that gives it
+    (QC audits come first); a later item only fills a label left open, its disagreements are counted. An item without
+    a label claims nothing (counted). A window item labels its candidates in play inside its `live` span. A row keeps
+    the source and rule of its first item."""
+    frames, taken = contacts.frame.to_numpy(), {}
+    stats = {"unmatched": 0, "duplicate": 0, "disagree": 0, "unlabelled": 0}
     for item in items:
+        if item["type"] is None and item["play"] is None:
+            stats["unlabelled"] += 1
+            continue
         if item["window"] is not None:
             a, b = item["window"]
             idx = np.flatnonzero((frames >= a) & (frames <= b))
@@ -203,16 +220,16 @@ def match(items: list[dict], contacts: pd.DataFrame) -> tuple[list[tuple[int, di
             idx = [near[np.argmin(np.abs(frames[near] - item["frame"]))]] if len(near) else []
             stats["unmatched"] += not idx
         for i in idx:
-            if i in taken:
-                stats["duplicate"] += 1
-                first = taken[i]
-                stats["disagree"] += any(
-                    None not in (first[k], item[k]) and first[k] != item[k] for k in ("type", "play")
-                )
+            live = item.get("live")
+            mine = dict(item, play=1) if live is not None and live[0] <= frames[i] <= live[1] else item
+            if i not in taken:
+                taken[i] = mine
                 continue
-            taken[i] = item
-            pairs.append((int(i), item))
-    return pairs, stats
+            first = taken[i]
+            stats["duplicate"] += 1
+            stats["disagree"] += any(None not in (first[k], mine[k]) and first[k] != mine[k] for k in ("type", "play"))
+            taken[i] = {**first, **{k: mine[k] for k in ("type", "play") if first[k] is None}}
+    return [(int(i), item) for i, item in taken.items()], stats
 
 
 def fit(x: np.ndarray, y: np.ndarray, w: np.ndarray, k: int, lam: float) -> tuple[np.ndarray, np.ndarray]:
@@ -396,9 +413,9 @@ def main() -> None:
         contacts, x = clip_tables(args.run_root / clip, cfg)
         mine = [i for i in items if i["clip"] == clip]
         pairs, stats = match(mine, contacts)
-        log(f"{clip}: {len(contacts)} candidates, {len(mine)} corpus items, matched {len(pairs)} candidate labels, "
-            f"unmatched items {stats['unmatched']}, second items on a candidate {stats['duplicate']} "
-            f"({stats['disagree']} disagreeing with the first)")  # fmt: skip
+        log(f"{clip}: {len(contacts)} candidates, {len(mine)} corpus items ({stats['unlabelled']} without a label), "
+            f"matched {len(pairs)} candidate labels, unmatched items {stats['unmatched']}, second items on a candidate "
+            f"{stats['duplicate']} ({stats['disagree']} disagreeing with the first)")  # fmt: skip
         for i, item in pairs:
             rows.append(dict(clip=clip, frame=int(contacts.frame[i]), kind=contacts.kind[i], source=item["source"],
                              rule=item["rule"], type=item["type"], play=item["play"],

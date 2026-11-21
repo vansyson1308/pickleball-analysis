@@ -122,7 +122,11 @@ def test_corpus_rules_read_the_verdicts_and_notes():
     t = _tool()
     assert t.labelled("hit", "correct", False, "") == ("paddle", 1, "verdict")
     assert t.labelled("bounce", "true", True, "pre-serve dribble bounce") == ("floor", 0, "verdict")
-    assert t.labelled("hit", "false", False, "floor bounce at the far kitchen typed hit A2")[:2] == ("floor", None)
+    assert t.labelled("hit", "false", False, "floor bounce at the far kitchen typed hit A2")[:2] == ("floor", 1)
+    assert t.labelled("hit", "false", False, "ring in mid-flight over the net")[:2] == ("none", 1)  # in play
+    assert t.labelled("hit", "false", False, "ring with no ball, no contact")[:2] == ("none", None)  # play not shown
+    for note in ("ball in the server's hand before the serve", "dead-time handling by B2", "dead ball at A2's feet"):
+        assert any(w in note for w in t.DEAD_WORDS), note  # dead time, not play
     assert t.labelled("bounce", "false", False, "the near player's paddle contact typed bounce")[0] == "paddle"
     assert t.labelled("hit", "false", False, "ball in the hand (released for a drop serve)")[0] == "none"
     # negations first: "no paddle contact" and "net tape" are no paddle contact
@@ -132,6 +136,28 @@ def test_corpus_rules_read_the_verdicts_and_notes():
     assert t.true_type("rolling ball scooped up with the paddle (paddle contact, dead ball: counts)") == "paddle"
     assert t.labelled("hit", "false", True, "dead time: A2 scoops the ball off the floor")[:2] == ("paddle", 0)
     assert t.true_type("the contact is unclear") is None
+
+
+def test_matching_fills_open_labels_and_a_window_labels_play_between_its_contacts():
+    t = _tool()
+    contacts = pd.DataFrame(dict(frame=[100, 130, 160, 190, 260]))
+    window = dict(clip="c", where="inside", start=90, end=270, found_hits=[100], missed_bounces=[190],
+                  false_emissions=[160], unclear=0)  # fmt: skip
+    items = t.window_items(window, "builder:r9")
+    labels = {
+        f: (i["type"], i["play"]) for f, i in ((int(contacts.frame[j]), i) for j, i in t.match(items, contacts)[0])
+    }
+    # contacts of play, a false ring and an unlisted candidate between them: in play; after the last contact: unknown
+    assert labels == {100: ("paddle", 1), 190: ("floor", 1), 160: ("none", 1), 130: ("none", 1), 260: ("none", None)}
+    base = dict(clip="c", source="qc", rule="note", window=None)
+    first, second = dict(base, frame=100, type=None, play=None), dict(base, frame=101, type="none", play=1)
+    pairs, stats = t.match([first, dict(base, frame=99, type="paddle", play=None), second], contacts)
+    assert [(i, p["type"], p["play"]) for i, p in pairs] == [(0, "paddle", 1)]  # later items fill an open label
+    assert stats["unlabelled"] == 1 and stats["duplicate"] == 1 and stats["disagree"] == 1  # "none" vs "paddle"
+    one = t.window_items(dict(window, found_hits=[], missed_bounces=[190]), "builder:r9")  # one contact: no span
+    assert {i["frame"]: i["play"] for i in one if i["window"] is None} == {190: 1, 160: None}
+    outside = t.window_items(dict(window, where="outside"), "builder:r9")
+    assert [(i["window"], i["play"]) for i in outside] == [((90, 270), 0)]  # judged dead time: every candidate dead
 
 
 def test_the_fitters_learn_a_separable_rule_deterministically():

@@ -1,23 +1,23 @@
 contact scorer: train ['pirates-orlando-men', 'pirates-daytona'], eval ['pirates-women'], seed 20261121, run root runs/m3r9/final
-pirates-daytona: 902 candidates, 632 corpus items, matched 437 candidate labels, unmatched items 15, second items on a candidate 159 (16 disagreeing with the first)
-pirates-orlando-men: 1065 candidates, 691 corpus items, matched 473 candidate labels, unmatched items 8, second items on a candidate 180 (14 disagreeing with the first)
-pirates-women: 928 candidates, 78 corpus items, matched 78 candidate labels, unmatched items 0, second items on a candidate 0 (0 disagreeing with the first)
-  pirates-daytona: type {'paddle': 200, 'floor': 87, 'none': 41}, play {1.0: 332, 0.0: 65}, rules {'verdict': 254, 'window': 82, 'dead': 53, 'note': 40, 'outside': 8}
-  pirates-orlando-men: type {'paddle': 222, 'floor': 125, 'none': 47}, play {1.0: 333, 0.0: 100}, rules {'verdict': 251, 'window': 89, 'dead': 78, 'note': 35, 'outside': 18, 'unlisted': 2}
-  pirates-women: type {'paddle': 31, 'floor': 20, 'none': 10}, play {1.0: 46, 0.0: 7}, rules {'verdict': 46, 'note': 25, 'dead': 7}
+pirates-daytona: 902 candidates, 632 corpus items (8 without a label), matched 430 candidate labels, unmatched items 15, second items on a candidate 158 (17 disagreeing with the first)
+pirates-orlando-men: 1065 candidates, 684 corpus items (5 without a label), matched 469 candidate labels, unmatched items 8, second items on a candidate 172 (14 disagreeing with the first)
+pirates-women: 928 candidates, 78 corpus items (13 without a label), matched 65 candidate labels, unmatched items 0, second items on a candidate 0 (0 disagreeing with the first)
+  pirates-daytona: type {'paddle': 223, 'floor': 96, 'none': 42}, play {1.0: 348, 0.0: 66}, rules {'verdict': 254, 'window': 83, 'dead': 53, 'note': 32, 'outside': 8}
+  pirates-orlando-men: type {'paddle': 224, 'floor': 126, 'none': 48}, play {1.0: 349, 0.0: 108}, rules {'verdict': 251, 'window': 90, 'dead': 85, 'note': 23, 'outside': 18, 'unlisted': 2}
+  pirates-women: type {'paddle': 31, 'floor': 20, 'none': 10}, play {1.0: 50, 0.0: 7}, rules {'verdict': 46, 'note': 12, 'dead': 7}
 type head (paddle / floor / none):
-  type: 722 rows, classes [422, 212, 88], 16 time blocks
-    trees  50.00: CV log-loss 0.4215
-    trees 100.00: CV log-loss 0.4065
-    trees 200.00: CV log-loss 0.4119
-    chosen trees 100 (CV log-loss 0.4065)
+  type: 759 rows, classes [447, 222, 90], 16 time blocks
+    trees  50.00: CV log-loss 0.4155
+    trees 100.00: CV log-loss 0.4037
+    trees 200.00: CV log-loss 0.4137
+    chosen trees 100 (CV log-loss 0.4037)
 in-play head:
-  play: 830 rows, classes [165, 665], 16 time blocks
-    trees  50.00: CV log-loss 0.3577
-    trees 100.00: CV log-loss 0.3469
-    trees 200.00: CV log-loss 0.3507
-    chosen trees 100 (CV log-loss 0.3469)
-held out pirates-women: type log-loss 0.4966 accuracy 0.869 (61); play log-loss 0.4431 (53)
-type head, splits per feature: height_m 113.00, speed_in 92.00, turn 89.00, ground_sigma 76.00, speed_out 66.00, ball_speed 50.00, wrist_speed 46.00, wrist_fl 43.00, next_bounce_s 42.00, kind_floor 42.00, conf 41.00, beyond_line 40.00
-play head, splits per feature: next_bounce_s 50.00, ball_speed 35.00, reach_m 32.00, beyond_line 28.00, wrist_speed 24.00, turn 20.00, ground_sigma 20.00, in_setup 17.00, height_m 16.00, from_net 12.00, speed_out 11.00, wrist_fl 10.00
-wrote runs/m3r10/models/v9/scorer_OD.json (42770 bytes)
+  play: 871 rows, classes [174, 697], 16 time blocks
+    trees  50.00: CV log-loss 0.3679
+    trees 100.00: CV log-loss 0.3581
+    trees 200.00: CV log-loss 0.3584
+    chosen trees 100 (CV log-loss 0.3581)
+held out pirates-women: type log-loss 0.5052 accuracy 0.885 (61); play log-loss 0.4482 (57)
+type head, splits per feature: height_m 125.00, turn 83.00, ground_sigma 76.00, speed_in 74.00, speed_out 65.00, conf 54.00, ball_speed 53.00, kind_floor 46.00, wrist_fl 46.00, wrist_speed 46.00, next_bounce_s 42.00, reach_m 28.00
+play head, splits per feature: reach_m 45.00, next_bounce_s 44.00, ball_speed 43.00, beyond_line 30.00, turn 24.00, wrist_speed 20.00, ground_sigma 19.00, height_m 19.00, in_setup 11.00, wrist_fl 9.00, on_ground 6.00, from_net 6.00
+wrote pickleball_analysis/events/scorer_model.json (42718 bytes)

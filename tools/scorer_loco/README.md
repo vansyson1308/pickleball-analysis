@@ -15,9 +15,11 @@ python tools/train_contact_scorer.py RUN_ROOT --train pirates-daytona --eval pir
 python tools/train_contact_scorer.py RUN_ROOT --train pirates-orlando-men --eval pirates-daytona --out tools/scorer_loco/scorer_orlando.json --log tools/scorer_loco/train_orlando.log
 python tools/train_contact_scorer.py RUN_ROOT --train pirates-orlando-men pirates-daytona --eval pirates-women --out pickleball_analysis/events/scorer_model.json --log tools/scorer_loco/train_orlando_daytona.log
 ```
-Seed 20261121 (default). Each model records the sha256 (16 hex) of the training clips' `contacts.parquet` and
-`players.parquet` (`inputs`) and of its corpus table (`corpus_sha`); with the same inputs and numpy the file is the same.
-The `--eval` clip is only reported in the log; nothing is chosen on it.
+Seed 20261121 (default). Each model records the sha256 (16 hex) of what it read from the training clips (`inputs`: the
+used columns of `contacts.parquet`, `players.parquet` and `ball.parquet` as CSV, and the detections file) and of its
+corpus table (`corpus_sha`); with the same inputs and numpy the file is the same (checked on Windows; QC checks on L).
+The tool chooses nothing on the `--eval` clip, which is only reported in the log. The builder did look at LOCO
+decodes of the variants before shipping (docs/M3_ROUND10_EVIDENCE.md, "Iterations").
 
 ## Run a clip leave-one-clip-out
 ```
