@@ -1,0 +1,258 @@
+{
+ "schema_version": "1.0",
+ "build": "9a07a5f (round 10: ceef487 scorer + decoder, 9a07a5f corpus-label fix, v10 models)",
+ "date": "2026-11-21",
+ "note": "QC verdict audit, M3 round 10 (M3 closes, D23). L re-ran the three clips with the committed LOCO models (Orlando: tools/scorer_loco/scorer_daytona.json, Daytona: scorer_orlando.json, women: pickleball_analysis/events/scorer_model.json): events, rallies, probes and dev set identical to the hand-back. L retrained the three models from its round-9 reproduction: bytes differ (input-hash CSVs format floats differently), decodes event-for-event identical. Blind re-judge: 24 items of docs/M3_ROUND10_AUDIT.jsonl (numpy seed 20261122, 12 per roster clip, precision items), strobe tiles + 5-frame context strips each.",
+ "summary": {
+  "agreement": "24/24 decided agree",
+  "rounds_7_to_10": "76/80",
+  "runtime_L_idle_s": {
+   "pirates-orlando-men": 116.7,
+   "pirates-daytona": 117.7,
+   "pirates-women": 70.0
+  },
+  "corpus_fixes": "Question 30: J7O44 (round 7) and K8O18 (round 8) withdrawn as unclear; J7D03 qc_dead_time true; G209, G236, G501, G534 dead_time false"
+ },
+ "builder_rejudge": [
+  {
+   "qc_key": "S10O01",
+   "builder_id": "OR10P041",
+   "video_id": "pirates-orlando-men",
+   "frame": 26657,
+   "type": "hit",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10O02",
+   "builder_id": "OR10P075",
+   "video_id": "pirates-orlando-men",
+   "frame": 52319,
+   "type": "bounce",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10O03",
+   "builder_id": "OR10P015",
+   "video_id": "pirates-orlando-men",
+   "frame": 11874,
+   "type": "hit",
+   "builder": "dead_time",
+   "qc": "dead_time",
+   "qc_note": "dead time: coral bends for the ball at the far net, grey walking"
+  },
+  {
+   "qc_key": "S10O04",
+   "builder_id": "OR10P033",
+   "video_id": "pirates-orlando-men",
+   "frame": 24574,
+   "type": "bounce",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10O05",
+   "builder_id": "OR10P048",
+   "video_id": "pirates-orlando-men",
+   "frame": 33461,
+   "type": "hit",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10O06",
+   "builder_id": "OR10P008",
+   "video_id": "pirates-orlando-men",
+   "frame": 5133,
+   "type": "hit",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10O07",
+   "builder_id": "OR10P001",
+   "video_id": "pirates-orlando-men",
+   "frame": 1344,
+   "type": "hit",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10O08",
+   "builder_id": "OR10P045",
+   "video_id": "pirates-orlando-men",
+   "frame": 31350,
+   "type": "hit",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10O09",
+   "builder_id": "OR10P061",
+   "video_id": "pirates-orlando-men",
+   "frame": 40229,
+   "type": "hit",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10O10",
+   "builder_id": "OR10P073",
+   "video_id": "pirates-orlando-men",
+   "frame": 51051,
+   "type": "hit",
+   "builder": "dead_time",
+   "qc": "dead_time",
+   "qc_note": "dead time: coral taps the ball at the far kitchen, near pair walking"
+  },
+  {
+   "qc_key": "S10O11",
+   "builder_id": "OR10P049",
+   "video_id": "pirates-orlando-men",
+   "frame": 35224,
+   "type": "bounce",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10O12",
+   "builder_id": "OR10P011",
+   "video_id": "pirates-orlando-men",
+   "frame": 7373,
+   "type": "hit",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10D01",
+   "builder_id": "DA10P008",
+   "video_id": "pirates-daytona",
+   "frame": 6022,
+   "type": "hit",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10D02",
+   "builder_id": "DA10P069",
+   "video_id": "pirates-daytona",
+   "frame": 49965,
+   "type": "hit",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10D03",
+   "builder_id": "DA10P017",
+   "video_id": "pirates-daytona",
+   "frame": 15143,
+   "type": "hit",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": "far return of grey hit 1 s earlier; the point ends after it"
+  },
+  {
+   "qc_key": "S10D04",
+   "builder_id": "DA10P003",
+   "video_id": "pirates-daytona",
+   "frame": 1862,
+   "type": "bounce",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10D05",
+   "builder_id": "DA10P064",
+   "video_id": "pirates-daytona",
+   "frame": 47911,
+   "type": "hit",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10D06",
+   "builder_id": "DA10P067",
+   "video_id": "pirates-daytona",
+   "frame": 48143,
+   "type": "hit",
+   "builder": "false",
+   "qc": "false",
+   "qc_note": "ring at a ball above the far fence by the post, no player of this court near: foreign"
+  },
+  {
+   "qc_key": "S10D07",
+   "builder_id": "DA10P014",
+   "video_id": "pirates-daytona",
+   "frame": 12850,
+   "type": "bounce",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10D08",
+   "builder_id": "DA10P049",
+   "video_id": "pirates-daytona",
+   "frame": 35738,
+   "type": "hit",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10D09",
+   "builder_id": "DA10P040",
+   "video_id": "pirates-daytona",
+   "frame": 30858,
+   "type": "hit",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10D10",
+   "builder_id": "DA10P061",
+   "video_id": "pirates-daytona",
+   "frame": 44615,
+   "type": "bounce",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10D11",
+   "builder_id": "DA10P039",
+   "video_id": "pirates-daytona",
+   "frame": 30655,
+   "type": "bounce",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "S10D12",
+   "builder_id": "DA10P071",
+   "video_id": "pirates-daytona",
+   "frame": 50045,
+   "type": "hit",
+   "builder": "correct",
+   "qc": "correct",
+   "qc_note": "grey plays a wide ball outside the near-left sideline"
+  }
+ ]
+}

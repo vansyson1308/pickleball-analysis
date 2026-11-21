@@ -1159,8 +1159,8 @@
    "frame": 48504,
    "type": "hit",
    "builder": "Y",
-   "qc": "N",
-   "qc_note": "dead time: B1 drops the ball at the net, B2 walking"
+   "qc": "U",
+   "qc_note": "re-judged 2026-11-21 (builder Question 30a): unclear on a -3..+2 s strip (a serve or feed at -1 s, then an exchange the near pair plays); QC round 8 had judged the same contact correct (K8O18). Both QC verdicts withdrawn; was N \"dead time: B1 drops the ball at the net, B2 walking\""
   },
   {
    "builder_key": "OR044",
@@ -1190,7 +1190,8 @@
    "type": "hit",
    "builder": "N",
    "qc": "N",
-   "qc_note": "bounce at the far kitchen typed hit, B1 far from the ring"
+   "qc_note": "bounce at the far kitchen typed hit, B1 far from the ring — re-judged 2026-11-21 (builder Question 30b): dead time too (near pair walks to the net and back, no exchange on a -3..+2 s strip); the builder round-8 dead verdict on 8DA013 stands",
+   "qc_dead_time": true
   },
   {
    "builder_key": "DA020",

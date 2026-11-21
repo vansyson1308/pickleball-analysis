@@ -34,9 +34,9 @@ background on sub-steps. Read `AGENTS.md` first.
    (D20/D21, no manual labels; pose + verify accepted, decoder gates fail)** pose as a frozen input, the rally decoder,
    `pba label --mode verify` → **round 7 (dead time halved, gates fail)** serve formation and players in the decoder, paddle →
    bounce retype → **round 8 (in play right, gates fail)** one point, one rally (SPEC v2.12; referee `pub_score.py`) →
-   **round 9 (D22 gates short)** one rally per point, a candidate for every contact → **round 10 (current, M3's last — D23)** a
-   learned contact scorer (type + in play) on the verified corpus, judged leave-one-clip-out; M3 closes, shortfalls → M4
-   AC-4.6, the rally's edges → M4 AC-4.5 →
+   **round 9 (D22 gates short)** one rally per point, a candidate for every contact → **round 10 (M3 CLOSED, D23)** a learned
+   contact scorer judged leave-one-clip-out; shortfalls → M4 AC-4.6, the rally's edges → M4 AC-4.5 → **M4 round 1 (current)**
+   learned transitions, the point's outcome and the score →
    `scripts/train_ball.py` only if the ledger says so (F-v2-25, women's green court). Frames that do not show the court
    (inserts) are handled in M4.
 5. **M4 rallies/shots/rules/score + M7-lite** — rallies, shot types v2, rules v2, score reconciliation, `clips/` **with overlay

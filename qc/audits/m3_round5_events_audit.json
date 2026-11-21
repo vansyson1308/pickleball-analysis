@@ -13,7 +13,8 @@
    "u": 852.3,
    "v": 570.4,
    "verdict": "false",
-   "note": "near-lens floor bounce typed hit (a 2-D hit already in round 4b)"
+   "note": "near-lens floor bounce typed hit (a 2-D hit already in round 4b) (in play: a floor contact typed hit, confirmed 2026-11-21, builder Question 30d)",
+   "dead_time": false
   },
   {
    "key": "G502",
@@ -378,7 +379,8 @@
    "u": 343.6,
    "v": 894.5,
    "verdict": "false",
-   "note": "floor bounce by the near player's shoe typed hit (a 2-D hit already in round 4b)"
+   "note": "floor bounce by the near player's shoe typed hit (a 2-D hit already in round 4b) (in play: a floor contact typed hit, confirmed 2026-11-21, builder Question 30d)",
+   "dead_time": false
   },
   {
    "key": "G535",

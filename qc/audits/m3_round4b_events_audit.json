@@ -101,7 +101,8 @@
    "u": 700.5,
    "v": 564.4,
    "verdict": "false",
-   "note": "a floor bounce typed hit, no player at the ring"
+   "note": "a floor bounce typed hit, no player at the ring (in play: a floor contact typed hit, confirmed 2026-11-21, builder Question 30d)",
+   "dead_time": false
   },
   {
    "key": "G210",
@@ -401,7 +402,8 @@
    "u": 1529.6,
    "v": 709.7,
    "verdict": "false",
-   "note": "a floor bounce typed hit"
+   "note": "a floor bounce typed hit (in play: a floor contact typed hit, confirmed 2026-11-21, builder Question 30d)",
+   "dead_time": false
   },
   {
    "key": "G237",

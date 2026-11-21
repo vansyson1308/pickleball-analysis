@@ -413,6 +413,37 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     Then the owner's 10-minute calibration check (`pba label --mode verify`) — the only manual step of M3.
   - Budgets (`keys.py`): scorer code ≤ 250 lines (counted apart), `scorer:` ≤ 4 keys; ball + event + contact and decoder caps
     unchanged — the scorer must pay for itself by removing rules.
+  - **Verdict round 10 (`ceef487`, `9a07a5f`; QC 2026-11-21, `qc/audits/m3_round10_events_audit.json`): ACCEPTED. M3 CLOSES
+    (DECISIONS D23).** QC paths untouched. L re-ran the three clips with the committed LOCO models: events, rallies and every
+    probe identical to the hand-back (rallies 63 / 52 / 36; dev retention 173/217, dead-time contacts 22/81, other false 13/52).
+    **Training reproduces on L:** the L-trained models differ in float bits only (input-hash CSV formatting), and their decodes
+    are event-for-event identical to the committed models'. Blind re-judge of 24 builder items: **24/24 agree** → the builder's
+    full-size sample is the measurement (rounds 7–10: 76/80). Stage runtime re-measured on L, idle: 116.7 / 117.7 / 70.0 s →
+    **PASS** (the hand-back's 146.4 s women run was a loaded machine; idle W runs were 70–74 s).
+    **M3 closing numbers (LOCO; Orlando / Daytona):** in-play hit precision **.986 / .858**, in-play bounce precision
+    **1.000 / .900**, `pub_score` Daytona .902 / .818 / .02, crossings .946 / .881 / .727, AC-3.0b/c, 3.1, 3.5a, players
+    byte-identical, budgets — PASS. **Short, carried to M4 as AC-4.6 at the same values, never worse than these:** recall
+    .766 / .778 (≥ .85), hitter Daytona .887 (≥ .90), retention .797 (≥ .95), AC-3.1b simulator hit recall .901 / .765
+    (≥ .92 / .80; `test_m3.py` keeps these as floors, `test_m4.py::test_ac_4_6_sim_hit_recall` holds the gate). **AC-4.5
+    baseline (dead time false):** hits .965 / .818, bounces .952 / .849, dead-time contacts 22/81. "Never worse" (AC-4.5,
+    AC-4.6) is judged on paired dev-set counts strictly, and on sample estimates only when the new estimate's 95 % upper bound
+    falls below the old point estimate (Daytona bounces .849, upper .947 vs .901: not worse). Owner's calibration check
+    (`pba label --mode verify`, 20 verdicts, ~10 min) confirms QC's judging; it does not reopen M3.
+  - **Answers (Questions 26–32), 2026-11-21:** 26 → AC-3.1b's gate moves to AC-4.6 unchanged; simulator truth may join the
+    corpus as its own domain from scenarios or seeds other than the gated `end_change_match` streams (the gate's data stays
+    out). 27 → **favour retention**: M4's rules (out, net, second bounce, kitchen) and score end rallies, and AC-4.5 guards
+    dead time (never worse than 22/81). 28 → **yes**: the few transition constants (missed contact, rally start, rally end)
+    are fitted by maximum likelihood on the corpus, LOCO, stored in the model JSON with the scorer and part of the same learned
+    component — not a separate gate; no hand retuning. 29 → as is (caps define the features), **plus** the model records the
+    config values that shape its features (`rally.lost_ball_s`, `ball.max_gap_s`, … every one the feature code reads) and
+    refuses to load when they differ. 30 → (a) Orlando 48504: QC's two verdicts disagree and a −3…+2 s strip does not settle
+    it → **unclear, both withdrawn** (J7O44, K8O18); (b) Daytona 10241 is **dead time** (QC re-judged; `qc_dead_time` on
+    J7D03), and `rejudged()` must key by item id, never by clip and frame; (c) yes; (d) yes, in play — the four now carry
+    `dead_time: false`. 31 → from M4: a sample excludes ±15 frames of QC audit events only (the dev set the builder iterates
+    on); earlier builder sample items may be drawn again (LOCO keeps them held out), and a clip with fewer than 30 windows
+    reports its n. QC's milestone sample follows the same rule. 32 → yes, inside Question 28's fit: a prior correction for the
+    corpus's selection (80 % in play, drawn from earlier decoders' outputs), estimated LOCO.
+- **M3 CLOSED 2026-11-21 (D23).** `qc/CURRENT_MILESTONE` = 4.
   - Audio onsets were tried as an independent hit clock (2026-11-12): no correlation with the path breaks on these edited clips.
 - AC-3.6 [OWN] audio aid (optional, D7): if implemented, hit timing from audio onsets improves hit F1 on D-OWN-GT; if not, report why.
 
@@ -423,6 +454,19 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
 - AC-4.4 [OWN] rally count within ±5 % of D-OWN-GT; winner team correct ≥ 85 %; every rally has a clip; score mismatches are flagged in review (not silently fixed).
 - **AC-4.5 [D-PUB] the rally's boundaries (carried from M3 by DECISIONS D22):** QC verification sampling with dead-time events false — hit precision ≥ 0.85, bounce precision ≥ 0.90 on Orlando and Daytona; dead-time contacts emitted ≤ 5 of the audited ones; `pub_score.py` Daytona gate holds; women reported. Measured every M3/M4 round, never worse than M3 round 9.
 - **AC-4.6 [D-PUB] the contact layer's shortfalls (carried from M3 by DECISIONS D23):** every M3 round-10 gate QC measured short (recall ≥ 0.85, in-play hit precision ≥ 0.85, in-play bounce precision ≥ 0.90, hitter ≥ 0.90, retention ≥ 0.95, as recorded in the round-10 verdict) is an M4 exit gate at its M3 value, measured leave-one-clip-out every M4 round, never worse than M3 round 10.
+- **M4 round 1 (current, 2026-11-21) — two parts, two commits, each measured on its own.**
+  - **A — the decoder learns its transitions** (Questions 28, 32; AC-4.6): fit the missed-contact, rally-start and rally-end
+    costs and the corpus-prior correction by maximum likelihood on the verified corpus, LOCO, stored in the model JSON with
+    the scorer; the model records its feature-shaping config (Question 29); corpus fixes of Question 30 applied. Measured:
+    retention LOCO (target .95, never below .797), dead-time contacts (never above 22/81), recall windows, AC-4.6 simulator
+    recall.
+  - **B — the point's outcome and the score** (AC-4.1–4.3, SPEC §5.7): every decoded rally gets its end reason (out, net,
+    second bounce, kitchen volley, service fault, unknown) from the events and the court geometry, the winning team, the
+    serve rotation and the reconstructed score with parity flags; `uncertain` line calls count as in. Gates on D-SYN: the
+    eight failing AC-4.2/4.3/NVZ tests of `test_m4.py` (QC preview 2026-11-21: rally count 41/43, winner 38/43, shot idx .807,
+    shot type 0.0, two-bounce faults 0.0, final score, parity, NVZ .889) — shot type may stay short this round and is
+    reported. On D-PUB QC referees the winner per point from the score overlay (fixture states added by QC before the
+    verdict; the product never reads the overlay).
 
 ## M5 — Metrics
 - AC-5.1 Every KPI K1–K24 of SPEC §7 v2 implemented (MVP eight first, hand-back allowed after the eight); `tests/acceptance/test_metrics.py` hand-computed fixtures pass (tolerance 1 %).

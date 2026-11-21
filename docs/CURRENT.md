@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-21 (QC: **M3 round 9 — D22 gates still short (recall, in-play hits, retention); round 10 = M3's last round: a learned contact scorer judged leave-one-clip-out, then M3 closes (D23)**). Branch `v2`. Owner: Anh Sơn. Builder: Claude Code (local; Codex until round 5). QC: Claude (cloud).
+Updated: 2026-11-21 (QC: **M3 CLOSED after round 10 (D23); M4 round 1 current: the decoder learns its transitions (A), the point's outcome and the score (B)**). Branch `v2`. Owner: Anh Sơn. Builder: Claude Code (local; Codex until round 5). QC: Claude (cloud).
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -17,27 +17,27 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M3 round 7: serve + players segment the match (A), paddle ↔ floor (B), anchored depth (C), self-training (D) | **A, B ACCEPTED as steps · gates FAIL · C, D not shipped (QC 2026-11-20)** | hits .70 / .75, bounces 4/9 · 6/9, hitter 18/21 · 20/21, retention .884, dead 19/50 |
 | M3 round 8: point segmentation serve to serve (A), typing inside the point (B) | **A, B ACCEPTED as steps · gates FAIL (QC 2026-11-21)** | hits .67 / .90 (in play .83 / .96), bounces 9/10 · 5/8, recall .82 / .81, retention .830, `pub_score` Daytona PASS |
 | M3 round 9 (D22): one rally per point (A), a candidate for every contact (B) | **A, B ACCEPTED · D22 gates FAIL (QC 2026-11-21)** | recall .80 / .69, in-play hits .85 / .80, bounces .94 / 1.00, hitter .98 / .91, retention .866 |
-| **M3 round 10 — last (D23): learned contact scorer on the verified corpus, leave-one-clip-out; then M3 closes** | **current** | ACCEPTANCE M3 round 10; shortfalls → M4 AC-4.6 |
+| M3 round 10 (D23): learned contact scorer, leave-one-clip-out | **ACCEPTED · M3 CLOSED (QC 2026-11-21)** | in-play hits .99 / .86, bounces 1.00 / .90; short → AC-4.6: recall .77 / .78, hitter Daytona .89, retention .80, sim recall .90 / .77 |
+| **M4 round 1: learned transitions (A), outcome and score (B)** | **current** | ACCEPTANCE M4 round 1; AC-4.5, AC-4.6 reported every round |
 | M3 closes → M4 (shot types, faults, score; rallies already decoded) → M5 → M6 (reuses pose) → M7 | not started | — |
 
-`qc/CURRENT_MILESTONE` = 3. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m3_round9_2026-11-21.md` = the builder's round-9 log, verbatim; evidence `M3_ROUND9_EVIDENCE.md`, sample `M3_ROUND9_AUDIT.jsonl`).
+`qc/CURRENT_MILESTONE` = 3. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
-## QC verdict — M3 round 9 (`a8d707b` A, `56224b6` B): A, B ACCEPTED; D22 gates FAIL → round 10 (D23)
-QC paths untouched. L re-ran the clips: events and rallies identical; probes, keys and dev set identical. Audit
-`qc/audits/m3_round9_events_audit.json` (blind re-judge of 24 builder items: 19/20 agree → the builder's sample is the measurement).
+## QC verdict — M3 round 10 (`ceef487`, `9a07a5f`): ACCEPTED; M3 CLOSED (D23)
+L reproduces the hand-back exactly with the committed LOCO models; L-trained models decode identically; blind re-judge 24/24;
+stage runtime on L idle 116.7 / 117.7 / 70.0 s (PASS). Audit `qc/audits/m3_round10_events_audit.json`.
 
-| Gate (D22) | Orlando | Daytona | Target |
-|---|---|---|---|
-| Recall, miss-check windows | **.803** (61/76) | **.687** (57/83) | .85 |
-| In-play hit precision | .853 | **.804** | .85 |
-| In-play bounce precision | .938 | 1.000 | .90 |
-| Hitter | .978 | .911 | .90 |
-| Retention (dev, rounds 3–8) | **.866** (188/217) | | .95 |
-| `pub_score` Daytona / crossings / AC tests / budgets | | PASS (.927/.818/.07) | budgets at cap |
-| M4 AC-4.5 baseline (dead time false): hits / bounces; dead-time contacts | .768 / .791 | .750 / .901 | 33/81 |
+| M3 closing number (LOCO) | Orlando | Daytona | Gate | Status |
+|---|---|---|---|---|
+| In-play hit / bounce precision | .986 / 1.000 | .858 / .900 | .85 / .90 | PASS |
+| Hitter | .985 | **.887** | .90 | → AC-4.6 |
+| Recall (miss-check windows) | **.766** | **.778** | .85 | → AC-4.6 |
+| Retention (dev, rounds 3–8) | **.797** | | .95 | → AC-4.6 |
+| AC-3.1b simulator hit recall | **.901 / .765** (clean / weak) | | .92 / .80 | → AC-4.6 |
+| AC-4.5 baseline: hits / bounces dead time false; dead-time contacts | .965 / .952 | .818 / .849 | .85 / .90; ≤ 5 | 22/81 |
+| `pub_score` Daytona, crossings, AC-3.0b/c, 3.1, 3.5a, players, budgets, runtime | | | | PASS |
 
-Why round 10 is a learned scorer: 25 of the 29 lost audit hits had the right candidate within 3 frames (17 outside a decoded
-rally, 8 inside) — the decoder's choice, not the evidence, is what remains, and every hand-tuned budget is at its cap.
+Demo for the owner's client built from these LOCO runs (video of 3 Orlando rallies + a private summary page), 2026-11-21.
 
 ## Open QC findings
 - **F-v2-32 dead-time handling (round 5 → 6):** 8 of 13 false hits, 10 of 11 round-4 hand hits still emitted. Not separable by one
@@ -59,7 +59,9 @@ rally, 8 inside) — the decoder's choice, not the evidence, is what remains, an
   0.90 → 0.56 → 0.05 per point; still 12 of QC's 17 false events (rally's last 5, inside 5).
 - **F-v2-46 whole points lost (round 8 → round 9 A):** with no pickup, 39 of 51 lost true events of the audits sit in points
   where a setup was found but no rally opened (`runs/m3r8/lostwhy_final.txt`); retention .912 → .830.
-- **F-v2-48 the decoder drops offered candidates (round 9 → round 10):** 25 of 29 lost audit hits have a paddle candidate within
+- **F-v2-49 rally-edge transitions sized for the old emissions (round 10 → M4 round 1 A):** 13 of 20 newly lost hits lie
+  outside a decoded rally with a confident candidate (E3, J7O26, E20).
+- **F-v2-48 the decoder drops offered candidates (round 9 → round 10, partly; rest F-v2-49):** 25 of 29 lost audit hits have a paddle candidate within
   3 frames (17 outside a rally, 8 inside); hand-tuned emission costs at their budget caps.
 - **F-v2-47 no candidate for the contact (round 8 → round 9 B, partly; rest → AC-4.6 if short):** 12 of Daytona's 16 window misses; 3 more are a bounce and
   a hit 2–5 frames apart given as one floor candidate.
@@ -85,28 +87,7 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-**M3 round 10, builder hand-back (D23). The scorer cuts dead time by a third and false events by half; retention and recall fall short.** [Evidence](M3_ROUND10_EVIDENCE.md) · [Sample, 237 items](M3_ROUND10_AUDIT.jsonl)
-- **A** (`ceef487`): a learned contact scorer, `events/scorer.py` (137 counted lines, 1 key). P(paddle / floor / none) and
-  P(in play) come from boosted depth-2 trees in plain JSON (42.7 kB), trained on QC audits rounds 3–9 and my samples of
-  rounds 7–9 (~900 labelled candidates). Decoder emission costs = −log of the probabilities. Removed: `hit_votes`, `TIE`,
-  `liveness`, the floor term, `rally.live_hps`, `pose.in_hand`.
-- **Fix** (`9a07a5f`): two corpus-label bugs found by the review. I decided v10 would ship before seeing its numbers.
-  Retraining reproduces every model byte for byte.
-- **Measured leave one clip out** (Orlando ← Daytona's model, Daytona ← Orlando's, women ← the shipped one). I compared
-  variants v1–v10 on these LOCO numbers before shipping (evidence, "Iterations"). Dev set, rounds 3–9: retention **173/217 = .797** (round 9 .866; gate .95); dead-time contacts emitted **22/81** (33/81; M4 ≤ 5);
-  other false 13/52 (26/52); true bounces 53/87 (64/87); hitter 162/169.
-- Own sample, Orlando / Daytona (raw; weighted): in-play hit **.964; .986 / .914; .858**, bounce **1.000 / .895; .900**,
-  hitter **.963; .985 / .925; .887**, recall **.766 / .778** (gate .85). AC-4.5: hits .965 / .818, bounces .952 / .849
-  (Daytona's .849 is below round 9's .901; a different draw).
-- Other gates: `pub_score` Daytona PASS (.902 / .818 / .02), women .297 / .600 / .03; crossings .946 / .881 / .727; 0 events
-  outside rallies; AC-3.0b/c and AC-3.5a PASS; players byte-identical; budgets OK (1,500 / 1,500; decoder 500 / 520).
-- Simulator: AC-3.1 PASS; **AC-3.1b FAIL**, hit recall .901 / .765 against .92 / .80 (precision .989 / .966).
-- Per event, against round 9: 5 hits gained, 20 lost. 13 of the lost are outside a decoded rally: a twin candidate, a short
-  rally never opened, a last hit dropped. The scorer judges "is this play" better; the decoder's transition costs were sized
-  with the old emissions (Question 28). The hypothesis holds for dead time, not for retention.
-- Ball + event stage, final run on a loaded machine: 173 / 215 / 146 s, **women FAIL** (over its 132 s budget). Idle,
-  women 70–74 s; round 9's code 72 s. Unit 490 passed; acceptance 161 passed / 151 skipped / 2 failed (AC-3.1b) in 30 min; ruff clean.
-- Trial folders are removed; one obsolete run was stopped by its process IDs (`runs/m3r10/pids.log`). Questions 26–32 below.
+_M4 round 1 hand-back goes here (M3 round 10's log and questions 26–32, verbatim: `archive/CURRENT_m3_round10_2026-11-21.md`)._
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -127,46 +108,15 @@ Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.9
 19–25. Answered 2026-11-21 in ACCEPTANCE M3 › "Answers (Questions 19–25)": a rally may start without a found serve once per
    setup group; E11 false; women's factor not tuned; constants as is, documented; 2-D hitter for serve and return (roles in
    M4); the end is free when the players relax; round 9 = A then B, M3's last round (DECISIONS D22).
-26. **AC-3.1b on the simulator (round 10, a domain gap).**
-    - The facts: with the scorer, hit recall on `end_change_match` is .901 on `clean` (gate .92) and .765 on `weak_detector`
-      (gate .80); precision is .989 / .966.
-    - Why: a scorer trained on D-PUB is conservative on the simulator, which has sparse candidates, still players and no
-      pose (median P(play) of true hits .85 against .95 on Daytona). I did not tune to it.
-    - Which do you want: the shortfall goes to AC-4.6 unchanged; M4 adds simulator truth as its own corpus; or QC
-      re-baselines the gate?
-27. **Retention against dead time (a product trade-off).**
-    - The facts: LOCO retention is .797 (round 9 .866, gate .95). Audited dead-time contacts emitted fell from 33/81 to
-      22/81, and other false events from 26/52 to 13/52.
-    - Why: the scorer cuts true hits at the rally edges. 13 of the 20 newly lost hits are outside a decoded rally.
-    - Which side should M4 favour when the two conflict?
-28. **The decoder's transition costs.** With calibrated emissions, the transition costs dominate at the rally edges
-    (examples in the evidence: E3, J7O26, E20). The costs are a missed contact and a rally's start and end, and they were
-    sized with the old emissions. Retuning them by hand is the global-threshold tuning AGENTS.md forbids. May M4 fit these
-    few constants on the corpus (maximum likelihood, LOCO), or is that a second learned component to be gated on its own?
-29. **Scorer constants.**
-    - The eight feature caps (m, s, m/s) live in the model file and are checked when it loads; they are not config keys.
-      My view: they are part of the features' definition. As config keys they would break the model without a retrain,
-      and eight keys exceed the `scorer:` budget of 4.
-    - The config values that shape the features (`rally.lost_ball_s`, `ball.max_gap_s`, …) are not recorded in the model.
-    - Breach, or as is?
-30. **Corpus conflicts.**
-    - (a) Orlando 48504: QC's round-7 re-judgement says dead time; QC's round-8 event says correct. The trainer keeps
-      round 8. Which holds?
-    - (b) `rejudged()` keys QC's re-judgements by clip and frame. QC's N on sample 7DA012 at Daytona 10241 ("bounce at the
-      far kitchen") replaces my round-8 dead verdict there. That makes one wrong in-play label, which I did not retrain for.
-    - (c) R9O07, "builder stricter, its verdict stands": I keep the builder's verdict.
-    - (d) Four QC false events of rounds 3–5 have no dead-time field: Orlando 23156 and 4953, Daytona 47889 and 36897.
-      Their notes name a real contact or a ball in flight, so they are labelled in play. Is that right?
-31. **The sample pool ran out.**
-    - Hits: at 15 frames from every earlier QC and builder item, the fresh pool has 45 (Orlando) and 42 (Daytona) hits,
-      below the 60 asked for. I judged the fresh pool whole and drew the other 15 / 18 hits from events clear of QC's audits
-      that lie near my earlier samples (two strata, weighted back).
-    - Windows: Daytona has only 27 disjoint windows inside its shorter rallies, below 30.
-    - How should QC's milestone sample and M4's rounds draw?
-32. **Raw posteriors.** The decoder uses P(play) as it comes. The corpus is 80 % in play and was chosen by earlier decoders,
-    so P(play) is calibrated only on audited candidates. Should M4 correct for the prior?
+26–32. Answered 2026-11-21 in ACCEPTANCE M3 › "Answers (Questions 26–32)": AC-3.1b → AC-4.6, simulator corpus from
+   other streams allowed; favour retention; transitions + prior fitted by ML, LOCO, inside the model; caps as is + record
+   feature config; corpus conflicts settled (48504 unclear, 10241 dead, item-id keys, four in-play); sampling from M4.
 
 ## QC log / backlog
+2026-11-21: M3 round 10 verdict — accepted, **M3 closed (D23)**; audit `m3_round10_events_audit` (24/24 blind); corpus fixes
+(Question 30) in rounds 4b/5/7/8 audits; AC-3.1b recall floors at round 10, gate → `test_m4.py::test_ac_4_6_sim_hit_recall`;
+`qc/CURRENT_MILESTONE` = 4; ACCEPTANCE verdict r10, answers 26–32, M4 round 1; QC_PROTOCOL sampling + "never worse";
+BUILD_BRIEF. Demo (video + page) built from L's LOCO runs; nothing of it committed (public footage).
 2026-11-21: M3 round 9 verdict — A, B accepted, D22 gates fail; audit `m3_round9_events_audit` (24 builder items blind,
 19/20); DECISIONS D23 (round 10 = learned scorer, LOCO, then M3 closes; builder's sample = measurement while agreement ≥ 85 %);
 ACCEPTANCE round-9 verdict, round 10, AC-4.6; QC_PROTOCOL 3d; `keys.py` scorer budget; BUILD_BRIEF.

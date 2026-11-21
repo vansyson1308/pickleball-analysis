@@ -154,3 +154,14 @@ def test_nvz_faults_reported():
 @pytest.mark.own
 def test_ac_4_4_own_footage():
     pytest.skip("AC-4.4 is evaluated by QC against D-OWN-GT labels")
+
+
+# ------------------------------------------------------------------ AC-4.6 (DECISIONS D23): M3's shortfalls, M4 exit gates
+@pytest.mark.parametrize("kind", ["clean", "weak_detector"])
+def test_ac_4_6_sim_hit_recall(kind):
+    """AC-3.1b's hit recall at its M3 value (.92 clean, .80 weak_detector); M3 closed at .901 / .765 (round 10)."""
+    from test_m3 import AC46_RECALL, TOL, _end_change_run, _events, me  # noqa: PLC0415
+
+    sc, md = _end_change_run(kind)
+    r = me.match_events(sc.gt.hits["frame"], _events(md, "hit")["frame"], tol=TOL)
+    assert r["recall"] >= AC46_RECALL[kind], (kind, {k: v for k, v in r.items() if k != "pairs"})

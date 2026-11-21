@@ -114,6 +114,11 @@ No development ground truth is labelled by hand. Every verdict on D-PUB uses:
   measurement when QC's blind re-judge of ≥ 24 of its items (12 per roster clip, context strip each) agrees on ≥ 85 % of the
   decided ones; below that QC draws its own full-size sample. QC always reproduces the run on L, runs every probe and the dev
   set, and keeps its right to a fresh sample of its own (it draws one for every milestone close). Round 9: 19/20.
+- **Sampling from M4 (2026-11-21, Question 31):** a fresh sample excludes ±15 frames of QC audit events only (the dev set);
+  earlier builder sample items may be drawn again, since every gate run is leave-one-clip-out and keeps them held out. A clip
+  with fewer than 30 miss-check windows reports its n.
+- **"Never worse" (AC-4.5, AC-4.6):** paired dev-set counts compare strictly; a sample estimate is worse only when its 95 %
+  Wilson upper bound falls below the earlier point estimate.
 - **In-play precision (2026-11-21, DECISIONS D22):** true / (true + false events that are not dead time), reported beside the
   precision with dead-time events false; M3 gates the first, M4 (AC-4.5) the second.
 - **Sample size:** the full sample above for any PASS; when the builder's own sample already fails a gate, QC may confirm the
