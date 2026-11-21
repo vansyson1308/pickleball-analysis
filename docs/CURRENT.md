@@ -85,7 +85,28 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-_Round 10 hand-back goes here (round 9's log, verbatim: `archive/CURRENT_m3_round9_2026-11-21.md`)._
+**M3 round 10, builder hand-back (D23). The scorer cuts dead time by a third and false events by half; retention and recall fall short.** [Evidence](M3_ROUND10_EVIDENCE.md) · [Sample, 237 items](M3_ROUND10_AUDIT.jsonl)
+- **A** (`ceef487`): a learned contact scorer, `events/scorer.py` (137 counted lines, 1 key). P(paddle / floor / none) and
+  P(in play) come from boosted depth-2 trees in plain JSON (42.7 kB), trained on QC audits rounds 3–9 and my samples of
+  rounds 7–9 (~900 labelled candidates). Decoder emission costs = −log of the probabilities. Removed: `hit_votes`, `TIE`,
+  `liveness`, the floor term, `rally.live_hps`, `pose.in_hand`.
+- **Fix** (`9a07a5f`): two corpus-label bugs found by the review. I decided v10 would ship before seeing its numbers.
+  Retraining reproduces every model byte for byte.
+- **Measured leave one clip out** (Orlando ← Daytona's model, Daytona ← Orlando's, women ← the shipped one). I compared
+  variants v1–v10 on these LOCO numbers before shipping (evidence, "Iterations"). Dev set, rounds 3–9: retention **173/217 = .797** (round 9 .866; gate .95); dead-time contacts emitted **22/81** (33/81; M4 ≤ 5);
+  other false 13/52 (26/52); true bounces 53/87 (64/87); hitter 162/169.
+- Own sample, Orlando / Daytona (raw; weighted): in-play hit **.964; .986 / .914; .858**, bounce **1.000 / .895; .900**,
+  hitter **.963; .985 / .925; .887**, recall **.766 / .778** (gate .85). AC-4.5: hits .965 / .818, bounces .952 / .849
+  (Daytona's .849 is below round 9's .901; a different draw).
+- Other gates: `pub_score` Daytona PASS (.902 / .818 / .02), women .297 / .600 / .03; crossings .946 / .881 / .727; 0 events
+  outside rallies; AC-3.0b/c and AC-3.5a PASS; players byte-identical; budgets OK (1,500 / 1,500; decoder 500 / 520).
+- Simulator: AC-3.1 PASS; **AC-3.1b FAIL**, hit recall .901 / .765 against .92 / .80 (precision .989 / .966).
+- Per event, against round 9: 5 hits gained, 20 lost. 13 of the lost are outside a decoded rally: a twin candidate, a short
+  rally never opened, a last hit dropped. The scorer judges "is this play" better; the decoder's transition costs were sized
+  with the old emissions (Question 28). The hypothesis holds for dead time, not for retention.
+- Ball + event stage, final run on a loaded machine: 173 / 215 / 146 s, **women FAIL** (over its 132 s budget). Idle,
+  women 70–74 s; round 9's code 72 s. Unit 490 passed; acceptance 161 passed / 151 skipped / 2 failed (AC-3.1b) in 30 min; ruff clean.
+- Trial folders are removed; one obsolete run was stopped by its process IDs (`runs/m3r10/pids.log`). Questions 26–32 below.
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -106,6 +127,44 @@ _Round 10 hand-back goes here (round 9's log, verbatim: `archive/CURRENT_m3_roun
 19–25. Answered 2026-11-21 in ACCEPTANCE M3 › "Answers (Questions 19–25)": a rally may start without a found serve once per
    setup group; E11 false; women's factor not tuned; constants as is, documented; 2-D hitter for serve and return (roles in
    M4); the end is free when the players relax; round 9 = A then B, M3's last round (DECISIONS D22).
+26. **AC-3.1b on the simulator (round 10, a domain gap).**
+    - The facts: with the scorer, hit recall on `end_change_match` is .901 on `clean` (gate .92) and .765 on `weak_detector`
+      (gate .80); precision is .989 / .966.
+    - Why: a scorer trained on D-PUB is conservative on the simulator, which has sparse candidates, still players and no
+      pose (median P(play) of true hits .85 against .95 on Daytona). I did not tune to it.
+    - Which do you want: the shortfall goes to AC-4.6 unchanged; M4 adds simulator truth as its own corpus; or QC
+      re-baselines the gate?
+27. **Retention against dead time (a product trade-off).**
+    - The facts: LOCO retention is .797 (round 9 .866, gate .95). Audited dead-time contacts emitted fell from 33/81 to
+      22/81, and other false events from 26/52 to 13/52.
+    - Why: the scorer cuts true hits at the rally edges. 13 of the 20 newly lost hits are outside a decoded rally.
+    - Which side should M4 favour when the two conflict?
+28. **The decoder's transition costs.** With calibrated emissions, the transition costs dominate at the rally edges
+    (examples in the evidence: E3, J7O26, E20). The costs are a missed contact and a rally's start and end, and they were
+    sized with the old emissions. Retuning them by hand is the global-threshold tuning AGENTS.md forbids. May M4 fit these
+    few constants on the corpus (maximum likelihood, LOCO), or is that a second learned component to be gated on its own?
+29. **Scorer constants.**
+    - The eight feature caps (m, s, m/s) live in the model file and are checked when it loads; they are not config keys.
+      My view: they are part of the features' definition. As config keys they would break the model without a retrain,
+      and eight keys exceed the `scorer:` budget of 4.
+    - The config values that shape the features (`rally.lost_ball_s`, `ball.max_gap_s`, …) are not recorded in the model.
+    - Breach, or as is?
+30. **Corpus conflicts.**
+    - (a) Orlando 48504: QC's round-7 re-judgement says dead time; QC's round-8 event says correct. The trainer keeps
+      round 8. Which holds?
+    - (b) `rejudged()` keys QC's re-judgements by clip and frame. QC's N on sample 7DA012 at Daytona 10241 ("bounce at the
+      far kitchen") replaces my round-8 dead verdict there. That makes one wrong in-play label, which I did not retrain for.
+    - (c) R9O07, "builder stricter, its verdict stands": I keep the builder's verdict.
+    - (d) Four QC false events of rounds 3–5 have no dead-time field: Orlando 23156 and 4953, Daytona 47889 and 36897.
+      Their notes name a real contact or a ball in flight, so they are labelled in play. Is that right?
+31. **The sample pool ran out.**
+    - Hits: at 15 frames from every earlier QC and builder item, the fresh pool has 45 (Orlando) and 42 (Daytona) hits,
+      below the 60 asked for. I judged the fresh pool whole and drew the other 15 / 18 hits from events clear of QC's audits
+      that lie near my earlier samples (two strata, weighted back).
+    - Windows: Daytona has only 27 disjoint windows inside its shorter rallies, below 30.
+    - How should QC's milestone sample and M4's rounds draw?
+32. **Raw posteriors.** The decoder uses P(play) as it comes. The corpus is 80 % in play and was chosen by earlier decoders,
+    so P(play) is calibrated only on audited candidates. Should M4 correct for the prior?
 
 ## QC log / backlog
 2026-11-21: M3 round 9 verdict — A, B accepted, D22 gates fail; audit `m3_round9_events_audit` (24 builder items blind,
