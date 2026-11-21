@@ -318,7 +318,7 @@ def apply(shots: pd.DataFrame, rallies: pd.DataFrame, events, contacts, players,
     """Shots and rallies with the outcome stage's columns, the metrics' score block and the review flags per rally."""
     shots, rallies = shots.copy(), rallies.copy()
     empty = {"final": None, "games": [], "progression": [], "parity_violations": None}
-    if rallies.empty or players.empty:
+    if rallies.empty or players.empty or not cfg.rally.points:  # drills (`--no-score`): no serves, no score
         return shots, rallies, empty, {}
     events_seen, floors, plays, uncertain = seen(events, players, cfg), _floors(contacts), [], []
     for r, until in zip(rallies.itertuples(), np.r_[rallies.t_start.to_numpy()[1:], np.inf], strict=True):

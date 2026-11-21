@@ -185,3 +185,14 @@ def test_a_game_won_starts_the_next_with_a_fresh_score():
     assert rallies.score_after.tolist()[10] == "11-0-2" and summary["games"][0]["winner"] == "A"
     assert rallies.score_before.tolist()[11] == "0-0-2" and summary["games"][1]["first_server_team"] == "B"
     assert summary["final"] == [0, 1]  # game 2: B's serve lands in and nothing comes back
+
+
+def test_drills_get_no_score():
+    events = _events(RALLY)
+    drills = load_config(overrides={"rally": {"points": False}})
+    rallies = _rallies([10.0], [13.0])
+    shots, out, summary, flags = O.apply(
+        _shots(events), rallies, events, _floors(), _players(15.0), MatchMeta(), drills
+    )
+    assert summary["final"] is None and summary["games"] == [] and flags == {}
+    assert out.equals(rallies) and shots.outcome.tolist() == ["unknown"] * 3
