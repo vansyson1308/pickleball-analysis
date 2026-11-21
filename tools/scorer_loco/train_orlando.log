@@ -1,21 +1,48 @@
 contact scorer: train ['pirates-orlando-men'], eval ['pirates-daytona'], seed 20261121, run root runs/m3r9/final
-pirates-daytona: 902 candidates, 632 corpus items (8 without a label), matched 430 candidate labels, unmatched items 15, second items on a candidate 158 (17 disagreeing with the first)
-pirates-orlando-men: 1065 candidates, 684 corpus items (5 without a label), matched 469 candidate labels, unmatched items 8, second items on a candidate 172 (14 disagreeing with the first)
-  pirates-daytona: type {'paddle': 223, 'floor': 96, 'none': 42}, play {1.0: 348, 0.0: 66}, rules {'verdict': 254, 'window': 83, 'dead': 53, 'note': 32, 'outside': 8}
+pirates-daytona: 902 candidates, 633 corpus items (8 without a label), matched 431 candidate labels, unmatched items 15, second items on a candidate 158 (20 disagreeing with the first)
+pirates-orlando-men: 1065 candidates, 683 corpus items (5 without a label), matched 469 candidate labels, unmatched items 8, second items on a candidate 171 (13 disagreeing with the first)
+  pirates-daytona: type {'paddle': 223, 'floor': 98, 'none': 41}, play {1.0: 347, 0.0: 68}, rules {'verdict': 254, 'window': 83, 'dead': 55, 'note': 31, 'outside': 8}
   pirates-orlando-men: type {'paddle': 224, 'floor': 126, 'none': 48}, play {1.0: 349, 0.0: 108}, rules {'verdict': 251, 'window': 90, 'dead': 85, 'note': 23, 'outside': 18, 'unlisted': 2}
 type head (paddle / floor / none):
   type: 398 rows, classes [224, 126, 48], 8 time blocks
-    trees  50.00: CV log-loss 0.4509
-    trees 100.00: CV log-loss 0.4477
-    trees 200.00: CV log-loss 0.4768
-    chosen trees 100 (CV log-loss 0.4477)
+    trees  50.00: CV log-loss 0.4523
+    trees 100.00: CV log-loss 0.4498
+    trees 200.00: CV log-loss 0.4791
+    chosen trees 100 (CV log-loss 0.4498)
 in-play head:
   play: 457 rows, classes [108, 349], 8 time blocks
-    trees  50.00: CV log-loss 0.4336
-    trees 100.00: CV log-loss 0.4349
-    trees 200.00: CV log-loss 0.4581
-    chosen trees 50 (CV log-loss 0.4336)
-held out pirates-daytona: type log-loss 0.4043 accuracy 0.881 (361); play log-loss 0.3320 (414)
-type head, splits per feature: turn 113.00, height_m 81.00, speed_out 79.00, ball_speed 76.00, speed_in 73.00, from_net 55.00, kind_floor 54.00, ground_sigma 52.00, next_bounce_s 44.00, conf 40.00, beyond_line 38.00, wrist_speed 32.00
-play head, splits per feature: ball_speed 33.00, reach_m 23.00, next_bounce_s 19.00, beyond_line 16.00, wrist_speed 12.00, turn 8.00, height_m 7.00, wrist_fl 6.00, speed_out 6.00, kind_floor 4.00, conf 4.00, ground_sigma 3.00
-wrote tools/scorer_loco/scorer_orlando.json (37077 bytes)
+    trees  50.00: CV log-loss 0.4369
+    trees 100.00: CV log-loss 0.4388
+    trees 200.00: CV log-loss 0.4587
+    chosen trees 50 (CV log-loss 0.4369)
+transitions (maximum likelihood on the training clips' corpus, out-of-fold emissions):
+  pirates-orlando-men: 1065 candidates, 469 labelled (0 labels no cell of theirs can take)
+  start (round 10's constants): [1.4722, 2.9444, 1.4722, 0.0, -2.9444]
+    fit: miss 1.472 start 2.944 end 1.472 prior 0.000 eps 0.0500: log-likelihood -274.878
+    fit: miss 0.000 start 0.545 end 0.000 prior 10.000 eps 0.5000: log-likelihood -325.086
+    fit: miss 0.977 start 2.137 end 0.977 prior 3.364 eps 0.1241: log-likelihood -315.807
+    fit: miss 1.346 start 2.739 end 1.346 prior 0.857 eps 0.0634: log-likelihood -251.999
+    fit: miss 1.227 start 2.700 end 1.231 prior 0.821 eps 0.1305: log-likelihood -232.777
+    fit: miss 1.251 start 2.712 end 1.136 prior 0.698 eps 0.1840: log-likelihood -231.752
+    fit: miss 1.215 start 2.713 end 1.137 prior 0.719 eps 0.1600: log-likelihood -230.991
+    fit: miss 1.183 start 2.715 end 1.095 prior 0.706 eps 0.1596: log-likelihood -230.866
+    fit: miss 0.818 start 2.756 end 0.388 prior 0.459 eps 0.1537: log-likelihood -229.973
+    fit: miss 0.862 start 2.737 end 0.122 prior 0.520 eps 0.1540: log-likelihood -229.213
+    fit: miss 1.083 start 2.715 end 0.000 prior 0.655 eps 0.1539: log-likelihood -228.583
+    fit: miss 1.076 start 2.721 end 0.000 prior 0.663 eps 0.1544: log-likelihood -228.578
+    fit: miss 1.077 start 2.725 end 0.000 prior 0.666 eps 0.1546: log-likelihood -228.577
+    fit: miss 1.077 start 2.731 end 0.000 prior 0.668 eps 0.1547: log-likelihood -228.577
+    fit: miss 1.079 start 2.754 end 0.000 prior 0.673 eps 0.1548: log-likelihood -228.576
+    fit: miss 1.080 start 2.796 end 0.000 prior 0.679 eps 0.1549: log-likelihood -228.574
+    fit: miss 1.081 start 2.850 end 0.000 prior 0.681 eps 0.1548: log-likelihood -228.571
+    fit: miss 1.081 start 2.869 end 0.000 prior 0.679 eps 0.1545: log-likelihood -228.571
+    fit: miss 1.081 start 2.867 end 0.000 prior 0.677 eps 0.1546: log-likelihood -228.571
+    fit: miss 1.081 start 2.865 end 0.000 prior 0.677 eps 0.1546: log-likelihood -228.571
+    fit: miss 1.080 start 2.864 end 0.000 prior 0.677 eps 0.1546: log-likelihood -228.571
+    fit: miss 1.081 start 2.865 end 0.000 prior 0.677 eps 0.1546: log-likelihood -228.571
+  fitted: miss 1.0805, start 2.8647, end 0.0000, prior 0.6770; label noise eps 0.1546; log-likelihood -228.571
+  in use: round10 {'miss': 1.4722194895832197, 'start': 2.9444389791664394, 'end': 1.4722194895832197, 'prior': 0.0}
+held out pirates-daytona: type log-loss 0.4075 accuracy 0.876 (362); play log-loss 0.3390 (415)
+type head, splits per feature: turn 103.00, height_m 84.00, ball_speed 79.00, speed_in 76.00, speed_out 75.00, kind_floor 58.00, ground_sigma 52.00, from_net 49.00, next_bounce_s 47.00, conf 44.00, beyond_line 38.00, wrist_speed 32.00
+play head, splits per feature: ball_speed 32.00, reach_m 23.00, next_bounce_s 20.00, beyond_line 16.00, wrist_speed 12.00, turn 9.00, wrist_fl 7.00, speed_out 7.00, height_m 5.00, conf 5.00, kind_floor 3.00, on_ground 3.00
+wrote runs/m4r1/models/final/scorer_orlando.json (37588 bytes)

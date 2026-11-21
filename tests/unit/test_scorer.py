@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -103,6 +104,7 @@ def test_emission_costs_put_in_play_on_the_state_and_the_type_on_the_label():
     assert costs[0, 1] < 0 < costs[0, 0]  # a likely in-play hit: taking it beats dead time, skipping it costs
     assert costs[1, 0] < costs[1, 1]  # a likely non-contact: skipped in play rather than hit
     assert np.allclose(scorer.costs_from(p_type, np.array([0.1, 0.1]))[:, 1], costs[:, 1] + 2 * np.log(9))  # dead time
+    assert np.allclose(scorer.costs_from(p_type, np.array([0.9, 0.9]), -np.log(9)), costs + np.log(9))  # the prior
 
 
 def test_the_shipped_model_loads_and_fits_the_budget(tmp_path):
@@ -111,7 +113,16 @@ def test_the_shipped_model_loads_and_fits_the_budget(tmp_path):
     model = scorer.load(cfg)
     assert path.stat().st_size <= 200_000 and model["trained_on"] == ["pirates-daytona", "pirates-orlando-men"]
     assert model["caps"] == scorer.CAPS and len(model["inputs"]) == 8 and model["corpus_sha"]
-    for name, change in (("features", {"features": model["features"][:-1]}), ("caps", {"caps": {}})):
+    assert set(model["transitions"]) == {*scorer.TRANSITIONS, "prior"} and model["config"] == scorer.config_values(cfg)
+    assert all(0.0 <= v <= 12.0 for v in scorer.transition_costs(model))  # the fit's bounds
+    other = {**model["config"], "rally.lost_ball_s": model["config"]["rally.lost_ball_s"] + 1.0}
+    changes = (
+        ("features", {"features": model["features"][:-1]}),
+        ("caps", {"caps": {}}),
+        ("config", {"config": other}),
+    )
+    changes += (("transitions", {"transitions": {"miss": 1.0}}),)
+    for name, change in changes:
         bad = tmp_path / f"other_{name}.json"
         bad.write_text(json.dumps({**model, **change}), encoding="utf-8")
         with pytest.raises(ValueError):
@@ -214,3 +225,76 @@ def test_the_turn_is_in_person_heights_and_an_empty_clip_has_no_rows():
     assert scorer.features(rows, _players(2.0), cfg, None, stream)[0, i] == pytest.approx(np.log1p(4.0))
     assert np.isnan(scorer.features(rows, _players(2.0), cfg)[0, i])  # no box to scale by: missing, not zero
     assert scorer.features(rows.iloc[:0], _players(2.0), cfg).shape == (0, len(scorer.FEATURES))
+
+
+class _Recorder(dict):
+    """A config that records the dotted names read through it."""
+
+    def __init__(self, data, seen, prefix=""):
+        super().__init__(
+            {k: _Recorder(v, seen, f"{prefix}{k}.") if isinstance(v, dict) else v for k, v in data.items()}
+        )
+        self.seen, self.prefix = seen, prefix
+
+    def __getattr__(self, name):
+        if name not in self:
+            raise AttributeError(name)
+        value = self[name]
+        if not isinstance(value, _Recorder):
+            self.seen.add(self.prefix + name)
+        return value
+
+
+def test_the_model_records_every_config_value_the_features_and_the_decoder_read(monkeypatch):
+    from pickleball_analysis.events import rally_decode as R
+
+    seen: set = set()
+    cfg = _Recorder(load_config().to_dict(), seen)
+    full = dict(ground_m=[2.0, 10.0], ground_sigma_m=0.05, height_m=1.0, player_side=0, next_bounce_side=1)
+    rows = _rows((1.0, "paddle", full), (1.6, "floor", full), (2.4, "paddle", full), (6.0, "none", {}))
+    rows = rows.assign(contact_id=np.arange(1, 5), player_id=["A1", None, "B1", None])
+    players = _players(8.0)
+    model = {**scorer.load(load_config())}
+    monkeypatch.setattr(R.scorer, "load", lambda c: model)
+    stream = [FrameDetections(f, f / 60, None, [Box(0.0, 0.0, 10.0, 40.0, 0.9)], [], []) for f in range(0, 480, 6)]
+    ball = pd.DataFrame(dict(frame=[60, 66], t=[1.0, 1.1], u=[0.0, 5.0], v=[0.0, 0.0], source=["det", "det"]))
+    typed = pd.DataFrame(
+        dict(attrs=[json.dumps(dict(contact_id=i)) for i in range(1, 5)], x=np.nan, y=np.nan, z=np.nan)
+    )
+    R.decode_events(rows, typed, players, cfg, ball, stream)
+    assert seen - {"scorer.model"} == set(scorer.CONFIG) | set(scorer.MODES)
+    drills = load_config(overrides={"rally": {"points": False}})  # recorded, not refused (`--no-score`)
+    assert scorer.load(drills)["config"]["rally.points"] is True
+
+
+def test_qc_rejudgements_key_builder_items_by_id():
+    tool = _tool()
+    qc = tool.rejudged()
+    assert qc and all(isinstance(k, str) for k in qc)
+    assert {"7OR011", "8OR017", "8DA068"} <= set(qc)  # rounds 7-8: round + key; round 9 on: the item's own id
+    assert any(k.startswith("OR9P") for k in qc)
+
+
+def test_the_transition_fit_gradient_matches_finite_differences():
+    spec = importlib.util.spec_from_file_location("fit_transitions", REPO_ROOT / "tools" / "fit_transitions.py")
+    ft = importlib.util.module_from_spec(spec)
+    sys.modules["fit_transitions"] = ft  # its dataclass looks the module up
+    spec.loader.exec_module(ft)
+    from pickleball_analysis.events import rally_decode as R
+
+    cfg, rng = load_config(), np.random.default_rng(3)
+    hit = lambda side, start=0: R.Label("hit", side, "A1" if side == 0 else "B1", start=start)  # noqa: E731
+    labels = [[R.Label("none"), hit(0, 1)], [R.Label("none"), R.Label("bounce", 1)], [R.Label("none"), hit(1)],
+              [R.Label("none"), R.Label("bounce", 0)], [R.Label("none"), hit(0)], [R.Label("none")]]  # fmt: skip
+    times = np.array([10.0, 10.8, 11.3, 12.0, 12.4, 16.0])
+    costs = [rng.normal(-0.5, 1.0, len(ls)) for ls in labels]
+    steps = R.steps_of([(ls, c) for ls, c in zip(labels, costs, strict=True)], times, cfg)
+    masks = {i: ft.admissible(labels[i], len(steps[0].fix), kind, play)
+             for i, kind, play in ((0, "paddle", 1), (1, "floor", None), (3, None, 1), (5, "none", 0))}  # fmt: skip
+    clip = ft.Clip("synthetic", steps, costs, masks)
+    params = np.array([1.2, 2.5, 0.8, 0.3, -2.0])
+    value, grad = ft.clip_loglik(clip, params)
+    numeric = [
+        (ft.clip_loglik(clip, params + h)[0] - ft.clip_loglik(clip, params - h)[0]) / 2e-3 for h in np.eye(5) * 1e-3
+    ]  # the weights are float32
+    assert np.isfinite(value) and value < 0 and np.allclose(grad, numeric, atol=1e-3)

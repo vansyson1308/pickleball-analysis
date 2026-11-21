@@ -1,11 +1,12 @@
 """Offline rally decoder. A setup admits one serve or a supported exchange after an unseen serve.
 The live state records flight or bounce, court side, shot number and elapsed time. Viterbi chooses point boundaries
-and forward-backward gives the contact probabilities within them. Transition costs are log-odds in units of `gain`;
-a candidate's emission costs come from the learned scorer (`scorer.py`): its P(in-play hit / bounce)."""
+and forward-backward gives the contact probabilities within them. The learned component (`scorer.py`, one model file)
+gives a candidate's emission costs, its P(in-play hit / bounce), and the transitions' constants in log-odds."""
 
 from __future__ import annotations
 
 import json
+from collections import namedtuple
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -86,13 +87,14 @@ def moves(state: int, label: Label, miss: float, start: float, crossings: int = 
     return [(BNC[(s, 3)], miss, None)] * (crossings >= 1)  # bounced on both sides: a contact missed in between
 
 
-def gain(cfg: Config) -> float:
-    # One unit is the log-odds of the configured decisive contact probability.
-    return float(np.log(cfg.hits.min_contact_conf / (1 - cfg.hits.min_contact_conf)))
-
-
 CLOCK = 8  # live states carry the time since the rally's last event: lost_ball_s / (CLOCK - 1) steps, the last past it
 HALF = 1 + (N_STATES - 1) * CLOCK  # the states once while the current setup's serve is unused, once when it is used
+M, S, E = np.eye(3)  # a transition's cost in the learned constants (scorer model): missed contact, rally start, end
+
+
+# One observation's transitions: flat (prev, label, next) cell, label, log clock share, cost coefficients of (M, S, E),
+# whether the emission is in play (not none in dead time), end reason; and the MAP clock-rounding cost per prev.
+Step = namedtuple("Step", "cell label base coef play why fix")
 
 
 def expanded(state: int) -> tuple[int, int]:
@@ -101,37 +103,35 @@ def expanded(state: int) -> tuple[int, int]:
     return (DEAD, 0) if state == DEAD else (1 + (state - 1) // CLOCK, (state - 1) % CLOCK)
 
 
-def transitions(
-    labels, costs, gap, cfg: Config, miss: float, start: float, fresh=True, zoned=False, after=0, size=2 * HALF
-):
-    """Expanded-state weights, end reasons and clock-rounding costs for one observation.
-    A used setup cannot start twice. After the third shot the relaxed cue makes ending free. The two adjacent clock
-    steps share probability according to elapsed time; MAP cancels the cost of choosing the more likely step."""
-    step = cfg.rally.lost_ball_s / (CLOCK - 1)
-    weight = np.full((size, len(labels), size), -np.inf, dtype=np.float32)
-    reasons: dict[tuple[int, int, int], str] = {}
+def transitions(labels, gap, cfg: Config, fresh=True, zoned=False, after=0, size=2 * HALF) -> Step:
+    """Expanded-state transitions of one observation. A used setup cannot start twice. After the third shot the relaxed
+    cue makes ending free. The two adjacent clock steps share probability according to elapsed time; MAP cancels the
+    cost of choosing the more likely step."""
+    step, out = cfg.rally.lost_ball_s / (CLOCK - 1), []  # dead -> none -> dead is always an entry
     fix = np.zeros(size, dtype=np.float32)
     for prev in range(size):
         rally, clock = expanded(prev)
         used = prev >= HALF and not fresh
-        starts = [(DEAD, 0.0, None, 0.0)]
+        starts = [(DEAD, 0 * M, None, 0.0)]
         relax = after and parts(rally)[2] == 3
+        if live(rally) and gap == np.inf:  # nothing is live before a decode's first candidate
+            continue
         if live(rally):
             elapsed = clock * step + gap  # the clock, rounded by chance, stands for clock steps
             lost = elapsed > cfg.rally.lost_ball_s
-            unseen = miss * elapsed / cfg.rally.lost_ball_s if lost else 0.0
-            fault = start if rally in SERVED else 0.0  # a serve is followed by its bounce
-            setup = fresh and zoned  # the players set up the next serve: the rally is over (one unit to go on)
-            going = (rally, unseen + start * setup + miss * relax, None, elapsed)
-            starts = [going, (DEAD, fault + (0.0 if lost or setup or relax else miss), "lost", 0.0)]
+            unseen = M * elapsed / cfg.rally.lost_ball_s if lost else 0 * M
+            fault = S * (rally in SERVED)  # a serve is followed by its bounce
+            setup = fresh and zoned  # the players set up the next serve: the rally is over (a start's cost to go on)
+            going = (rally, unseen + S * setup + M * relax, None, elapsed)
+            starts = [going, (DEAD, fault + E * (not (lost or setup or relax)), "lost", 0.0)]
         for mid, c0, why0, elapsed in starts:
             x = min(CLOCK - 1.0, elapsed / step)
             ticks = [(int(x), 1 - x % 1), (int(x) + 1, x % 1)] if x < CLOCK - 1 else [(CLOCK - 1, 1.0)]
             fix[prev] = -np.log(max(s for _, s in ticks)) if mid != DEAD else fix[prev]
             for j, label in enumerate(labels):
-                for nxt, c1, why1 in moves(mid, label, miss, start, int(min(elapsed / cfg.rally.cross_s, 2))):
+                for nxt, c1, why1 in moves(mid, label, M, S, int(min(elapsed / cfg.rally.cross_s, 2))):
                     if relax and live(mid) and nxt == DEAD:
-                        c1 -= miss  # observing the terminal fault also ends the rally
+                        c1 = c1 - M  # observing the terminal fault also ends the rally
                     opened = mid == DEAD and nxt != DEAD
                     for tick, share in ticks if nxt != DEAD and label.kind == "none" else [(0, 1.0)]:
                         if (opened and used) or share <= 0:
@@ -139,44 +139,58 @@ def transitions(
                         index = (DEAD if nxt == DEAD else 1 + (nxt - 1) * CLOCK + tick) + HALF * (
                             used or opened and zoned
                         )
-                        emit = (
-                            costs[j] if nxt != DEAD or label.kind != "none" else 0.0 if costs[j] < np.inf else costs[j]
+                        play = nxt != DEAD or label.kind != "none"
+                        out.append(
+                            ((prev * len(labels) + j) * size + index, j, np.log(share), c0 + c1, play, why1 or why0)
                         )
-                        w = np.log(share) - (c0 + c1 + emit)  # none in dead time is the reference
-                        if w > weight[prev, j, index]:
-                            weight[prev, j, index], reasons[(prev, j, index)] = w, why1 or why0
-    return weight, reasons, fix
+    cell, label, base, coef, play, why = zip(*out, strict=True)
+    return Step(np.array(cell), np.array(label), np.array(base), np.array(coef), np.array(play, dtype=bool), why, fix)
 
 
-def decode(candidates, times: np.ndarray, cfg: Config, groups=None, relaxed=None):
-    # Forward-backward gives label probabilities; Viterbi chooses a single path.
-    start = gain(cfg)  # a rally start (and a serve fault) against the dead-time background
-    miss, n = start / 2, len(candidates)  # a rule broken through an unseen contact: one piece of evidence
-    if not n:
-        return [], [], [], [], []
+def weights(step: Step, theta: np.ndarray, costs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Log weights (prev, label, next) at the learned constants `theta` and the candidate's emission costs (none in dead
+    time is the reference: 0 unless forbidden); of several ways into a cell the likeliest counts, the first among equals.
+    Also returns the entry that fills each cell, in cell order."""
+    size, emit = len(step.fix), costs[step.label]
+    value = step.base - step.coef @ theta - np.where(step.play | ~np.isfinite(emit), emit, 0.0)
+    order = np.lexsort((-value, step.cell))
+    first = order[np.r_[True, step.cell[order][1:] != step.cell[order][:-1]]]
+    w = np.full(size * len(costs) * size, -np.inf, dtype=np.float32)
+    w[step.cell[first]] = value[first]
+    return w.reshape(size, len(costs), size), first
+
+
+def steps_of(candidates, times: np.ndarray, cfg: Config, groups=None, relaxed=None) -> list[Step]:
+    n = len(candidates)
     groups = np.full(n, -1) if groups is None else groups
     size = 2 * HALF if (groups >= 0).any() else HALF
     after = np.r_[False, np.zeros(n - 1, dtype=bool) if relaxed is None else relaxed[:-1]][:n]
     gaps = np.r_[np.inf, np.diff(times)][:n]
     fresh = (np.r_[-2, groups[:-1]][:n] != groups) | (gaps >= cfg.rally.min_dead_s)
-    steps = [
-        transitions(*c, gaps[i], cfg, miss, start, fresh[i], groups[i] >= 0, after[i], size)
-        for i, c in enumerate(candidates)
-    ]
+    return [transitions(c[0], gaps[i], cfg, fresh[i], groups[i] >= 0, after[i], size) for i, c in enumerate(candidates)]
+
+
+def decode(candidates, times: np.ndarray, cfg: Config, theta: np.ndarray, groups=None, relaxed=None):
+    # Forward-backward gives label probabilities; Viterbi chooses a single path.
+    if not (n := len(candidates)):
+        return [], [], [], [], []
+    steps = steps_of(candidates, times, cfg, groups, relaxed)
+    filled = [weights(s, theta, c[1]) for s, c in zip(steps, candidates, strict=True)]
+    size = len(steps[0].fix)
     dead = np.arange(size) % HALF == DEAD
     init = np.where(np.arange(size) == DEAD, 0.0, -np.inf)  # the clip opens in dead time
     alpha, beta, prev, nxt = np.zeros((n, size)), np.zeros((n, size)), init, np.zeros(size)
-    for i, (w, *_) in enumerate(steps):
+    for i, (w, _) in enumerate(filled):
         prev = alpha[i] = logsumexp(prev[:, None, None] + w, axis=(0, 1))
     for i in range(n - 1, -1, -1):
-        beta[i], nxt = nxt, logsumexp(steps[i][0] + nxt[None, None, :], axis=(1, 2))
+        beta[i], nxt = nxt, logsumexp(filled[i][0] + nxt[None, None, :], axis=(1, 2))
     total, before = logsumexp(alpha[-1]), np.vstack([init, alpha[:-1]])
-    joint = (before[i][:, None, None] + w + beta[i][None, None, :] for i, (w, *_) in enumerate(steps))  # one at a time
+    joint = (before[i][:, None, None] + w + beta[i][None, None, :] for i, (w, _) in enumerate(filled))  # one at a time
     posterior = [np.exp(logsumexp(x, axis=(0, 2)) - total) for x in joint]
     score, back = init.copy(), []  # Viterbi with back-pointers over (state, label)
-    for w, _, fix in steps:
+    for (w, _), s in zip(filled, steps, strict=True):
         flat = score[:, None, None] + w
-        flat[:, 0, ~dead] += fix[:, None]  # label 0 is `none`: the clock's likelier rounding is free on the MAP path
+        flat[:, 0, ~dead] += s.fix[:, None]  # label 0 is `none`: the clock's likelier rounding is free on the MAP path
         flat = flat.reshape(-1, size)
         back.append(np.argmax(flat, axis=0))
         score = flat[back[-1], np.arange(size)]
@@ -185,7 +199,9 @@ def decode(candidates, times: np.ndarray, cfg: Config, groups=None, relaxed=None
         p, j = divmod(int(back[i][state]), len(candidates[i][0]))
         path.append(state)
         chosen.append(j)
-        why.append(steps[i][1].get((p, j, state)))
+        cells, first = steps[i].cell, filled[i][1]
+        k = first[min(np.searchsorted(cells[first], (p * len(candidates[i][0]) + j) * size + state), len(first) - 1)]
+        why.append(steps[i].why[k] if cells[k] == (p * len(candidates[i][0]) + j) * size + state else None)
         state = p
     path, chosen, why = [expanded(s)[0] for s in path[::-1]], chosen[::-1], why[::-1]
     confidence = [float(posterior[i][j]) for i, j in enumerate(chosen)]
@@ -288,6 +304,17 @@ def point_anchors(candidates, times, owners, zones, chosen, path, why, cfg):
     return sorted(starts), changes
 
 
+def prepared(rows: pd.DataFrame, players: pd.DataFrame, cfg: Config, costs: np.ndarray):
+    """The decoder's inputs for candidates sorted by time: label options with emission costs, times, setups, setup
+    groups and the relaxed cue after each candidate."""
+    where = players.set_index(["frame", "player_id"])[["y", "team"]]
+    zones, opened = point.setups(players, cfg), point.openings(players, cfg)
+    begin = lambda *a: point.start(*a, zones, opened, cfg)  # noqa: E731
+    candidates = [options(r, where, cfg, begin, c) for r, c in zip(rows.itertuples(), costs, strict=True)]
+    times = rows.t.to_numpy(float)
+    return candidates, times, zones, point.groups(times, zones, cfg), point.relaxed(times, players, cfg)
+
+
 def decode_events(
     contacts, typed: pd.DataFrame, players: pd.DataFrame, cfg: Config, ball: pd.DataFrame | None = None, stream=None
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -297,16 +324,12 @@ def decode_events(
     keys = [json.loads(a)["contact_id"] for a in typed["attrs"]]
     coords = dict(zip(keys, typed[["x", "y", "z"]].to_numpy(), strict=True))
     rows[["x", "y", "z"]] = [coords.get(c, (np.nan,) * 3) for c in rows.contact_id]
-    where = players.set_index(["frame", "player_id"])[["y", "team"]]
-    zones, opened = point.setups(players, cfg), point.openings(players, cfg)
-    begin, probs = (
-        lambda *a: point.start(*a, zones, opened, cfg),
-        scorer.emission_costs(rows, players, cfg, ball, stream),
+    model = scorer.load(cfg)
+    candidates, times, zones, groups, relaxed = prepared(
+        rows, players, cfg, scorer.emission_costs(model, rows, players, cfg, ball, stream)
     )
-    candidates = [options(r, where, cfg, begin, p) for r, p in zip(rows.itertuples(), probs, strict=True)]
-    times = rows.t.to_numpy(float)
-    relaxed = point.relaxed(times, players, cfg)
-    chosen, confidence, path, why, posterior = decode(candidates, times, cfg, point.groups(times, zones, cfg), relaxed)
+    theta = scorer.transition_costs(model)
+    chosen, confidence, path, why, posterior = decode(candidates, times, cfg, theta, groups, relaxed)
     owners = point.groups(times, zones, cfg, through_play=True)
     boundaries, changes = point_anchors(candidates, times, owners, zones, chosen, path, why, cfg)
     for i, end in zip(boundaries, [*boundaries[1:], len(rows)], strict=False):
@@ -317,7 +340,7 @@ def decode_events(
         block[0][0][j] = replace(block[0][0][j], start=changes.get(i, candidates[i][0][j].start))
         if changes.get(i, SERVE) == SERVE:
             block[0][1][0] = np.inf
-        local = decode(block, times[i:end], cfg, relaxed=relaxed[i:end])
+        local = decode(block, times[i:end], cfg, theta, relaxed=relaxed[i:end])
         for dest, values in zip((chosen, confidence, path, why, posterior), local, strict=True):
             dest[i:end] = values
         why[i] = "lost"

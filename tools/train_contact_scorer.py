@@ -14,6 +14,15 @@ never trains. Both heads are boosted depth-2 trees (default; one vs rest for the
 their size (or L2 strength) chosen by grouped cross-validation inside the training clips; every training row also enters
 once with its pose masked (the simulator and some clips have none). The model records the input tables' and the corpus'
 hashes; floats are rounded to 9 significant digits, so the same inputs and numpy give the same file.
+
+The same file holds the decoder's transition constants (missed contact, rally start, rally end) and the in-play prior
+correction, fitted by maximum likelihood on the training clips' corpus under the decoder (tools/fit_transitions.py;
+ACCEPTANCE M4 round 1 A). Their emissions come from heads of the chosen sizes that did not see the candidate's 120-s
+block (five folds of the blocks, seed + 1), and the model records every configuration value the features and the decoder
+read (`scorer.CONFIG`). The fit starts from round 10's hand-set constants (start = the log-odds of hits.min_contact_conf,
+miss = end = half of it, prior 0). It is always run and recorded (`transitions_fit`); `--transitions round10` keeps round
+10's constants in use (`transitions`): on this corpus the fit drives the unexplained-end cost to its bound 0, lowers
+the start cost and trades dead time for retention (docs/M4_ROUND1_EVIDENCE.md, CURRENT Question 33).
 """
 
 from __future__ import annotations
@@ -30,8 +39,11 @@ import pandas as pd
 from scipy.optimize import minimize
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
+import fit_transitions as FT  # noqa: E402
+
 from pickleball_analysis.config import load_config  # noqa: E402
+from pickleball_analysis.events import rally_decode as R  # noqa: E402
 from pickleball_analysis.events import scorer  # noqa: E402
 from pickleball_analysis.io.detections import DETECTIONS_FILE, load_detections  # noqa: E402
 
@@ -92,14 +104,16 @@ QC_VERDICT = {"Y": "true", "correct": "true", "N": "false", "false": "false", "U
               "dead_time": "dead"}  # fmt: skip
 
 
-def rejudged() -> dict[tuple[str, int], tuple[str, str]]:
-    """QC's blind re-judgements of builder items: (clip, frame) -> (verdict, note); QC's verdict wins, unless QC's note
-    lets the builder's verdict stand. Later audits replace earlier ones."""
+def rejudged() -> dict[str, tuple[str, str]]:
+    """QC's blind re-judgements of builder items: item id -> (verdict, note), never by clip and frame (Question 30 b);
+    rounds 7-8 name an item by its key within the round's sample (id = round + key), later rounds by its id. QC's
+    verdict wins, unless QC's note lets the builder's verdict stand. Later audits replace earlier ones."""
     out = {}
     for name in AUDITS:
         for r in json.loads((ROOT / "qc" / "audits" / name).read_text(encoding="utf-8")).get("builder_rejudge", []):
             if "verdict stands" not in r.get("qc_note", "").lower():
-                out[(r["video_id"], int(r["frame"]))] = (QC_VERDICT[r["qc"]], r.get("qc_note", ""))
+                key = r.get("builder_id") or f"{name[len('m3_round') : -len('_events_audit.json')]}{r['builder_key']}"
+                out[key] = (QC_VERDICT[r["qc"]], r.get("qc_note", ""))
     return out
 
 
@@ -124,7 +138,7 @@ def corpus_items() -> list[dict]:
         for line in (ROOT / ledger).read_text(encoding="utf-8").splitlines():
             x = json.loads(line)
             src = f"builder:{x.get('round', 'r9')}"
-            verdict, note = qc.get((x["clip"], int(x.get("frame", -1))), (x.get("verdict"), x.get("note", "")))
+            verdict, note = qc.get(x.get("id"), (x.get("verdict"), x.get("note", "")))
             if x["sample"] == "precision" and verdict != "unclear":
                 dead = verdict == "dead" or (verdict == x["verdict"] and bool(x.get("dead_time")))
                 dead = dead or (verdict == "false" and any(w in note.lower() for w in DEAD_WORDS))
@@ -191,11 +205,11 @@ def rounded(x):
     return x
 
 
-def clip_tables(run: Path, cfg) -> tuple[pd.DataFrame, np.ndarray]:
+def clip_tables(run: Path, cfg) -> tuple[pd.DataFrame, np.ndarray, pd.DataFrame]:
     contacts = pd.read_parquet(run / "contacts.parquet").sort_values(["t", "contact_id"]).reset_index(drop=True)
     players, ball = pd.read_parquet(run / "players.parquet"), pd.read_parquet(run / "ball.parquet")
     stream = sorted(load_detections(run / DETECTIONS_FILE), key=lambda fd: fd.frame)
-    return contacts, scorer.features(contacts, players, cfg, ball, stream)
+    return contacts, scorer.features(contacts, players, cfg, ball, stream), players
 
 
 def match(items: list[dict], contacts: pd.DataFrame) -> tuple[list[tuple[int, dict]], dict]:
@@ -387,6 +401,73 @@ def head(name: str, x: np.ndarray, y: np.ndarray, groups: np.ndarray, k: int, pr
                 l2=best, cv_log_loss=cv)  # fmt: skip
 
 
+def fold_heads(model: dict, x: np.ndarray, y_type: np.ndarray, y_play: np.ndarray, kind: str) -> dict:
+    """The model with both heads refitted at their chosen sizes on these rows (each also once with its pose masked)."""
+    out = dict(model)
+    for name, y, k in (("type", y_type, 3), ("play", y_play, 1)):
+        rows, labels = x[~np.isnan(y)], y[~np.isnan(y)].astype(int)
+        z = scorer.standardise(model, np.vstack([rows, masked(rows)]))
+        yy, ww = np.r_[labels, labels], np.r_[np.ones(len(labels)), np.full(len(labels), POSE_WEIGHT)]
+        if kind == "trees":
+            parts = boost_heads(z, yy, ww, k, model[name]["rounds"])
+            out[name] = dict(heads=parts) if k > 1 else parts[0]
+        else:
+            coef, bias = fit(z, yy, ww, k, model[name]["l2"])
+            out[name] = dict(coef=coef.tolist() if k > 1 else coef[0].tolist(),
+                             intercept=bias.tolist() if k > 1 else float(bias[0]))  # fmt: skip
+    return out
+
+
+def out_of_fold(model: dict, kind: str, rows: dict, clips: dict, seed: int) -> dict:
+    """P(type) and P(play) of every candidate of the training clips from heads that did not see its 120-s block (five
+    folds of the blocks of all their candidates)."""
+    every = sorted({b for c in clips.values() for b in c["blocks"]})
+    fold_of = dict(zip(every, np.random.default_rng(seed + 1).permutation(len(every)) % 5, strict=True))
+    row_fold = np.array([fold_of[b] for b in rows["blocks"]])
+    out = {name: (np.zeros((len(c["x"]), 3)), np.zeros(len(c["x"]))) for name, c in clips.items()}
+    for f in range(5):
+        keep = row_fold != f
+        part = fold_heads(model, rows["x"][keep], rows["type"][keep], rows["play"][keep], kind)
+        for name, c in clips.items():
+            mine = np.array([fold_of[b] == f for b in c["blocks"]])
+            if mine.any():
+                out[name][0][mine], out[name][1][mine] = scorer.probabilities(part, c["x"][mine])
+    return out
+
+
+def round10(cfg) -> np.ndarray:
+    """Round 10's hand-set constants (miss, start, end, prior, logit eps): the fit's start."""
+    g = float(np.log(cfg.hits.min_contact_conf / (1 - cfg.hits.min_contact_conf)))
+    return np.array([g / 2, g, g / 2, 0.0, np.log(0.05 / 0.95)])
+
+
+def transitions_fit(cfg, table: pd.DataFrame, clips: dict, oof: dict, log) -> tuple[dict, dict]:
+    """The decoder's constants and the in-play prior by maximum likelihood on the training clips' corpus."""
+    data = []
+    for name, c in sorted(clips.items()):
+        costs = scorer.costs_from(*oof[name])
+        candidates, times, _, groups, relaxed = R.prepared(c["contacts"], c["players"], cfg, costs)
+        steps = R.steps_of(candidates, times, cfg, groups, relaxed)
+        masks, skipped = {}, 0
+        for r in table[table["clip"] == name].itertuples():
+            kind, play = (r.type if isinstance(r.type, str) else None), (None if pd.isna(r.play) else int(r.play))
+            mask = FT.admissible(candidates[r.index][0], len(steps[0].fix), kind, play)
+            skipped += mask is None
+            if mask is not None:
+                masks[int(r.index)] = mask
+        log(f"  {name}: {len(steps)} candidates, {len(masks)} labelled ({skipped} labels no cell of theirs can take)")
+        data.append(FT.Clip(name, steps, [cost for _, cost in candidates], masks))
+    start = round10(cfg)
+    log(f"  start (round 10's constants): {np.round(start, 4).tolist()}")
+    params, loglik = FT.fit(data, start, log)
+    names = (*scorer.TRANSITIONS, "prior")
+    eps = float(1 / (1 + np.exp(-params[4])))
+    log("  fitted: " + ", ".join(f"{k} {v:.4f}" for k, v in zip(names, params, strict=False))
+        + f"; label noise eps {eps:.4f}; log-likelihood {loglik:.3f}")  # fmt: skip
+    info = dict(log_likelihood=loglik, label_noise=eps, labelled=sum(len(d.masks) for d in data))
+    return dict(zip(names, map(float, params), strict=False)), info
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run_root", type=Path)
@@ -397,6 +478,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=20261121)
     ap.add_argument("--corpus-csv", type=Path)
     ap.add_argument("--kind", choices=("trees", "lr"), default="trees")
+    ap.add_argument("--transitions", choices=("fit", "round10"), default="fit")
     args = ap.parse_args()
     if WOMEN in args.train:
         raise SystemExit("women never trains (ACCEPTANCE M3 round 10)")
@@ -408,16 +490,20 @@ def main() -> None:
 
     cfg, items = load_config(), corpus_items()
     log(f"contact scorer: train {args.train}, eval {args.eval}, seed {args.seed}, run root {args.run_root.as_posix()}")
-    rows, kept = [], []
+    rows, kept, clips = [], [], {}
     for clip in sorted({*args.train, *args.eval}):
-        contacts, x = clip_tables(args.run_root / clip, cfg)
+        contacts, x, players = clip_tables(args.run_root / clip, cfg)
+        if clip in args.train:
+            blocks = [f"{clip}:{int(t // 120)}" for t in contacts.t]
+            clips[clip] = dict(contacts=contacts, x=x, players=players, blocks=blocks)
         mine = [i for i in items if i["clip"] == clip]
         pairs, stats = match(mine, contacts)
         log(f"{clip}: {len(contacts)} candidates, {len(mine)} corpus items ({stats['unlabelled']} without a label), "
             f"matched {len(pairs)} candidate labels, unmatched items {stats['unmatched']}, second items on a candidate "
             f"{stats['duplicate']} ({stats['disagree']} disagreeing with the first)")  # fmt: skip
         for i, item in pairs:
-            rows.append(dict(clip=clip, frame=int(contacts.frame[i]), kind=contacts.kind[i], source=item["source"],
+            rows.append(dict(clip=clip, index=i, frame=int(contacts.frame[i]), kind=contacts.kind[i],
+                             source=item["source"],
                              rule=item["rule"], type=item["type"], play=item["play"],
                              block=f"{clip}:{int(contacts.t[i] // 120)}"))  # fmt: skip
             kept.append(x[i])
@@ -449,6 +535,16 @@ def main() -> None:
     log("in-play head:")
     y_play = table.play[p_rows].astype(int).to_numpy()
     model["play"] = head("play", x[p_rows], y_play, blocks[p_rows], 1, prep, args.seed, log, args.kind)
+    log("transitions (maximum likelihood on the training clips' corpus, out-of-fold emissions):")
+    labelled = dict(x=x[train], blocks=blocks[train], type=ty[train].to_numpy(float),
+                    play=table.play[train].to_numpy(float))  # fmt: skip
+    oof = out_of_fold(model, args.kind, labelled, clips, args.seed)
+    fitted, info = transitions_fit(cfg, table[train], clips, oof, log)
+    keep = dict(zip((*scorer.TRANSITIONS, "prior"), map(float, round10(cfg)), strict=False))
+    model["transitions"] = fitted if args.transitions == "fit" else keep
+    model["transitions_fit"] = dict(info, fitted=fitted, used=args.transitions)
+    log(f"  in use: {args.transitions} {model['transitions']}")
+    model["config"] = scorer.config_values(cfg)
     inputs = {
         f"{c}/{n}": sha(args.run_root / c / n)
         for c in sorted(args.train)

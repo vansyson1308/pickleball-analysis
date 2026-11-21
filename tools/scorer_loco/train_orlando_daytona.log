@@ -1,23 +1,51 @@
 contact scorer: train ['pirates-orlando-men', 'pirates-daytona'], eval ['pirates-women'], seed 20261121, run root runs/m3r9/final
-pirates-daytona: 902 candidates, 632 corpus items (8 without a label), matched 430 candidate labels, unmatched items 15, second items on a candidate 158 (17 disagreeing with the first)
-pirates-orlando-men: 1065 candidates, 684 corpus items (5 without a label), matched 469 candidate labels, unmatched items 8, second items on a candidate 172 (14 disagreeing with the first)
+pirates-daytona: 902 candidates, 633 corpus items (8 without a label), matched 431 candidate labels, unmatched items 15, second items on a candidate 158 (20 disagreeing with the first)
+pirates-orlando-men: 1065 candidates, 683 corpus items (5 without a label), matched 469 candidate labels, unmatched items 8, second items on a candidate 171 (13 disagreeing with the first)
 pirates-women: 928 candidates, 78 corpus items (13 without a label), matched 65 candidate labels, unmatched items 0, second items on a candidate 0 (0 disagreeing with the first)
-  pirates-daytona: type {'paddle': 223, 'floor': 96, 'none': 42}, play {1.0: 348, 0.0: 66}, rules {'verdict': 254, 'window': 83, 'dead': 53, 'note': 32, 'outside': 8}
+  pirates-daytona: type {'paddle': 223, 'floor': 98, 'none': 41}, play {1.0: 347, 0.0: 68}, rules {'verdict': 254, 'window': 83, 'dead': 55, 'note': 31, 'outside': 8}
   pirates-orlando-men: type {'paddle': 224, 'floor': 126, 'none': 48}, play {1.0: 349, 0.0: 108}, rules {'verdict': 251, 'window': 90, 'dead': 85, 'note': 23, 'outside': 18, 'unlisted': 2}
   pirates-women: type {'paddle': 31, 'floor': 20, 'none': 10}, play {1.0: 50, 0.0: 7}, rules {'verdict': 46, 'note': 12, 'dead': 7}
 type head (paddle / floor / none):
-  type: 759 rows, classes [447, 222, 90], 16 time blocks
-    trees  50.00: CV log-loss 0.4155
-    trees 100.00: CV log-loss 0.4037
-    trees 200.00: CV log-loss 0.4137
-    chosen trees 100 (CV log-loss 0.4037)
+  type: 760 rows, classes [447, 224, 89], 16 time blocks
+    trees  50.00: CV log-loss 0.4207
+    trees 100.00: CV log-loss 0.4057
+    trees 200.00: CV log-loss 0.4219
+    chosen trees 100 (CV log-loss 0.4057)
 in-play head:
-  play: 871 rows, classes [174, 697], 16 time blocks
-    trees  50.00: CV log-loss 0.3679
-    trees 100.00: CV log-loss 0.3581
-    trees 200.00: CV log-loss 0.3584
-    chosen trees 100 (CV log-loss 0.3581)
-held out pirates-women: type log-loss 0.5052 accuracy 0.885 (61); play log-loss 0.4482 (57)
-type head, splits per feature: height_m 125.00, turn 83.00, ground_sigma 76.00, speed_in 74.00, speed_out 65.00, conf 54.00, ball_speed 53.00, kind_floor 46.00, wrist_fl 46.00, wrist_speed 46.00, next_bounce_s 42.00, reach_m 28.00
-play head, splits per feature: reach_m 45.00, next_bounce_s 44.00, ball_speed 43.00, beyond_line 30.00, turn 24.00, wrist_speed 20.00, ground_sigma 19.00, height_m 19.00, in_setup 11.00, wrist_fl 9.00, on_ground 6.00, from_net 6.00
-wrote pickleball_analysis/events/scorer_model.json (42718 bytes)
+  play: 872 rows, classes [176, 696], 16 time blocks
+    trees  50.00: CV log-loss 0.3756
+    trees 100.00: CV log-loss 0.3664
+    trees 200.00: CV log-loss 0.3703
+    chosen trees 100 (CV log-loss 0.3664)
+transitions (maximum likelihood on the training clips' corpus, out-of-fold emissions):
+  pirates-daytona: 902 candidates, 431 labelled (0 labels no cell of theirs can take)
+  pirates-orlando-men: 1065 candidates, 469 labelled (0 labels no cell of theirs can take)
+  start (round 10's constants): [1.4722, 2.9444, 1.4722, 0.0, -2.9444]
+    fit: miss 1.472 start 2.944 end 1.472 prior 0.000 eps 0.0500: log-likelihood -441.324
+    fit: miss 0.000 start 0.000 end 0.000 prior 10.000 eps 0.5000: log-likelihood -623.832
+    fit: miss 1.046 start 2.092 end 1.046 prior 2.895 eps 0.1099: log-likelihood -509.585
+    fit: miss 1.361 start 2.722 end 1.361 prior 0.754 eps 0.0617: log-likelihood -417.074
+    fit: miss 1.234 start 2.664 end 1.231 prior 0.679 eps 0.1231: log-likelihood -395.853
+    fit: miss 1.184 start 2.663 end 1.150 prior 0.596 eps 0.1297: log-likelihood -395.035
+    fit: miss 1.026 start 2.664 end 0.885 prior 0.347 eps 0.1317: log-likelihood -394.498
+    fit: miss 0.989 start 2.633 end 0.820 prior 0.441 eps 0.1289: log-likelihood -393.399
+    fit: miss 0.838 start 2.562 end 0.497 prior 0.497 eps 0.1234: log-likelihood -392.397
+    fit: miss 0.765 start 2.508 end 0.176 prior 0.483 eps 0.1201: log-likelihood -391.618
+    fit: miss 0.810 start 2.267 end 0.000 prior 0.539 eps 0.1122: log-likelihood -391.346
+    fit: miss 0.856 start 2.361 end 0.000 prior 0.489 eps 0.1168: log-likelihood -390.758
+    fit: miss 0.940 start 2.331 end 0.000 prior 0.495 eps 0.1198: log-likelihood -390.550
+    fit: miss 0.998 start 2.264 end 0.000 prior 0.521 eps 0.1213: log-likelihood -390.496
+    fit: miss 1.006 start 2.222 end 0.000 prior 0.527 eps 0.1216: log-likelihood -390.487
+    fit: miss 1.018 start 2.092 end 0.000 prior 0.535 eps 0.1221: log-likelihood -390.469
+    fit: miss 1.025 start 1.912 end 0.000 prior 0.536 eps 0.1221: log-likelihood -390.449
+    fit: miss 1.019 start 1.723 end 0.000 prior 0.522 eps 0.1220: log-likelihood -390.432
+    fit: miss 1.013 start 1.711 end 0.000 prior 0.511 eps 0.1214: log-likelihood -390.427
+    fit: miss 1.007 start 1.728 end 0.000 prior 0.509 eps 0.1213: log-likelihood -390.426
+    fit: miss 1.007 start 1.727 end 0.000 prior 0.510 eps 0.1213: log-likelihood -390.426
+    fit: miss 1.007 start 1.727 end 0.000 prior 0.509 eps 0.1213: log-likelihood -390.426
+  fitted: miss 1.0065, start 1.7270, end 0.0000, prior 0.5095; label noise eps 0.1213; log-likelihood -390.426
+  in use: round10 {'miss': 1.4722194895832197, 'start': 2.9444389791664394, 'end': 1.4722194895832197, 'prior': 0.0}
+held out pirates-women: type log-loss 0.4915 accuracy 0.869 (61); play log-loss 0.4706 (57)
+type head, splits per feature: height_m 111.00, turn 85.00, speed_in 77.00, ground_sigma 69.00, speed_out 64.00, conf 62.00, ball_speed 58.00, kind_floor 47.00, next_bounce_s 46.00, wrist_fl 46.00, wrist_speed 45.00, reach_m 34.00
+play head, splits per feature: ball_speed 47.00, next_bounce_s 47.00, reach_m 39.00, beyond_line 32.00, turn 27.00, wrist_speed 19.00, ground_sigma 18.00, height_m 17.00, in_setup 13.00, wrist_fl 8.00, on_ground 7.00, next_same_side 4.00
+wrote runs/m4r1/models/final/scorer_model.json (43260 bytes)

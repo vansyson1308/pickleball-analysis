@@ -3,11 +3,14 @@ probabilities from evidence the pipeline already computes — its contact type (
 is in play (vs dead time). Boosted depth-2 trees (or logistic regressions) over standardised features, read from a JSON
 file that `tools/train_contact_scorer.py` writes from the verified corpus (QC audits, the builder's judged samples and
 miss-check windows). Missing evidence (no pose, no depth fit, no ball nearby) is imputed with the training median and
-flagged. Image rates are in nearest-person heights per second, so they do not depend on the resolution or the depth."""
+flagged. Image rates are in nearest-person heights per second, so they do not depend on the resolution or the depth.
+The same file holds the decoder's transition constants and a correction of the in-play prior for the corpus's selection,
+fitted by maximum likelihood on the corpus (ACCEPTANCE M4 round 1 A), and the configuration they were fitted with."""
 
 from __future__ import annotations
 
 import json
+from functools import reduce
 from pathlib import Path
 
 import numpy as np
@@ -28,6 +31,11 @@ FEATURES = (
 # Part of the features' definition (a model records them and is refused with others): caps in m, s, m/s.
 CAPS = dict(paddle_m=3.0, next_bounce_s=3.0, height_m=4.0, reach_m=6.0, speed_mps=40.0, beyond_line_m=3.0, from_net_m=7.0,
             sigma_floor_m=0.01)  # fmt: skip
+# Every configuration value the features and the decoder read: the model was fitted with them and is refused with others.
+CONFIG = ("ball.max_gap_s", "hits.min_contact_conf", "rally.cross_s", "rally.lost_ball_s", "rally.min_dead_s",
+          "rally.serve_line_m", "technique.stationary_max_speed_mps")  # fmt: skip
+MODES = ("rally.points",)  # read too and recorded, not refused: drills (`--no-score`) run the match model (Question 36)
+TRANSITIONS = ("miss", "start", "end")  # log-odds costs: a contact missed in between, a rally start, an unexplained end
 POSE = ("wrist_fl", "beyond_fl", "wrist_speed")
 CLIP_P = 1e-4  # no label is certain: a probability never reaches 0 or 1
 MIN_BOX_PX = 1.0  # a degenerate person box never divides by zero
@@ -115,6 +123,10 @@ def features(rows: pd.DataFrame, players: pd.DataFrame, cfg: Config, ball=None, 
     return np.hstack([own, context])
 
 
+def config_values(cfg: Config, names=CONFIG + MODES) -> dict:
+    return {name: reduce(getattr, name.split("."), cfg) for name in names}
+
+
 def load(cfg: Config) -> dict:
     """The scorer's model: `scorer.model`, a path relative to this package unless absolute."""
     path = Path(cfg.scorer.model)
@@ -122,7 +134,15 @@ def load(cfg: Config) -> dict:
     model = json.loads(path.read_text(encoding="utf-8"))
     if tuple(model["features"]) != FEATURES or model.get("caps") != CAPS:
         raise ValueError(f"scorer model {path} was trained on other features")
+    differ = {k: (v, model.get("config", {}).get(k)) for k, v in config_values(cfg, CONFIG).items()}
+    differ = {k: v for k, v in differ.items() if v[0] != v[1]}
+    if differ or set(model.get("transitions", ())) != {*TRANSITIONS, "prior"}:
+        raise ValueError(f"scorer model {path} was fitted with another configuration (now, model): {differ}")
     return model
+
+
+def transition_costs(model: dict) -> np.ndarray:
+    return np.array([model["transitions"][k] for k in TRANSITIONS], dtype=float)
 
 
 def standardise(model: dict, x: np.ndarray) -> np.ndarray:
@@ -158,12 +178,14 @@ def probabilities(model: dict, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return np.clip(p_type, CLIP_P, 1 - CLIP_P), np.clip(p_play, CLIP_P, 1 - CLIP_P)
 
 
-def emission_costs(rows, players, cfg: Config, ball=None, stream=None) -> np.ndarray:
+def emission_costs(model: dict, rows, players, cfg: Config, ball=None, stream=None) -> np.ndarray:
     """Per candidate, -log of the decoder's emissions relative to dead time (dead + none = 0): P(in play) speaks to the
     state, P(type) to the label. Columns: live + none (an in-play candidate that is no contact), hit, bounce."""
-    return costs_from(*probabilities(load(cfg), features(rows, players, cfg, ball, stream)))
+    p_type, p_play = probabilities(model, features(rows, players, cfg, ball, stream))
+    return costs_from(p_type, p_play, model["transitions"]["prior"])
 
 
-def costs_from(p_type: np.ndarray, p_play: np.ndarray) -> np.ndarray:
-    """-log(P(play) P(none / paddle / floor)) against dead time's -log(1 - P(play))."""
-    return -(np.log(p_play / (1.0 - p_play))[:, None] + np.log(p_type[:, [2, 0, 1]]))
+def costs_from(p_type: np.ndarray, p_play: np.ndarray, prior: float = 0.0) -> np.ndarray:
+    """-log(P(play) P(none / paddle / floor)) against dead time's -log(1 - P(play)); `prior` corrects the in-play
+    log-odds for the corpus's selection."""
+    return -(np.log(p_play / (1.0 - p_play))[:, None] + prior + np.log(p_type[:, [2, 0, 1]]))

@@ -27,12 +27,18 @@ OFF = {"A1": (-1.5, 3.0), "A2": (4.5, 3.0), "B1": (7.5, 10.0), "B2": (4.5, 10.0)
 KIND_TYPE = {"paddle": (0.92, 0.05, 0.03), "floor": (0.03, 0.92, 0.05)}  # P(paddle, floor, none) by the 2-D kind
 
 
+UNIT = np.log(0.95 / 0.05)  # round 10's hand-set constants: a rally start; a missed contact and an end cost half
+RULES = dict(miss=UNIT / 2, start=UNIT, end=UNIT / 2, prior=0.0)
+THETA = np.array([1.0, 2.0, 1.0])  # miss, start, end for the transition tests
+
+
 @pytest.fixture(autouse=True)
 def transparent_scorer(monkeypatch):
     """The rules are tested with transparent emissions: P(type) from the 2-D kind and P(in play) 0.9, both overridable
-    per contact (`p_type`, `p_play` in its evidence); the scorer's own formula turns them into costs."""
+    per contact (`p_type`, `p_play` in its evidence); the scorer's own formula turns them into costs. The transition
+    constants are round 10's hand-set ones: the tests are about the rules, the fitted constants are the model's."""
 
-    def costs(rows, players, cfg, ball=None, stream=None):
+    def costs(model, rows, players, cfg, ball=None, stream=None):
         ev = [json.loads(e) for e in rows.evidence]
         p_type = np.array(
             [e.get("p_type", KIND_TYPE.get(k, (0.05, 0.05, 0.9))) for e, k in zip(ev, rows.kind, strict=True)]
@@ -40,6 +46,12 @@ def transparent_scorer(monkeypatch):
         return S.costs_from(p_type.reshape(len(ev), 3), np.array([e.get("p_play", 0.9) for e in ev]))
 
     monkeypatch.setattr(R.scorer, "emission_costs", costs)
+    monkeypatch.setattr(R.scorer, "load", lambda cfg: {"transitions": RULES})
+
+
+def _weights(labels, costs, gap, **kw):
+    step = R.transitions(labels, gap, load_config(), **kw)
+    return R.weights(step, THETA, np.asarray(costs, dtype=float))[0], step.fix
 
 
 def _players(script, t_end: float) -> pd.DataFrame:
@@ -196,14 +208,14 @@ def test_a_missed_contact_needs_time_for_the_ball_to_cross():
 
 
 def test_the_clock_counts_the_time_passed_and_adds_up_close_candidates():
-    cfg, labels, costs = load_config(), [R.Label("none"), R.Label("hit", 0, "A1")], np.zeros(2)
+    labels, costs = [R.Label("none"), R.Label("hit", 0, "A1")], np.zeros(2)
     third = 1 + (R.FLY[(0, 3)] - 1) * R.CLOCK  # A's shot in flight, right after it (clock 0)
-    soon = R.transitions(labels, costs, 0.5, cfg, 1.0, 2.0)[0]  # A hits again 0.5 s later: B's shot cannot fit
+    soon = _weights(labels, costs, 0.5)[0]  # A hits again 0.5 s later: B's shot cannot fit
     assert np.isinf(soon[third, 1]).all()
-    later = R.transitions(labels, costs, 0.7, cfg, 1.0, 2.0)[0]  # 0.7 s later two crossings fit: a missed contact
+    later = _weights(labels, costs, 0.7)[0]  # 0.7 s later two crossings fit: a missed contact
     assert np.isfinite(later[third, 1]).any()
     # 0.1 s of a 2/7-s step: the clock stays (share .65) or advances (.35); the MAP path follows the likelier for free
-    w, _, fix = R.transitions(labels, costs, 0.1, cfg, 1.0, 2.0)
+    w, fix = _weights(labels, costs, 0.1)
     assert np.isclose(np.exp(w[third, 0, third]), 0.65) and np.isclose(np.exp(w[third, 0, third + 1]), 0.35)
     assert np.isclose(fix[third], -np.log(0.65)) and fix[R.DEAD] == 0.0
     # A2 plays at 12.8 s, nine candidates that are no contact follow every 0.1 s, A1 plays at 13.8 s and the rally goes
@@ -215,9 +227,9 @@ def test_the_clock_counts_the_time_passed_and_adds_up_close_candidates():
 
 
 def test_the_players_after_a_contact_price_going_on_once_the_return_is_played():
-    cfg, labels, costs = load_config(), [R.Label("none")], np.zeros(1)
-    plain = R.transitions(labels, costs, 0.3, cfg, 1.0, 2.0)[0]
-    after = R.transitions(labels, costs, 0.3, cfg, 1.0, 2.0, after=True)[0]
+    labels, costs = [R.Label("none")], np.zeros(1)
+    plain = _weights(labels, costs, 0.3)[0]
+    after = _weights(labels, costs, 0.3, after=True)[0]
     third, serve = 1 + (R.FLY[(0, 3)] - 1) * R.CLOCK, 1 + (R.FLY[(0, 1)] - 1) * R.CLOCK
     live = np.ones(2 * R.HALF, dtype=bool)
     live[[R.DEAD, R.HALF + R.DEAD]] = False
@@ -228,19 +240,19 @@ def test_the_players_after_a_contact_price_going_on_once_the_return_is_played():
 
 
 def test_a_rally_still_live_when_the_next_setup_forms_is_over():
-    cfg, labels, costs = load_config(), [R.Label("none")], np.zeros(1)
+    labels, costs = [R.Label("none")], np.zeros(1)
     third = 1 + (R.FLY[(0, 3)] - 1) * R.CLOCK
-    same = R.transitions(labels, costs, 0.3, cfg, 1.0, 2.0, fresh=False, zoned=True)[0]
-    new = R.transitions(labels, costs, 0.3, cfg, 1.0, 2.0, fresh=True, zoned=True)[0]
+    same = _weights(labels, costs, 0.3, fresh=False, zoned=True)[0]
+    new = _weights(labels, costs, 0.3, fresh=True, zoned=True)[0]
     assert np.isclose(same[third, 0, 1:].max() - new[third, 0, 1:].max(), 2.0)  # one unit to go on into a new setup
     assert np.isclose(new[third, 0, R.DEAD], 0.0)  # ending there is free
 
 
 def test_a_live_rally_does_not_skip_a_floor_contact_for_free():
-    cfg, labels = load_config(), [R.Label("none"), R.Label("bounce", 0)]
+    labels = [R.Label("none"), R.Label("bounce", 0)]
     costs = S.costs_from(np.array([KIND_TYPE["floor"]]), np.array([0.9]))[0, [0, 2]]  # none in play, bounce
-    w = R.transitions(labels, costs, 0.3, cfg, 1.0, 2.0)[0]
-    free = R.transitions(labels, costs * [0, 1], 0.3, cfg, 1.0, 2.0)[0]
+    w = _weights(labels, costs, 0.3)[0]
+    free = _weights(labels, costs * [0, 1], 0.3)[0]
     third = 1 + (R.FLY[(1, 3)] - 1) * R.CLOCK  # B's shot in flight: a floor contact on A's side is its bounce
     assert costs[0] > 0 and np.isclose(free[third, 0, 1:].max() - w[third, 0, 1:].max(), costs[0])  # passing it costs
     assert np.isclose(w[R.DEAD, 0, R.DEAD], 0.0)  # in dead time it is free (a dribble)
@@ -446,3 +458,22 @@ def test_receiver_taps_after_an_unused_setup_are_not_an_exchange():
         sequence = [(t, kind, location, {}) for t in (13.0, 13.2)]
         _, events, rallies = _decode(sequence, _served(10.0))
         assert events.empty and rallies.empty
+
+
+def test_weights_take_the_likeliest_way_into_a_cell_and_the_constants_enter_linearly():
+    cfg, labels = load_config(), [R.Label("none"), R.Label("hit", 0, "A1")]
+    step = R.transitions(labels, 0.7, cfg)  # time for two crossings
+    assert step.coef.shape == (len(step.cell), 3) and len(step.why) == len(step.cell)
+    w1, first = R.weights(step, THETA, np.zeros(2))
+    w2, _ = R.weights(step, THETA + [0.5, 0.0, 0.0], np.zeros(2))
+    third = 1 + (R.FLY[(0, 3)] - 1) * R.CLOCK  # A's shot in flight: A again needs B's shot missed in between
+    assert np.isclose(w1[third, 1].max() - w2[third, 1].max(), 0.5)  # one missed contact: its cost once
+    assert np.all(np.diff(step.cell[first]) > 0)  # one entry per cell, in cell order
+    values = step.base - step.coef @ THETA
+    for k in first[:50]:  # the entry kept is the likeliest of its cell
+        assert values[k] >= values[step.cell == step.cell[k]].max() - 1e-9
+    # none in dead time is the reference: free, unless the label is forbidden
+    assert (
+        w1[R.DEAD, 0, R.DEAD] == 0.0
+        and R.weights(step, THETA, np.array([np.inf, 0.0]))[0][R.DEAD, 0, R.DEAD] == -np.inf
+    )
