@@ -38,6 +38,8 @@ outputs/*
 *.mp4
 *.csv
 *.json
+!pickleball_analysis/events/scorer_model.json
+!tools/scorer_loco/*.json
 !data/test.mp4
 
 # harness

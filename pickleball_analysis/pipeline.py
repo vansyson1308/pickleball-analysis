@@ -113,7 +113,7 @@ def analyze_detections(
     )
     contact_events, shots, rallies = decoded(
         contacts, contact_events, shots, players, cfg, ball, frames
-    )  # the rally decoder (SPEC 5.6 v2.12); the detection stream gives its depth-free liveness
+    )  # the rally decoder (SPEC 5.6 v2.12); the detection stream scales the scorer's ball image speed
     ball_info.update(fit_info)
     ball_info["rows_removed_not_ours"] += fit_info.get("rows_removed_outside", 0)
     ball_seconds = time.perf_counter() - ball_start

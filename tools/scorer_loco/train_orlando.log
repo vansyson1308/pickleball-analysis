@@ -1,0 +1,21 @@
+contact scorer: train ['pirates-orlando-men'], eval ['pirates-daytona'], seed 20261121, run root runs/m3r9/final
+pirates-daytona: 902 candidates, 632 corpus items, matched 437 candidate labels, unmatched items 15, second items on a candidate 159 (16 disagreeing with the first)
+pirates-orlando-men: 1065 candidates, 691 corpus items, matched 473 candidate labels, unmatched items 8, second items on a candidate 180 (14 disagreeing with the first)
+  pirates-daytona: type {'paddle': 200, 'floor': 87, 'none': 41}, play {1.0: 332, 0.0: 65}, rules {'verdict': 254, 'window': 82, 'dead': 53, 'note': 40, 'outside': 8}
+  pirates-orlando-men: type {'paddle': 222, 'floor': 125, 'none': 47}, play {1.0: 333, 0.0: 100}, rules {'verdict': 251, 'window': 89, 'dead': 78, 'note': 35, 'outside': 18, 'unlisted': 2}
+type head (paddle / floor / none):
+  type: 394 rows, classes [222, 125, 47], 8 time blocks
+    trees  50.00: CV log-loss 0.4509
+    trees 100.00: CV log-loss 0.4478
+    trees 200.00: CV log-loss 0.4736
+    chosen trees 100 (CV log-loss 0.4478)
+in-play head:
+  play: 433 rows, classes [100, 333], 8 time blocks
+    trees  50.00: CV log-loss 0.4208
+    trees 100.00: CV log-loss 0.4125
+    trees 200.00: CV log-loss 0.4311
+    chosen trees 100 (CV log-loss 0.4125)
+held out pirates-daytona: type log-loss 0.4238 accuracy 0.878 (328); play log-loss 0.3291 (397)
+type head, splits per feature: turn 119.00, height_m 80.00, ball_speed 74.00, speed_out 71.00, speed_in 70.00, kind_floor 56.00, ground_sigma 55.00, next_bounce_s 48.00, from_net 42.00, conf 41.00, beyond_line 40.00, wrist_speed 36.00
+play head, splits per feature: ball_speed 49.00, next_bounce_s 38.00, reach_m 34.00, beyond_line 29.00, turn 25.00, wrist_speed 23.00, height_m 17.00, conf 12.00, wrist_fl 11.00, beyond_fl 10.00, speed_in 10.00, from_net 9.00
+wrote runs/m3r10/models/v9/scorer_O.json (42214 bytes)

@@ -1,6 +1,7 @@
 """Offline rally decoder. A setup admits one serve or a supported exchange after an unseen serve.
 The live state records flight or bounce, court side, shot number and elapsed time. Viterbi chooses point boundaries
-and forward-backward gives the contact probabilities within them. Costs are log-odds in units of `gain`."""
+and forward-backward gives the contact probabilities within them. Transition costs are log-odds in units of `gain`;
+a candidate's emission costs come from the learned scorer (`scorer.py`): its P(in-play hit / bounce)."""
 
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from scipy.special import logsumexp
 from ..config import Config
 from ..geometry import COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, NVZ_NEAR_Y_M
 from ..io.tables import conform
-from . import point
+from . import point, scorer
 from .contacts import critical_value
 from .point import SERVE, UNDER_WAY
 
@@ -101,7 +102,7 @@ def expanded(state: int) -> tuple[int, int]:
 
 
 def transitions(
-    labels, costs, gap, cfg: Config, miss: float, start: float, fresh=True, zoned=False, after=0, floor=0, size=2 * HALF
+    labels, costs, gap, cfg: Config, miss: float, start: float, fresh=True, zoned=False, after=0, size=2 * HALF
 ):
     """Expanded-state weights, end reasons and clock-rounding costs for one observation.
     A used setup cannot start twice. After the third shot the relaxed cue makes ending free. The two adjacent clock
@@ -138,33 +139,31 @@ def transitions(
                         index = (DEAD if nxt == DEAD else 1 + (nxt - 1) * CLOCK + tick) + HALF * (
                             used or opened and zoned
                         )
-                        w = np.log(share) - (c0 + c1 + costs[j] + miss * (floor and label.kind == "none" and live(mid)))
+                        emit = (
+                            costs[j] if nxt != DEAD or label.kind != "none" else 0.0 if costs[j] < np.inf else costs[j]
+                        )
+                        w = np.log(share) - (c0 + c1 + emit)  # none in dead time is the reference
                         if w > weight[prev, j, index]:
                             weight[prev, j, index], reasons[(prev, j, index)] = w, why1 or why0
     return weight, reasons, fix
 
 
-def decode(candidates, times: np.ndarray, cfg: Config, lively=None, groups=None, relaxed=None, floors=None):
+def decode(candidates, times: np.ndarray, cfg: Config, groups=None, relaxed=None):
     # Forward-backward gives label probabilities; Viterbi chooses a single path.
     start = gain(cfg)  # a rally start (and a serve fault) against the dead-time background
     miss, n = start / 2, len(candidates)  # a rule broken through an unseen contact: one piece of evidence
     if not n:
         return [], [], [], [], []
-    lively = np.zeros(n, dtype=int) if lively is None else lively
-    groups, floors = np.full(n, -1) if groups is None else groups, np.zeros(n) if floors is None else floors
+    groups = np.full(n, -1) if groups is None else groups
     size = 2 * HALF if (groups >= 0).any() else HALF
     after = np.r_[False, np.zeros(n - 1, dtype=bool) if relaxed is None else relaxed[:-1]][:n]
     gaps = np.r_[np.inf, np.diff(times)][:n]
     fresh = (np.r_[-2, groups[:-1]][:n] != groups) | (gaps >= cfg.rally.min_dead_s)
     steps = [
-        transitions(*c, gaps[i], cfg, miss, start, fresh[i], groups[i] >= 0, after[i], floors[i], size)
+        transitions(*c, gaps[i], cfg, miss, start, fresh[i], groups[i] >= 0, after[i], size)
         for i, c in enumerate(candidates)
     ]
     dead = np.arange(size) % HALF == DEAD
-    for i, ((w, *_), sign) in enumerate(zip(steps, lively, strict=True)):
-        weight = miss * min(1.0, gaps[i] / cfg.rally.lost_ball_s)  # the ball's motion weighs by time, not by candidates
-        w[:, :, dead] -= weight * max(sign, 0)
-        w[:, :, ~dead] -= weight * max(-sign, 0)
     init = np.where(np.arange(size) == DEAD, 0.0, -np.inf)  # the clip opens in dead time
     alpha, beta, prev, nxt = np.zeros((n, size)), np.zeros((n, size)), init, np.zeros(size)
     for i, (w, *_) in enumerate(steps):
@@ -224,51 +223,16 @@ def rallies_from_path(times: np.ndarray, labels: list[Label], path: list[int], w
     return pd.DataFrame(rows, columns=names).assign(rally_id=np.arange(1, len(rows) + 1))[["rally_id", *names]]
 
 
-TIE = 0.1  # a tenth of a vote: the candidate layer's confidence orders two candidates of one contact
-
-
-def hit_votes(ev: dict, cfg: Config) -> int:
-    fl, speed = ev.get("pose_wrist_fl"), ev.get("pose_wrist_speed")
-    held = fl is not None and speed is not None and fl <= cfg.pose.in_hand[0] and speed < cfg.pose.in_hand[1]
-    return -1 if held else 1
-
-
-MIN_BOX_PX = 1.0  # a degenerate person box never divides by zero
-
-
-def liveness(ball: pd.DataFrame | None, stream, times: np.ndarray, cfg: Config) -> np.ndarray:
-    """Ball image speed in nearest-person heights/s, median over the lost-ball window; slow, fast or unknown."""
-    out = np.zeros(len(times), dtype=int)
-    seen = None if ball is None or stream is None else ball[ball.source == "det"].dropna(subset=["u", "v"])
-    if seen is None or len(seen) < 2:
-        return out
-    seen, boxes = seen.sort_values("t"), {fd.frame: fd.persons for fd in stream}
-    clock, uv = seen.t.to_numpy(float), seen[["u", "v"]].to_numpy(float)
-
-    def height(f, u: float, v: float) -> float:  # of the nearest detected person's box
-        near = min(boxes.get(int(f), []), key=lambda b: (b.center[0] - u) ** 2 + (b.center[1] - v) ** 2, default=None)
-        return np.nan if near is None else max(near.height, MIN_BOX_PX)
-
-    dt, h = np.diff(clock), np.array([height(f, u, v) for f, (u, v) in zip(seen.frame, uv, strict=True)])
-    speed = np.linalg.norm(np.diff(uv, axis=0), axis=1) / np.maximum(dt, 1e-9) / h[1:]
-    speed[dt > cfg.ball.max_gap_s] = np.nan  # only consecutive observations
-    mid, w, (slow, fast) = (clock[1:] + clock[:-1]) / 2, cfg.rally.lost_ball_s, cfg.rally.live_hps
-    for i, t in enumerate(times):
-        near = speed[(mid > t - w) & (mid < t + w) & np.isfinite(speed)]
-        if len(near):
-            out[i] = 1 if np.median(near) >= fast else -1 if np.median(near) < slow else 0
-    return out
-
-
-def options(row, where: pd.DataFrame, cfg: Config, begin) -> tuple[list[Label], np.ndarray]:
-    """Candidate labels and emission costs. A paddle with a ground point may be a bounce; a floor is never a hit."""
-    ev, labels, votes = json.loads(row.evidence), [Label("none")], [0]
+def options(row, where: pd.DataFrame, cfg: Config, begin, cost: np.ndarray) -> tuple[list[Label], np.ndarray]:
+    """Candidate labels and emission costs (`scorer.emission_costs`: none in a live rally, hit, bounce; none in dead
+    time costs 0). A paddle with a ground point may be a bounce; a floor is never a hit."""
+    ev, labels, costs = json.loads(row.evidence), [Label("none")], [cost[0]]
     if row.kind == "paddle" and (row.frame, row.player_id) in where.index:
         y, team = where.at[(row.frame, row.player_id), "y"], where.at[(row.frame, row.player_id), "team"]
         side = int(float(y) >= NET_Y_M)
         deep = abs(float(y) - NET_Y_M) >= point.DEEP  # a server stands deep (his feet are seen inside the far line)
         labels.append(Label("hit", side, row.player_id, deep=deep, start=begin(row.t, team, side, deep)))
-        votes.append(hit_votes(ev, cfg) + TIE * float(np.nan_to_num(row.conf)))
+        costs.append(cost[1])
     x, y = ev.get("ground_m") or (None, None)
     if (row.kind == "floor" or len(labels) > 1) and x is not None and y is not None:
         # out only when clearly beyond a line (lines are in, an uncertain call scores in: USAP 8.B, 8.D)
@@ -276,8 +240,8 @@ def options(row, where: pd.DataFrame, cfg: Config, begin) -> tuple[list[Label], 
         half, deep = int(y >= NET_Y_M), abs(y - NET_Y_M) > NVZ
         side = OUT if beyond > critical_value(cfg) * (ev.get("ground_sigma_m") or 0.0) else half
         labels.append(Label("bounce", side, deep=deep, start=begin(row.t, None, side, False), ground_half=half))
-        votes.append(1 if row.kind == "floor" else -1)
-    return labels, -gain(cfg) / 2 * np.array(votes, dtype=float)
+        costs.append(cost[2])
+    return labels, np.array(costs, dtype=float)
 
 
 def point_anchors(candidates, times, owners, zones, chosen, path, why, cfg):
@@ -335,11 +299,14 @@ def decode_events(
     rows[["x", "y", "z"]] = [coords.get(c, (np.nan,) * 3) for c in rows.contact_id]
     where = players.set_index(["frame", "player_id"])[["y", "team"]]
     zones, opened = point.setups(players, cfg), point.openings(players, cfg)
-    candidates = [options(r, where, cfg, lambda *a: point.start(*a, zones, opened, cfg)) for r in rows.itertuples()]
+    begin, probs = (
+        lambda *a: point.start(*a, zones, opened, cfg),
+        scorer.emission_costs(rows, players, cfg, ball, stream),
+    )
+    candidates = [options(r, where, cfg, begin, p) for r, p in zip(rows.itertuples(), probs, strict=True)]
     times = rows.t.to_numpy(float)
-    found = liveness(ball, stream, times, cfg), point.groups(times, zones, cfg), point.relaxed(times, players, cfg)
-    floors = [r.kind == "floor" and len(c[0]) > 1 for r, c in zip(rows.itertuples(), candidates, strict=True)]
-    chosen, confidence, path, why, posterior = decode(candidates, times, cfg, *found, floors)
+    relaxed = point.relaxed(times, players, cfg)
+    chosen, confidence, path, why, posterior = decode(candidates, times, cfg, point.groups(times, zones, cfg), relaxed)
     owners = point.groups(times, zones, cfg, through_play=True)
     boundaries, changes = point_anchors(candidates, times, owners, zones, chosen, path, why, cfg)
     for i, end in zip(boundaries, [*boundaries[1:], len(rows)], strict=False):
@@ -350,10 +317,13 @@ def decode_events(
         block[0][0][j] = replace(block[0][0][j], start=changes.get(i, candidates[i][0][j].start))
         if changes.get(i, SERVE) == SERVE:
             block[0][1][0] = np.inf
-        local = decode(block, times[i:end], cfg, found[0][i:end], relaxed=found[2][i:end], floors=floors[i:end])
+        local = decode(block, times[i:end], cfg, relaxed=relaxed[i:end])
         for dest, values in zip((chosen, confidence, path, why, posterior), local, strict=True):
             dest[i:end] = values
         why[i] = "lost"
+    for i in boundaries:  # every boundary opens its rally, however the block before it ended
+        if i and live(path[i]) and live(path[i - 1]):
+            why[i] = "lost"
     prefix = min(boundaries, default=len(rows))
     chosen[:prefix], path[:prefix] = [0] * prefix, [DEAD] * prefix
     labels = [c[0][j] for c, j in zip(candidates, chosen, strict=True)]

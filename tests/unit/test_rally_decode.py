@@ -7,12 +7,13 @@ import json
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from pickleball_analysis import load_config
 from pickleball_analysis.events import point as P
 from pickleball_analysis.events import rally_decode as R
+from pickleball_analysis.events import scorer as S
 from pickleball_analysis.io.tables import TABLE_SCHEMAS, conform
-from pickleball_analysis.types import Box, FrameDetections
 
 FPS = 60.0
 # team A set to serve: A1 behind his baseline on the left, A2 deep on the right; B2 deep on the diagonal to receive,
@@ -21,6 +22,24 @@ SET = {"A1": (1.5, -0.3), "A2": (4.5, 1.0), "B1": (1.8, 9.0), "B2": (4.5, 13.0)}
 SET_B = {"A1": (1.8, 4.4), "A2": (4.5, 0.4), "B1": (1.5, 13.7), "B2": (4.5, 12.4)}  # team B set, A2 receives
 KITCHEN = {"A1": (1.5, 4.0), "A2": (4.5, 4.0), "B1": (1.5, 9.4), "B2": (4.5, 9.4)}  # all four at the kitchen lines
 OFF = {"A1": (-1.5, 3.0), "A2": (4.5, 3.0), "B1": (7.5, 10.0), "B2": (4.5, 10.0)}  # walking off the court
+
+
+KIND_TYPE = {"paddle": (0.92, 0.05, 0.03), "floor": (0.03, 0.92, 0.05)}  # P(paddle, floor, none) by the 2-D kind
+
+
+@pytest.fixture(autouse=True)
+def transparent_scorer(monkeypatch):
+    """The rules are tested with transparent emissions: P(type) from the 2-D kind and P(in play) 0.9, both overridable
+    per contact (`p_type`, `p_play` in its evidence); the scorer's own formula turns them into costs."""
+
+    def costs(rows, players, cfg, ball=None, stream=None):
+        ev = [json.loads(e) for e in rows.evidence]
+        p_type = np.array(
+            [e.get("p_type", KIND_TYPE.get(k, (0.05, 0.05, 0.9))) for e, k in zip(ev, rows.kind, strict=True)]
+        )
+        return S.costs_from(p_type.reshape(len(ev), 3), np.array([e.get("p_play", 0.9) for e in ev]))
+
+    monkeypatch.setattr(R.scorer, "emission_costs", costs)
 
 
 def _players(script, t_end: float) -> pd.DataFrame:
@@ -147,10 +166,10 @@ def test_point_openings_groups_and_relaxed():
 
 
 def test_dead_time_emits_nothing():
-    # before the serve: a ball in A1's hand (at the wrist, no swing) and its drop bounce; after the rally: dribbles
-    held = dict(pose_player="A1", pose_wrist_fl=0.4, pose_beyond_fl=0.3, pose_wrist_speed=2.0)
-    pre = [(8.0, "paddle", "A1", held), (8.6, "floor", (1.5, -0.5), {}), (9.3, "paddle", "A1", held)]
-    post = [(20.0, "floor", (2.0, 3.0), {}), (20.6, "floor", (2.1, 3.1), {})]
+    # before the serve: a ball in A1's hand and its drop bounce; after the rally: dribbles (the scorer: not in play)
+    held, dead = dict(p_type=(0.3, 0.2, 0.5), p_play=0.15), dict(p_play=0.15)
+    pre = [(8.0, "paddle", "A1", held), (8.6, "floor", (1.5, -0.5), dead), (9.3, "paddle", "A1", held)]
+    post = [(20.0, "floor", (2.0, 3.0), dead), (20.6, "floor", (2.1, 3.1), dead)]
     _, events, rallies = _decode(pre + RALLY + post, _served(10.0))
     assert len(rallies) == 1 and rallies.t_start.iloc[0] == 10.0 and rallies.t_end.iloc[0] == 14.3
     assert events.t.between(10.0, 14.3).all(), "a dead-time candidate became an event"
@@ -218,13 +237,14 @@ def test_a_rally_still_live_when_the_next_setup_forms_is_over():
 
 
 def test_a_live_rally_does_not_skip_a_floor_contact_for_free():
-    cfg, labels, costs = load_config(), [R.Label("none"), R.Label("bounce", 0)], np.zeros(2)
-    plain = R.transitions(labels, costs, 0.3, cfg, 1.0, 2.0)[0]
-    floor = R.transitions(labels, costs, 0.3, cfg, 1.0, 2.0, floor=True)[0]
+    cfg, labels = load_config(), [R.Label("none"), R.Label("bounce", 0)]
+    costs = S.costs_from(np.array([KIND_TYPE["floor"]]), np.array([0.9]))[0, [0, 2]]  # none in play, bounce
+    w = R.transitions(labels, costs, 0.3, cfg, 1.0, 2.0)[0]
+    free = R.transitions(labels, costs * [0, 1], 0.3, cfg, 1.0, 2.0)[0]
     third = 1 + (R.FLY[(1, 3)] - 1) * R.CLOCK  # B's shot in flight: a floor contact on A's side is its bounce
-    assert np.isclose(plain[third, 0, 1:].max() - floor[third, 0, 1:].max(), 1.0)  # passing it unexplained: one piece
-    assert np.isclose(plain[third, 1].max(), floor[third, 1].max())  # taking it as the bounce: no cost
-    assert np.isclose(plain[R.DEAD, 0].max(), floor[R.DEAD, 0].max())  # in dead time it is free (a dribble)
+    assert costs[0] > 0 and np.isclose(free[third, 0, 1:].max() - w[third, 0, 1:].max(), costs[0])  # passing it costs
+    assert np.isclose(w[R.DEAD, 0, R.DEAD], 0.0)  # in dead time it is free (a dribble)
+    assert w[third, 1].max() > w[third, 0].max()  # taking it as the bounce beats passing it
     # B1's volley bounces on A's side and A dribbles the ball: the second bounce ends the rally, nothing after it is
     # an event (the rally does not pass the dribble to go on with A2's tap)
     dribble = [(15.0, "floor", (2.0, 2.0), {}), (15.3, "floor", (2.0, 2.0), {}), (15.6, "floor", (2.0, 2.0), {})]
@@ -262,11 +282,12 @@ def test_the_receiver_of_one_rally_is_not_the_next_rallys():
 
 
 def test_two_candidates_of_one_contact_keep_the_surer_one():
-    # B2's return seen twice 0.1 s apart (no time for the ball to cross twice): the candidate layer's confidence decides
-    twice = RALLY[:2] + [(11.4, "paddle", "B2", dict(conf=0.6)), (11.5, "paddle", "B2", dict(conf=0.05))] + RALLY[3:]
+    # B2's return seen twice 0.1 s apart (no time for the ball to cross twice): the scorer's surer one is kept
+    sure, unsure = dict(p_type=(0.95, 0.03, 0.02)), dict(p_type=(0.6, 0.05, 0.35))
+    twice = RALLY[:2] + [(11.4, "paddle", "B2", sure), (11.5, "paddle", "B2", unsure)] + RALLY[3:]
     events = _decode(twice)[1]
     assert events.loc[events.t.between(11.3, 11.6), "t"].tolist() == [11.4]
-    swapped = RALLY[:2] + [(11.4, "paddle", "B2", dict(conf=0.05)), (11.5, "paddle", "B2", dict(conf=0.6))] + RALLY[3:]
+    swapped = RALLY[:2] + [(11.4, "paddle", "B2", unsure), (11.5, "paddle", "B2", sure)] + RALLY[3:]
     assert _decode(swapped)[1].loc[lambda e: e.t.between(11.3, 11.6), "t"].tolist() == [11.5]
 
 
@@ -278,14 +299,6 @@ def test_an_uncertain_line_call_is_in_and_a_clear_one_ends_the_rally():
     seq[3] = (12.4, "floor", (2.5, -1.0), long)  # 1 m out: the rally ends there, B wins
     _, events, rallies = _decode(seq[:4])
     assert rallies.end_reason.iloc[0] == "out" and rallies.winner_team.iloc[0] == "A"
-
-
-def test_hit_votes_follow_the_pose():
-    cfg = load_config()
-    assert R.hit_votes({}, cfg) == 1
-    assert R.hit_votes(dict(pose_wrist_fl=0.4, pose_wrist_speed=2.0), cfg) == -1  # in the hand
-    assert R.hit_votes(dict(pose_wrist_fl=0.4, pose_wrist_speed=25.0), cfg) == 1  # a swing at the ball
-    assert R.hit_votes(dict(pose_wrist_fl=1.5, pose_wrist_speed=2.0), cfg) == 1  # a paddle length away
 
 
 def test_decoded_numbers_the_shots_of_each_rally():
@@ -302,42 +315,6 @@ def test_decoded_numbers_the_shots_of_each_rally():
     assert len(rallies) == 2 and list(shots.rally_id) == [1] * 4 + [2] * 4
     assert list(shots.idx) == [1, 2, 3, 4] * 2 and list(shots.shot_id) == list(range(1, 9))
     assert np.isin(shots.frame, events.loc[events.type == "hit", "frame"]).all()
-
-
-def _seen(t0, t1, px_per_s, height=200.0):
-    """Detected ball rows at 60 fps moving `px_per_s` pixels per second along u, and a detection stream with one person
-    box `height` pixels tall at the ball."""
-    frames = np.arange(int(round(t0 * FPS)), int(round(t1 * FPS)))
-    t = frames / FPS
-    ball = pd.DataFrame(dict(frame=frames, t=t, u=100.0 + px_per_s * (t - t0), v=300.0, source="det"))
-    stream = [
-        FrameDetections(int(f), float(f / FPS), None, [Box(u - 20.0, 300.0, u + 20.0, 300.0 + height, 0.9)], [], [])
-        for f, u in zip(frames, ball.u, strict=True)
-    ]
-    return ball, stream
-
-
-def test_liveness_reads_the_ball_image_speed_in_person_heights():
-    cfg = load_config()
-    fast, slow = _seen(0.0, 5.0, 800.0), _seen(20.0, 25.0, 100.0)  # 4 and 0.5 heights per second
-    ball, stream = pd.concat([fast[0], slow[0]]), fast[1] + slow[1]
-    assert R.liveness(ball, stream, np.array([2.0, 22.0, 40.0]), cfg).tolist() == [1, -1, 0]  # play, handling, unseen
-    assert R.liveness(None, None, np.array([1.0]), cfg).tolist() == [0]
-    # depth-free: the same motion seen twice as large (a nearer player) reads the same
-    near = _seen(0.0, 5.0, 1600.0, height=400.0)
-    assert R.liveness(near[0], near[1], np.array([2.0]), cfg).tolist() == [1]
-    middle = _seen(0.0, 5.0, 300.0)  # 1.5 heights per second: between handling and play, no evidence
-    assert R.liveness(middle[0], middle[1], np.array([2.0]), cfg).tolist() == [0]
-
-
-def test_liveness_without_what_it_reads_is_no_evidence():
-    cfg = load_config()
-    ball, stream = _seen(0.0, 5.0, 800.0)
-    times = np.array([2.0])
-    assert R.liveness(ball, None, times, cfg).tolist() == [0]  # no detection stream
-    assert R.liveness(ball.assign(source="interp"), stream, times, cfg).tolist() == [0]  # no detected ball
-    empty = [FrameDetections(fd.frame, fd.t, None, [], [], []) for fd in stream]  # no person box to scale by
-    assert R.liveness(ball, empty, times, cfg).tolist() == [0]
 
 
 MID = [  # the serve and the return were not seen: the stream starts mid-rally with a volley, all four at the kitchen
@@ -367,9 +344,9 @@ def test_a_rally_under_way_at_an_opening_and_in_drills_needs_no_serve():
     drills.rally.points = False  # no serves to segment by (D4): a rally may start anywhere for one unit
     events, rallies = _mid(MID, first=0.0, cfg=drills)
     assert len(events) == len(MID) and len(rallies) == 1
-    # the ball moving like handling around them costs being live: the same events, less sure; like play, surer
-    slow = _mid(MID, 9.5, None, *_seen(9.0, 14.0, 100.0))[0]
-    fast = _mid(MID, 9.5, None, *_seen(9.0, 14.0, 800.0))[0]
+    # the scorer less sure the ball is in play: the same events, less sure; surer, surer
+    slow = _mid([(t, k, w, dict(e, p_play=0.75)) for t, k, w, e in MID], 9.5)[0]
+    fast = _mid([(t, k, w, dict(e, p_play=0.97)) for t, k, w, e in MID], 9.5)[0]
     assert slow.conf.mean() < _mid(MID, 9.5)[0].conf.mean() < fast.conf.mean()
 
 
@@ -408,9 +385,9 @@ def test_a_floor_candidate_is_never_a_hit():
 
 
 def test_a_paddle_candidate_in_a_hand_where_the_serve_must_bounce_is_the_bounce():
-    # typed paddle for B2 when the serve bounces, the pose puts the ball in a hand: not B2's hit (it would volley the
+    # typed paddle for B2 when the serve bounces, the scorer reads it as no paddle: not B2's hit (it would volley the
     # serve) but the bounce the return needs, placed on the floor at its ground point
-    held = dict(pose_wrist_fl=0.4, pose_wrist_speed=2.0, ground_m=[2.0, 10.0], ground_sigma_m=0.05)
+    held = dict(p_type=(0.2, 0.7, 0.1), ground_m=[2.0, 10.0], ground_sigma_m=0.05)  # the scorer: unlikely a paddle
     events = _decode(RALLY[:1] + [(11.0, "paddle", "B2", held)] + RALLY[2:])[1]
     assert list(events.type) == ["hit", "bounce", "hit", "bounce", "hit", "hit", "bounce"]
     assert (events.x.iloc[1], events.y.iloc[1], events.z.iloc[1]) == (2.0, 10.0, 0.0)
@@ -452,7 +429,8 @@ def test_observed_second_serve_splits_the_point_at_contact():
     assert list(rallies.t_start) == [10.0, 17.0]
     assert rallies.t_end.iloc[0] == 15.0 and events.t.is_unique
     for landing in ((2.0, 11.0), (2.0, 15.0)):
-        unreturned = seq[: -len(second)] + [second[0], (17.8, "floor", landing, {})]
+        clear = dict(p_type=(0.01, 0.97, 0.02))  # a clear landing, in or out (a fault is rare: it needs evidence)
+        unreturned = seq[: -len(second)] + [second[0], (17.8, "floor", landing, clear)]
         _, _, points = _decode(unreturned, script)
         assert points.t_start.tolist() == [10.0, 17.0] and points.t_end.tolist() == [15.0, 17.8]
 

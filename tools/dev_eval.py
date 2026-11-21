@@ -1,4 +1,4 @@
-"""Measure contact retention on QC's published event audits (M3 rounds 3 through 8).
+"""Measure contact retention on QC's published event audits (M3 rounds 3 through 9; round 9 holds re-judges only).
 
 Run from any directory: python tools/dev_eval.py RUN_ROOT [--csv per-key.csv].
 RUN_ROOT contains one directory per audited video, each with events.parquet.
@@ -14,7 +14,7 @@ from pathlib import Path
 import pandas as pd
 
 AUDITS = Path(__file__).resolve().parents[1] / "qc" / "audits"
-ROUNDS = ("3", "4", "4b", "5", "6", "7", "8")
+ROUNDS = ("3", "4", "4b", "5", "6", "7", "8", "9")
 # Earlier audit notes explicitly corrected the emitted ID or could not identify the hitter.
 HITTER = {
     "E41": None,
@@ -57,7 +57,7 @@ def evaluate(run_root: Path) -> pd.DataFrame:
     tables = {}
     for number in ROUNDS:
         audit = json.loads((AUDITS / f"m3_round{number}_events_audit.json").read_text(encoding="utf-8"))
-        for item in audit["events"]:
+        for item in audit.get("events", []):  # round 9: no fresh QC events
             clip = item["video_id"]
             if clip not in tables:
                 events = pd.read_parquet(run_root / clip / "events.parquet", columns=["frame", "type", "player_id"])
