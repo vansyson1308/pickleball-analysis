@@ -30,6 +30,10 @@ SCORER_LINES, SCORER_KEYS = (
     250,
     4,
 )  # round 10 (DECISIONS D23): events/scorer*.py, `scorer:` keys; the model JSON is data, not code
+OUTCOME_LINES, RULES_KEYS = (
+    450,
+    4,
+)  # M4 round 2: events/outcome*.py (the point's end, winner, score inference), `rules:` keys
 
 
 def count_keys(d) -> int:
@@ -71,8 +75,13 @@ def main() -> int:
     print(
         f"contact scorer lines (events/scorer*.py) = {n_sc} (cap {SCORER_LINES}); scorer keys {k_sc} (<= {SCORER_KEYS})"
     )
+    n_out = sum(code_lines(p) for p in sorted((pkg / "events").glob("outcome*.py")))
+    k_rules = count_keys(cfg.get("rules", {}))
+    print(f"outcome lines (events/outcome*.py) = {n_out} (cap {OUTCOME_LINES}); rules keys {k_rules} (<= {RULES_KEYS})")
     ok = (
         n_dec <= DECODER_LINES
+        and n_out <= OUTCOME_LINES
+        and k_rules <= RULES_KEYS
         and n_sc <= SCORER_LINES
         and k_sc <= SCORER_KEYS
         and k_rally <= RALLY_KEYS

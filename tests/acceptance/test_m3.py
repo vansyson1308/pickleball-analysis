@@ -158,7 +158,9 @@ def test_ac_3_5_own_footage():
 # m3_round5_wip, F-v2-36); back to 0.90 when the fitted depth is consistent on real footage (ACCEPTANCE M3 round 5).
 # From 2026-11-21 (M3 closed, DECISIONS D23): the recall floors are the round-10 values (.901 / .765, never worse); the
 # gate values .92 / .80 are M4 exit gates (AC-4.6, tests/acceptance/test_m4.py::test_ac_4_6_sim_hit_recall).
-RECALL_PRECISION = {"clean": (0.90, 0.92), "weak_detector": (0.76, 0.85)}
+# Re-based once on 2026-11-23 (ACCEPTANCE M4 › Answer 34): heads retrained on QC's corrected corpus labels (Question 30) give
+# .894 / .761; the clean floor follows QC's own label fix to 0.89. Never worse than that from M4 round 2 on.
+RECALL_PRECISION = {"clean": (0.89, 0.92), "weak_detector": (0.76, 0.85)}
 AC46_RECALL = {"clean": 0.92, "weak_detector": 0.80}
 _B: dict = {}
 

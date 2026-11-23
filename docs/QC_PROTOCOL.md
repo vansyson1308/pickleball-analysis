@@ -118,7 +118,15 @@ No development ground truth is labelled by hand. Every verdict on D-PUB uses:
   earlier builder sample items may be drawn again, since every gate run is leave-one-clip-out and keeps them held out. A clip
   with fewer than 30 miss-check windows reports its n.
 - **"Never worse" (AC-4.5, AC-4.6):** paired dev-set counts compare strictly; a sample estimate is worse only when its 95 %
-  Wilson upper bound falls below the earlier point estimate.
+  Wilson upper bound falls below the earlier point estimate. **Paired first (2026-11-23):** when a sample estimate reads
+  worse, QC checks the sample's events against the earlier build's LOCO run; if the earlier build emitted the same sampled
+  events, the false ones included, the difference is the sample's, not the build's, and the rule is not breached (M4
+  round 1: Orlando hits .917 vs .986, 79/80 sampled events and all 5 false hits emitted by round 10).
+- **Winner referee (2026-11-23, AC-4.4 on D-PUB):** `qc/probes/m3/pub_score.py` also reads the overlay's states in
+  `qc/fixtures/pub/<clip>_score.json` (read by eye by QC, every transition checked against the scoring rules): winner per
+  point (the last decoded rally ending in the point's window), and on Daytona the server the overlay names against the
+  point's first decoded serve. Control: the overlay's own outcomes as rallies give 41/41 winners and 33/33 servers;
+  flipped, 0/41. pirates-women is rally scoring to 21 (the game ends 20–21), has no roster, and is reported only.
 - **In-play precision (2026-11-21, DECISIONS D22):** true / (true + false events that are not dead time), reported beside the
   precision with dead-time events false; M3 gates the first, M4 (AC-4.5) the second.
 - **Sample size:** the full sample above for any PASS; when the builder's own sample already fails a gate, QC may confirm the

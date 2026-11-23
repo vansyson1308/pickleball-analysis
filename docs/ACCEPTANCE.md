@@ -454,7 +454,7 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
 - AC-4.4 [OWN] rally count within ±5 % of D-OWN-GT; winner team correct ≥ 85 %; every rally has a clip; score mismatches are flagged in review (not silently fixed).
 - **AC-4.5 [D-PUB] the rally's boundaries (carried from M3 by DECISIONS D22):** QC verification sampling with dead-time events false — hit precision ≥ 0.85, bounce precision ≥ 0.90 on Orlando and Daytona; dead-time contacts emitted ≤ 5 of the audited ones; `pub_score.py` Daytona gate holds; women reported. Measured every M3/M4 round, never worse than M3 round 9.
 - **AC-4.6 [D-PUB] the contact layer's shortfalls (carried from M3 by DECISIONS D23):** every M3 round-10 gate QC measured short (recall ≥ 0.85, in-play hit precision ≥ 0.85, in-play bounce precision ≥ 0.90, hitter ≥ 0.90, retention ≥ 0.95, as recorded in the round-10 verdict) is an M4 exit gate at its M3 value, measured leave-one-clip-out every M4 round, never worse than M3 round 10.
-- **M4 round 1 (current, 2026-11-21) — two parts, two commits, each measured on its own.**
+- **M4 round 1 (2026-11-21) — two parts, two commits, each measured on its own.**
   - **A — the decoder learns its transitions** (Questions 28, 32; AC-4.6): fit the missed-contact, rally-start and rally-end
     costs and the corpus-prior correction by maximum likelihood on the verified corpus, LOCO, stored in the model JSON with
     the scorer; the model records its feature-shaping config (Question 29); corpus fixes of Question 30 applied. Measured:
@@ -467,6 +467,83 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     shot type 0.0, two-bounce faults 0.0, final score, parity, NVZ .889) — shot type may stay short this round and is
     reported. On D-PUB QC referees the winner per point from the score overlay (fixture states added by QC before the
     verdict; the product never reads the overlay).
+  - **Verdict round 1 (`2287211` A, `09a68dc` B, `16f636a`; QC 2026-11-23, `qc/audits/m4_round1_events_audit.json`): A, B
+    ACCEPTED as steps; the M4 gates FAIL → round 2 (DECISIONS D24).** QC paths untouched; ruff clean; budgets in (decoder
+    518 / 520, scorer 154 / 250, ball + event 1,500 / 1,500; new: outcome 316 / 450, `rules:` 3 / 4). L re-ran the three clips with
+    the committed LOCO models: rallies 64 / 52 / 38, events, end reasons, score, parity and flags **identical to the hand-back**;
+    dev set 172/216, dead-time contacts 22/81, other false 13/52; players byte-identical; crossings .946 / .881 / .750.
+    **Blind re-judge of 24 builder items: 23/23 decided agree, hitter 16/16** → the builder's sample is the measurement
+    (rounds 7 – M4 r1: 99/103). Acceptance on L: `test_m4.py` + `test_score.py` + AC-3.1b: 83 passed, 11 failed — the hand-back's 11 (8 M4 gates, AC-4.6 ×2, AC-3.1b clean at the old .90 floor; with the re-based .89 floor of Answer 34 it passes, .894); unit 505 passed, 1 failed on
+    pandas 3.0.5 (F-v2-54: a test reads `is None` where pandas 3 gives NaN — the builder fixes the test).
+
+    | | Orlando | Daytona | Gate | Round 10 | Reading |
+    |---|---|---|---|---|---|
+    | In-play hit precision | .917 [.819, .964] | .933 [.841, .974] | .85 | .986 / .858 | PASS; Orlando not worse (paired, below) |
+    | In-play bounce precision | 1.000 | **.850** [.632, .949] | .90 | 1.000 / .900 | Daytona short (not worse: upper .949) |
+    | Hitter | .964 | .928 | .90 | .985 / .887 | **PASS** (Daytona's AC-4.6 shortfall closed) |
+    | Recall (windows) | **.831** | **.812** | .85 | .766 / .778 | short, better |
+    | Hits / bounces, dead time false (AC-4.5) | .917 / .950 | .933 / **.802** | .85 / .90 | .965 / .952, .818 / .849 | Daytona bounces short, not worse |
+    | Retention (dev) | **172/216** | | .95 | 172/216 on the fixed corpus | short, equal (paired: G533 gained, K8O40 lost) |
+    | Dead-time contacts emitted | **22/81** | | ≤ 5 | 22/81 | short, equal |
+    | AC-4.6 simulator hit recall | **.894 / .761** | | .92 / .80 | .901 / .765 | short; floor re-based (Answer 34) |
+    | `pub_score` Daytona | | .902 / .818 / .02 | .85 / .80 / .10 | same | PASS |
+    | Winner per point, Daytona overlay (new, AC-4.4) | | **24/41 = .585** (rally found: 24/35) | .85 at close | 14/41 | reported |
+    | Server per point, Daytona overlay (new) | | 20/26 = .769 | reported | 15/21 | reported |
+
+    **Never worse — paired first:** Orlando's in-play hits read worse by the sample rule (upper .964 < .986), but 79 of the 80
+    sampled Orlando events and all 5 false hits (3 net-tape balls credited to the far player, 2 balls in free flight) are emitted
+    identically by round 10's LOCO run (Daytona 80/80 and all 7 false events): the difference is the sample's, not the build's
+    (QC_PROTOCOL 3d amended). **D-SYN (`test_m4.py`, gated seeds measured, not iterated on):** AC-4.1 82/82 PASS; rally count
+    42/43, winner 33/43 (QC's preview "38/43" was the test's matched-rally count, not winners — the builder's 24 → 33 stands), shot idx .885, two-bounce
+    faults 7/18, kitchen faults 7/9, parity 4/4 flagged with 2/12 false alarms, final scores 10–8, 8–1, 9–8 (true 11–9, 11–1,
+    11–9), shot type .222 (only serve and return built; allowed this round) — FAIL, all bound by the decoder's rally recall on
+    the simulator (one-shot serve faults missed, P(play) .30–.35). **D-PUB outcome (reported):** kitchen faults 5 / 12 / 2 per clip,
+    and on Daytona 6 of the 12 decide the wrong winner — a coin flip; end reason `unknown` with the next serve deciding: 14 of 18
+    right. women is rally scoring to 21 (the overlay) but was run as side-out to 11: its score is not meaningful (Answer 35).
+  - **Answers (Questions 33–36), 2026-11-23:**
+    - **33 → (b), as round 2 A**, with (c) as the fallback: simulator truth joins the fit as a second domain. Seeds ≥ 1000 for
+      every scenario generator (every seed a test in `tests/acceptance/**` uses is < 1000; the model JSON lists the scenarios
+      and seeds, QC checks). **One model at inference with no domain input:** a per-domain prior or offset may exist in the fit
+      only; the product uses the D-PUB term everywhere, the simulator included. The fitted transition constants replace round
+      10's only if every guard holds — D-PUB (LOCO as now: the clip held out, the simulator domain in both models): paired
+      retention ≥ 172/216, dead-time contacts ≤ 22/81, `pub_score` Daytona gate with one per point ≥ .80; D-SYN: rally count no
+      worse than 42/43, AC-4.6 floors — otherwise round 10's constants stay and the fit stays recorded.
+    - **34 → (a): the corrected-label heads stay; AC-4.6's simulator floor is re-based once to round 1, .894 / .761
+      (`test_m3.py` floor .89 / .76); the gate stays .92 / .80.** A 0.007 drop that comes from QC's own label fix (Question 30) is
+      not a regression of the build, and heads trained on labels QC knows are wrong do not ship. L confirms the cause: round 10's heads in this round's code give .908 / .765 (266 / 224 of 293 hits; B's serve-keep rule adds 2), the refit heads .894 / .761 (262 / 223) — the 4 + 1 hits are the heads', from the corrected labels.
+      **The score may infer a point it did not decode — from the serve sequence only:** a point needs a serve; the next serve
+      shows who won it (side-out: same server = point, partner = second server, the other team = side out; rally scoring: the
+      winner serves). A point is inferred only where the decoded ends and the servers together require it, as a rally row
+      flagged `inferred` (end reason `unknown`, winner from the serve after it). **Court positions never add or remove a point;
+      they only set `parity_ok`** — so an injected position error stays a parity flag, never a score change. Where the sequence
+      cannot settle it: `score_mismatch`, no guess.
+    - **35 → (a), and the overlay states are in.** `qc/fixtures/pub/pirates-{daytona,women}_score.json` now carry the state
+      after every change (score, Daytona's server and server number; names ↔ roster ids by eye: A1 MARK, A2 ERIC, B1 JACOB, B2
+      JONATHAN); every transition is a legal one under its scoring. `pub_score.py` reports winner and server per point (control
+      41/41, flipped 0/41). Kitchen faults from **pose ankles only** (SPEC 5.7) over `rules.nvz_momentum_s`; without both ankles
+      of the hitter in that window the shot is `unknown`; `unknown` never decides a winner — the next serve does. women is
+      **rally scoring to 21** (every rally scores; the game ends 20–21): its runs pass `score: {scoring: rally, game_to: 21, win_by: 1}` from round 2;
+      women stays reported.
+    - **36 → approved, narrowly:** the model names its drill-exempt config fields (`rally.points` only); any other mismatch is
+      refused; `run.json` records the exemption; drills get no score (`16f636a`). No drills model.
+- **Round 2 — the score follows the serves, the simulator teaches the scorer (DECISIONS D24). Two parts, two commits, each
+  measured on its own (P3), every number before / after on the simulator and on D-PUB.**
+  - **A — simulator truth as a second domain** (Answer 33): heads and the transition fit trained on the verified D-PUB
+    corpus (now with the M4 round-1 sample) **plus** simulator candidates labelled from truth (paddle / floor / none, in play),
+    seeds ≥ 1000, every scenario generator allowed; one model at inference, no domain input. Measured: AC-4.6 simulator recall
+    (gate .92 / .80, floor .894 / .761), the D-SYN rally count and the serve-fault rallies recovered, and every D-PUB guard of
+    Answer 33 (LOCO), plus the full builder sample (QC_PROTOCOL 3d) on the final models.
+  - **B — the score from the serve sequence; kitchen faults from ankles** (Answers 34, 35): points from serves, winners
+    reconciled by the next serve, `inferred` points where the sequence requires them, positions → parity only; kitchen
+    volley from pose ankles, else `unknown`; women run as rally scoring to 21. Measured: AC-4.2 / 4.3 / kitchen tests of
+    `test_m4.py`; on D-PUB the Daytona winner and server per point (`pub_score.py`), the kitchen faults per clip, `score_mismatch`
+    and `parity_ok` counts.
+  - **Guards (any breach returns the part):** AC-4.1 100 %; AC-4.5 / AC-4.6 never worse (QC_PROTOCOL 3d, paired first);
+    `pub_score` Daytona gate; players byte-identical; budgets (outcome ≤ 450 lines, `rules:` ≤ 4; decoder, scorer, ball +
+    event unchanged); runtime women ≤ 132 s idle.
+  - **Round 3 (announced, D24): shot types (AC-4.2 ≥ .85 macro) and what round 2 leaves; then M4 closes** — D-SYN gates must
+    pass (else P5 report to the owner); D-PUB shortfalls (AC-4.4 Daytona overlay: winner ≥ .85, decoded points within ±5 % of
+    the overlay's, every mismatch flagged; AC-4.5; AC-4.6) carry to M5 at the same values, never worse.
 
 ## M5 — Metrics
 - AC-5.1 Every KPI K1–K24 of SPEC §7 v2 implemented (MVP eight first, hand-back allowed after the eight); `tests/acceptance/test_metrics.py` hand-computed fixtures pass (tolerance 1 %).
