@@ -34,7 +34,9 @@ CAPS = dict(paddle_m=3.0, next_bounce_s=3.0, height_m=4.0, reach_m=6.0, speed_mp
 # Every configuration value the features and the decoder read: the model was fitted with them and is refused with others.
 CONFIG = ("ball.max_gap_s", "hits.min_contact_conf", "rally.cross_s", "rally.lost_ball_s", "rally.min_dead_s",
           "rally.serve_line_m", "technique.stationary_max_speed_mps")  # fmt: skip
-MODES = ("rally.points",)  # read too and recorded, not refused: drills (`--no-score`) run the match model (Question 36)
+# Drill-exempt (Answer 36): read too and recorded; the model names them (`config_exempt`) and is not refused when they
+# differ (drills, `--no-score`, run the match model); run.json records an exemption used.
+MODES = ("rally.points",)
 TRANSITIONS = ("miss", "start", "end")  # log-odds costs: a contact missed in between, a rally start, an unexplained end
 POSE = ("wrist_fl", "beyond_fl", "wrist_speed")
 CLIP_P = 1e-4  # no label is certain: a probability never reaches 0 or 1
@@ -134,11 +136,19 @@ def load(cfg: Config) -> dict:
     model = json.loads(path.read_text(encoding="utf-8"))
     if tuple(model["features"]) != FEATURES or model.get("caps") != CAPS:
         raise ValueError(f"scorer model {path} was trained on other features")
+    if tuple(model.get("config_exempt", ())) != MODES:
+        raise ValueError(f"scorer model {path} names other drill-exempt fields: {model.get('config_exempt')}")
     differ = {k: (v, model.get("config", {}).get(k)) for k, v in config_values(cfg, CONFIG).items()}
     differ = {k: v for k, v in differ.items() if v[0] != v[1]}
     if differ or set(model.get("transitions", ())) != {*TRANSITIONS, "prior"}:
         raise ValueError(f"scorer model {path} was fitted with another configuration (now, model): {differ}")
     return model
+
+
+def exemptions(cfg: Config) -> dict:
+    """The drill-exempt fields on which this configuration differs from the model's: name -> {run, model}."""
+    recorded = load(cfg)["config"]
+    return {k: dict(run=v, model=recorded.get(k)) for k, v in config_values(cfg, MODES).items() if v != recorded.get(k)}
 
 
 def transition_costs(model: dict) -> np.ndarray:

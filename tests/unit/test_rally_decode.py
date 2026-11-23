@@ -290,7 +290,7 @@ def test_the_receiver_of_one_rally_is_not_the_next_rallys():
     script = _served(10.0) + [(34.0, SET_B, 0.0), (40.05, KITCHEN, 3.0)]
     _, events, rallies = _decode(seq, script)
     assert len(rallies) == 2 and events.loc[events.t == 40.4, "player_id"].tolist() == ["A2"]
-    assert rallies.receiver_id.iloc[1] == "A2" and rallies.server_id.iloc[1] is None
+    assert rallies.receiver_id.iloc[1] == "A2" and pd.isna(rallies.server_id.iloc[1])  # pandas 3: NaN, not None
 
 
 def test_two_candidates_of_one_contact_keep_the_surer_one():

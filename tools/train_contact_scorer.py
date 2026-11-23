@@ -23,6 +23,16 @@ read (`scorer.CONFIG`). The fit starts from round 10's hand-set constants (start
 miss = end = half of it, prior 0). It is always run and recorded (`transitions_fit`); `--transitions round10` keeps round
 10's constants in use (`transitions`): on this corpus the fit drives the unexplained-end cost to its bound 0, lowers
 the start cost and trades dead time for retention (docs/M4_ROUND1_EVIDENCE.md, CURRENT Question 33).
+
+Simulator truth is a second domain (ACCEPTANCE M4 round 2 A, Answer 33): `--sim-root` names the clips
+tools/sim_corpus.py wrote (seeds >= 1000; the model lists their scenarios and seeds).
+- **Labels:** every candidate of a simulator clip is labelled from truth (`sim_labels`).
+- **Training:** the simulator clips train every model, the LOCO ones included; they are never evaluated as D-PUB.
+- **Weights:** each domain enters with the same total weight, so a simulator row weighs (D-PUB rows) / (simulator rows)
+  of the training set (per head; in the fit per labelled candidate).
+- **Imputation and scale** come from the D-PUB rows only: the product's missing evidence is filled as on real footage.
+- **The fit:** it gives each domain its own in-play prior and label noise; the model keeps the D-PUB prior, the one
+  the product uses everywhere.
 """
 
 from __future__ import annotations
@@ -47,8 +57,10 @@ from pickleball_analysis.events import rally_decode as R  # noqa: E402
 from pickleball_analysis.events import scorer  # noqa: E402
 from pickleball_analysis.io.detections import DETECTIONS_FILE, load_detections  # noqa: E402
 
-AUDITS = [f"m3_round{r}_events_audit.json" for r in ("3", "4", "4b", "5", "6", "7", "8", "9")]
-LEDGERS = ["docs/M3_ROUND9_AUDIT.jsonl", "docs/M3_BUILDER_SAMPLES_R7_R8.jsonl"]
+AUDITS = [f"m3_round{r}_events_audit.json" for r in ("3", "4", "4b", "5", "6", "7", "8", "9", "10")]
+# the builder's verified samples (QC re-judges a part blind each round) -> the round an item without its own `round` belongs to
+LEDGERS = {"docs/M3_ROUND9_AUDIT.jsonl": "r9", "docs/M3_BUILDER_SAMPLES_R7_R8.jsonl": "r7", "docs/M3_ROUND10_AUDIT.jsonl": "r10",
+           "docs/M4_ROUND1_AUDIT.jsonl": "m4r1"}  # fmt: skip
 WOMEN = "pirates-women"
 DEAD_WORDS = ("dead time", "dribble", "pre-serve", "rolling", "picks", "picked", "scooped", "tossed", "dropped", "fed back",
               "walking", "caught", "carried", "dead ball", "dead-time", "before the serve")  # fmt: skip
@@ -134,10 +146,10 @@ def corpus_items() -> list[dict]:
             kind, play, rule = labelled(e["type"], e["verdict"], dead, note)
             out.append(dict(clip=e["video_id"], frame=int(e["frame"]), source=f"qc:{name[3:-18]}", type=kind, play=play,
                             rule=rule, window=None))  # fmt: skip
-    for ledger in LEDGERS:
+    for ledger, default_round in LEDGERS.items():
         for line in (ROOT / ledger).read_text(encoding="utf-8").splitlines():
             x = json.loads(line)
-            src = f"builder:{x.get('round', 'r9')}"
+            src = f"builder:{x.get('round', default_round)}"
             verdict, note = qc.get(x.get("id"), (x.get("verdict"), x.get("note", "")))
             if x["sample"] == "precision" and verdict != "unclear":
                 dead = verdict == "dead" or (verdict == x["verdict"] and bool(x.get("dead_time")))
@@ -280,9 +292,10 @@ def predict(coef: np.ndarray, bias: np.ndarray, x: np.ndarray, k: int) -> np.nda
     return 1 / (1 + np.exp(-z[:, 0]))
 
 
-def log_loss(p: np.ndarray, y: np.ndarray, k: int) -> float:
+def log_loss(p: np.ndarray, y: np.ndarray, k: int, w: np.ndarray | None = None) -> float:
     p = np.clip(p, 1e-6, 1 - 1e-6)
-    return float(-np.mean(np.log(p[np.arange(len(y)), y]) if k > 1 else y * np.log(p) + (1 - y) * np.log(1 - p)))
+    each = np.log(p[np.arange(len(y)), y]) if k > 1 else y * np.log(p) + (1 - y) * np.log(1 - p)
+    return float(-np.average(each, weights=w))
 
 
 def _leaf(g: np.ndarray, h: np.ndarray, w: np.ndarray) -> float:
@@ -326,11 +339,20 @@ def _tree(z, g, h, w) -> list:
     return [j, q, *sides]
 
 
-def boost(z: np.ndarray, y: np.ndarray, w: np.ndarray, rounds: int) -> dict:
-    """Boosted depth-2 trees on the logistic loss (binary y)."""
-    p0 = np.clip((y * w).sum() / w.sum(), 1e-3, 1 - 1e-3)
-    head = dict(base=float(np.log(p0 / (1 - p0))), rate=RATE, trees=[])
-    f = np.full(len(z), head["base"])
+def _logit_mean(y: np.ndarray, w: np.ndarray) -> float:
+    p0 = np.clip((y * w).sum() / max(w.sum(), 1e-12), 1e-3, 1 - 1e-3)
+    return float(np.log(p0 / (1 - p0)))
+
+
+def boost(z: np.ndarray, y: np.ndarray, w: np.ndarray, rounds: int, sim: np.ndarray | None = None) -> dict:
+    """Boosted depth-2 trees on the logistic loss (binary y). With `sim` (the simulator rows) each domain starts from
+    its own base log-odds, so the trees learn what the domains share; the head keeps D-PUB's base (the product's) and
+    records the simulator's (`domain_base`, training only)."""
+    sim = np.zeros(len(y), dtype=bool) if sim is None else sim
+    head = dict(base=_logit_mean(y[~sim], w[~sim]), rate=RATE, trees=[])
+    if sim.any():
+        head["domain_base"] = dict(sim=_logit_mean(y[sim], w[sim]))
+    f = np.where(sim, head.get("domain_base", {}).get("sim", head["base"]), head["base"])
     for _ in range(rounds):
         p = 1 / (1 + np.exp(-f))
         tree = _tree(z, p - y, p * (1 - p), w)
@@ -339,17 +361,22 @@ def boost(z: np.ndarray, y: np.ndarray, w: np.ndarray, rounds: int) -> dict:
     return head
 
 
-def boost_predict(parts: list[dict], z: np.ndarray, k: int, rounds: int) -> np.ndarray:
-    logit = np.column_stack([scorer.boosted({**h, "trees": h["trees"][:rounds]}, z) for h in parts])
+def boost_predict(parts: list[dict], z: np.ndarray, k: int, rounds: int, sim: np.ndarray | None = None) -> np.ndarray:
+    """The heads' probabilities; simulator rows (`sim`) from their own base, as in training (cross-validation only)."""
+    sim = np.zeros(len(z), dtype=bool) if sim is None else sim
+    shift = [np.where(sim, h.get("domain_base", {}).get("sim", h["base"]) - h["base"], 0.0) for h in parts]
+    logit = np.column_stack(
+        [scorer.boosted({**h, "trees": h["trees"][:rounds]}, z) + s for h, s in zip(parts, shift, strict=True)]
+    )
     p = 1 / (1 + np.exp(-logit))
     return p / p.sum(axis=1, keepdims=True) if k > 1 else p[:, 0]
 
 
-def boost_heads(z: np.ndarray, y: np.ndarray, w: np.ndarray, k: int, rounds: int) -> list[dict]:
+def boost_heads(z: np.ndarray, y: np.ndarray, w: np.ndarray, k: int, rounds: int, sim=None) -> list[dict]:
     return (
-        [boost(z, (y == c).astype(float), w, rounds) for c in range(k)]
+        [boost(z, (y == c).astype(float), w, rounds, sim) for c in range(k)]
         if k > 1
-        else [boost(z, y.astype(float), w, rounds)]
+        else [boost(z, y.astype(float), w, rounds, sim)]
     )
 
 
@@ -361,9 +388,38 @@ def masked(x: np.ndarray) -> np.ndarray:
     return out
 
 
-def head(name: str, x: np.ndarray, y: np.ndarray, groups: np.ndarray, k: int, prep, seed: int, log, kind: str) -> dict:
-    """Choose the L2 strength (lr) or the ensemble size (trees) by 5-fold grouped CV inside the training rows, then
-    fit on all of them."""
+def sim_labels(contacts: pd.DataFrame, truth: dict) -> list[dict]:
+    """Every candidate of a simulator clip labelled from truth.
+    - The nearest candidate within +-TOL frames of a true hit is a paddle contact, of a true bounce a floor contact
+      (a hit's wins a candidate both claim); every other candidate is none.
+    - In play from a rally's serve to its last hit or bounce (+-TOL frames).
+    - The state before a rally's first candidate is dead time, before its later ones play."""
+    frames, times = contacts.frame.to_numpy(), contacts.t.to_numpy(float)
+    kind = np.full(len(frames), "none", dtype=object)
+    for key, label in (("bounces", "floor"), ("hits", "paddle")):
+        for e in truth[key]:
+            near = np.flatnonzero(np.abs(frames - e["frame"]) <= TOL)
+            if len(near):
+                kind[near[np.argmin(np.abs(frames[near] - e["frame"]))]] = label
+    play, before, slack = np.zeros(len(times), dtype=int), [None] * len(times), TOL / truth["fps"]
+    for r in truth["rallies"]:
+        inside = np.flatnonzero((times >= r["t_start"] - slack) & (times <= r["t_last"] + slack))
+        play[inside] = 1
+        for n, i in enumerate(inside):
+            before[i] = "live" if n else "dead"
+    return [dict(index=i, type=str(kind[i]), play=int(play[i]), before=before[i]) for i in range(len(times))]
+
+
+def domain_weights(domains: np.ndarray) -> np.ndarray:
+    """Row weights giving each domain the same total: a simulator row weighs (D-PUB rows) / (simulator rows)."""
+    sim = domains == "sim"
+    return np.where(sim, (~sim).sum() / max(sim.sum(), 1), 1.0)
+
+
+def head(name: str, x: np.ndarray, y: np.ndarray, groups: np.ndarray, k: int, prep, seed: int, log, kind: str,
+         rw: np.ndarray, sim: np.ndarray | None = None) -> dict:  # fmt: skip
+    """Choose the L2 strength (lr) or the ensemble size (trees) by 5-fold grouped CV inside the training rows (log-loss
+    weighted by the row weights `rw`), then fit on all of them."""
     rng = np.random.default_rng(seed)
     blocks = np.unique(groups)
     fold_of = dict(zip(blocks, rng.permutation(len(blocks)) % 5, strict=True))
@@ -375,24 +431,25 @@ def head(name: str, x: np.ndarray, y: np.ndarray, groups: np.ndarray, k: int, pr
         tr, te = folds != f, folds == f
         if not te.any() or len(np.unique(y[tr])) < max(k, 2):
             continue
-        xt, wt = prep(np.vstack([x[tr], masked(x[tr])])), np.r_[np.ones(tr.sum()), np.full(tr.sum(), POSE_WEIGHT)]
+        xt, wt = prep(np.vstack([x[tr], masked(x[tr])])), np.r_[rw[tr], POSE_WEIGHT * rw[tr]]
         yt, ze = np.r_[y[tr], y[tr]], prep(x[te])
-        parts = boost_heads(xt, yt, wt, k, max(ROUNDS)) if kind == "trees" else None
+        st = None if sim is None else np.r_[sim[tr], sim[tr]]
+        parts = boost_heads(xt, yt, wt, k, max(ROUNDS), st) if kind == "trees" else None
         for param in params:
             if kind == "lr":
                 p = predict(*fit(xt, yt, wt, k, param), ze, k)
             else:
-                p = boost_predict(parts, ze, k, param)
-            total[param] += log_loss(p, y[te], k) * te.sum()
+                p = boost_predict(parts, ze, k, param, None if sim is None else sim[te])
+            total[param] += log_loss(p, y[te], k, rw[te]) * rw[te].sum()
     for param in params:
-        log(f"    {'lambda' if kind == 'lr' else 'trees'} {param:6.2f}: CV log-loss {total[param] / len(y):.4f}")
+        log(f"    {'lambda' if kind == 'lr' else 'trees'} {param:6.2f}: CV log-loss {total[param] / rw.sum():.4f}")
     best = min(params, key=lambda q: total[q])
-    cv = round(total[best] / len(y), 4)
+    cv = round(total[best] / rw.sum(), 4)
     xa, ya = prep(np.vstack([x, masked(x)])), np.r_[y, y]
-    wa = np.r_[np.ones(len(y)), np.full(len(y), POSE_WEIGHT)]
+    wa = np.r_[rw, POSE_WEIGHT * rw]
     log(f"    chosen {'lambda' if kind == 'lr' else 'trees'} {best} (CV log-loss {cv:.4f})")
     if kind == "trees":
-        parts = boost_heads(xa, ya, wa, k, best)
+        parts = boost_heads(xa, ya, wa, k, best, None if sim is None else np.r_[sim, sim])
         return (
             dict(heads=parts, rounds=best, cv_log_loss=cv) if k > 1 else dict(**parts[0], rounds=best, cv_log_loss=cv)
         )
@@ -401,15 +458,17 @@ def head(name: str, x: np.ndarray, y: np.ndarray, groups: np.ndarray, k: int, pr
                 l2=best, cv_log_loss=cv)  # fmt: skip
 
 
-def fold_heads(model: dict, x: np.ndarray, y_type: np.ndarray, y_play: np.ndarray, kind: str) -> dict:
+def fold_heads(model: dict, x: np.ndarray, y_type: np.ndarray, y_play: np.ndarray, kind: str, domains) -> dict:
     """The model with both heads refitted at their chosen sizes on these rows (each also once with its pose masked)."""
     out = dict(model)
     for name, y, k in (("type", y_type, 3), ("play", y_play, 1)):
         rows, labels = x[~np.isnan(y)], y[~np.isnan(y)].astype(int)
         z = scorer.standardise(model, np.vstack([rows, masked(rows)]))
-        yy, ww = np.r_[labels, labels], np.r_[np.ones(len(labels)), np.full(len(labels), POSE_WEIGHT)]
+        rw = domain_weights(domains[~np.isnan(y)])
+        yy, ww = np.r_[labels, labels], np.r_[rw, POSE_WEIGHT * rw]
         if kind == "trees":
-            parts = boost_heads(z, yy, ww, k, model[name]["rounds"])
+            sim = domains[~np.isnan(y)] == "sim"
+            parts = boost_heads(z, yy, ww, k, model[name]["rounds"], np.r_[sim, sim])
             out[name] = dict(heads=parts) if k > 1 else parts[0]
         else:
             coef, bias = fit(z, yy, ww, k, model[name]["l2"])
@@ -427,7 +486,7 @@ def out_of_fold(model: dict, kind: str, rows: dict, clips: dict, seed: int) -> d
     out = {name: (np.zeros((len(c["x"]), 3)), np.zeros(len(c["x"]))) for name, c in clips.items()}
     for f in range(5):
         keep = row_fold != f
-        part = fold_heads(model, rows["x"][keep], rows["type"][keep], rows["play"][keep], kind)
+        part = fold_heads(model, rows["x"][keep], rows["type"][keep], rows["play"][keep], kind, rows["domain"][keep])
         for name, c in clips.items():
             mine = np.array([fold_of[b] == f for b in c["blocks"]])
             if mine.any():
@@ -442,29 +501,44 @@ def round10(cfg) -> np.ndarray:
 
 
 def transitions_fit(cfg, table: pd.DataFrame, clips: dict, oof: dict, log) -> tuple[dict, dict]:
-    """The decoder's constants and the in-play prior by maximum likelihood on the training clips' corpus."""
+    """The decoder's constants and the in-play prior by maximum likelihood on the training clips' corpus (D-PUB and,
+    when given, the simulator: each domain with its own prior and label noise, and the same total weight)."""
     data = []
     for name, c in sorted(clips.items()):
         costs = scorer.costs_from(*oof[name])
         candidates, times, _, groups, relaxed = R.prepared(c["contacts"], c["players"], cfg, costs)
         steps = R.steps_of(candidates, times, cfg, groups, relaxed)
-        masks, skipped = {}, 0
+        masks, before, skipped = {}, {}, 0
         for r in table[table["clip"] == name].itertuples():
             kind, play = (r.type if isinstance(r.type, str) else None), (None if pd.isna(r.play) else int(r.play))
             mask = FT.admissible(candidates[r.index][0], len(steps[0].fix), kind, play)
             skipped += mask is None
             if mask is not None:
                 masks[int(r.index)] = mask
+                if isinstance(r.before, str):
+                    before[int(r.index)] = r.before
         log(f"  {name}: {len(steps)} candidates, {len(masks)} labelled ({skipped} labels no cell of theirs can take)")
-        data.append(FT.Clip(name, steps, [cost for _, cost in candidates], masks))
-    start = round10(cfg)
+        data.append(FT.Clip(name, steps, [cost for _, cost in candidates], masks, c.get("domain", "pub"), 1.0, before))
+    n_pub, n_sim = (sum(len(d.masks) for d in data if d.domain == dom) for dom in ("pub", "sim"))
+    for d in data:
+        d.weight = n_pub / n_sim if d.domain == "sim" else 1.0
+    if n_sim:
+        log(f"  domain weights: D-PUB 1, simulator {n_pub / n_sim:.4f} ({n_pub} / {n_sim} labelled candidates)")
+    start = np.r_[round10(cfg), 0.0, np.log(0.05 / 0.95)]
     log(f"  start (round 10's constants): {np.round(start, 4).tolist()}")
     params, loglik = FT.fit(data, start, log)
     names = (*scorer.TRANSITIONS, "prior")
-    eps = float(1 / (1 + np.exp(-params[4])))
+    eps, eps_sim = (float(1 / (1 + np.exp(-params[k]))) for k in (4, 6))
     log("  fitted: " + ", ".join(f"{k} {v:.4f}" for k, v in zip(names, params, strict=False))
-        + f"; label noise eps {eps:.4f}; log-likelihood {loglik:.3f}")  # fmt: skip
-    info = dict(log_likelihood=loglik, label_noise=eps, labelled=sum(len(d.masks) for d in data))
+        + f"; label noise eps {eps:.4f}; simulator prior {params[5]:.4f} eps {eps_sim:.4f}; log-likelihood {loglik:.3f}")  # fmt: skip
+    info = dict(
+        log_likelihood=loglik,
+        label_noise=eps,
+        labelled=n_pub,
+        simulator=dict(
+            prior=float(params[5]), label_noise=eps_sim, labelled=n_sim, weight=n_pub / n_sim if n_sim else None
+        ),
+    )
     return dict(zip(names, map(float, params), strict=False)), info
 
 
@@ -478,7 +552,8 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=20261121)
     ap.add_argument("--corpus-csv", type=Path)
     ap.add_argument("--kind", choices=("trees", "lr"), default="trees")
-    ap.add_argument("--transitions", choices=("fit", "round10"), default="fit")
+    ap.add_argument("--transitions", choices=("fit", "round10", "none"), default="fit")  # none: no fit (screening)
+    ap.add_argument("--sim-root", type=Path, help="tools/sim_corpus.py's output: simulator truth as a second domain")
     args = ap.parse_args()
     if WOMEN in args.train:
         raise SystemExit("women never trains (ACCEPTANCE M3 round 10)")
@@ -507,16 +582,39 @@ def main() -> None:
                              rule=item["rule"], type=item["type"], play=item["play"],
                              block=f"{clip}:{int(contacts.t[i] // 120)}"))  # fmt: skip
             kept.append(x[i])
+    sim_info = {}
+    for name in sorted(p.name for p in args.sim_root.iterdir() if (p / "truth.json").exists()) if args.sim_root else []:
+        contacts, xs, players = clip_tables(args.sim_root / name, cfg)
+        truth = json.loads((args.sim_root / name / "truth.json").read_text(encoding="utf-8"))
+        blocks = [f"{name}:{int(t // 120)}" for t in contacts.t]
+        clips[name] = dict(contacts=contacts, x=xs, players=players, blocks=blocks, domain="sim")
+        labels = sim_labels(contacts, truth)
+        for lab in labels:
+            i = lab["index"]
+            rows.append(dict(clip=name, index=i, frame=int(contacts.frame[i]), kind=contacts.kind[i], source="sim",
+                             rule="truth", type=lab["type"], play=lab["play"], block=blocks[i], domain="sim",
+                             before=lab["before"]))  # fmt: skip
+            kept.append(xs[i])
+        generator, seed, noise = truth["scenario"]
+        assert seed >= 1000, f"{name}: simulator seeds below 1000 belong to the gates"
+        sim_info[name] = dict(generator=generator, seed=seed, detector=noise, candidates=len(contacts),
+                              rallies=len(truth["rallies"]), inputs={n: sha(args.sim_root / name / n) for n in
+                              ("contacts.parquet", "players.parquet", "ball.parquet", DETECTIONS_FILE)})  # fmt: skip
+        log(f"{name} (simulator, {generator} seed {seed}): {len(contacts)} candidates, {len(truth['rallies'])} rallies")
     table, x = pd.DataFrame(rows), np.array(kept)
+    table["domain"] = table["domain"].fillna("pub") if "domain" in table else "pub"
+    table["before"] = table["before"] if "before" in table else None
     if args.corpus_csv:
         table.to_csv(args.corpus_csv, index=False)
     for clip, part in table.groupby("clip"):
         log(f"  {clip}: type {part.type.value_counts().to_dict()}, play {part.play.value_counts().to_dict()}, "
             f"rules {part.rule.value_counts().to_dict()}")  # fmt: skip
-    train = table["clip"].isin(args.train).to_numpy()
-    impute = np.nanmedian(x[train], axis=0)
+    sim = (table["domain"] == "sim").to_numpy()
+    train = table["clip"].isin(args.train).to_numpy() | sim
+    pub = train & ~sim  # imputation and scale from D-PUB rows only
+    impute = np.nanmedian(x[pub], axis=0)
     impute = np.where(np.isnan(impute), 0.0, impute)
-    filled = np.where(np.isnan(x[train]), impute, x[train])
+    filled = np.where(np.isnan(x[pub]), impute, x[pub])
     mean, scale = filled.mean(axis=0), filled.std(axis=0)
     scale = np.where(scale > 1e-9, scale, 1.0)
     model = dict(features=list(scorer.FEATURES), caps=scorer.CAPS, impute=impute.tolist(), mean=mean.tolist(),
@@ -530,21 +628,27 @@ def main() -> None:
     blocks = table.block.to_numpy()
     log("type head (paddle / floor / none):")
     y_type = ty[t_rows].astype(int).to_numpy()
-    model["type"] = head("type", x[t_rows], y_type, blocks[t_rows], 3, prep, args.seed, log, args.kind)
+    domains = table["domain"].to_numpy()
+    model["type"] = head("type", x[t_rows], y_type, blocks[t_rows], 3, prep, args.seed, log, args.kind,
+                         domain_weights(domains[t_rows]), domains[t_rows] == "sim")  # fmt: skip
     model["type"]["classes"] = list(scorer.TYPES)
     log("in-play head:")
     y_play = table.play[p_rows].astype(int).to_numpy()
-    model["play"] = head("play", x[p_rows], y_play, blocks[p_rows], 1, prep, args.seed, log, args.kind)
+    model["play"] = head("play", x[p_rows], y_play, blocks[p_rows], 1, prep, args.seed, log, args.kind,
+                         domain_weights(domains[p_rows]), domains[p_rows] == "sim")  # fmt: skip
     log("transitions (maximum likelihood on the training clips' corpus, out-of-fold emissions):")
     labelled = dict(x=x[train], blocks=blocks[train], type=ty[train].to_numpy(float),
-                    play=table.play[train].to_numpy(float))  # fmt: skip
-    oof = out_of_fold(model, args.kind, labelled, clips, args.seed)
-    fitted, info = transitions_fit(cfg, table[train], clips, oof, log)
+                    play=table.play[train].to_numpy(float), domain=domains[train])  # fmt: skip
+    if args.transitions == "none":
+        fitted, info = None, dict(skipped=True)
+    else:
+        oof = out_of_fold(model, args.kind, labelled, clips, args.seed)
+        fitted, info = transitions_fit(cfg, table[train], clips, oof, log)
     keep = dict(zip((*scorer.TRANSITIONS, "prior"), map(float, round10(cfg)), strict=False))
     model["transitions"] = fitted if args.transitions == "fit" else keep
     model["transitions_fit"] = dict(info, fitted=fitted, used=args.transitions)
     log(f"  in use: {args.transitions} {model['transitions']}")
-    model["config"] = scorer.config_values(cfg)
+    model["config"], model["config_exempt"] = scorer.config_values(cfg), list(scorer.MODES)
     inputs = {
         f"{c}/{n}": sha(args.run_root / c / n)
         for c in sorted(args.train)
@@ -552,7 +656,7 @@ def main() -> None:
     }
     corpus = hashlib.sha256(table[train].to_csv(index=False, lineterminator="\n").encode()).hexdigest()[:16]
     model.update(kind=args.kind, trained_on=sorted(args.train), seed=args.seed, corpus_rows=int(train.sum()),
-                 corpus_sha=corpus, inputs=inputs)  # fmt: skip
+                 corpus_sha=corpus, inputs=inputs, sim_domain=sim_info)  # fmt: skip
     p_type, p_play = scorer.probabilities(rounded(model), x)  # the file as written
     for clip in args.eval:  # held out: reported, never used to choose anything
         ev = table["clip"].eq(clip).to_numpy()

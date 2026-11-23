@@ -18,6 +18,7 @@ import pandas as pd
 from .calib.camera import Camera
 from .calib.timeline import build_timeline
 from .config import Config, ensure_config
+from .events import scorer
 from .events.hits import track_contacts
 from .events.identity_activity import identity_activity
 from .events.outcome import apply as point_outcomes
@@ -153,6 +154,7 @@ def analyze_detections(
             "calibration_detail": timeline.detail(),
             "corrections": corrections or [],
             "ball_events_seconds": ball_seconds,
+            "scorer_config_exempt": scorer.exemptions(cfg),  # Answer 36: drills run the match model
         },
     )
     if meta.roster is None:
@@ -419,6 +421,7 @@ def analyze_video(
         "processed_fps": timings.frames / detect_s if detect_s > 0 else None,
         "manual_camera": camera.to_dict() if camera is not None else None,
         "calibration_config": {"court": dict(cfg.court), "calib": dict(cfg.calib)},
+        "scorer_config_exempt": match.info.get("scorer_config_exempt", {}),
     }
     match.info["run"] = run_info
     write_json(run_info, out / "run.json")
@@ -466,6 +469,7 @@ def reanalyze_dir(
     run["reanalyze_seconds"] = elapsed
     run["ball_events_seconds"] = match.info.get("ball_events_seconds", 0.0)
     run["calibration_config"] = {"court": dict(cfg.court), "calib": dict(cfg.calib)}
+    run["scorer_config_exempt"] = match.info.get("scorer_config_exempt", {})
     write_json(run, out / "run.json")
     write_review(out, frames=stream, match=match)
     return match

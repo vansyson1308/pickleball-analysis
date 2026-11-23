@@ -121,7 +121,7 @@ def test_the_shipped_model_loads_and_fits_the_budget(tmp_path):
         ("caps", {"caps": {}}),
         ("config", {"config": other}),
     )
-    changes += (("transitions", {"transitions": {"miss": 1.0}}),)
+    changes += (("transitions", {"transitions": {"miss": 1.0}}), ("exempt", {"config_exempt": ["rally.lost_ball_s"]}))
     for name, change in changes:
         bad = tmp_path / f"other_{name}.json"
         bad.write_text(json.dumps({**model, **change}), encoding="utf-8")
@@ -265,6 +265,9 @@ def test_the_model_records_every_config_value_the_features_and_the_decoder_read(
     assert seen - {"scorer.model"} == set(scorer.CONFIG) | set(scorer.MODES)
     drills = load_config(overrides={"rally": {"points": False}})  # recorded, not refused (`--no-score`)
     assert scorer.load(drills)["config"]["rally.points"] is True
+    assert scorer.exemptions(drills) == {"rally.points": {"run": False, "model": True}} and not scorer.exemptions(
+        load_config()
+    )
 
 
 def test_qc_rejudgements_key_builder_items_by_id():
@@ -291,10 +294,28 @@ def test_the_transition_fit_gradient_matches_finite_differences():
     steps = R.steps_of([(ls, c) for ls, c in zip(labels, costs, strict=True)], times, cfg)
     masks = {i: ft.admissible(labels[i], len(steps[0].fix), kind, play)
              for i, kind, play in ((0, "paddle", 1), (1, "floor", None), (3, None, 1), (5, "none", 0))}  # fmt: skip
-    clip = ft.Clip("synthetic", steps, costs, masks)
-    params = np.array([1.2, 2.5, 0.8, 0.3, -2.0])
-    value, grad = ft.clip_loglik(clip, params)
-    numeric = [
-        (ft.clip_loglik(clip, params + h)[0] - ft.clip_loglik(clip, params - h)[0]) / 2e-3 for h in np.eye(5) * 1e-3
-    ]  # the weights are float32
-    assert np.isfinite(value) and value < 0 and np.allclose(grad, numeric, atol=1e-3)
+    params = np.array([1.2, 2.5, 0.8, 0.3, -2.0, -0.4, -3.0])  # shared constants, D-PUB prior / eps, simulator's
+    before = {0: "dead", 1: "live", 3: "live"}  # a simulator clip also says where its rally begins
+    for clip in (ft.Clip("pub", steps, costs, masks), ft.Clip("sim", steps, costs, masks, "sim", 0.5, before)):
+        value, grad = ft.clip_loglik(clip, params)
+        numeric = [
+            (ft.clip_loglik(clip, params + h)[0] - ft.clip_loglik(clip, params - h)[0]) / 2e-3 for h in np.eye(7) * 1e-3
+        ]  # the weights are float32
+        assert np.isfinite(value) and value < 0 and np.allclose(grad, numeric, atol=1e-3)
+        mine = [5, 6] if clip.domain == "sim" else [3, 4]  # a domain moves only its own prior and label noise
+        assert np.allclose(np.delete(grad, [0, 1, 2, *mine]), 0.0)
+
+
+def test_simulator_candidates_are_labelled_from_truth_and_weighted_as_one_domain():
+    tool = _tool()
+    contacts = pd.DataFrame(
+        dict(frame=[100, 102, 130, 131, 200, 400], t=[100 / 30, 102 / 30, 130 / 30, 131 / 30, 200 / 30, 400 / 30])
+    )
+    truth = dict(fps=30.0, hits=[dict(frame=101, t=101 / 30)], bounces=[dict(frame=131, t=131 / 30)],
+                 rallies=[dict(rally_id=0, t_start=101 / 30, t_last=200 / 30)])  # fmt: skip
+    labels = tool.sim_labels(contacts, truth)
+    assert [lab["type"] for lab in labels] == ["paddle", "none", "none", "floor", "none", "none"]  # nearest claims it
+    assert [lab["play"] for lab in labels] == [1, 1, 1, 1, 1, 0]
+    assert [lab["before"] for lab in labels] == ["dead", "live", "live", "live", "live", None]
+    w = tool.domain_weights(np.array(["pub", "pub", "pub", "sim", "sim", "sim", "sim", "sim", "sim"]))
+    assert np.isclose(w[3:].sum(), w[:3].sum()) and (w[:3] == 1).all()

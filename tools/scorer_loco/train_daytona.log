@@ -1,57 +1,105 @@
 contact scorer: train ['pirates-daytona'], eval ['pirates-orlando-men'], seed 20261121, run root runs/m3r9/final
-pirates-daytona: 902 candidates, 633 corpus items (8 without a label), matched 431 candidate labels, unmatched items 15, second items on a candidate 158 (20 disagreeing with the first)
-pirates-orlando-men: 1065 candidates, 683 corpus items (5 without a label), matched 469 candidate labels, unmatched items 8, second items on a candidate 171 (13 disagreeing with the first)
-  pirates-daytona: type {'paddle': 223, 'floor': 98, 'none': 41}, play {1.0: 347, 0.0: 68}, rules {'verdict': 254, 'window': 83, 'dead': 55, 'note': 31, 'outside': 8}
-  pirates-orlando-men: type {'paddle': 224, 'floor': 126, 'none': 48}, play {1.0: 349, 0.0: 108}, rules {'verdict': 251, 'window': 90, 'dead': 85, 'note': 23, 'outside': 18, 'unlisted': 2}
+pirates-daytona: 902 candidates, 980 corpus items (9 without a label), matched 512 candidate labels, unmatched items 41, second items on a candidate 372 (40 disagreeing with the first)
+pirates-orlando-men: 1065 candidates, 1052 corpus items (9 without a label), matched 549 candidate labels, unmatched items 29, second items on a candidate 402 (34 disagreeing with the first)
+cross1006 (simulator, crossings seed 1006): 159 candidates, 14 rallies
+ecm1001 (simulator, end_change_match seed 1001): 512 candidates, 46 rallies
+full1002 (simulator, full_game seed 1002): 231 candidates, 18 rallies
+nvz1004 (simulator, nvz_faults seed 1004): 185 candidates, 20 rallies
+parity1005 (simulator, parity_errors seed 1005): 232 candidates, 18 rallies
+pose1008 (simulator, technique_cases seed 1008): 262 candidates, 20 rallies
+twob1003 (simulator, two_bounce_faults seed 1003): 161 candidates, 24 rallies
+weak1007 (simulator, end_change_match seed 1007): 738 candidates, 45 rallies
+  cross1006: type {'paddle': 90, 'floor': 68, 'none': 1}, play {1.0: 159}, rules {'truth': 159}
+  ecm1001: type {'paddle': 281, 'floor': 217, 'none': 14}, play {1.0: 510, 0.0: 2}, rules {'truth': 512}
+  full1002: type {'paddle': 126, 'floor': 98, 'none': 7}, play {1.0: 231}, rules {'truth': 231}
+  nvz1004: type {'paddle': 104, 'floor': 71, 'none': 10}, play {1.0: 185}, rules {'truth': 185}
+  parity1005: type {'paddle': 128, 'floor': 99, 'none': 5}, play {1.0: 231, 0.0: 1}, rules {'truth': 232}
+  pirates-daytona: type {'paddle': 272, 'floor': 140, 'none': 52}, play {1.0: 409, 0.0: 85}, rules {'verdict': 305, 'window': 89, 'dead': 58, 'note': 38, 'outside': 22}
+  pirates-orlando-men: type {'paddle': 263, 'floor': 157, 'none': 50}, play {1.0: 409, 0.0: 127}, rules {'verdict': 303, 'window': 97, 'dead': 90, 'outside': 32, 'note': 23, 'unlisted': 4}
+  pose1008: type {'paddle': 136, 'floor': 117, 'none': 9}, play {1.0: 258, 0.0: 4}, rules {'truth': 262}
+  twob1003: type {'paddle': 88, 'floor': 64, 'none': 9}, play {1.0: 160, 0.0: 1}, rules {'truth': 161}
+  weak1007: type {'paddle': 323, 'floor': 231, 'none': 184}, play {1.0: 708, 0.0: 30}, rules {'truth': 738}
 type head (paddle / floor / none):
-  type: 362 rows, classes [223, 98, 41], 8 time blocks
-    trees  50.00: CV log-loss 0.3944
-    trees 100.00: CV log-loss 0.4012
-    trees 200.00: CV log-loss 0.4394
-    chosen trees 50 (CV log-loss 0.3944)
+  type: 2944 rows, classes [1548, 1105, 291], 35 time blocks
+    trees  50.00: CV log-loss 0.3172
+    trees 100.00: CV log-loss 0.2786
+    trees 200.00: CV log-loss 0.2677
+    chosen trees 200 (CV log-loss 0.2677)
 in-play head:
-  play: 415 rows, classes [68, 347], 8 time blocks
-    trees  50.00: CV log-loss 0.3419
-    trees 100.00: CV log-loss 0.3507
-    trees 200.00: CV log-loss 0.3727
-    chosen trees 50 (CV log-loss 0.3419)
+  play: 2974 rows, classes [123, 2851], 35 time blocks
+    trees  50.00: CV log-loss 0.2025
+    trees 100.00: CV log-loss 0.1994
+    trees 200.00: CV log-loss 0.2080
+    chosen trees 100 (CV log-loss 0.1994)
 transitions (maximum likelihood on the training clips' corpus, out-of-fold emissions):
-  pirates-daytona: 902 candidates, 431 labelled (0 labels no cell of theirs can take)
-  start (round 10's constants): [1.4722, 2.9444, 1.4722, 0.0, -2.9444]
-    fit: miss 1.472 start 2.944 end 1.472 prior 0.000 eps 0.0500: log-likelihood -175.079
-    fit: miss 0.000 start 1.692 end 0.000 prior 10.000 eps 0.5000: log-likelihood -298.746
-    fit: miss 1.099 start 2.627 end 1.099 prior 2.535 eps 0.0999: log-likelihood -212.811
-    fit: miss 1.402 start 2.885 end 1.402 prior 0.478 eps 0.0571: log-likelihood -167.772
-    fit: miss 1.361 start 2.857 end 1.342 prior 0.532 eps 0.0752: log-likelihood -165.216
-    fit: miss 1.308 start 2.819 end 1.234 prior 0.463 eps 0.0984: log-likelihood -164.460
-    fit: miss 1.295 start 2.806 end 1.201 prior 0.468 eps 0.0925: log-likelihood -164.309
-    fit: miss 1.259 start 2.764 end 1.086 prior 0.466 eps 0.0889: log-likelihood -164.133
-    fit: miss 1.143 start 2.578 end 0.566 prior 0.446 eps 0.0820: log-likelihood -163.616
-    fit: miss 1.103 start 2.309 end 0.000 prior 0.461 eps 0.0787: log-likelihood -163.195
-    fit: miss 1.225 start 2.223 end 0.000 prior 0.499 eps 0.0830: log-likelihood -162.956
-    fit: miss 1.283 start 2.130 end 0.000 prior 0.488 eps 0.0887: log-likelihood -162.852
-    fit: miss 1.275 start 2.113 end 0.000 prior 0.486 eps 0.0895: log-likelihood -162.848
-    fit: miss 1.260 start 2.083 end 0.000 prior 0.481 eps 0.0900: log-likelihood -162.843
-    fit: miss 1.249 start 2.027 end 0.000 prior 0.474 eps 0.0902: log-likelihood -162.836
-    fit: miss 1.234 start 1.830 end 0.000 prior 0.477 eps 0.0905: log-likelihood -162.820
-    fit: miss 1.239 start 1.597 end 0.000 prior 0.458 eps 0.0898: log-likelihood -162.807
-    fit: miss 1.258 start 1.584 end 0.000 prior 0.471 eps 0.0893: log-likelihood -162.798
-    fit: miss 1.279 start 1.578 end 0.000 prior 0.480 eps 0.0887: log-likelihood -162.795
-    fit: miss 1.280 start 1.573 end 0.000 prior 0.480 eps 0.0887: log-likelihood -162.795
-    fit: miss 1.280 start 1.575 end 0.000 prior 0.480 eps 0.0887: log-likelihood -162.795
-    fit: miss 1.280 start 1.575 end 0.000 prior 0.480 eps 0.0887: log-likelihood -162.795
-    fit: miss 1.280 start 1.575 end 0.000 prior 0.480 eps 0.0887: log-likelihood -162.795
-    fit: miss 1.280 start 1.575 end 0.000 prior 0.480 eps 0.0887: log-likelihood -162.795
-    fit: miss 1.280 start 1.575 end 0.000 prior 0.480 eps 0.0887: log-likelihood -162.795
-    fit: miss 1.280 start 1.575 end 0.000 prior 0.480 eps 0.0887: log-likelihood -162.795
-    fit: miss 1.280 start 1.575 end 0.000 prior 0.480 eps 0.0887: log-likelihood -162.795
-    fit: miss 1.280 start 1.575 end 0.000 prior 0.480 eps 0.0887: log-likelihood -162.795
-    fit: miss 1.280 start 1.575 end 0.000 prior 0.480 eps 0.0887: log-likelihood -162.795
-    fit: miss 1.280 start 1.575 end 0.000 prior 0.480 eps 0.0887: log-likelihood -162.795
-    fit: miss 1.280 start 1.575 end 0.000 prior 0.480 eps 0.0887: log-likelihood -162.795
-  fitted: miss 1.2799, start 1.5746, end 0.0000, prior 0.4800; label noise eps 0.0887; log-likelihood -162.795
+  cross1006: 159 candidates, 159 labelled (0 labels no cell of theirs can take)
+  ecm1001: 512 candidates, 512 labelled (0 labels no cell of theirs can take)
+  full1002: 231 candidates, 231 labelled (0 labels no cell of theirs can take)
+  nvz1004: 185 candidates, 185 labelled (0 labels no cell of theirs can take)
+  parity1005: 232 candidates, 232 labelled (0 labels no cell of theirs can take)
+  pirates-daytona: 902 candidates, 512 labelled (0 labels no cell of theirs can take)
+  pose1008: 262 candidates, 262 labelled (0 labels no cell of theirs can take)
+  twob1003: 161 candidates, 161 labelled (0 labels no cell of theirs can take)
+  weak1007: 738 candidates, 738 labelled (0 labels no cell of theirs can take)
+  domain weights: D-PUB 1, simulator 0.2065 (512 / 2480 labelled candidates)
+  start (round 10's constants): [1.4722, 2.9444, 1.4722, 0.0, -2.9444, 0.0, -2.9444]
+    fit: miss 1.472 start 2.944 end 1.472 prior 0.000 eps 0.0500; simulator prior 0.000 eps 0.0500: log-likelihood -351.639
+    fit: miss 0.000 start 0.000 end 1.739 prior -1.160 eps 0.5000; simulator prior 10.000 eps 0.5000: log-likelihood -709.783
+    fit: miss 1.172 start 2.344 end 1.527 prior -0.236 eps 0.0875; simulator prior 2.038 eps 0.0875: log-likelihood -333.119
+    fit: miss 1.092 start 2.238 end 1.483 prior 0.036 eps 0.1136; simulator prior 2.437 eps 0.0417: log-likelihood -331.255
+    fit: miss 1.164 start 2.276 end 1.462 prior -0.127 eps 0.0923; simulator prior 2.337 eps 0.0499: log-likelihood -328.926
+    fit: miss 1.166 start 2.262 end 1.435 prior -0.139 eps 0.0922; simulator prior 2.401 eps 0.0541: log-likelihood -328.781
+    fit: miss 1.176 start 2.248 end 1.378 prior -0.131 eps 0.0922; simulator prior 2.489 eps 0.0551: log-likelihood -328.705
+    fit: miss 1.206 start 2.243 end 1.146 prior -0.154 eps 0.0939; simulator prior 2.704 eps 0.0550: log-likelihood -328.576
+    fit: miss 1.200 start 2.265 end 0.875 prior -0.083 eps 0.0917; simulator prior 2.856 eps 0.0549: log-likelihood -328.490
+    fit: miss 1.200 start 2.289 end 0.849 prior -0.101 eps 0.0922; simulator prior 2.799 eps 0.0542: log-likelihood -328.429
+    fit: miss 1.191 start 2.367 end 0.709 prior -0.117 eps 0.0927; simulator prior 2.663 eps 0.0533: log-likelihood -328.353
+    fit: miss 1.189 start 2.401 end 0.619 prior -0.106 eps 0.0931; simulator prior 2.624 eps 0.0537: log-likelihood -328.338
+    fit: miss 1.187 start 2.408 end 0.596 prior -0.099 eps 0.0928; simulator prior 2.622 eps 0.0539: log-likelihood -328.337
+    fit: miss 1.188 start 2.407 end 0.598 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.188 start 2.407 end 0.598 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.408 end 0.598 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.409 end 0.598 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.411 end 0.599 prior -0.098 eps 0.0927; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.188 start 2.412 end 0.599 prior -0.100 eps 0.0925; simulator prior 2.624 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+    fit: miss 1.189 start 2.412 end 0.599 prior -0.098 eps 0.0928; simulator prior 2.623 eps 0.0540: log-likelihood -328.337
+  fitted: miss 1.1891, start 2.4121, end 0.5989, prior -0.0978; label noise eps 0.0928; simulator prior 2.6235 eps 0.0540; log-likelihood -328.337
   in use: round10 {'miss': 1.4722194895832197, 'start': 2.9444389791664394, 'end': 1.4722194895832197, 'prior': 0.0}
-held out pirates-orlando-men: type log-loss 0.4895 accuracy 0.842 (398); play log-loss 0.4310 (457)
-type head, splits per feature: height_m 58.00, wrist_fl 43.00, speed_out 42.00, wrist_speed 41.00, turn 31.00, next_bounce_s 30.00, ground_sigma 29.00, from_net 26.00, speed_in 25.00, kind_floor 22.00, reach_m 20.00, ball_speed 19.00
-play head, splits per feature: next_bounce_s 24.00, ball_speed 22.00, reach_m 14.00, in_setup 13.00, ground_sigma 12.00, turn 12.00, speed_out 10.00, height_m 10.00, wrist_speed 9.00, beyond_line 7.00, from_net 4.00, speed_in 4.00
-wrote runs/m4r1/models/final/scorer_daytona.json (22923 bytes)
+held out pirates-orlando-men: type log-loss 0.4361 accuracy 0.868 (470); play log-loss 0.4061 (536)
+type head, splits per feature: turn 212.00, paddle_m 192.00, speed_in 133.00, conf 127.00, reach_m 125.00, height_m 114.00, speed_out 103.00, ground_sigma 101.00, ball_speed 97.00, next_bounce_s 95.00, from_net 77.00, wrist_fl 63.00
+play head, splits per feature: ground_sigma 41.00, ball_speed 34.00, next_bounce_s 32.00, height_m 22.00, turn 21.00, paddle_m 20.00, beyond_line 19.00, speed_out 17.00, in_setup 16.00, kind_other 15.00, wrist_speed 12.00, reach_m 11.00
+wrote runs/m4r2/models/S3/scorer_daytona.json (75998 bytes)
