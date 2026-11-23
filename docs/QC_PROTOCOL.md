@@ -122,6 +122,11 @@ No development ground truth is labelled by hand. Every verdict on D-PUB uses:
   worse, QC checks the sample's events against the earlier build's LOCO run; if the earlier build emitted the same sampled
   events, the false ones included, the difference is the sample's, not the build's, and the rule is not breached (M4
   round 1: Orlando hits .917 vs .986, 79/80 sampled events and all 5 false hits emitted by round 10).
+  **Difference audit (2026-11-24):** when the pairing leaves new errors, QC judges the whole difference between the two
+  builds for that event type on the roster clips (events emitted by one build and not the other, ± 3 frames; judged on
+  context strips without knowing the set) when it holds ≤ 60 events, and its net count of the error kind decides the
+  guard: more errors added than removed = worse. M4 round 2: Orlando's dead-time bounces 2 added, 2 removed (not
+  worse, the sample breach was the sample's); Daytona 3 added, 0 removed (worse, a finding, F-v2-56).
 - **Winner referee (2026-11-23, AC-4.4 on D-PUB):** `qc/probes/m3/pub_score.py` also reads the overlay's states in
   `qc/fixtures/pub/<clip>_score.json` (read by eye by QC, every transition checked against the scoring rules): winner per
   point (the last decoded rally ending in the point's window), and on Daytona the server the overlay names against the

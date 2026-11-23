@@ -151,6 +151,33 @@ def test_nvz_faults_reported():
     assert np.mean(got) >= 0.90, got
 
 
+def test_nvz_faults_called_with_pose():
+    """With the hitter's ankles in the stream (QC 2026-11-24, ACCEPTANCE M4 round 3), gross NVZ volley faults are called
+    fault_nvz (>= 0.85) and clean shots are not (false fault_nvz <= 0.05). Control: every true fault's feet stand >= 0.4 m
+    inside the NVZ (the scene's own truth, asserted first)."""
+    require("pickleball_analysis", "analyze_detections")
+    from qc.sim.court import NET_Y, NVZ_DEPTH
+
+    sc = S.nvz_faults_pose()
+    gs = sc.gt.shots
+    tf = gs[gs["outcome"] == "fault_nvz"]
+    assert len(tf) >= 10 and (NVZ_DEPTH - (tf["feet_y"] - NET_Y).abs() >= 0.4).all(), "control: scene faults"
+    md = analyzed(sc)
+    _need_rallies(md)
+    gs, ps, pairs = _shot_pairs(sc, md)
+    pm = dict(pairs)
+    faults = gs.index[gs["outcome"] == "fault_nvz"].tolist()
+    called = [g in pm and ps.loc[pm[g], "outcome"] == "fault_nvz" for g in faults]
+    clean = [g for g in gs.index if gs.loc[g, "outcome"] != "fault_nvz" and g in pm]
+    false = [ps.loc[pm[g], "outcome"] == "fault_nvz" for g in clean]
+    assert np.mean(called) >= 0.85 and np.mean(false) <= 0.05, (
+        np.mean(called),
+        len(faults),
+        np.mean(false),
+        len(clean),
+    )
+
+
 @pytest.mark.own
 def test_ac_4_4_own_footage():
     pytest.skip("AC-4.4 is evaluated by QC against D-OWN-GT labels")

@@ -137,6 +137,17 @@ def nvz_faults(seed: int = 7, n_rallies: int = 20) -> Scenario:
 
 
 @cache
+def nvz_faults_pose(seed: int = 17, n_rallies: int = 30) -> Scenario:
+    """NVZ volley faults with pose keypoints in the stream (QC 2026-11-24, M4 round 2 verdict): the kitchen rule reads
+    the hitter's ankles (SPEC 5.7), so this scene gives it ankles (pose sigma 1.5 px, conf 0.85)."""
+    return make(
+        f"nvz_faults_pose[{seed}]",
+        SimConfig(seed=seed, max_rallies=n_rallies, p_nvz_fault=0.5),
+        DetConfig(seed=seed, pose=True),
+    )
+
+
+@cache
 def rally_scoring_game(seed: int = 8) -> Scenario:
     return make(f"rally_scoring_game[{seed}]", SimConfig(seed=seed, scoring="rally", n_games=1))
 

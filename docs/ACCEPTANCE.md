@@ -526,7 +526,7 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
       women stays reported.
     - **36 → approved, narrowly:** the model names its drill-exempt config fields (`rally.points` only); any other mismatch is
       refused; `run.json` records the exemption; drills get no score (`16f636a`). No drills model.
-- **Round 2 — the score follows the serves, the simulator teaches the scorer (DECISIONS D24). Two parts, two commits, each
+- **Round 2 (2026-11-23) — the score follows the serves, the simulator teaches the scorer (DECISIONS D24). Two parts, two commits, each
   measured on its own (P3), every number before / after on the simulator and on D-PUB.**
   - **A — simulator truth as a second domain** (Answer 33): heads and the transition fit trained on the verified D-PUB
     corpus (now with the M4 round-1 sample) **plus** simulator candidates labelled from truth (paddle / floor / none, in play),
@@ -544,6 +544,60 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
   - **Round 3 (announced, D24): shot types (AC-4.2 ≥ .85 macro) and what round 2 leaves; then M4 closes** — D-SYN gates must
     pass (else P5 report to the owner); D-PUB shortfalls (AC-4.4 Daytona overlay: winner ≥ .85, decoded points within ±5 % of
     the overlay's, every mismatch flagged; AC-4.5; AC-4.6) carry to M5 at the same values, never worse.
+  - **Verdict round 2 (`4c0101e` A, `cc9ec2f` B; QC 2026-11-24, `qc/audits/m4_round2_events_audit.json`): A and B
+    ACCEPTED; AC-4.6 simulator recall and AC-4.2 shot idx PASS; the other D-SYN gates FAIL → round 3, M4's last (D24).**
+    QC paths untouched; ruff clean; budgets in (decoder 518 / 520, scorer 160 / 250, outcome 402 / 450, ball + event
+    1,500 / 1,500; `pose:` 6 / 6). L re-ran the three clips with the committed LOCO models (women rally scoring to 21):
+    rallies 63 (2 inferred) / 52 (1) / 35, kitchen faults 3 / 1 / 0, `score_mismatch` 52 / 46 / 30, parity, scores and dev
+    set (173/216, 22/81, 13/52) **identical to the hand-back**; players byte-identical; crossings .933 / .869 / .727; Daytona
+    `pub_score` .878 / .879 / .05 PASS, winner per point 21/41, server 15/22. **Blind re-judge: 20/23 decided agree (.870 ≥ .85;
+    two of the three differences were QC's — a return of serve read as a feed, a contact ≥ 5 frames off the event), hitter
+    14/15** → the builder's sample stands (rounds 7 – M4 r2: 119/126); the three dead-time bounces the builder calls new are
+    dead on QC's strips too. Acceptance on L: `test_m4.py` + `test_score.py` + AC-3.1b: 88 passed, 7 failed — the hand-back's 6 (winner: 40 of 43 paired, shot type .222, two-bounce 14/18, finals 0/3, parity false alarms 2/12, kitchen 7/9) and QC's new kitchen test; unit 513 passed on pandas 3.0.5 (F-v2-54 closed).
+    **Never worse (Question 40):** Orlando's AC-4.5 bounce reading (.810, upper .925 < .952) is worse by the sample rule, and
+    the pairing leaves OR42P071 new. QC then judged **every bounce that changed between round 1 and round 2** on the roster
+    clips, blind to the set (45; QC_PROTOCOL 3d "difference audit"): Orlando 16 added (13 play, 2 dead, 1 unclear), 12
+    removed (9 play, 2 dead, 1 unclear) — dead-time bounces unchanged, the breach is the sample's; **Daytona 10 added (7 play,
+    3 dead), 7 removed (all play) — 3 more dead-time bounces, each within 2 s after a score change (F-v2-56)**, while Daytona's
+    sample is not worse by the rule and the dev set stays 22/81. Every other AC-4.5 / AC-4.6 reading is not worse.
+    **Kitchen with ankles (QC, new):** the simulator's harness gave the kitchen rule no ankles. QC added
+    `S.nvz_faults_pose()` (seed 17, pose in the stream, 15 true faults 0.48–1.08 m inside) and
+    `test_nvz_faults_called_with_pose` (faults called ≥ .85, false ≤ .05; control: the scene's own feet, asserted): **0/15
+    called, 0/126 false** — with ankles in the stream the rule never fires (seed 7 with pose: 9/9 `unknown`).
+  - **Answers (Questions 37–40), 2026-11-24:**
+    - **37 → (b).** Where a serve was not decoded, the serving player may be named from the serve formation (the player of
+      the serving team behind the baseline at the setup before the rally's first contact), flagged `server_from_position`.
+      It names a server; it never adds or removes a point, and a seen serve always wins over it. `parity_ok` is still
+      judged against the score (a server named from positions does not make parity true). Answer 34's line stands for
+      points: positions never make one.
+    - **38 → (a)**, seen at least once: a fault needs an ankle seen inside; a step after the seen part is not called; no
+      wider pose window (Question 8's cost cap stands). Each kitchen-candidate shot records the seen share of the window in
+      its attrs (`nvz_seen_frac`).
+    - **39 → (a)**, as shipped: the brief's "`unknown` never decides a winner" is the kitchen shot without ankles. A ball
+      that lands in with no return is an end the ball shows; it stands, flagged, when the next serve contradicts both
+      winners.
+    - **40 → (b): A stands.** The difference audit clears Orlando; Daytona's +3 dead-time bounces after points are a
+      finding (F-v2-56) that round 3 must not grow, not a return: A closed both AC-4.6 simulator gates and shot idx, and its
+      in-play bounces are +4 net on the same audit. (QC's own slip: the round-1 audit file had not been committed — `*.json`
+      is ignored — both audits are now force-added.)
+- **Round 3 — M4's last round (DECISIONS D24): shot types (A), the simulator's point accounting (B).** Two parts, two
+  commits, each measured on its own; every number before / after on the simulator and on D-PUB.
+  - **A — shot types (AC-4.2 macro ≥ .85 over the types present, `test_ac_4_2_shot_type_macro`).** Every shot after
+    serve and return gets its SPEC type from the events, the ball's flight and the court geometry; types the evidence
+    cannot tell are `unknown` and count against the macro. A moves no contact, event or rally (tables of events and rallies
+    byte-identical before / after). D-PUB: the type mix per clip reported.
+  - **B — the simulator's point accounting** (what round 2 leaves), traced per case (`sim-diagnose`), each fix measured:
+    the two serve-end rallies still missed and seed 201's early game end (AC-4.2 winner with all 43 paired, AC-4.3 finals);
+    two-bounce faults (14/18); parity false alarms (2/12 → ≤ .10); Answer 37 (b); the kitchen rule with ankles
+    (`test_nvz_faults_called_with_pose`, 0/15) and `test_nvz_faults_reported` (7/9). Measured on D-PUB: Daytona winner and
+    server per point (`pub_score.py`; round 2 21/41, 15/22; A had 25/41), kitchen faults per clip.
+  - **Guards (any breach returns the part):** as round 2; AC-4.5 / AC-4.6 never worse (paired first, then QC's difference
+    audit); no net dead-time event added on the roster clips; budgets unchanged (decoder 520, outcome 450; a cap that blocks a fix is argued in
+    › Questions with evidence, never exceeded).
+  - **After round 3 M4 closes (D24):** D-SYN gates (AC-4.1–4.3, both kitchen tests) must pass — one that does not is
+    reported to the owner with its root cause (P5), no round 4; D-PUB shortfalls (AC-4.4 Daytona overlay winner ≥ .85, AC-4.5
+    incl. F-v2-56, AC-4.6 recall and retention) carry to M5 at the same values, never worse. QC draws its own full sample
+    at the close.
 
 ## M5 — Metrics
 - AC-5.1 Every KPI K1–K24 of SPEC §7 v2 implemented (MVP eight first, hand-back allowed after the eight); `tests/acceptance/test_metrics.py` hand-computed fixtures pass (tolerance 1 %).

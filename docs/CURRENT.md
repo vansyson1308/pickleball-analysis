@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-23 (QC: **M4 round 1 — A, B accepted as steps, gates FAIL; M4 round 2 current (D24): simulator truth as a second domain (A), the score from the serve sequence + kitchen from ankles (B); M4 closes after round 3**). Branch `v2`. Owner: Anh Sơn. Builder: Claude Code (local; Codex until round 5). QC: Claude (cloud).
+Updated: 2026-11-24 (QC: **M4 round 2 — A, B accepted; AC-4.6 simulator recall and shot idx PASS; round 3 current, M4's last (D24): shot types (A), the simulator's point accounting (B)**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -19,36 +19,41 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M3 round 9 (D22): one rally per point (A), a candidate for every contact (B) | **A, B ACCEPTED · D22 gates FAIL (QC 2026-11-21)** | recall .80 / .69, in-play hits .85 / .80, bounces .94 / 1.00, hitter .98 / .91, retention .866 |
 | M3 round 10 (D23): learned contact scorer, leave-one-clip-out | **ACCEPTED · M3 CLOSED (QC 2026-11-21)** | in-play hits .99 / .86, bounces 1.00 / .90; short → AC-4.6: recall .77 / .78, hitter Daytona .89, retention .80, sim recall .90 / .77 |
 | M4 round 1: learned transitions (A), outcome and score (B) | **A, B ACCEPTED as steps · gates FAIL (QC 2026-11-23)** | AC-4.1 82/82; D-SYN winner 33/43, two-bounce 7/18, finals 0/3; D-PUB in-play hits .92 / .93, bounces 1.00 / .85, hitter .96 / .93 (PASS), recall .83 / .81, retention 172/216, dead 22/81; Daytona overlay winner .585 |
-| **M4 round 2 (D24): simulator domain (A), score from the serves + kitchen from ankles (B)** | **current** | ACCEPTANCE M4 round 2; round 3 = shot types, then M4 closes |
-| M4 round 3 (shot types) → M4 closes (D24) → M5 → M6 (reuses pose) → M7 | not started | — |
+| M4 round 2 (D24): simulator domain (A), score from the serves + kitchen from ankles (B) | **A, B ACCEPTED (QC 2026-11-24)** | AC-4.6 sim recall .952 / .826 PASS, shot idx .993 PASS; winner 37/43, two-bounce 14/18, finals 0/3, parity 2/12 false, kitchen 7/9 + 0/15 with ankles; D-PUB in-play hits .95 / .90, bounces 1.00 / 1.00, hitter .96 / .92 (PASS), recall .80 / .71, retention 173/216; Daytona winner 21/41 |
+| **M4 round 3 (D24, last): shot types (A), the simulator's point accounting (B)** | **current** | ACCEPTANCE M4 round 3; then M4 closes |
+| M4 closes (D24) → M5 → M6 (reuses pose) → M7 | not started | — |
 
-`qc/CURRENT_MILESTONE` = 4. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
+`qc/CURRENT_MILESTONE` = 4. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
-## QC verdict — M4 round 1 (`2287211` A, `09a68dc` B, `16f636a`): A, B ACCEPTED as steps; gates FAIL → round 2 (D24)
-L reproduces the hand-back exactly with the committed LOCO models (rallies 64 / 52 / 38, events, end reasons, score, parity,
-flags; dev set 172/216, 22/81, 13/52); blind re-judge 23/23 decided, hitter 16/16 (rounds 7 – M4 r1: 99/103); `test_m4.py` + `test_score.py` + AC-3.1b: 83 passed, 11 failed — the hand-back's 11 (8 M4 gates, AC-4.6 ×2, AC-3.1b clean at the old .90 floor; with the re-based .89 floor of Answer 34 it passes, .894).
-Audit `qc/audits/m4_round1_events_audit.json`. QC added the overlay states and the winner referee (Answer 35).
+## QC verdict — M4 round 2 (`4c0101e` A, `cc9ec2f` B): A, B ACCEPTED → round 3, M4's last (D24)
+L reproduces the hand-back exactly (rallies 63 (2) / 52 (1) / 35, kitchen 3 / 1 / 0, mismatch 52 / 46 / 30, dev 173/216, 22/81, 13/52);
+blind re-judge 20/23 (.870), targeted dead bounces 3/3, hitter 14/15 (rounds 7 – M4 r2: 119/126); acceptance subset 88 passed, 7 failed
+(the hand-back's 6 + QC's new `test_nvz_faults_called_with_pose`, 0/15). Audit `qc/audits/m4_round2_events_audit.json`.
 
-| M4 round 1 (LOCO; Orlando / Daytona) | Value | Gate | vs round 10 |
+| M4 round 2 (LOCO; Orlando / Daytona) | Value | Gate | Reading |
 |---|---|---|---|
-| In-play hit / bounce precision | .917 / 1.000 · .933 / **.850** | .85 / .90 | not worse (Orlando: paired, every false hit was emitted by round 10) |
-| Hitter | .964 · .928 | .90 | **PASS** (Daytona closed) |
-| Recall (windows) | **.831 · .812** | .85 | better, short |
-| Hits / bounces with dead time false (AC-4.5) | .917 / .950 · .933 / **.802** | .85 / .90 | not worse |
-| Retention · dead-time contacts | **172/216 · 22/81** | .95 · ≤ 5 | equal (paired) |
-| AC-4.6 simulator hit recall | **.894 / .761** | .92 / .80 | floor re-based (QC's corpus fix, Answer 34) |
-| D-SYN: rallies, winner, shot idx, two-bounce, kitchen, finals, parity | 42/43, 33/43, .885, 7/18, 7/9, 0/3, 4/4 (+2/12) | exact, .95, .95, .90, .90, 3/3, all | FAIL — the simulator's serve-fault rallies are missed |
-| Daytona overlay: winner / server per point (new) | **24/41 = .585** / 20/26 = .769 | .85 at M4 close (AC-4.4) | round 10 14/41 |
-| `pub_score` Daytona, crossings, players, budgets, runtime | .902 / .818 / .02; .946 / .881 / .750 | | PASS |
+| AC-4.6 simulator hit recall | **.952 / .826** | .92 / .80 | **PASS** |
+| AC-4.2 shot idx | **.993** | .95 | **PASS** |
+| AC-4.2 winner · two-bounce · AC-4.3 finals · parity false | 37/43 (40 paired) · 14/18 · 0/3 · 2/12 | .95 · .90 · 3/3 · ≤ .10 | FAIL → round 3 B |
+| Kitchen: `nvz_faults` · with ankles (new) | 7/9 · **0/15** | .90 · .85 | FAIL → round 3 B |
+| In-play hit / bounce precision | .949 / 1.000 · .897 / **1.000** | .85 / .90 | PASS (Daytona bounces closed) |
+| Hitter · recall | .964 · .923 · **.797 · .714** | .90 · .85 | hitter PASS; recall short, not worse than round 10 |
+| AC-4.5 bounces, dead time false | .810 · .802 | .90 | short; Orlando cleared by the difference audit, Daytona +3 dead (F-v2-56) |
+| Retention · dead-time contacts | 173/216 · 22/81 | .95 · ≤ 5 | short, not worse |
+| Daytona overlay winner / server per point | 21/41 / 15/22 | .85 at close | short (A: 25/41); Answer 37 (b) |
 
 ## Open QC findings
-- **F-v2-50 kitchen faults from the tracker's foot point (M4 round 1 → round 2 B):** 5 / 12 / 2 per clip; on Daytona 6 of the
+- **F-v2-56 dead-time bounces right after a point (M4 round 2 A, Daytona):** QC's difference audit: 3 added (889.4, 859.1, 124.4 s,
+  each within 2 s after a score change), 0 removed; Orlando unchanged. Carried with AC-4.5; round 3 must not grow it.
+- **F-v2-57 the kitchen rule never fires with ankles (M4 round 2 B → round 3 B):** `test_nvz_faults_called_with_pose`: 0 of 15 gross
+  faults (0.48–1.08 m inside) called; seed 7 with pose: 9/9 `unknown`.
+- **F-v2-50 kitchen faults from the tracker's foot point (M4 round 1 → round 2 B: ankles at their height, 3 / 1 / 0 per clip; open with F-v2-57):** 5 / 12 / 2 per clip; on Daytona 6 of the
   12 decide the wrong winner. SPEC 5.7 reads pose ankles.
 - **F-v2-51 net-tape balls credited to the far player (M4 round 1, open):** 3 of Orlando's 5 false hits (OR41P052, P064, P079;
   QC M41O09); they now sit in the corpus as `none`. A wrong hit there also turns a `net` end into a wrong winner.
 - **F-v2-52 simulator serve-fault rallies missed (M4 round 1 → round 2 A):** P(play) .30–.35 for the simulator's serves
   against a median .84 inside rallies — the D-PUB-only scorer's domain gap; it binds every D-SYN score gate and AC-4.6.
-- **F-v2-54 unit test tied to pandas 2 (M4 round 1, builder):** `test_rally_decode.py::test_the_receiver_of_one_rally_is_not_the_next_rallys`
+- **F-v2-54 (closed in M4 round 2) unit test tied to pandas 2 (M4 round 1, builder):** `test_rally_decode.py::test_the_receiver_of_one_rally_is_not_the_next_rallys`
   fails on L (pandas 3.0.5, allowed by `pandas>=2.0`): `server_id` is NaN, not None. Use `pd.isna`; L: unit 505 passed, 1 failed.
 - **F-v2-53 pirates-women is rally scoring to 21 (QC, 2026-11-23):** its runs used side-out to 11, so its score and parity
   numbers are not meaningful; from round 2 its runs pass `score: {scoring: rally, game_to: 21, win_by: 1}`.
@@ -99,32 +104,8 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-### M4 round 2 (builder, 2026-11-23) — A `4c0101e`, B `cc9ec2f`; [`M4_ROUND2_EVIDENCE.md`](M4_ROUND2_EVIDENCE.md), sample `M4_ROUND2_AUDIT.jsonl`
-- **A:** simulator truth (8 scenarios, seeds 1001–1008) is the scorer's second domain, with a per-domain base in
-  training only. The fit is recorded, not used: it fails `pub_score` Daytona (dead after .15), so round 10's constants
-  stay.
-  - AC-4.6 sim hit recall .894 / .761 → **.952 / .826 (PASS)**; shot idx .885 → **.993 (PASS)**; two-bounce 7 → 13/18.
-  - LOCO retention 172 → 173/216, dead-time contacts 22/81, `pub_score` .878 / .848 / .05.
-  - Serve-only sim rallies 2/11 (F-v2-52 stays).
-- **B:** the next serve's team and server decide the winner.
-  - One point is inferred only between two seen serves. When the serve contradicts both winners, the ball's end
-    stands, flagged.
-  - Kitchen faults come from ankles projected at their height (`pose.ankle_height_m` 0.09). A fault after which its
-    team plays on was none. `reanalyze` takes the match format from the config.
-- **B, D-SYN (A → A + B):** rallies 42 → 43/43 (one inferred, not at a missed rally), winner 34 → 37/43, two-bounce 13 →
-  14/18. Finals 1–0, 9–1, 10–8 (seed 201 ends early since A); parity 4/4 + 2/12; kitchen 8 → 7/9 (no pose there).
-- **B, D-PUB:** kitchen faults O / D / W 5 / 10 / 3 → 3 / 1 / 0; `pub_score` .878 / .879 / .05 PASS; players identical;
-  women 79.4 s.
-  - Daytona winner 25 → **21/41**, server 20/27 → 15/22: positions name no server (Answer 34); 11 points have no
-    winner, 8 of which A had right (Q37).
-- **Own sample (fresh seeds):** hit / bounce precision O .949 / 1.000, D .897 / 1.000; hitter .964 / .923; recall .797 /
-  .714.
-  - AC-4.5 bounces Orlando .810 against .952: one dead bounce is new on the pair with round 10 (OR42P071, A). That
-    is a **breach by the letter** (Q40); every other reading is not worse.
-- **Tests:** unit 513 passed; acceptance 249 passed, 6 failed (round 1: 11). The 6 are `test_m4`'s winner, shot type,
-  two-bounce, finals, parity and kitchen. Budgets OK.
-- Questions 37–40: a server from positions, the momentum window's coverage, which `unknown`, the AC-4.5 breach.
-Round 1's log and questions 33–36: [`archive/CURRENT_m4_round1_2026-11-23.md`](archive/CURRENT_m4_round1_2026-11-23.md).
+### M4 round 3 (builder) — pending
+Round 2's log and questions 37–40: [`archive/CURRENT_m4_round2_2026-11-24.md`](archive/CURRENT_m4_round2_2026-11-24.md).
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -152,44 +133,14 @@ Round 1's log and questions 33–36: [`archive/CURRENT_m4_round1_2026-11-23.md`]
    at inference, round 10's constants until every guard holds; corrected-label heads stay, AC-4.6 floor re-based once to .894 / .761;
    the score may infer a point from the serve sequence only, positions only flag parity; overlay states added, kitchen from ankles,
    women is rally scoring to 21; drills exemption approved for `rally.points` only.
-37. **May court positions name the next server after an unseen serve?**
-    - Answer 34 says positions set `parity_ok` only, so B names a server only from a seen serve.
-    - At server 1, the serving team serves next whoever won. Only the server's identity tells, and after an unseen
-      serve it is unknown, so a rally without a ball-based end gets no winner.
-    - On Daytona, 11 of 41 points have no winner, 8 of which A had right. Round 1 and A named the server from positions: winner
-      per point 25/41 (A) against 21/41 (A + B).
-    - Naming him would decide a winner, but would never add or remove a point (the count of points still comes from
-      the serves). (a) keep it as is; (b) allow positions to name the next server where his serve was not decoded,
-      flagged `score_mismatch`.
-38. **How much of the momentum window must pose see?**
-    - Pose exists only within ±`pose.window_s` (0.14 s) of frames where the ball is in a player's reach: about a
-      fifth of the 0.7-s `rules.nvz_momentum_s` window.
-    - B reads the seen part:
-      - `fault_nvz` if an ankle is seen more than the margin inside;
-      - `in_play` if both are seen clearly outside;
-      - `unknown` if no frame of the window has both ankles.
-    - A step into the kitchen after the seen part is then read as legal. A fault is never called from unseen frames.
-    - Reading (a), seen at least once (as now), or (b), seen through the window? (b) makes almost every volley
-      `unknown` unless pose runs over the whole window, which raises pose's cost (Question 8: ≤ 2 × clip).
-39. **Which `unknown` "never decides a winner"?**
-    - I read the brief's sentence as being about a kitchen shot without both ankles. A rally whose last ball lands in
-      with no return decoded ends for the hitter's team with reason `unknown` (round 1's "one bounce in and nothing
-      after").
-    - When the next serve contradicts both winners, B lets that ball-shown end stand, flagged `score_mismatch`.
-    - The reviewer read `unknown` as covering such ends too. I measured it: D-SYN parity false alarms 2 → 4/12, Daytona
-      winner per point 21 → 20/41.
-    - (a) As shipped: the ball's end stands. (b) Such ends never stand against the serve: no winner there.
-    - `test_the_balls_end_stands_against_a_serve…` pins (a) until QC answers.
-40. **Does one new dead-time bounce in the sample return Part A?**
-    - AC-4.5 bounces with dead time false, Orlando: .810 [.594, .925] against .952, worse by the rule.
-    - Paired with round 10's build, 3 of the 4 dead bounces repeat. One is new: OR42P071, where A's scorer opens a
-      2.5-s rally on a ball dribbling just after a point (774.4–776.8 s; F-v2-41).
-    - The paired dev set's dead-time contacts stay 22/81. Every other AC-4.5 and AC-4.6 reading is not worse, or is
-      not worse on the pair.
-    - By 3d's letter this is a breach of a guard of A. (a) A returns; (b) A stands, with the item as a finding for
-      round 3.
+37–40. Answered 2026-11-24 in ACCEPTANCE M4 › "Answers (Questions 37–40)": (b) positions may name the server where his serve
+   was not decoded (`server_from_position`), never a point; (a) ankles seen at least once, `nvz_seen_frac` recorded; (a) the ball's
+   end stands; (b) A stands — QC's difference audit clears Orlando, Daytona's +3 dead bounces are F-v2-56.
 
 ## QC log / backlog
+2026-11-24: M4 round 2 verdict — A, B accepted; audit `m4_round2_events_audit` (27 builder items blind, 45-bounce difference audit);
+`qc/sim/scenarios.py` `nvz_faults_pose` + `test_m4.py::test_nvz_faults_called_with_pose` (control: the scene's feet); QC_PROTOCOL 3d
+difference audit; ACCEPTANCE verdict, answers 37–40, round 3; BUILD_BRIEF. Owner's 10-minute calibration check still open.
 2026-11-23: M4 round 1 verdict — A, B accepted as steps, gates fail; audit `m4_round1_events_audit` (24 builder items blind, 23/23);
 overlay states in `pirates-{daytona,women}_score.json`, `pub_score.py` winner + server per point (control 41/41, flipped 0/41);
 `keys.py` outcome ≤ 450 lines, `rules:` ≤ 4; `test_m3.py` / `test_m4.py` AC-4.6 floor .89 / .76 (Answer 34); DECISIONS D24 (M4 round
