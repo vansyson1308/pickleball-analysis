@@ -1,0 +1,212 @@
+"""Shot types (SPEC 5.7; ACCEPTANCE M4 round 3 A): every shot after the serve and the return typed from its own flight
+and the court, after the outcome stage has numbered the shots. Nothing else changes: no contact, event or rally.
+
+The flight is the physics fit (SPEC 5.5, `physics.flights.physical_arcs`: gravity and drag) of the ball between the
+contact candidates - the very fits `physics.flights.reconstruct` makes (same ball rows, candidates and size model),
+from which the shots' `speed_out` comes; a decoded hit's own candidate gives its outgoing and incoming fit:
+- launch: the outgoing fit's vertical velocity at the contact (descending launch < 0);
+- apex and landing: the outgoing fit carried forward to the floor (a ball taken before it lands, or leaving the
+  picture rising, still has its apex and its landing);
+- incoming speed: the incoming fit's speed at the contact; the hitter's feet from the players table.
+A flight without a valid fit leaves those values unknown. The rules are SPEC 5.7's with `shots.*` thresholds, resolved
+in the order serve, return, overhead, lob, speedup, reset, dink, drop, drive (QC's reading of the overlaps, ACCEPTANCE
+M4 tests). Each rule is true, false or cannot be told from the evidence; the first true rule types the shot, and a rule
+that cannot be told before it makes the shot `unknown` (an earlier type might apply).
+"""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+
+from ..config import Config
+from ..geometry import COURT_WIDTH_M, NET_Y_M, NVZ_DEPTH_M
+from ..physics.ball3d import GRAVITY
+from ..physics.flights import physical_arcs, selected_sizes
+
+G = float(-GRAVITY[2])
+
+
+def _tri(terms) -> list:
+    return [None if t is None else bool(t) for t in terms]  # numpy booleans are not False by identity
+
+
+def _and(*terms):
+    """Three-valued and: False wins, then None (cannot tell), else True."""
+    terms = _tri(terms)
+    return False if False in terms else None if None in terms else True
+
+
+def _or(*terms):
+    """Three-valued or: True wins, then None, else False."""
+    terms = _tri(terms)
+    return True if True in terms else None if None in terms else False
+
+
+def _cmp(value, test) -> bool | None:
+    return None if value is None or not np.isfinite(value) else bool(test(value))
+
+
+def _in_nvz(side: int, x, y, beyond: float = 0.0) -> bool | None:
+    """The point lies in the NVZ of half `side` (0 near, 1 far), up to `beyond` metres past its line."""
+    if x is None or not np.isfinite(x):
+        return None
+    d = NET_Y_M - y if side == 0 else y - NET_Y_M  # metres from the net into that half
+    return bool(0.0 <= x <= COURT_WIDTH_M and 0.0 <= d <= NVZ_DEPTH_M + beyond)
+
+
+def carried(fit, t: float) -> dict:
+    """The outgoing fit from the contact at t carried to the floor: launch vertical velocity, apex, landing. The
+    search runs to twice the drag-free floor time (drag only shortens the flight)."""
+    state = fit.at(np.array([t]))[0]
+    vz, z = float(state[5]), max(float(state[2]), 0.0)
+    horizon = 2 * (max(vz, 0.0) + np.sqrt(vz**2 + 2 * G * z)) / G
+    path = fit.at(t + np.linspace(0.0, horizon, 400))
+    down = np.flatnonzero((path[1:, 2] <= 0) & (path[:-1, 2] > 0))
+    end = int(down[0]) + 1 if len(down) else len(path)
+    land = None
+    if len(down):
+        a, b = path[end - 1], path[end]
+        f = a[2] / (a[2] - b[2])
+        land = (float(a[0] + f * (b[0] - a[0])), float(a[1] + f * (b[1] - a[1])))
+    return dict(vz0=vz, apex=float(path[:end, 2].max()), land=land)
+
+
+def fast_in(fl: dict, bound: float | None, limit: float) -> bool | None:
+    """The incoming ball at least `limit` m/s: the incoming fit's speed, never above the bounds (the energy bound and the
+    speed the ball reached a bounce just before the contact with: a fit above them is not physical). Without a fit the
+    bounds can only rule a fast ball out."""
+    caps = [b for b in (bound, fl.get("speed_in_max")) if b is not None]
+    cap = min(caps) if caps else None
+    if fl["speed_in"] is not None:
+        return bool(min([fl["speed_in"], *caps]) >= limit)
+    return False if cap is not None and cap < limit else None
+
+
+def energy_bound(before, fl_before: dict) -> float | None:
+    """The fastest the previous shot's ball can arrive: its launch speed with the fall from its apex to the floor."""
+    if before is None or not np.isfinite(before.speed_out):
+        return None
+    top = fl_before["apex"] if fl_before["apex"] is not None else before.contact_z
+    return None if not np.isfinite(top) else float(np.sqrt(before.speed_out**2 + 2 * G * max(top, 0.0)))
+
+
+def classify(shot, fl: dict, feet_y: float | None, prev: list[str], cfg: Config, bound: float | None = None) -> str:
+    """One shot's SPEC type, or `unknown`. `fl`: launch `vz0`, `apex`, `land` and incoming `speed_in` (None where no
+    fit); `prev` are the rally's earlier types, last last; `bound` the energy bound on the incoming speed."""
+    if shot.idx == 1:
+        return "serve"
+    if shot.idx == 2:
+        return "return"
+    s = cfg.shots
+    cy = shot.contact_y if np.isfinite(shot.contact_y) else feet_y
+    if cy is None or not np.isfinite(cy):
+        return "unknown"
+    side = int(cy >= NET_Y_M)
+    behind = abs(cy - NET_Y_M) - NVZ_DEPTH_M  # > 0: behind the hitter's own NVZ line
+    speed, cz, apex = shot.speed_out, shot.contact_z, fl["apex"]
+    landing = fl["land"] or (None, None)
+    lands_nvz = _in_nvz(1 - side, *landing)
+    lands_near = _in_nvz(1 - side, *landing, beyond=s.drop_landing_beyond_nvz_m)
+    soft = _cmp(speed, lambda v: v < s.reset_max_speed_mps)
+    at_line = None if feet_y is None else abs(feet_y - NET_Y_M) <= NVZ_DEPTH_M + cfg.kitchen.at_line_max_m
+    last = prev[-s.speedup_prev_dinks :]
+    dinks = (False if len(last) < s.speedup_prev_dinks or any(p not in ("dink", "unknown") for p in last)
+             else True if all(p == "dink" for p in last) else None)  # fmt: skip
+    rules = [
+        ("overhead", _and(_cmp(cz, lambda z: z >= s.overhead_min_contact_z_m), _cmp(fl["vz0"], lambda v: v < 0))),
+        ("lob", _cmp(apex, lambda a: a >= s.lob_min_apex_m)),
+        ("speedup", _and(dinks, _cmp(speed, lambda v: v >= s.speedup_min_speed_mps))),
+        (
+            "reset",
+            _and(
+                soft,
+                lands_nvz,
+                _or(
+                    fast_in(fl, bound, s.reset_incoming_min_speed_mps),
+                    _and(_cmp(cz, lambda z: z < s.reset_low_contact_z_m), None if at_line is None else not at_line),
+                ),
+            ),
+        ),  # fmt: skip
+        (
+            "dink",
+            _and(
+                abs(behind) <= s.dink_contact_max_from_nvz_m, lands_nvz, _cmp(speed, lambda v: v < s.dink_max_speed_mps)
+            ),
+        ),  # fmt: skip
+        (
+            "drop",
+            _and(
+                behind > s.drop_contact_min_behind_nvz_m,
+                lands_near,
+                _cmp(apex, lambda a: a < s.drop_max_apex_m),
+                _cmp(speed, lambda v: v < s.drop_max_speed_mps),
+            ),
+        ),  # fmt: skip
+        (
+            "drive",
+            _and(_cmp(speed, lambda v: v >= s.drive_min_speed_mps), _cmp(apex, lambda a: a < s.drive_max_apex_m)),
+        ),
+    ]
+    for name, verdict in rules:
+        if verdict is None:
+            return "unknown"
+        if verdict:
+            return name
+    return "unknown"
+
+
+def flights(events: pd.DataFrame, candidates: pd.DataFrame, ball: pd.DataFrame, frames, timeline, cfg: Config,
+            size_model) -> dict:  # fmt: skip
+    """Per decoded hit frame: the physics fit's launch, apex, landing and incoming speed. `candidates` and `ball` are
+    the inputs of `reconstruct` (its candidate rows in order: `contact_id` - 1), `size_model` its fitted ball size.
+    Only the fits reconstruct keeps (valid, not off the court); the bounce cap only after a decoded bounce."""
+    cands = candidates.reset_index(drop=True)
+    sized = ball.assign(size_px=selected_sizes(ball, frames))
+    out_fit, in_fit, ending = {}, {}, {}
+    for arc in physical_arcs(sized, cands, timeline, cfg, size_model):
+        if arc.right is not None:
+            ending[arc.right] = arc
+        if arc.fit is None or not arc.valid or arc.outside:  # reconstruct's own filter: no off-court flight
+            continue
+        if arc.left is not None:
+            out_fit[arc.left] = arc.fit
+        if arc.right is not None:
+            in_fit[arc.right] = arc.fit
+    bounces = {json.loads(a)["contact_id"] - 1 for a in events.loc[events.type == "bounce", "attrs"]}  # decoded
+    result = {}
+    for e in events[events.type == "hit"].itertuples():
+        i = json.loads(e.attrs)["contact_id"] - 1
+        fl = dict(vz0=None, apex=None, land=None, speed_in=None, speed_in_max=None)
+        if i in out_fit:
+            fl |= carried(out_fit[i], float(e.t))
+        if i in in_fit:
+            fl["speed_in"] = float(np.linalg.norm(in_fit[i].at(np.array([float(e.t)]))[0, 3:]))
+        b = ending[i].left if i in ending else None  # a bounce candidate just before the contact
+        if b is not None and b in bounces and b in in_fit:
+            fl["speed_in_max"] = float(np.linalg.norm(in_fit[b].at(np.array([float(cands.t[b])]))[0, 3:]))
+        result[int(e.frame)] = fl
+    return result
+
+
+def shot_types(shots: pd.DataFrame, players: pd.DataFrame, fl_by_frame: dict, cfg: Config) -> pd.Series:
+    """The shots' `shot_type` column: every rally in shot order (serve and return by index); shots outside a rally keep
+    theirs. `fl_by_frame`: `flights()` per hit frame."""
+    feet = players.set_index(["frame", "player_id"]).y
+    empty = dict(vz0=None, apex=None, land=None, speed_in=None)
+    types = pd.Series("unknown", index=shots.index, dtype=object)
+    for _, rally in shots[shots.rally_id > 0].sort_values(["rally_id", "idx", "t"]).groupby("rally_id", sort=False):
+        prev: list[str] = []
+        before, fl_before = None, empty
+        for i, shot in rally.iterrows():
+            fy = feet.get((shot.frame, shot.player_id))
+            fy = None if fy is None or not np.isfinite(fy) else float(fy)
+            fl = fl_by_frame.get(int(shot.frame), empty)
+            bound = energy_bound(before, fl_before) if before is not None and shot.idx == before.idx + 1 else None
+            fl = fl if np.isfinite(shot.speed_out) else empty  # reconstruct gave this shot no fitted flight
+            types[i] = classify(shot, fl, fy, prev, cfg, bound)
+            prev.append(types[i])
+            before, fl_before = shot, fl
+    return types.where(shots.rally_id > 0, shots.shot_type.where(shots.rally_id <= 0))

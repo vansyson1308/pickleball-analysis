@@ -25,6 +25,8 @@ from .events.identity_activity import identity_activity
 from .events.outcome import apply as point_outcomes
 from .events.rally import rally_end_events
 from .events.rally_decode import decoded
+from .events.shot_types import flights as shot_flights
+from .events.shot_types import shot_types
 from .io.roster import meta_dict, parse_meta, roster_dict, roster_entry, validate_corrections
 from .io.tables import empty_table
 from .metrics import compute_metrics
@@ -111,6 +113,7 @@ def analyze_detections(
     ball, candidates, ball_info = track_contacts(
         frames, players, timeline, image_size, cfg, baseline=initial_ball, pose=pose
     )
+    tracked = ball  # reconstruct's input rows: the shot types refit its flights
     ball, contacts, contact_events, shots, fit_info = reconstruct(
         ball, candidates, players, frames, timeline, cfg, pose=pose
     )
@@ -127,6 +130,9 @@ def analyze_detections(
     shots, rallies, score, score_flags = point_outcomes(
         shots, rallies, contact_events, contacts, players, meta, cfg, pose=pose, ground=ground
     )  # kitchen faults from the hitter's pose ankles (SPEC 5.7)
+    size = fit_info.get("effective_box_diameter_m")
+    flown = shot_flights(contact_events, candidates, tracked, frames, timeline, cfg, size)
+    shots["shot_type"] = shot_types(shots, players, flown, cfg)  # SPEC 5.7 types from the physics fit
     inferred = {rid for rid, flags in score_flags.items() if "inferred" in flags}  # points with no decoded rally
     ball_info.update(fit_info)
     ball_info["rows_removed_not_ours"] += fit_info.get("rows_removed_outside", 0)
