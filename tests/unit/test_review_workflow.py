@@ -236,3 +236,13 @@ def test_tag_delta_counts_relabels_without_double_counting_add_remove():
     after.loc[0, "player_id"] = "A2"
     after.loc[1, "x"] = 2.5
     assert tag_row_changes(before, after, "A1") == dict(added=0, removed=0, relabelled=1, updated=1)
+
+
+def test_cli_reanalyze_takes_the_match_format_from_the_config(tmp_path):
+    frames, _ = scene()
+    save_detections(frames, tmp_path / "detections.jsonl.gz")
+    write_json({"fps_source": 30, "image_size": IMAGE_SIZE, "video": "missing.mp4"}, tmp_path / "run.json")
+    (tmp_path / "rally.yaml").write_text("score:\n  scoring: rally\n  game_to: 21\n  win_by: 1\n", encoding="utf-8")
+    assert main(["reanalyze", str(tmp_path), "--config", str(tmp_path / "rally.yaml")]) == 0
+    meta = json.loads((tmp_path / "run.json").read_text(encoding="utf-8"))["match_meta"]
+    assert meta["scoring"] == "rally" and meta["game_to"] == 21

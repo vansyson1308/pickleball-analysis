@@ -69,11 +69,20 @@ def _floors(*items) -> pd.DataFrame:
                         columns=["t", "kind", "evidence"])  # fmt: skip
 
 
-def _run(seq, starts, ends, floors=None, moves=None, t_end=None):
+def _pose(player: str, frames, y: float, x: float = 4.5) -> pd.DataFrame:
+    """Pose rows with both ankles at court (x, y): the tests' ground projector maps a keypoint's (u, v) to (x, y)."""
+    kp = np.zeros((17, 3))
+    kp[[15, 16]] = [[x - 0.1, y, 0.9], [x + 0.1, y, 0.9]]
+    return pd.DataFrame([dict(frame=f, player_id=player, kp=kp.ravel(), source="test") for f in frames])
+
+
+def _run(seq, starts, ends, floors=None, moves=None, t_end=None, pose=None):
     events = _events(seq)
     players = _players(t_end or max(ends) + 2.0, moves)
     contacts = floors if floors is not None else _floors()
-    return O.apply(_shots(events), _rallies(starts, ends), events, contacts, players, MatchMeta(), load_config())
+    ground = lambda f, uv: np.asarray(uv, dtype=float)  # noqa: E731
+    return O.apply(_shots(events), _rallies(starts, ends), events, contacts, players, MatchMeta(), load_config(),
+                   pose=pose, ground=ground)  # fmt: skip
 
 
 RALLY = [(10.0, "hit", "A1", 1), (10.7, "bounce", (1.5, 11.0)), (11.2, "hit", "B1", 2), (11.9, "bounce", (2.0, 2.0)),
@@ -99,14 +108,22 @@ def test_the_return_volleyed_is_a_two_bounce_fault_unless_a_floor_candidate_leav
     assert shots.outcome.tolist()[1] != "fault_two_bounce" and rallies.end_reason.tolist() != ["fault_two_bounce"]
 
 
-def test_a_volley_with_the_feet_inside_the_kitchen_is_a_fault_at_the_line_unknown():
+def test_a_volley_with_an_ankle_inside_the_kitchen_is_a_fault_at_the_line_or_unseen_unknown():
     seq = RALLY[:5] + [(12.9, "hit", "B2", 4)] + [(13.5, "bounce", (3.0, 2.0))]
-    inside = {"B2": [(12.5, 4.5, 6.7056 + 2.1336 - 0.5)]}  # 0.5 m inside the far NVZ when B2 volleys
-    shots, rallies, _, _ = _run(seq, [10.0], [13.5], moves=inside)
+    frames = range(387, 391)  # B2's volley at 12.9 s (30 fps) and the frames after it
+    inside = _pose("B2", frames, 6.7056 + 2.1336 - 0.5)  # an ankle 0.5 m inside the far NVZ
+    shots, rallies, _, _ = _run(seq, [10.0], [13.5], pose=inside)
     assert shots.outcome.iloc[3] == "fault_nvz" and rallies.winner_team.tolist() == ["A"]
-    at_line = {"B2": [(12.5, 4.5, 6.7056 + 2.1336 - 0.05)]}
-    shots, rallies, _, _ = _run(seq, [10.0], [13.5], moves=at_line)
+    at_line = _pose("B2", frames, 6.7056 + 2.1336 - 0.05)
+    shots, rallies, _, _ = _run(seq, [10.0], [13.5], pose=at_line)
     assert shots.outcome.iloc[3] == "unknown" and rallies.winner_team.tolist() == ["B"]  # play goes on: B's ball lands
+    # the tracker's foot point deep inside the kitchen, but no pose: unknown, and it decides nothing
+    deep_feet = {"B2": [(12.5, 4.5, 6.7056 + 2.1336 - 0.5)]}
+    shots, rallies, _, _ = _run(seq, [10.0], [13.5], moves=deep_feet)
+    assert shots.outcome.iloc[3] == "unknown" and rallies.winner_team.tolist() == ["B"]
+    behind = _pose("B2", frames, 6.7056 + 2.1336 + 0.5)  # both ankles behind the line: a legal volley
+    shots, rallies, _, _ = _run(seq, [10.0], [13.5], pose=behind)
+    assert rallies.end_reason.tolist() == ["unknown"] and rallies.winner_team.tolist() == ["B"]  # no fault: B's ball
 
 
 def test_a_serve_into_the_wrong_court_is_a_service_fault():
@@ -196,3 +213,64 @@ def test_drills_get_no_score():
     )
     assert summary["final"] is None and summary["games"] == [] and flags == {}
     assert out.equals(rallies) and shots.outcome.tolist() == ["unknown"] * 3
+
+
+def test_a_point_the_serves_require_is_inferred_and_one_they_cannot_settle_is_not_guessed():
+    # A1 serves at 0-0-2 and A nets (side out); B1 serves and B's ball goes out (B2 serves next); then A serves.
+    # B2's serve was not decoded: the serves require one lost point of B's in between (inferred).
+    r1 = [(10.0, "hit", "A1", 1), (10.7, "bounce", (1.5, 11.0)), (11.2, "hit", "B1", 2), (11.9, "bounce", (2.0, 2.0)),
+          (12.3, "hit", "A2", 3), (12.8, "bounce", (2.0, 3.0))]  # fmt: skip
+    r2 = [(20.0, "hit", "B1", 1), (20.7, "bounce", (4.5, 2.0)), (21.2, "hit", "A1", 2), (21.9, "bounce", (2.0, 11.0)),
+          (22.3, "hit", "B2", 3), (23.0, "bounce", (3.0, -1.0))]  # fmt: skip
+    r3 = [(40.0, "hit", "A1", 1), (40.7, "bounce", (1.5, 11.0)), (41.2, "hit", "B1", 2), (41.9, "bounce", (2.0, 2.0)),
+          (42.3, "hit", "A2", 3), (43.0, "bounce", (2.0, 12.0)), (43.4, "bounce", (2.5, 12.5))]  # fmt: skip
+    _, rallies, summary, flags = _run(r1 + r2 + r3, [10.0, 20.0, 40.0], [12.8, 23.0, 43.4])
+    assert len(rallies) == 4 and rallies.rally_id.tolist() == [1, 2, 4, 3]  # decoded ids kept; the inferred one next
+    assert rallies.score_before.tolist() == ["0-0-2", "0-0-1", "0-0-2", "0-0-1"]
+    assert rallies.winner_team.tolist() == ["B", "A", "A", "A"] and rallies.end_reason.iloc[2] == "unknown"
+    assert 23.0 < rallies.t_start.iloc[2] < 40.0 and "inferred" in flags[4] and "score_mismatch" in flags[4]
+    # with B's ball in at 23 s (B wins), the next serve A needs two points B lost: no single point fits, no guess
+    won = r2[:-1] + [(23.0, "bounce", (3.0, 2.0)), (23.4, "bounce", (3.5, 2.5))]
+    _, rallies, _, flags = _run(r1 + won + r3, [10.0, 20.0, 40.0], [12.8, 23.4, 43.4])
+    assert len(rallies) == 3 and "score_mismatch" in flags[2] and "inferred" not in flags[2]
+    # B1's serve not decoded (the rally starts at the return): the serves alone cannot require a point, no guess
+    _, rallies, _, flags = _run(r1 + r2[2:] + r3, [10.0, 21.2, 40.0], [12.8, 23.0, 43.4])
+    assert len(rallies) == 3 and not any("inferred" in f for f in flags.values())
+
+
+def test_no_point_is_inferred_when_the_next_serves_player_fits_no_single_missed_point():
+    # B2 serves first (0-0-2) and B wins (A's ball lands long): B2 serves again. The next serve is read as B1's (a third
+    # shot taken for a serve): one more point of B's keeps B2, one of A's is a side out - no single point fits, no guess.
+    r1 = [(10.0, "hit", "B2", 1), (10.7, "bounce", (4.5, 2.0)), (11.2, "hit", "A1", 2), (11.9, "bounce", (2.0, 11.0)),
+          (12.3, "hit", "B1", 3), (12.8, "bounce", (2.0, 3.0)), (13.3, "hit", "A2", 4), (14.0, "bounce", (3.0, 14.5))]  # fmt: skip
+    r2 = [(20.0, "hit", "B1", 1), (20.7, "bounce", (1.5, 2.0)), (21.2, "hit", "A2", 2), (21.9, "bounce", (2.0, 11.0)),
+          (22.3, "hit", "B2", 3), (23.0, "bounce", (3.0, -1.0))]  # fmt: skip
+    _, rallies, _, flags = _run(r1 + r2, [10.0, 20.0], [14.0, 23.0])
+    assert len(rallies) == 2 and not any("inferred" in f for f in flags.values()) and "score_mismatch" in flags[1]
+
+
+def test_a_kitchen_fault_after_which_the_hitters_team_plays_on_was_none():
+    seq = RALLY[:5] + [(12.9, "hit", "B2", 4), (13.3, "bounce", (2.0, 4.0)), (13.6, "hit", "A1", 5),
+                       (14.0, "bounce", (2.0, 9.5)), (14.3, "hit", "B1", 6), (15.0, "bounce", (3.0, 2.0)),
+                       (15.4, "bounce", (3.5, 2.5))]  # fmt: skip
+    inside = _pose("B2", range(387, 391), 6.7056 + 2.1336 - 0.5)  # B2 volleys from inside the kitchen ...
+    shots, rallies, _, _ = _run(seq, [10.0], [15.4], pose=inside)  # ... and B1 plays on: no fault ended the rally
+    assert shots.outcome.iloc[3] == "in_play" and rallies.winner_team.tolist() == ["B"]
+    assert rallies.end_reason.tolist() == ["double_bounce"]
+
+
+def test_the_balls_end_stands_against_a_serve_no_winner_gives_and_a_resynced_serve_infers_nothing():
+    # A1 serves at 0-0-2 and A2's ball lands once in (A wins, end `unknown`); A2 serves next - neither winner gives
+    # that serve, no single missed point does either: the ball's end stands, flagged
+    r1 = [(10.0, "hit", "A1", 1), (10.7, "bounce", (1.5, 11.0)), (11.2, "hit", "B1", 2), (11.9, "bounce", (2.0, 2.0)),
+          (12.3, "hit", "A2", 3), (13.0, "bounce", (3.0, 11.0))]  # fmt: skip
+    r2 = [(20.0, "hit", "A2", 1), (20.7, "bounce", (4.5, 11.0)), (21.2, "hit", "B2", 2), (21.9, "bounce", (2.0, 2.0)),
+          (22.3, "hit", "A1", 3), (23.0, "bounce", (3.0, 14.5))]  # fmt: skip
+    _, rallies, _, flags = _run(r1 + r2, [10.0, 20.0], [13.0, 23.0])
+    assert rallies.winner_team.iloc[0] == "A" and "score_mismatch" in flags[1] and len(rallies) == 2
+    # A1 serves and B wins; A2 serves out of step (the engine assumes server 1) and B wins; B1 serves: nothing inferred
+    long = r1[:-1] + [(13.0, "bounce", (3.0, 14.5))]
+    r3 = [(40.0, "hit", "B1", 1), (40.7, "bounce", (1.5, 2.0)), (41.2, "hit", "A1", 2), (41.9, "bounce", (2.0, 11.0)),
+          (42.3, "hit", "B2", 3), (43.0, "bounce", (2.0, 3.0)), (43.4, "bounce", (2.5, 2.5))]  # fmt: skip
+    _, rallies, _, flags = _run(long + r2 + r3, [10.0, 20.0, 40.0], [13.0, 23.0, 43.4])
+    assert len(rallies) == 3 and not any("inferred" in f for f in flags.values())

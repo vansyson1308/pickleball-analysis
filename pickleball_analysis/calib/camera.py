@@ -88,9 +88,14 @@ class Camera:
         """Intersect pixel rays with the ground plane z = 0 -> (N, 2) world XY. NaN where the ray misses it.
 
         Valid only for points that are on the ground (feet, bounces); never for an airborne ball."""
+        return self.image_to_plane(uv, 0.0)
+
+    def image_to_plane(self, uv: np.ndarray, z: float) -> np.ndarray:
+        """Intersect pixel rays with the horizontal plane at height z -> (N, 2) world XY (the ground point under a
+        body point known to be at that height, e.g. an ankle). NaN where the ray misses it."""
         c, d = self.ray(uv)
         with np.errstate(divide="ignore", invalid="ignore"):
-            s = -c[2] / d[:, 2]
+            s = (z - c[2]) / d[:, 2]
         out = c[None, :2] + s[:, None] * d[:, :2]
         out[~(s > 0) | ~np.isfinite(s)] = np.nan
         return out

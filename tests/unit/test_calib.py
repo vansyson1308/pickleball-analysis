@@ -83,6 +83,14 @@ def test_camera_project_ground_roundtrip_and_nan() -> None:
     assert np.allclose(np.linalg.norm(d, axis=1), 1.0) and np.allclose(o, cam.center)
 
 
+def test_a_point_above_the_floor_meets_its_own_plane_and_the_floor_beyond_it() -> None:
+    cam = make_cam()  # behind the near baseline, 5 m up
+    ankle = np.array([[2.0, 4.5, 0.08]])
+    uv = cam.project(ankle)
+    assert np.allclose(cam.image_to_plane(uv, 0.08), ankle[:, :2], atol=1e-9)
+    assert cam.image_to_ground(uv)[0, 1] > ankle[0, 1] + 0.1  # on the floor it lands further from the camera
+
+
 def test_camera_k1_roundtrip() -> None:
     cam = make_cam()
     cam.k1 = -0.08

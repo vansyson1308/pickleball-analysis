@@ -206,6 +206,7 @@ pose:
   imgsz: 320                # top-down: one player crop per image
   window_s: 0.14            # pose +- this (>= 8 frames) around every frame the ball is within a player's reach
   kp_conf: 0.3
+  ankle_height_m: 0.09      # an ankle keypoint above the floor: 0.039 x stature (Winter) + a court-shoe heel; its ray meets that plane
 
 technique:
   ready_knee_min_deg: 140.0

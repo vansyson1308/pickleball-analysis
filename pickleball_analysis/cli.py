@@ -104,7 +104,9 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
 
     overrides = {"video": {"frame_stride": int(args.stride)}} if args.stride else {}
     cfg = load_config(args.config, overrides=overrides | _no_score(args))
-    meta = MatchMeta(mode="singles" if args.singles else "doubles")
+    meta = MatchMeta(
+        mode="singles" if args.singles else "doubles", scoring=cfg.score.scoring, game_to=int(cfg.score.game_to)
+    )
     if args.roster:
         meta.roster = load_roster(args.roster)
     camera = None
@@ -178,7 +180,7 @@ def _cmd_reanalyze(args: argparse.Namespace) -> int:
     from .calib.review import camera_for_replay
     from .config import load_config
     from .io.roster import load_corrections, load_roster, parse_meta
-    from .pipeline import reanalyze_dir
+    from .pipeline import reanalyze_dir, with_config_format
     from .report import write_report
 
     run = json.loads((Path(args.dir) / "run.json").read_text(encoding="utf-8"))
@@ -188,6 +190,7 @@ def _cmd_reanalyze(args: argparse.Namespace) -> int:
     if args.roster:
         meta.roster = load_roster(args.roster)
     cfg = load_config(args.config, overrides=_no_score(args))
+    meta = with_config_format(meta, cfg)  # the match format comes from the config, as for `analyze`
     camera = camera_for_replay(args.points, args.calib, tuple(run["image_size"]), cfg)
     match = reanalyze_dir(
         args.dir,

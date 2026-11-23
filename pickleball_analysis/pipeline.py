@@ -10,6 +10,7 @@ import json
 import logging
 import time
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -117,14 +118,26 @@ def analyze_detections(
         contacts, contact_events, shots, players, cfg, ball, frames
     )  # the rally decoder (SPEC 5.6 v2.12); the detection stream scales the scorer's ball image speed
     # the point's outcome, the winner and the score (SPEC 5.7); manual rally / score corrections still override it
-    shots, rallies, score, score_flags = point_outcomes(shots, rallies, contact_events, contacts, players, meta, cfg)
+    h = float(cfg.pose.ankle_height_m)  # an ankle's ray meets the plane at its height, not the floor
+
+    def ground(frame: int, uv):  # ankles only through a full camera: a fallback homography knows no height
+        cam = timeline.at(frame)
+        return cam.image_to_plane(uv, h) if isinstance(cam, Camera) else None
+
+    shots, rallies, score, score_flags = point_outcomes(
+        shots, rallies, contact_events, contacts, players, meta, cfg, pose=pose, ground=ground
+    )  # kitchen faults from the hitter's pose ankles (SPEC 5.7)
+    inferred = {rid for rid, flags in score_flags.items() if "inferred" in flags}  # points with no decoded rally
     ball_info.update(fit_info)
     ball_info["rows_removed_not_ours"] += fit_info.get("rows_removed_outside", 0)
     ball_seconds = time.perf_counter() - ball_start
     if corrections:
         apply_corrections(players, corrections, rallies=rallies, reports=correction_report, kinds={"rally", "score"})
     events = (
-        pd.concat([contact_events, rally_end_events(rallies, fps, method="decoder")], ignore_index=True)
+        pd.concat(
+            [contact_events, rally_end_events(rallies[~rallies.rally_id.isin(inferred)], fps, method="decoder")],
+            ignore_index=True,
+        )
         .sort_values(["frame", "type"])
         .reset_index(drop=True)
     )
@@ -159,9 +172,10 @@ def analyze_detections(
     )
     if meta.roster is None:
         match.info["roster_proposal"] = {**roster_dict(tracker.proposal), "proposed": True}
-    review_needed = annotate_identity(rallies, players, tracker, fps)
+    review_needed = [r for r in annotate_identity(rallies, players, tracker, fps) if r not in inferred]
     for index, rally in rallies.iterrows():
-        flags = json.loads(rally.review_flags) + score_flags.get(int(rally.rally_id), [])
+        own = [] if int(rally.rally_id) in inferred else json.loads(rally.review_flags)  # no players to check there
+        flags = own + score_flags.get(int(rally.rally_id), [])
         if timeline.status == "unlocked":
             flags.append("calibration_unlocked")
         rallies.at[index, "review_flags"] = json.dumps(flags)
@@ -431,6 +445,12 @@ def analyze_video(
     return match
 
 
+def with_config_format(meta: MatchMeta, cfg: Config) -> MatchMeta:
+    """A CLI run's match format comes from the config (`score.scoring`, `score.game_to`; `score.win_by` is read by the
+    score itself): e.g. rally scoring to 21 for pirates-women."""
+    return replace(meta, scoring=cfg.score.scoring, game_to=int(cfg.score.game_to))
+
+
 def reanalyze_dir(
     out_dir: str | Path,
     config: Config | Mapping[str, Any] | None = None,
@@ -453,7 +473,7 @@ def reanalyze_dir(
     manual = (
         camera if camera is not None else Camera.from_dict(run["manual_camera"]) if run.get("manual_camera") else None
     )
-    meta = match_meta if match_meta is not None else parse_meta(run.get("match_meta", {}))
+    meta = match_meta if match_meta is not None else with_config_format(parse_meta(run.get("match_meta", {})), cfg)
     ops = corrections if corrections is not None else run.get("corrections", [])
     stream = list(load_detections(out / DETECTIONS_FILE))
     started = time.perf_counter()
