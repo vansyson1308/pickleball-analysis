@@ -144,3 +144,17 @@ def test_the_reader_stops_when_asked_and_always_ends_the_queue():
     crops_of(_Capture(2), by_frame, 8, 1, out, failed, threading.Event())  # the video ends before frame 3
     items = [out.get(timeout=5) for _ in range(2)]  # the batch of frame 1, then the end marker
     assert items[-1] is None and isinstance(failed[0], ValueError)
+
+
+def test_the_streams_own_keypoints_make_the_pose_table_for_the_same_targets():
+    from pickleball_analysis.detect.pose import stream_pose  # noqa: PLC0415
+
+    cfg, frames = load_config(), range(0, 200)
+    kp = {0: np.full((17, 3), 0.5), 1: np.full((17, 3), 0.7)}  # person 0 is A1's box, person 1 B1's
+    stream = [FrameDetections(fd.frame, fd.t, None, fd.persons, [], [], pose=kp) for fd in _stream(frames)]
+    ball = pd.DataFrame(dict(frame=[100], u=[1050.0], v=[700.0]))  # in A1's reach only
+    pose = stream_pose(stream, _players(frames), ball, FPS, cfg)
+    half = max(8, round(cfg.pose.window_s * FPS))
+    assert set(pose.player_id) == {"A1"} and pose.frame.tolist() == list(range(100 - half, 101 + half))
+    assert np.allclose(pose.kp.iloc[0], 0.5) and set(pose.source) == {"stream"}
+    assert stream_pose(_stream(frames), _players(frames), ball, FPS, cfg).empty  # no keypoints in the stream

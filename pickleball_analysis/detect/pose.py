@@ -63,6 +63,25 @@ def pose_targets(points: pd.DataFrame, boxes: pd.DataFrame, fps: float, cfg: Con
     return keep.merge(boxes, on=["frame", "player_id"]).sort_values(["frame", "player_id"]).reset_index(drop=True)
 
 
+def stream_pose(stream: list[FrameDetections], players: pd.DataFrame, ball: pd.DataFrame, fps: float, cfg: Config):
+    """The `pose` table from the stream's own keypoints (SPEC 4.1: `FrameDetections.pose`, person index -> COCO-17),
+    chosen as `pba pose` chooses its targets (the player's detection box, the ball in his reach), from the ball rows
+    given - in the analysis the 2-D track before the contacts, where `pba pose` reads the run's final ball."""
+    boxes = player_boxes(players, stream, cfg)
+    targets = pose_targets(ball.dropna(subset=["u", "v"]), boxes, fps, cfg) if len(boxes) else boxes
+    by_frame = {fd.frame: fd for fd in stream if fd.pose}
+    rows = []
+    for r in targets.itertuples():
+        fd = by_frame.get(int(r.frame))
+        if fd is None:
+            continue
+        k = next((i for i, b in enumerate(fd.persons) if (b.x1, b.y1, b.x2, b.y2) == (r.x1, r.y1, r.x2, r.y2)), None)
+        if k is not None and fd.pose.get(k) is not None:
+            rows.append(dict(frame=int(r.frame), player_id=r.player_id, kp=np.asarray(fd.pose[k], float).ravel(),
+                             source="stream"))  # fmt: skip
+    return pd.DataFrame(rows, columns=["frame", "player_id", "kp", "source"])
+
+
 def crop(
     image: np.ndarray, box: tuple[float, float, float, float], size_px: int
 ) -> tuple[np.ndarray, np.ndarray, float]:

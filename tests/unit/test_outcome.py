@@ -274,3 +274,36 @@ def test_the_balls_end_stands_against_a_serve_no_winner_gives_and_a_resynced_ser
           (42.3, "hit", "B2", 3), (43.0, "bounce", (2.0, 3.0)), (43.4, "bounce", (2.5, 2.5))]  # fmt: skip
     _, rallies, _, flags = _run(long + r2 + r3, [10.0, 20.0, 40.0], [13.0, 23.0, 43.4])
     assert len(rallies) == 3 and not any("inferred" in f for f in flags.values())
+
+
+def test_a_volley_that_cannot_be_judged_stays_unknown_when_its_ball_ends_the_rally_and_its_window_share_is_kept():
+    # B2 volleys at 12.9 s without ankles seen and the ball goes into the net: the rally is A's ("net"), but whether
+    # B2 had faulted at contact cannot be told, so the shot is unknown rather than an error
+    seq = RALLY[:5] + [(12.9, "hit", "B2", 4), (13.2, "bounce", (3.0, 9.0))]
+    shots, rallies, _, _ = _run(seq, [10.0], [13.2])
+    assert rallies.end_reason.tolist() == ["net"] and rallies.winner_team.tolist() == ["A"]
+    assert shots.outcome.iloc[3] == "unknown" and shots.nvz_seen_frac.iloc[3] == 0.0
+    # with both ankles seen on 4 of the window's frames: the seen share is recorded (Answer 38)
+    frames = range(387, 391)
+    shots, _, _, _ = _run(seq, [10.0], [13.2], pose=_pose("B2", frames, 6.7056 + 2.1336 + 0.5))
+    n = round(load_config().rules.nvz_momentum_s * 30)
+    assert abs(shots.nvz_seen_frac.iloc[3] - 4 / (n + 1)) < 1e-9 and np.isnan(shots.nvz_seen_frac.iloc[0])
+
+
+def test_the_formation_names_the_one_serving_player_behind_the_baseline_and_nobody_else():
+    from pickleball_analysis.events.point import Setup  # noqa: PLC0415
+
+    cfg = load_config()
+
+    def at(*rows):
+        return pd.DataFrame([dict(t=t, **r) for t in (1.0, 1.5, 2.0) for r in rows])
+
+    a1, a2 = dict(team="A", player_id="A1", x=4.5, y=-0.4), dict(team="A", player_id="A2", x=1.5, y=0.8)
+    setups = [Setup(0.5, 2.5, "A", 0)]
+    assert O.formation_server(at(a1, a2), setups, "A", 3.0, cfg) == "A1"
+    assert O.formation_server(at(a1, dict(a2, y=-0.3)), setups, "A", 3.0, cfg) is None  # both behind: cannot tell
+    assert O.formation_server(at(a1, dict(a2, y=0.2)), setups, "A", 3.0, cfg) is None  # partner within the tolerance
+    assert O.formation_server(at(a1, a2), setups, "B", 3.0, cfg) is None  # no setup of the serving team
+    far = [Setup(0.5, 2.5, "B", 1)]
+    b1, b2 = dict(team="B", player_id="B1", x=1.5, y=13.9), dict(team="B", player_id="B2", x=4.5, y=12.5)
+    assert O.formation_server(at(b1, b2), far, "B", 3.0, cfg) == "B1"

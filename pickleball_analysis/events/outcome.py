@@ -26,8 +26,9 @@ match its score with the serve rotation and parity flags.
   it: `score_mismatch`, no guess - no point is inferred, and the first end the ball shows stands (one bounce in and
   nothing after is one; a shot's `unknown` never makes one), else no winner. No point is inferred after a serve out of
   step, whose server number the engine assumed.
-  `unknown` never decides a winner, and court positions never add or remove a point: the server's identity comes from
-  seen serves only, and positions set `parity_ok` alone. Every inference is flagged `score_mismatch`. The first server
+  `unknown` never decides a winner, and court positions never infer a point: the server's identity comes from seen
+  serves, or after an unseen serve from the serve formation (Answer 37 b, flagged `server_from_position`; it decides a
+  winner, so the score that follows may differ, but no point is inferred from it), and positions set `parity_ok`. Every inference is flagged `score_mismatch`. The first server
   is the given one when a roster names the teams, else the first serve's team (DECISIONS D7); a later game's first
   server is the first serve seen in it, else the team that did not serve first in the game before (21.F).
 - Parity (5.B.3): each team's starting server, the player most often where the score's parity puts him, stands in the
@@ -48,6 +49,7 @@ from ..config import Config
 from ..geometry import CENTER_X_M, COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, NVZ_DEPTH_M
 from ..io.tables import conform
 from .contacts import critical_value
+from .point import setups as point_setups
 from .score import TEAMS, ScoreEngine, other_team, parity_side
 
 COLUMNS = ["t", "frame", "kind", "half", "team", "player", "shot", "out", "x", "y", "sigma", "uncertain", "arrived"]
@@ -116,11 +118,12 @@ def ankles(pose: pd.DataFrame | None, ground, cfg: Config) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["frame", "player_id", "inside"])
 
 
-def _nvz_inside(feet: pd.DataFrame, player, frame: int, fps: float, cfg: Config) -> float | None:
-    """How far (m) the hitter's ankles come inside the NVZ from contact for `rules.nvz_momentum_s`; None unseen."""
-    span = feet.frame.between(frame, frame + round(cfg.rules.nvz_momentum_s * fps))
-    mine = feet[(feet.player_id == player) & span]
-    return float(mine.inside.max()) if len(mine) else None
+def _nvz_inside(feet: pd.DataFrame, player, frame: int, fps: float, cfg: Config) -> tuple[float | None, float]:
+    """How far (m) the hitter's ankles come inside the NVZ from contact for `rules.nvz_momentum_s` (None unseen), and
+    the share of that window's frames that see both ankles (Answer 38: one seen inside calls the fault)."""
+    n = round(cfg.rules.nvz_momentum_s * fps)
+    mine = feet[(feet.player_id == player) & feet.frame.between(frame, frame + n)]
+    return (float(mine.inside.max()) if len(mine) else None), mine.frame.nunique() / (n + 1)
 
 
 def _serve_out(bounce: dict, server_x: float, cfg: Config) -> bool:
@@ -168,7 +171,7 @@ def play(seq: pd.DataFrame, floors, feet: pd.DataFrame, fps: float, server_x: fl
         if h["volley"] and h["idx"] in (2, 3):
             h["outcome"] = "fault_two_bounce"
         elif h["volley"] is not False and h["idx"] > 3:  # a volley, or a shot whose bounce cannot be told
-            inside = _nvz_inside(feet, h["player"], h["frame"], fps, cfg)
+            inside, h["nvz_seen_frac"] = _nvz_inside(feet, h["player"], h["frame"], fps, cfg)
             fault = h["volley"] and inside is not None and inside > margin
             h["outcome"] = "fault_nvz" if fault else "in_play" if inside is not None and inside < -margin else "unknown"
         if h["outcome"].startswith("fault") and not on:
@@ -204,15 +207,30 @@ def courts(players: pd.DataFrame, t: float, known: dict | None = None) -> dict:
     return out
 
 
-def serves(rallies: pd.DataFrame, plays: list, players: pd.DataFrame) -> list[tuple]:
-    """Per rally (serving team, server, the teams' known courts): the seen serve's hitter in his own court and the
-    returner in the same court name (the diagonal); after an unseen serve the returner's opponents, the server unknown
-    (positions never name him: they set parity only)."""
-    out = []
+def formation_server(players: pd.DataFrame, setups: list, team: str, t: float, cfg: Config):
+    """Answer 37 (b): the serving team's one player behind its baseline in the team's last setup before t (the rally's
+    first contact), his partner in front of it by at least `rally.serve_line_m` (the line tolerance: no foot-point
+    noise names the partner). None where the formation cannot tell (both or neither behind). Positions only."""
+    setup = next((s for s in reversed(setups) if s.team == team and s.t0 < t), None)
+    if setup is None:
+        return None
+    here = players[(players.team == team) & players.t.between(setup.t0, min(setup.t1, t))]
+    back = here.groupby("player_id").y.median()  # metres behind the baseline (> 0 behind it)
+    back = -back if setup.side == 0 else back - COURT_LENGTH_M
+    behind, front = back[back >= 0], back[back <= -cfg.rally.serve_line_m]
+    return behind.index[0] if len(back) == 2 and len(behind) == 1 and len(front) == 1 else None
+
+
+def serves(rallies: pd.DataFrame, plays: list, players: pd.DataFrame, cfg: Config) -> list[tuple]:
+    """Per rally (serving team, server, the teams' known courts, how the server is known): the seen serve's hitter
+    in his own court and the returner in the same court name (the diagonal); after an unseen serve the returner's
+    opponents, the server named from their serve formation (`position`) or unknown. A server named from positions
+    decides a winner; no point is inferred from him (Answer 37 b), and he does not enter the courts parity reads."""
+    out, setups = [], point_setups(players, cfg)
     for r, (hits, _) in zip(rallies.itertuples(), plays, strict=True):
         first = hits[0] if hits else None
         if first is None or first["team"] not in TEAMS or first["idx"] > 2:
-            out.append((None, None, {}))
+            out.append((None, None, {}, None))
             continue
         here = _at(players, r.t_start).set_index("player_id")
         if first["idx"] == 1:
@@ -221,10 +239,12 @@ def serves(rallies: pd.DataFrame, plays: list, players: pd.DataFrame) -> list[tu
             known = {first["team"]: (first["player"], court)} if court else {}
             if ret is not None and court:
                 known[ret["team"]] = (ret["player"], court)
-            out.append((first["team"], first["player"], known))
+            out.append((first["team"], first["player"], known, "seen"))
             continue
         court = _court(here.loc[first["player"]]) if first["player"] in here.index else None
-        out.append((other_team(first["team"]), None, {first["team"]: (first["player"], court)} if court else {}))
+        team = other_team(first["team"])
+        named = formation_server(players, setups, team, first["t"], cfg)
+        out.append((team, named, {first["team"]: (first["player"], court)} if court else {}, named and "position"))
     return out
 
 
@@ -296,7 +316,8 @@ def _resync(engine: ScoreEngine, team: str) -> None:
 def score(rallies: pd.DataFrame, plays: list, players: pd.DataFrame, meta, cfg: Config):
     """Per rally: the chosen end (winner, reason, hit position), calls before and after, team scores, notes; the games;
     the serves."""
-    seen_serves = serves(rallies, plays, players)
+    seen_serves = serves(rallies, plays, players, cfg)
+    by_serve = [s[1] if s[3] == "seen" else None for s in seen_serves]  # only a seen serve may require a point
     given = meta.first_server_team if meta.roster is not None else None  # names are the product's own without a roster
     first = given or next((s[0] for s in seen_serves if s[0] is not None), None) or "A"
     rules = dict(mode=meta.mode, scoring=meta.scoring or cfg.score.scoring, game_to=meta.game_to or cfg.score.game_to,
@@ -309,7 +330,8 @@ def score(rallies: pd.DataFrame, plays: list, players: pd.DataFrame, meta, cfg: 
             notes.append("serve out of step: the sequence cannot settle it")
         nxt = seen_serves[i + 1][:2] if i + 1 < len(seen_serves) else None
         rate = {w: _agreement(engine, w, seen_serves[i][1], nxt) for w in TEAMS}
-        missed = _missed(engine, ends, seen_serves[i][1], nxt) if max(rate.values()) < 0 and not resynced else None
+        seen_next = (nxt[0], by_serve[i + 1]) if nxt is not None else None
+        missed = _missed(engine, ends, by_serve[i], seen_next) if max(rate.values()) < 0 and not resynced else None
         chosen, note = _choose(ends, rate) if missed is None else (next((e for e in ends if e[0] == missed[0]),
                                                                         (missed[0], "unknown", None)), None)  # fmt: skip
         notes += [note] if note else []
@@ -366,7 +388,8 @@ def parity(rallies: pd.DataFrame, rows: list, games: list, players: pd.DataFrame
 
 def _outcomes(hits: list, end) -> list[str]:
     """Each hit's outcome given the rally's chosen end: before it in play (a fault not taken was none), the end's own
-    outcome at it, unknown after it (play went on)."""
+    outcome at it - unless the hit's own check is unknown (a fault at contact cannot be excluded: it would come before
+    the ball's end) - and unknown after it (play went on)."""
     cut = end[2] if end is not None else None
     out = []
     for pos, h in enumerate(hits):
@@ -376,7 +399,8 @@ def _outcomes(hits: list, end) -> list[str]:
         elif pos < cut:
             out.append("in_play" if fault else h["outcome"])
         else:
-            out.append(TERMINAL.get(end[1], end[1]) if pos == cut else "unknown")
+            own = "unknown" if h["outcome"] == "unknown" else TERMINAL.get(end[1], end[1])
+            out.append(own if pos == cut else "unknown")
     return out
 
 
@@ -403,11 +427,12 @@ def apply(shots: pd.DataFrame, rallies: pd.DataFrame, events, contacts, players,
     by_frame = {}
     for (hits, _), row in zip(plays, decoded, strict=True):
         for h, outcome in zip(hits, _outcomes(hits, row["end"]), strict=True):
-            by_frame[h["frame"]] = (h["idx"], h["volley"], outcome)
+            by_frame[h["frame"]] = (h["idx"], h["volley"], outcome, h.get("nvz_seen_frac"))
     known = [by_frame.get(f) for f in shots.frame]
     shots["idx"] = [k[0] if k else old for k, old in zip(known, shots.idx, strict=True)]
     shots["is_volley"] = pd.array([k[1] if k else None for k in known], dtype="boolean")
     shots["outcome"] = [k[2] if k else old for k, old in zip(known, shots.outcome, strict=True)]
+    shots["nvz_seen_frac"] = [np.nan if k is None or k[3] is None else k[3] for k in known]  # Answer 38, to attrs
     shots["shot_type"] = [
         {1: "serve", 2: "return"}.get(k, old) for k, old in zip(shots.idx, shots.shot_type, strict=True)
     ]
@@ -418,6 +443,7 @@ def apply(shots: pd.DataFrame, rallies: pd.DataFrame, events, contacts, players,
     rallies["parity_ok"] = pd.array([v for row, v in zip(rows, ok, strict=True) if row["rally_id"] is not None],
                                     dtype="boolean")  # fmt: skip
     rallies["n_shots"] = [max((h["idx"] for h in hits), default=0) for hits, _ in plays]
+    placed = {int(r.rally_id) for r, s in zip(rallies.itertuples(), seen_serves, strict=True) if s[3] == "position"}
     rallies, ids = _with_inferred(rallies, rows, contacts, cfg)
     for g, game in enumerate(games):
         game["rallies"] = [ids[n] for n, row in enumerate(rows) if row["game"] == g]
@@ -428,7 +454,8 @@ def apply(shots: pd.DataFrame, rallies: pd.DataFrame, events, contacts, players,
         notes = row["notes"] + ["parity"] * (v is False)
         progression.append(dict(rally_id=ids[n], score_after=row["after"], notes=notes))
         flags[ids[n]] = ([MISMATCH] * bool(notes) + ["inferred"] * (row["rally_id"] is None)
-                         + ["uncertain_line_call"] * lines.get(row["rally_id"], False))  # fmt: skip
+                         + ["uncertain_line_call"] * lines.get(row["rally_id"], False)
+                         + ["server_from_position"] * (row["rally_id"] in placed))  # fmt: skip
     summary = dict(final=[final.get("A", 0), final.get("B", 0)], games=games, progression=progression,
                    parity_violations=int(sum(v is False for v in ok)))  # fmt: skip
     return shots, rallies, summary, flags

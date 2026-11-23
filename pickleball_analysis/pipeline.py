@@ -19,6 +19,7 @@ import pandas as pd
 from .calib.camera import Camera
 from .calib.timeline import build_timeline
 from .config import Config, ensure_config
+from .detect.pose import stream_pose
 from .events import scorer
 from .events.hits import track_contacts
 from .events.identity_activity import identity_activity
@@ -110,6 +111,8 @@ def analyze_detections(
     initial_ball = track_ball_2d(
         [fd.frame for fd in frames], [fd.t for fd in frames], [fd.balls for fd in frames], image_size, cfg
     )
+    if pose is None and any(fd.pose for fd in frames):  # the stream's own keypoints, where no frozen pose is given
+        pose = stream_pose(frames, players, initial_ball, fps, cfg)
     ball, candidates, ball_info = track_contacts(
         frames, players, timeline, image_size, cfg, baseline=initial_ball, pose=pose
     )
@@ -130,6 +133,13 @@ def analyze_detections(
     shots, rallies, score, score_flags = point_outcomes(
         shots, rallies, contact_events, contacts, players, meta, cfg, pose=pose, ground=ground
     )  # kitchen faults from the hitter's pose ankles (SPEC 5.7)
+    if "nvz_seen_frac" in shots:  # Answer 38: a kitchen candidate's seen share of the momentum window, in its attrs
+        seen_frac = shots.pop("nvz_seen_frac")
+        share = {int(f): float(v) for f, v in zip(shots.frame, seen_frac, strict=True) if pd.notna(v)}
+        contact_events["attrs"] = [
+            json.dumps(json.loads(a) | {"nvz_seen_frac": round(share[int(f)], 3)}) if k == "hit" and f in share else a
+            for a, k, f in zip(contact_events["attrs"], contact_events.type, contact_events.frame, strict=True)
+        ]
     size = fit_info.get("effective_box_diameter_m")
     flown = shot_flights(contact_events, candidates, tracked, frames, timeline, cfg, size)
     shots["shot_type"] = shot_types(shots, players, flown, cfg)  # SPEC 5.7 types from the physics fit
