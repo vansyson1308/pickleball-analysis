@@ -10,6 +10,7 @@ from synth_helpers import IMAGE_SIZE
 from test_contacts import _scene
 
 from pickleball_analysis import load_config
+from pickleball_analysis.events.contacts import struck_behind
 from pickleball_analysis.events.hits import track_contacts
 from pickleball_analysis.io.tables import CONTACT_KINDS, TABLE_SCHEMAS, conform
 from pickleball_analysis.physics.flights import reconstruct
@@ -115,3 +116,19 @@ def test_box_scale_is_calibrated_on_floor_contacts_away_from_players_only():
     middle, spread = box_scale(events, ball, timeline, cfg)
     assert np.isclose(middle, np.log(1.5)) and spread < 1e-6  # three clean floor contacts, all 1.5 x the ball
     assert box_scale(events.iloc[:2], ball, timeline, cfg) is None  # too few to calibrate
+
+
+class Eye:
+    """A mapper with a full camera's centre (behind the near baseline, above the court)."""
+
+    center = np.array([3.0, -6.0, 4.0])
+
+
+def test_a_ball_struck_behind_the_far_baseline_projects_beyond_it_and_is_his():
+    cfg = load_config()
+    far = np.array([4.5, 13.9])  # behind the far baseline
+    assert struck_behind(Eye(), far, np.array([4.1, 16.7]), cfg)  # beyond him, inside the width margin: his ball
+    assert not struck_behind(Eye(), far, np.array([11.0, 16.7]), cfg)  # beside the court: another court's ball
+    assert not struck_behind(Eye(), np.array([4.5, 12.0]), np.array([4.1, 16.7]), cfg)  # he stands inside the court
+    assert not struck_behind(Eye(), far, np.array([4.1, 12.0]), cfg)  # nearer the camera than his feet
+    assert not struck_behind(object(), far, np.array([4.1, 16.7]), cfg)  # no full camera: cannot tell

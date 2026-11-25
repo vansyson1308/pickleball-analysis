@@ -488,3 +488,20 @@ def test_the_decoders_own_serve_that_crossed_and_landed_opens_the_point():
            (14.3, "floor", (3.0, -1.5), {})]  # fmt: skip
     _, events, rallies = _decode(seq, [(6.0, SET, 0.0), (13.5, KITCHEN, 3.0)])
     assert len(rallies) == 1 and rallies.t_start.iloc[0] == 10.0 and rallies.server_id.iloc[0] == "A1"
+
+
+def test_the_decoders_own_serve_is_not_replaced_by_a_later_serve_in_its_formation():
+    # M5 a1: A1's serve (an unsure emission) opened the point; the serving team's third shot from behind its baseline,
+    # in the same formation, with its landing and a return, looks like a serve too but does not replace it
+    hit = lambda side, who, start=0: R.Label("hit", side, who, start=start)  # noqa: E731
+    land = R.Label("bounce", 1, deep=True, ground_half=1)
+    cands = [([R.Label("none"), hit(0, "A1", P.SERVE)], np.array([0.0, 0.5])),
+             ([R.Label("none"), land], np.array([0.0, -1.0])),
+             ([R.Label("none"), hit(0, "A2", P.SERVE)], np.array([0.0, -2.0])),
+             ([R.Label("none"), land], np.array([0.0, -1.0])),
+             ([R.Label("none"), hit(1, "B1")], np.array([0.0, -2.0]))]  # fmt: skip
+    times = np.array([10.0, 11.0, 12.2, 13.0, 13.4])
+    path = [R.FLY[(0, 1)], R.BNC[(1, 1)], R.FLY[(0, 3)], R.BNC[(1, 3)], R.FLY[(1, 3)]]
+    starts, _ = R.point_anchors(cands, times, np.zeros(5, dtype=int), [P.Setup(8.0, 12.5, "A", 0)], [1] * 5, path,
+                                [None] * 5, load_config())  # fmt: skip
+    assert list(starts) == [0]

@@ -15,7 +15,7 @@ from scipy.optimize import minimize_scalar
 from scipy.stats import chi2
 
 from ..config import Config
-from ..geometry import BALL_DIAMETER_M, NET_Y_M
+from ..geometry import BALL_DIAMETER_M, COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M
 from ..track.candidates import ground_covariances
 
 EVENT_TYPES = {"paddle": "hit", "floor": "bounce"}
@@ -163,6 +163,19 @@ def body(mapper, xy: np.ndarray, pixel: np.ndarray, attrs: dict, cfg: Config) ->
     )
 
 
+def struck_behind(mapper, feet: np.ndarray, ground: np.ndarray, cfg: Config) -> bool:
+    """A player behind his own baseline and a 2-D ground point beyond the court, farther from the camera than his feet
+    and inside the court's width: the projection of an airborne ball at his paddle, a ball he strikes behind the line
+    (a far serve hit toward the camera turns vertically in the image, like a bounce). Needs a full camera."""
+    if not hasattr(mapper, "center") or not np.isfinite(ground[:2]).all():
+        return False
+    behind = feet[1] < 0 or feet[1] > COURT_LENGTH_M
+    wide = cfg.players.row_margin_m[0]
+    eye = np.asarray(mapper.center, float)[:2]
+    farther = np.linalg.norm(ground[:2] - eye) > np.linalg.norm(feet - eye)
+    return bool(behind and farther and -wide <= ground[0] <= COURT_WIDTH_M + wide)
+
+
 def assess(row, attrs: dict, support: list, ball: pd.DataFrame, people, mapper, cfg: Config, ctx: dict):
     """Type one candidate from its 2-D break and its depth; returns kind, player, point, conf and evidence."""
     critical, inside_court, credible = ctx["critical"], ctx["inside_court"], ctx["credible"]
@@ -186,6 +199,10 @@ def assess(row, attrs: dict, support: list, ball: pd.DataFrame, people, mapper, 
         sized = place(mapper, xy, pixel, size, ctx["box_scale"], critical, cfg)
         # Lifted only: the reverse (a 2-D hit the size puts on the floor) turned real hits into floor on D-PUB.
         if kind == "floor" and sized == [False, True] and (pixel - foot) @ axis / scale >= cfg.hits.contact_height_m[0]:
+            kind, pid = "paddle", who
+        # Off this court behind a player behind his baseline: the ball he strikes there, not a foreign ball (M5 a1).
+        off = not inside_court(ground, cfg, critical * sigma if best else 0)
+        if kind == "floor" and off and struck_behind(mapper, xy, ground, cfg):
             kind, pid = "paddle", who
     evidence = dict(
         fit_z_m=number(point[2]) if best else None,

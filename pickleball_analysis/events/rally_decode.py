@@ -266,6 +266,8 @@ def point_anchors(candidates, times, owners, zones, chosen, path, why, cfg):
     starts = [
         i for i, j in enumerate(chosen) if j and live(path[i]) and (not i or not live(path[i - 1]) or why[i] == "lost")
     ]
+    for i in starts:  # the decoder's own serve is observed whatever its emission: its landing confirms it (M5 a1)
+        primary[i] = candidates[i][0][chosen[i]] if path[i] in SERVED else primary[i]
     changes = {}
     for group in np.unique(owners[owners >= 0]):
         observed = [i for i in np.flatnonzero(owners == group) if primary[i].kind != "none"]
