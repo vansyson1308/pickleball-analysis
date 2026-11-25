@@ -580,7 +580,7 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
       finding (F-v2-56) that round 3 must not grow, not a return: A closed both AC-4.6 simulator gates and shot idx, and its
       in-play bounces are +4 net on the same audit. (QC's own slip: the round-1 audit file had not been committed — `*.json`
       is ignored — both audits are now force-added.)
-- **Round 3 — M4's last round (DECISIONS D24): shot types (A), the simulator's point accounting (B).** Two parts, two
+- **Round 3 (2026-11-24) — M4's last round (DECISIONS D24): shot types (A), the simulator's point accounting (B).** Two parts, two
   commits, each measured on its own; every number before / after on the simulator and on D-PUB.
   - **A — shot types (AC-4.2 macro ≥ .85 over the types present, `test_ac_4_2_shot_type_macro`).** Every shot after
     serve and return gets its SPEC type from the events, the ball's flight and the court geometry; types the evidence
@@ -598,12 +598,75 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     reported to the owner with its root cause (P5), no round 4; D-PUB shortfalls (AC-4.4 Daytona overlay winner ≥ .85, AC-4.5
     incl. F-v2-56, AC-4.6 recall and retention) carry to M5 at the same values, never worse. QC draws its own full sample
     at the close.
+  - **Verdict round 3 (`7356e82` A, `166f8ad` B; QC 2026-11-25, `qc/audits/m4_round3_events_audit.json`): A and B
+    ACCEPTED; shot types (.908) and the kitchen rule with ankles (13/15, 0 false) PASS; five D-SYN gates stay short →
+    M4 CLOSED with them carried to M5 round 1 (DECISIONS D25).** QC paths untouched; ruff clean; budgets in. L re-ran the
+    three clips with the committed LOCO models: events, contacts, rallies and players **identical to round 2** (women:
+    two rallies gain `server_from_position`, B1), shot types and kitchen faults 3 / 1 / 0 as handed back; dev set 173/216,
+    22/81, 13/52; Daytona `pub_score` .878 / .879 / .05 PASS, winner 21/41, server 15/22. **Blind re-judge 22/24 decided agree
+    (.917), hitter 16/17** → the builder's sample stands (rounds 7 – M4 r3: 141/150); one of the two differences was QC's
+    (OR43P078, a dink into the net tape, F-v2-51). Acceptance on L: `test_m4.py` + `test_score.py` + AC-3.1b: 90 passed, 5 failed — exactly the five below; unit 522 passed.
+    **Never worse.** Round 3 moves no event, so its sample is a second fresh draw of the build QC accepted in round 2.
+    AC-4.5 Daytona bounces (.657 [.439, .824] vs .849) read worse by the sample rule; all 7 errors are emitted by round 2's
+    and round 10's builds (paired first: not a regression, the build's standing shortfall). Orlando's in-play hit precision
+    (.949) is not an AC-4.6 never-worse item: AC-4.6 holds never-worse only for the gates round 10 measured short, and
+    Orlando's was a PASS (.986); its gate (≥ .85) passes. Pooled over M4's three samples it reads about .94 against round
+    10's .986 — noted, not a breach. Daytona's hitter (.871) and in-play bounces (.874) read below their gates on this draw
+    (round 2: .923, 1.000), on the identical build: they join the D-PUB carry at their two-sample readings.
+    **D-SYN at the close (QC's trace agrees with the builder's):** pass — AC-4.1 82/82, shot idx .993, shot types .908,
+    kitchen with ankles 13/15, AC-4.6 simulator recall .952 / .826; short — rally winner (40 of 43 paired), two-bounce
+    faults 14/18, final scores 0/3 (1–0, 9–1, 10–8 vs 11–9, 11–1, 11–9), parity false alarms 2/12, kitchen without ankles
+    8/9. Every cause sits upstream of the outcome stage: serves with no candidate or typed `foreign` (struck behind the
+    baseline), a serve fault the decoder does not take (emissions −0.81 / +1.04 against a 2.94 transition), rallies split
+    at a setup detected mid-rally, two B1 / B2 identity swaps. Reported to the owner (D24); his direction (2026-11-25):
+    finish them in M5 round 1 (D25).
+    **D-PUB shot types (reported):** of the shots after the return, 163/180, 218/244 and 65/70 are `unknown`; 122, 146 and
+    53 of those have no fitted outgoing flight (`speed_out`) — the contact layer's 3-D fit on real footage (F-v2-36,
+    F-v2-58), not the typing rules. It limits every M5 KPI that reads shot types (K5, K8, K10, K12).
+  - **Answers (Questions 41–42), 2026-11-25:**
+    - **41 → one group budget.** `events/shot_types*.py` joins the ball + event group in `keys.py` and the group's cap
+      goes 1,500 → 1,750 (now 1,684). The typing may reuse `reconstruct`'s fits instead of refitting; moving code inside
+      the group is free. Guards for that change: shot types identical on the 8 simulator scenes and the 3 clips, stage
+      time down (women and the roster clips, before / after on the same PC).
+    - **42 → (a), keep the literal rule.** The extension buys 2 Daytona points and breaks two passing gates (kitchen with
+      ankles 13 → 12/15, rally count) and Answer 37's line (positions never remove a point). Naming the server
+      diagonal to the returner may come back only with those gates held.
+- **M4 CLOSED (QC 2026-11-25, DECISIONS D24 / D25).** Passed on D-SYN: AC-4.1; AC-4.2 rally count (by a coincidence the
+  carry fixes), shot idx, shot types; AC-4.6 simulator recall; kitchen with ankles. Carried to M5 round 1 as **AC-4.7**
+  (below), unchanged in value. Carried to M5's close at the same values, never worse: AC-4.4 on Daytona's overlay
+  (winner per point ≥ .85; now 21/41), AC-4.5 (Daytona bounces with dead time false ≥ .90; dead-time contacts ≤ 5 of 81,
+  now 22), AC-4.6 (recall ≥ .85, now .775 / .760; retention ≥ .95, now 173/216; Daytona hitter and in-play bounces at
+  their two-sample readings .923 / .871 and 1.000 / .874). M4 claims no D-PUB PASS, so QC's own full sample is drawn at
+  M5's close, where the carried D-PUB gates are claimed.
 
 ## M5 — Metrics
 - AC-5.1 Every KPI K1–K24 of SPEC §7 v2 implemented (MVP eight first, hand-back allowed after the eight); `tests/acceptance/test_metrics.py` hand-computed fixtures pass (tolerance 1 %).
 - AC-5.2 `metrics.json` validates against `schemas/metrics.schema.json`; every rate exposes numerator & denominator; every rally-based KPI exposes the rally ids behind it (for clip links).
 - AC-5.3 D-SYN: K3 kitchen_arrival_s error median ≤ 0.2 s; K18 partner distance error ≤ 0.15 m.
 - AC-5.4 [OWN] QC hand-computes the MVP KPIs on 10 rallies of one D-OWN session from the clips: agreement within 10 % (rates) / 0.3 s (times) / 0.3 m (distances).
+- **AC-4.7 [D-SYN] M4's point accounting (carried by DECISIONS D25):** `test_m4.py` — `test_ac_4_2_rally_winner` (every true
+  rally paired, ≥ .95), `test_ac_4_2_two_bounce_faults` (≥ .90), `test_ac_4_3_final_score_full_games` (≥ 90 % exact),
+  `test_ac_4_3_parity_flags_injected_errors` (all injected, false alarms ≤ .10), `test_nvz_faults_reported` (≥ .90) — at
+  their M4 values, with every M4 test that passes held. An M5 round 1 exit gate.
+- **M5 round 1 (2026-11-25, DECISIONS D25) — M4's carry (A) and the first KPIs (B). Two parts, two commits, each measured
+  on its own; every number before / after on the simulator and on D-PUB.**
+  - **A — serves and rally edges in the contact layer and the decoder (AC-4.7).** Fix the causes the round-3 trace found,
+    one at a time, each measured on every `test_m4.py` gate: (a1) a serve struck behind the baseline is a serve, not
+    `foreign`; (a2) a serve or its bounce with no candidate; (a3) a serve fault the decoder does not take; (a4) a rally
+    split at a setup detected mid-rally. Identity stays frozen (players byte-identical); a gate whose only remaining cause
+    is an identity swap is argued in › Questions with the case. The decoder's cap is 560 lines for this (D25). **A0 (its
+    own commit, first):** Answer 41's reuse of `reconstruct`'s fits by the shot typing — shot types identical, stage time
+    down.
+  - **B — the KPIs QC's fixtures cover (AC-5.1 in part, AC-5.2, AC-5.3):** K1, K3, K4, K5, K11, K15, K18, K19, K20 by
+    SPEC §7 (`tests/acceptance/test_metrics.py`, 8 failing now), the `metrics.json` schema and rally ids (AC-5.2), and
+    `test_m5.py` on the simulator (K3 arrival error median ≤ 0.2 s, K18 partner distance ≤ 0.15 m). A definition SPEC
+    leaves open goes to › Questions, never into a fixture. D-PUB: every KPI per clip with its numerator and denominator,
+    and the share of rallies / shots each KPI could be computed on (shot types `unknown` count as not computable).
+    QC writes hand-computed fixtures for the rest of the MVP eight (K2, K6, K8, K10, K12, serve in-rate, server behind
+    the baseline at the return) for round 2.
+  - **Guards (any breach returns the part):** AC-4.1 100 %; every `test_m4.py` / AC-4.6 simulator test that passes at
+    M4's close; AC-4.5 / AC-4.6 never worse on D-PUB (paired first, then QC's difference audit); no net dead-time event
+    added; `pub_score` Daytona gate; players byte-identical; budgets (`keys.py`); runtime women ≤ 132 s idle.
 
 ## M6 — Pose & technique
 - AC-6.1 Angle/geometry functions unit-tested (QC fixtures).

@@ -22,10 +22,15 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 KEY_BUDGET, BALL_KEY_BUDGET = 28, 14  # 24 until 2026-11-13; +4 for the 3-D fit of round 4, nothing else
 LINE_BUDGET, TRACK_LINE_BUDGET = (
-    1500,
+    1750,
     350,
-)  # 1200 until 2026-11-16, 1350 until 2026-11-19 (round 6: +150 for pose evidence)
-DECODER_LINES, RALLY_KEYS, POSE_KEYS = 520, 8, 6  # round 8: events/{rally,point}*.py, `rally:`; round 6: 450, 6, 6
+)  # 1200 until 2026-11-16, 1350 until 2026-11-19 (round 6: +150 for pose evidence), 1500 until 2026-11-25 (M4 Answer 41:
+# events/shot_types*.py joins the group, +250, so the typing can reuse reconstruct's fits)
+DECODER_LINES, RALLY_KEYS, POSE_KEYS = (
+    560,
+    8,
+    6,
+)  # round 8: events/{rally,point}*.py, `rally:`; 520 until 2026-11-25 (D25)
 SCORER_LINES, SCORER_KEYS = (
     250,
     4,
@@ -57,6 +62,7 @@ def main() -> int:
     rest = sorted((pkg / "physics").glob("*.py")) if (pkg / "physics").is_dir() else []
     rest += sorted((pkg / "events").glob("hits*.py")) + sorted((pkg / "events").glob("bounces*.py"))
     rest += sorted((pkg / "events").glob("contact*.py"))
+    rest += sorted((pkg / "events").glob("shot_types*.py"))  # M4 Answer 41
     n_track = sum(code_lines(p) for p in track)
     n_all = n_track + sum(code_lines(p) for p in rest if p.name != "__init__.py")
     print(f"keys: {keys} = {sum(keys.values())} (budget {KEY_BUDGET}; ball <= {BALL_KEY_BUDGET})")

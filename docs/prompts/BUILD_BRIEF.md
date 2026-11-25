@@ -38,8 +38,9 @@ background on sub-steps. Read `AGENTS.md` first.
    contact scorer judged leave-one-clip-out; shortfalls → M4 AC-4.6, the rally's edges → M4 AC-4.5 → **M4 round 1 (steps
    accepted, gates short)** learned transitions (recorded, not used), the point's outcome and the score → **M4 round 2
    (accepted, D24)** the simulator as a second domain of the scorer (A), the score from the serve sequence and kitchen faults
-   from ankles (B) → **M4 round 3 (current, last)** shot types (A), the simulator's point accounting (B), then M4 closes
-   (D-SYN gates required; D-PUB shortfalls → M5) →
+   from ankles (B) → **M4 round 3 (accepted; M4 CLOSED, D25)** shot types (A), the kitchen rule with ankles (B); five
+   D-SYN shortfalls carried as AC-4.7 → **M5 round 1 (current)** serves and rally edges (A, AC-4.7), the first KPIs (B)
+   → M5 round 2 the rest of the MVP eight →
    `scripts/train_ball.py` only if the ledger says so (F-v2-25, women's green court). Frames that do not show the court
    (inserts) are handled in M4.
 5. **M4 rallies/shots/rules/score + M7-lite** — rallies, shot types v2, rules v2, score reconciliation, `clips/` **with overlay
