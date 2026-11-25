@@ -1,4 +1,5 @@
-"""KPIs (SPEC §7). M0 fills movement KPIs (K15–K17) and the rally count; the rest are null until M5."""
+"""KPIs (SPEC §7). Movement (K15–K17) and the rally count since M0; M5 round 1 adds K1, K3, K4, K5, K11, K18, K19 and
+K20 (`kpis.py`); the rest stay null until their round."""
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ import pandas as pd
 
 from ..config import Config, ensure_config
 from ..types import MatchData
+from .kpis import rally_kpis, team_kpis
 from .layout import empty_metrics, scalar
 
 __all__ = ["compute_metrics", "player_distance_m"]
@@ -86,4 +88,8 @@ def compute_metrics(match: MatchData, config: Config | None = None) -> dict[str,
                 in_rally |= (t >= float(r.t_start)) & (t <= float(r.t_end))
             sel = speeds[in_rally & np.isfinite(speeds)]
             block["K17_avg_speed_in_rally_mps"] = scalar(float(sel.mean()) if len(sel) else None)
+    if len(rallies):
+        teams = _teams(match)
+        rally_kpis(match, teams, cfg, out)
+        team_kpis(match, teams, cfg, out)
     return out

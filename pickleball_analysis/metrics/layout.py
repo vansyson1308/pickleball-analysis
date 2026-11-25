@@ -4,7 +4,7 @@ Value shapes:
 - distribution: {"mean", "median", "n"} (+ named extras)
 - rate:         {"value", "num", "den"}   (value = num/den, null when den = 0)
 - count:        {"count"}
-- mix:          {"counts": {...}, "pct": {...}}
+- mix:          {"counts": {...}, "pct": {...}} (K5)
 - scalar:       {"value"}
 """
 
@@ -19,6 +19,8 @@ SCHEMA_VERSION = "1.0"
 
 ERROR_TYPES = ("net", "out", "two_bounce", "nvz")
 THIRD_SHOT_TYPES = ("drop", "drive", "lob")
+THIRD_SHOT_KNOWN = (*THIRD_SHOT_TYPES, "other")  # other: a known type outside the three
+THIRD_SHOT_KEYS = (*THIRD_SHOT_KNOWN, "unknown")  # unknown: counted, not in the mix (not computable)
 TECHNIQUE_CHECKS = (
     "ready_position",
     "set_at_opponent_contact",
@@ -30,6 +32,9 @@ TECHNIQUE_CHECKS = (
     "serve_legality",
 )
 VERDICTS = ("ok", "flag", "uncertain")
+PLAYER_RALLY_KPIS = ("K1_serve_depth_m", "K3_kitchen_arrival_s", "K3_kitchen_arrival_s_never", "K11_error_counts",
+                     "K20_set_at_contact_rate")  # fmt: skip
+TEAM_RALLY_KPIS = ("K4_line_first_rate", "K5_third_shot_mix", "K18_partner_distance_m", "K19_split_rate")
 
 
 def dist(values: Iterable[float] | None = None, **extras: Any) -> dict[str, Any]:
@@ -56,16 +61,11 @@ def scalar(value: float | None = None) -> dict[str, Any]:
     return {"value": None if value is None or not np.isfinite(value) else float(value)}
 
 
-def mix(keys: Iterable[str]) -> dict[str, Any]:
-    keys = list(keys)
-    return {"counts": {k: None for k in keys}, "pct": {k: None for k in keys}}
-
-
 def empty_player_block() -> dict[str, Any]:
     return {
         "K1_serve_depth_m": dist(pct_within_1_5m=None),
         "K2_return_depth_m": dist(pct_within_1_5m=None),
-        "K3_kitchen_arrival_s": dist(),
+        "K3_kitchen_arrival_s": dist(n_never=None),
         "K6_transition_dwell_s": dist(pct_at_opp_contact=None),
         "K8_speedup_count": count(),
         "K8_speedup_win_rate": rate(),
@@ -85,12 +85,13 @@ def empty_player_block() -> dict[str, Any]:
         },
         "K23_prep_lead_ms": dist(),
         "heatmap": {"x_edges": None, "y_edges": None, "counts": None},
+        "rally_ids": {k: [] for k in PLAYER_RALLY_KPIS},  # KPI key -> the rallies behind it (clip links, AC-5.2)
     }
 
 
 def empty_team_block() -> dict[str, Any]:
-    third = mix(THIRD_SHOT_TYPES)
-    third["win_rate"] = {k: rate() for k in THIRD_SHOT_TYPES}
+    third = {"counts": {k: None for k in THIRD_SHOT_KEYS}, "pct": {k: None for k in THIRD_SHOT_KNOWN}}
+    third["win_rate"] = {k: rate() for k in THIRD_SHOT_KNOWN}
     return {
         "K4_line_first_rate": rate(),
         "K5_third_shot_mix": third,
@@ -100,6 +101,7 @@ def empty_team_block() -> dict[str, Any]:
         "K24_points_won_on_serve": count(),
         "K24_points_won_on_return": count(),
         "K24_side_outs": count(),
+        "rally_ids": {k: [] for k in TEAM_RALLY_KPIS},
     }
 
 
