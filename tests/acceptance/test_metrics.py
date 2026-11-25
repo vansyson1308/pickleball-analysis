@@ -18,6 +18,10 @@ Rally 1 (t 10.0-14.3, winner B): 1 serve A2 @10.0 (lands 2.0 m from the far base
 QC readings where SPEC is not explicit (documented in qc/README.md):
 - K3 "receiving player" = the returner (hitter of shot idx 2) only; arrival = first frame at the line.
 - percentages may be reported as fractions (0..1) or percent (0..100); both are accepted.
+M5 round 2 fixtures (QC 2026-11-26, SPEC v2.13 §3 / §4.2 / §7): B2's return lands at y 1.2 (was 1.5, a boundary value);
+the shots carry `popup`, `popup_converted`, `receivers_at_line`, `attack_height` (hand-set, see POPUP below); transition
+(K6, K11) = feet more than `kitchen.at_line_max_m` behind the NVZ line and within 5.0 m of the net: near side
+y in [1.7056, 3.972), far side y in (9.4392, 11.7056]. Times in transition are checked to 0.05 s (frame counting).
 """
 
 from __future__ import annotations
@@ -92,11 +96,17 @@ SHOT_ROWS = [
     (0, 4, "B2", 4.0, (4.5, 8.9, 0.4), False, "dink", (4.0, 5.5), 4.0, 1.2, 0.2, "in_play"),
     (0, 5, "A1", 5.0, (4.5, 4.5, 0.4), False, "dink", (np.nan, np.nan), 4.0, 0.9, -0.1, "error_net"),
     (1, 1, "A2", 10.0, (1.1, -0.1, 0.7), False, "serve", (4.5, 11.4112), 13.0, 1.6, 0.6, "in_play"),
-    (1, 2, "B2", 11.0, (4.5, 13.6, 0.6), False, "return", (2.0, 1.5), 11.0, 2.5, 1.2, "in_play"),
+    (1, 2, "B2", 11.0, (4.5, 13.6, 0.6), False, "return", (2.0, 1.2), 11.0, 2.5, 1.2, "in_play"),
     (1, 3, "A1", 12.0, (4.5, 0.0, 0.8), False, "drive", (np.nan, np.nan), 15.0, 1.2, 0.3, "in_play"),
     (1, 4, "B1", 13.0, (1.8, 8.9, 1.0), True, "drive", (np.nan, np.nan), 13.0, 1.1, 0.2, "in_play"),
     (1, 5, "A2", 14.0, (1.5, 4.5, 0.9), True, "drive", (1.0, 14.2), 14.0, 1.4, 0.4, "error_out"),
 ]
+
+
+# SPEC v2.13 shot columns (M5 round 2): set by hand here; K10 / K5 read them, they do not recompute them.
+POPUP = {(0, 3): True, (0, 4): False, (0, 5): False}  # soft shots (speed_out < 10) only; A2's drop sits up (apex 2.0 m)
+POPUP_CONVERTED = {(0, 3): False}  # B2 answers it with a dink
+RECEIVERS_AT_LINE = {(0, 3): False, (1, 3): False}  # B1 at y 10.9 (3.0 s), B2 at y 11.5 (12.0 s): not both at the line
 
 
 def _shots():
@@ -125,6 +135,10 @@ def _shots():
                 "net_clearance": clr,
                 "outcome": oc,
                 "confidence": 1.0,
+                "attack_height": None,
+                "popup": POPUP.get((r, idx)),
+                "popup_converted": POPUP_CONVERTED.get((r, idx)),
+                "receivers_at_line": RECEIVERS_AT_LINE.get((r, idx)),
             }
         )
     return pd.DataFrame(rows)
@@ -491,3 +505,96 @@ def test_K20_set_at_contact(M):
     for p, (n, d) in (("A1", (2, 4)), ("A2", (2, 4)), ("B1", (5, 6)), ("B2", (5, 6))):
         k = M["players"][p]["K20_set_at_contact_rate"]
         assert k["num"] == n and k["den"] == d and pct_ok(k["value"], n / d), (p, k)
+
+
+# ---------- M5 round 2 (QC 2026-11-26): the rest of the MVP eight, SPEC v2.13 §7 ----------------------
+def rate_is(k, num, den):
+    assert k["num"] == num and k["den"] == den, k
+    if den:
+        assert pct_ok(k["value"], num / den), k
+    else:
+        assert k["value"] is None, k
+
+
+def test_K2_return_depth(M):
+    # Returns land on A's half: B1 at y 2.0 -> 2.0 m from A's baseline (y 0); B2 at y 1.2 -> 1.2 m (within 1.5 m).
+    b1, b2 = M["players"]["B1"]["K2_return_depth_m"], M["players"]["B2"]["K2_return_depth_m"]
+    assert (
+        close(b1["mean"], 2.0) and b1["n"] == 1 and close(b2["mean"], 1.2) and close(b2["median"], 1.2) and b2["n"] == 1
+    )
+    assert pct_ok(extra_pct({k: v for k, v in b1.items() if k not in ("mean", "median", "n")}), 0.0)
+    assert pct_ok(extra_pct({k: v for k, v in b2.items() if k not in ("mean", "median", "n")}), 1.0)
+    assert M["players"]["A1"]["K2_return_depth_m"]["n"] == 0
+
+
+def test_serve_in_rate_and_server_back_at_return(M):
+    # K1_serve_in_rate: serves whose outcome is in play / serves (A1 1/1, A2 1/1; B never served -> null).
+    # K1_server_back_at_return_rate: the server's feet behind his baseline at the return contact (y_A = -0.3 at 2.0 s
+    # and 11.0 s) -> A1 1/1, A2 1/1.
+    for p in ("A1", "A2"):
+        rate_is(M["players"][p]["K1_serve_in_rate"], 1, 1)
+        rate_is(M["players"][p]["K1_server_back_at_return_rate"], 1, 1)
+    for p in ("B1", "B2"):
+        rate_is(M["players"][p]["K1_serve_in_rate"], 0, 0)
+        rate_is(M["players"][p]["K1_server_back_at_return_rate"], 0, 0)
+
+
+def test_K6_transition(M):
+    # Dwell per rally (distribution over the 2 rallies, zeros included):
+    #   A1 / A2: 3.654 -> 4.393 s and 12.654 -> 13.393 s = 0.739 s each rally -> mean 0.739, n 2;
+    #   B1: 2.731 -> 3.487 s in rally 0 (0.755 s), 0 in rally 1 -> mean 0.378;
+    #   B2: 0 in rally 0, 11.914 -> 12.859 s in rally 1 (0.944 s) -> mean 0.472.
+    # At opponent contacts: A at B's 2.0 (back), 4.0 (y 2.767: transition), 11.0 (back), 13.0 (transition) -> 2/4;
+    #   B1 at A's 1.0, 3.0 (y 10.9: transition), 5.0, 10.0, 12.0, 14.0 -> 1/6; B2 transition at 12.0 only (y 11.5) -> 1/6.
+    for p, mean, n_at, d_at in (("A1", 0.739, 2, 4), ("A2", 0.739, 2, 4), ("B1", 0.378, 1, 6), ("B2", 0.472, 1, 6)):
+        k = M["players"][p]["K6_transition_dwell_s"]
+        assert k["n"] == 2 and abs(k["mean"] - mean) <= 0.05, (p, k)
+        assert pct_ok(k["pct_at_opp_contact"], n_at / d_at), (p, k)
+
+
+def test_K8_speedups_none(M):
+    # No shot follows two dinks with speed_out >= 10 m/s, so no shot is typed speedup: counts 0, win rate null.
+    for p in ("A1", "A2", "B1", "B2"):
+        assert M["players"][p]["K8_speedup_count"]["count"] == 0
+        rate_is(M["players"][p]["K8_speedup_win_rate"], 0, 0)
+        by = M["players"][p]["K8_speedup_by_height"]["counts"]
+        assert by.get("above", 0) == 0 and by.get("below", 0) == 0
+
+
+def test_K10_popups(M):
+    # Soft shots (speed_out < 10): A2's drop (pop-up), B2's dink, A1's dink -> A2 1/1, A1 0/1, B2 0/1, B1 0/0.
+    # Converted: B2 answers A2's pop-up with a dink -> A2 0/1.
+    for p, num, den in (("A1", 0, 1), ("A2", 1, 1), ("B1", 0, 0), ("B2", 0, 1)):
+        rate_is(M["players"][p]["K10_popup_rate"], num, den)
+    rate_is(M["players"]["A2"]["K10_popup_converted_rate"], 0, 1)
+    rate_is(M["players"]["A1"]["K10_popup_converted_rate"], 0, 0)
+
+
+def test_K11_by_zone_and_shot_type(M):
+    # A1's net error: a dink hit from y 4.5 (2.21 m from the net: line zone); A2's out error: a drive from y 4.5 (line).
+    z1 = M["players"]["A1"]["K11_error_by_zone"]["counts"]
+    z2 = M["players"]["A2"]["K11_error_by_zone"]["counts"]
+    assert z1.get("line", 0) == 1 and z1.get("transition", 0) == 0 and z1.get("baseline", 0) == 0, z1
+    assert z2.get("line", 0) == 1 and z2.get("transition", 0) == 0 and z2.get("baseline", 0) == 0, z2
+    t1 = M["players"]["A1"]["K11_error_by_shot_type"]["counts"]
+    t2 = M["players"]["A2"]["K11_error_by_shot_type"]["counts"]
+    assert t1.get("dink", 0) == 1 and sum(t1.values()) == 1, t1
+    assert t2.get("drive", 0) == 1 and sum(t2.values()) == 1, t2
+    assert sum(M["players"]["B1"]["K11_error_by_zone"]["counts"].values()) == 0
+
+
+def test_K12_unforced(M):
+    # Unforced = an error on a ball whose incoming shot was a dink, a drop or a return (not a drive / speedup / overhead /
+    # lob); rate over the player's shots after the serve (idx >= 2).
+    # A1: dink into the net after B2's dink -> 1 of his 2 shots (rally 0 shot 5, rally 1 shot 3);
+    # A2: out after B1's drive volley -> forced, 0/2; B1, B2: no error, 0/2.
+    for p, num, den in (("A1", 1, 2), ("A2", 0, 2), ("B1", 0, 2), ("B2", 0, 2)):
+        rate_is(M["players"][p]["K12_unforced_error_rate"], num, den)
+
+
+def test_K5_by_receivers_at_line(M):
+    # Both of A's third shots (drop, drive) were hit with the receivers not both at the line.
+    k = M["teams"]["A"]["K5_third_shot_mix"]["by_receivers_at_line"]
+    off = k["false"]["counts"]
+    assert off.get("drop", 0) == 1 and off.get("drive", 0) == 1, k
+    assert sum(k["true"]["counts"].values()) == 0, k

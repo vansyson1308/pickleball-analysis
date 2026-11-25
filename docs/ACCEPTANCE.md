@@ -648,7 +648,7 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
   rally paired, ≥ .95), `test_ac_4_2_two_bounce_faults` (≥ .90), `test_ac_4_3_final_score_full_games` (≥ 90 % exact),
   `test_ac_4_3_parity_flags_injected_errors` (all injected, false alarms ≤ .10), `test_nvz_faults_reported` (≥ .90) — at
   their M4 values, with every M4 test that passes held. An M5 round 1 exit gate.
-- **M5 round 1 (2026-11-25, DECISIONS D25) — M4's carry (A) and the first KPIs (B). Two parts, two commits, each measured
+- **M5 round 1 (2026-11-25, DECISIONS D25, accepted 2026-11-26) — M4's carry (A) and the first KPIs (B). Two parts, two commits, each measured
   on its own; every number before / after on the simulator and on D-PUB.**
   - **A — serves and rally edges in the contact layer and the decoder (AC-4.7).** Fix the causes the round-3 trace found,
     one at a time, each measured on every `test_m4.py` gate: (a1) a serve struck behind the baseline is a serve, not
@@ -667,6 +667,64 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
   - **Guards (any breach returns the part):** AC-4.1 100 %; every `test_m4.py` / AC-4.6 simulator test that passes at
     M4's close; AC-4.5 / AC-4.6 never worse on D-PUB (paired first, then QC's difference audit); no net dead-time event
     added; `pub_score` Daytona gate; players byte-identical; budgets (`keys.py`); runtime women ≤ 132 s idle.
+  - **Verdict M5 round 1 (`f56b1e9` A0, `4dba6ca` A, `065a8be` B; QC 2026-11-26, `qc/audits/m5_round1_events_audit.json`):
+    A0, A and B ACCEPTED; AC-5.1 (the K1, K3, K4, K5, K11, K15, K18–K20 fixtures), AC-5.2 and AC-5.3 PASS; AC-4.7 stays
+    short (four of five) → M5 round 2 (DECISIONS D26).** QC paths untouched; ruff clean; budgets in. L re-ran the three
+    clips with the committed LOCO models: rallies and players identical to M4 round 3, Daytona byte-identical, Orlando +1
+    hit (138.42 s, a far serve struck behind the baseline — QC: a serve, in play), women one contact retyped; dev set
+    173/216, 22/81, 13/52; Daytona `pub_score` .878 / .879 / .05 PASS, winner 21/41, server 15/22. Acceptance on L:
+    `test_m4.py` + `test_score.py` + `test_metrics.py` + `test_m5.py` + AC-3.1b: 112 passed, 5 failed — exactly AC-4.7's five; unit 534 passed. **Re-judge (QC_PROTOCOL 3d, two-stage, new):** 20/24 on the first blind draw, every difference with the
+    builder stricter (3 of 4 were QC's own on review: dead time read as play); a second blind draw 21/22; pooled 41/46 =
+    .891, hitter 33/34 → the builder's sample stands (rounds 7 – M5 r1: 182/196). **Never worse:** paired first, every
+    sampled false or dead event is emitted by M4 round 3's build (Orlando's dead bounces .708, all six); Daytona events are
+    byte-identical — no breach. Daytona's hitter reads .882 on this draw (third draw: .923, .871, .882) — in the carry.
+    **AC-4.7 (simulator):** winner 38 of 41 paired (43 needed), two-bounce 15/18, finals 0/3, parity false 2/12, kitchen
+    without ankles 8/9 — FAIL; shot idx 1.000, shot types .912, kitchen with ankles 13/15 and every other M4 pass held.
+    Causes, by the builder's trace (QC agrees): 10 of the 16 unpaired true rallies are one-shot serve faults the scorer
+    rates out of play (P(play) .15–.72 against .84 in play); a rally split at a setup seen mid-rally (seed 201: finals and
+    the 9th kitchen fault); far serves without a candidate (the hinge's final test, below its noise floor); two identity
+    swaps. **D-PUB KPIs (reported, `docs/M5_ROUND1_EVIDENCE.md` › B):** K1 and K5 thin on real footage (few serve
+    landings; third shots mostly `unknown`, F-v2-58).
+  - **Answers (Questions 43–46), 2026-11-26:**
+    - **43 → (c): none of the three as measured; a split-guard that costs nothing.** A17 merges two Daytona points across
+      a score change (an error the score inherits) and re-emits QC's false K8D47; A14f / A16 add dead-time events or an
+      invented point. Round 2 may ship one rule for a4 only if, LOCO on D-PUB, **every** guard holds: no net dead-time
+      event (QC's difference audit), dev "other false" ≤ 13/52 and retention ≥ 173/216, `pub_score` Daytona end matched
+      ≥ .878 and one per point ≥ .879 (never worse — no merged point). Suggested shape: A17's dead-ball gap **or** a
+      decoded end of the previous rally (net / out / two-bounce / fault) before the setup — a real point boundary that
+      A17's gap misses, a mid-rally setup does not have.
+    - **44 → (b), bounded and flagged.** An unseen serve's rally may start at the ball's first observed flight after the
+      formation, never before the last contact candidate, flagged `start_from_flight` (SPEC v2.13, point segmentation). On the roster
+      clips it is the gain you measured (Orlando's false hit 349.23 becomes the true serve); women's +1 dead hit is
+      reported. It ships under the round's guards, measured on its own.
+    - **45 → (c): identity stays frozen; the outcome reads its doubt.** `players.parquet` stays byte-identical. Where the
+      two partners' tracks came within 1.0 m of each other since their team's last seen serve, a server read from the
+      next serve is `identity_doubt`: it does not overrule a decoded fault (two-bounce, kitchen, out, net) and does not
+      set `parity_ok` false; the score keeps the decoded rally's winner. If a gate's only remaining misses after round 2
+      are identity swaps (trace per case), QC reports it to the owner with the cases — not a round of identity work in M5.
+    - **46 → your readings, written into SPEC v2.13 §7** (`rally_ids` sibling per block; K1 by the shot's outcome — the
+      rules own the service court — with landings; K3 `n_never`; K4 / K18 tracked only; K5 known types plus `other`,
+      `unknown` counted not mixed; shot 3 by the serving team). **The splits join round 2:** QC's fixtures for K2,
+      `K1_serve_in_rate`, `K1_server_back_at_return_rate`, K6, K8 by `attack_height`, K10 with `popup_converted`, K11 by
+      zone and by shot type, K12 (v2 unforced) and K5 by `receivers_at_line` are in `tests/acceptance/test_metrics.py`
+      (8 new tests, failing now; the shot columns `attack_height`, `popup`, `popup_converted`, `receivers_at_line` are
+      SPEC v2.13 §4.2). K11 ships the two marginal splits; the zone × type cross is round 3's if the report needs it.
+- **M5 round 2 (2026-11-26, DECISIONS D26) — AC-4.7 (A), the rest of the MVP eight (B). Two parts, two commits each
+  measured on its own; every number before / after on the simulator and on D-PUB.**
+  - **A — AC-4.7.** (a3) one-shot serve faults: oversample them in the scorer's simulator domain (seeds ≥ 1000, e.g. a
+    scene with a high service-fault rate) and refit, LOCO, with Answer 33's guards; (a4) under Answer 43; Answer 44's
+    start; Answer 45's `identity_doubt`. Each measured on every `test_m4.py` gate.
+  - **B — the rest of the MVP eight:** the shot columns of SPEC v2.13 §4.2 and the KPIs of QC's 8 new fixtures
+    (`test_metrics.py`, 26 tests must pass), `metrics.json` schema-valid. D-PUB: every new KPI per clip with numerator,
+    denominator and coverage.
+  - **Guards (any breach returns the part):** AC-4.1 100 %; every `test_m4.py` / AC-4.6 / AC-5 test that passes now;
+    AC-4.5 / AC-4.6 never worse (paired first, then QC's difference audit); no net dead-time event added on the roster
+    clips; `pub_score` Daytona gate and Answer 43's never-worse readings; players byte-identical; budgets (`keys.py`);
+    runtime women ≤ 132 s idle.
+  - **Round budget (D26):** M5 has rounds 2 and 3. Round 3: real-footage coverage of the KPIs (F-v2-58: the 3-D fit of
+    shots after the return) and what round 2 leaves. Then M5 closes: D-SYN gates (AC-4.7, AC-5.1–5.3) pass or are
+    reported to the owner with root causes; the D-PUB carry (AC-4.4–4.6) is claimed or carried at the same values; QC
+    draws its own full sample; AC-5.4 waits for D-OWN.
 
 ## M6 — Pose & technique
 - AC-6.1 Angle/geometry functions unit-tested (QC fixtures).

@@ -39,8 +39,8 @@ background on sub-steps. Read `AGENTS.md` first.
    accepted, gates short)** learned transitions (recorded, not used), the point's outcome and the score → **M4 round 2
    (accepted, D24)** the simulator as a second domain of the scorer (A), the score from the serve sequence and kitchen faults
    from ankles (B) → **M4 round 3 (accepted; M4 CLOSED, D25)** shot types (A), the kitchen rule with ankles (B); five
-   D-SYN shortfalls carried as AC-4.7 → **M5 round 1 (current)** serves and rally edges (A, AC-4.7), the first KPIs (B)
-   → M5 round 2 the rest of the MVP eight →
+   D-SYN shortfalls carried as AC-4.7 → **M5 round 1 (accepted)** far serves, the first KPIs → **M5 round 2 (current, D26)**
+   AC-4.7 (A), the rest of the MVP eight (B) → M5 round 3 real-footage KPI coverage, then M5 closes →
    `scripts/train_ball.py` only if the ledger says so (F-v2-25, women's green court). Frames that do not show the court
    (inserts) are handled in M4.
 5. **M4 rallies/shots/rules/score + M7-lite** — rallies, shot types v2, rules v2, score reconciliation, `clips/` **with overlay

@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-25 (QC: **M4 CLOSED after round 3 (D24, D25) — shot types and kitchen-with-ankles PASS; five D-SYN shortfalls carried as AC-4.7; M5 round 1 current: M4's carry (A), the first KPIs (B)**)
+Updated: 2026-11-26 (QC: **M5 round 1 — A0, A, B accepted; KPI fixtures 18/18 and AC-5.3 PASS; AC-4.7 short (4 of 5); M5 round 2 current (D26): AC-4.7 (A), the rest of the MVP eight (B); M5 closes after round 3**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -21,28 +21,33 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M4 round 1: learned transitions (A), outcome and score (B) | **A, B ACCEPTED as steps · gates FAIL (QC 2026-11-23)** | AC-4.1 82/82; D-SYN winner 33/43, two-bounce 7/18, finals 0/3; D-PUB in-play hits .92 / .93, bounces 1.00 / .85, hitter .96 / .93 (PASS), recall .83 / .81, retention 172/216, dead 22/81; Daytona overlay winner .585 |
 | M4 round 2 (D24): simulator domain (A), score from the serves + kitchen from ankles (B) | **A, B ACCEPTED (QC 2026-11-24)** | AC-4.6 sim recall .952 / .826 PASS, shot idx .993 PASS; winner 37/43, two-bounce 14/18, finals 0/3, parity 2/12 false, kitchen 7/9 + 0/15 with ankles; D-PUB in-play hits .95 / .90, bounces 1.00 / 1.00, hitter .96 / .92 (PASS), recall .80 / .71, retention 173/216; Daytona winner 21/41 |
 | M4 round 3 (D24, last): shot types (A), the simulator's point accounting (B) | **A, B ACCEPTED · M4 CLOSED (QC 2026-11-25, D25)** | shot types .908, kitchen with ankles 13/15, AC-4.1, shot idx, AC-4.6 sim recall PASS; carried as AC-4.7: winner 40/43 paired, two-bounce 14/18, finals 0/3, parity 2/12, kitchen 8/9; D-PUB carried to M5's close |
-| **M5 round 1 (D25): serves and rally edges (A, AC-4.7), the first KPIs (B)** | **current** | ACCEPTANCE M5 round 1 |
-| M5 round 2 (rest of the MVP eight) → M5 closes → M6 (reuses pose) → M7 | not started | — |
+| M5 round 1 (D25): serves and rally edges (A, AC-4.7), the first KPIs (B) | **A0, A, B ACCEPTED (QC 2026-11-26)** | K1, K3, K4, K5, K11, K15, K18–K20 fixtures 18/18, AC-5.3 K3 .025 s / K18 .009 m PASS; AC-4.7: winner 38 of 41 paired, two-bounce 15/18, finals 0/3, parity 2/12, kitchen 8/9; stage time women 78.3 s |
+| **M5 round 2 (D26): AC-4.7 (A), the rest of the MVP eight (B)** | **current** | ACCEPTANCE M5 round 2; round 3 = KPI coverage on real footage, then M5 closes |
+| M5 round 3 → M5 closes (D26) → M6 (reuses pose) → M7 | not started | — |
 
-`qc/CURRENT_MILESTONE` = 5. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
+`qc/CURRENT_MILESTONE` = 5. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
-## QC verdict — M4 round 3 (`7356e82` A, `166f8ad` B): A, B ACCEPTED · M4 CLOSED (D24, D25) → M5 round 1
-L reproduces the hand-back; events, contacts, rallies and players identical to round 2; blind re-judge 22/24 (.917), hitter 16/17
-(rounds 7 – M4 r3: 141/150); `test_m4.py` + `test_score.py` + AC-3.1b: 90 passed, 5 failed — the five carried as AC-4.7; unit 522 passed. Audit `qc/audits/m4_round3_events_audit.json`.
+## QC verdict — M5 round 1 (`f56b1e9` A0, `4dba6ca` A, `065a8be` B): A0, A, B ACCEPTED → round 2 (D26)
+L reproduces the hand-back (Daytona byte-identical, Orlando +1 true serve, rallies and players identical to M4 round 3); `test_m4.py` + `test_score.py` + `test_metrics.py` + `test_m5.py` + AC-3.1b: 112 passed, 5 failed — exactly AC-4.7's five; unit 534 passed;
+re-judge two-stage 20/24 then 21/22, pooled 41/46 = .891, hitter 33/34 (rounds 7 – M5 r1: 182/196). Audit `qc/audits/m5_round1_events_audit.json`.
 
-| At M4's close | Value | Gate | Goes to |
+| M5 round 1 | Value | Gate | Reading |
 |---|---|---|---|
-| AC-4.1, shot idx, shot types, kitchen with ankles, AC-4.6 sim recall | 82/82, .993, **.908**, **13/15 (0 false)**, .952 / .826 | | **PASS** |
-| Rally winner · two-bounce · finals · parity false · kitchen no ankles | 40/43 paired · 14/18 · 0/3 · 2/12 · 8/9 | | **AC-4.7, M5 round 1** |
-| Daytona overlay winner per point | 21/41 | .85 | M5 close (AC-4.4) |
-| Recall · retention · dead-time contacts | .775 / .760 · 173/216 · 22/81 | .85 · .95 · ≤ 5 | M5 close (AC-4.6, AC-4.5) |
-| Daytona: bounces dead time false · hitter · in-play bounces (two draws) | .802 / .657 · .923 / .871 · 1.000 / .874 | .90 | M5 close |
-| D-PUB shot types `unknown` (after the return) | 163/180 · 218/244 · 65/70 | reported | F-v2-58 |
+| KPI fixtures (K1, K3, K4, K5, K11, K15, K18–K20), schema, rally ids | 18/18 | all | **PASS** (8 new QC fixtures for round 2 fail by design) |
+| AC-5.3: K3 arrival error · K18 partner distance error | .025 s · .009 / .008 m | ≤ .2 s · ≤ .15 m | **PASS** |
+| AC-4.7: winner · two-bounce · finals · parity false · kitchen no ankles | 38 of 41 paired · 15/18 · 0/3 · 2/12 · 8/9 | 43 paired ≥ .95 · .90 · .90 · ≤ .10 · .90 | FAIL → round 2 A |
+| Shot idx · shot types · kitchen with ankles · AC-4.6 sim recall | 1.000 · .912 · 13/15 · pass | | held |
+| D-PUB: in-play hits (Orl / Day) · hitter · recall | .982 / .895 · .964 / .882 · .775 / .681 | .85 · .90 · .85 | carried; not worse (paired) |
+| Stage time women | 78.3 s (M4 r3: 113.6) | ≤ 132 | PASS (F-v2-59 closed) |
 
 ## Open QC findings
+- **F-v2-60 one-shot serve faults the scorer rates out of play (M5 round 1 → round 2 A):** 10 of the 16 unpaired true simulator
+  rallies; P(play) .15–.72 against .84 in play; the serve-fault prior then wins.
+- **F-v2-61 identity swaps decide two simulator calls (M5 round 1 → round 2 A, Answer 45):** two_bounce 109.70, parity 53.00 (and
+  full_game_201 451.2); identity stays frozen, the outcome reads `identity_doubt`.
 - **F-v2-58 shot types `unknown` on real footage (M4 round 3):** 91 / 89 / 93 % of the shots after the return; 122 / 146 / 53 of them have
   no fitted outgoing flight (`speed_out`): the 3-D fit's coverage on D-PUB (with F-v2-36). Limits every KPI that reads shot types.
-- **F-v2-59 stage time up with the typing (M4 round 3):** women 79.4 → 113.6 s (≤ 132), roster clips about +63 s each, half of women's
+- **F-v2-59 (closed in M5 round 1: women 78.3 s) stage time up with the typing (M4 round 3):** women 79.4 → 113.6 s (≤ 132), roster clips about +63 s each, half of women's
   rise from refitting flights; Answer 41's reuse is M5 round 1 A0.
 - **F-v2-56 dead-time bounces right after a point (M4 round 2 A, Daytona):** QC's difference audit: 3 added (889.4, 859.1, 124.4 s,
   each within 2 s after a score change), 0 removed; Orlando unchanged. Carried with AC-4.5; round 3 must not grow it.
@@ -105,31 +110,8 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-### M5 round 1 (builder, 2026-11-26) — A0 `f56b1e9`, A `4dba6ca`, B `065a8be`; [`M5_ROUND1_EVIDENCE.md`](M5_ROUND1_EVIDENCE.md), sample `M5_ROUND1_AUDIT.jsonl`
-- **A0:** the shot types reuse `reconstruct`'s fits. Every table is identical (8 scenes, 3 clips). Stage time before →
-  after, idle, back to back: women 103.7 → 99.5 s, Orlando 148.2 → 127.1, Daytona 153.2 → 135.3 (F-v2-59).
-- **A (AC-4.7):** each cause measured on its own in frozen snapshots (evidence, table). Shipped:
-  - a1: a 2-D floor break off the court behind a player behind his baseline, its ground point farther from the camera
-    than his feet, is his paddle contact, not foreign;
-  - the decoder's own serve counts as observed in the anchors.
-  - Simulator: winner 37/40 → 38/41 paired, shot idx .993 → 1.000, two-bounce 14 → 15/18.
-  - D-PUB: Orlando +1 true hit, Daytona identical, no dead-time event; Daytona `pub_score` PASS, dev 173/216, 22/81.
-- **Not shipped, with cause:**
-  - a4: three formation rules fix seed 201's split and the 9th kitchen fault but cost Daytona events (Question 43);
-  - a2: a far serve's 2-D break is under the cubic test's noise floor; SPEC's formation break gains nothing (Q44);
-  - a3: 10 of the 16 unpaired true rallies are one-shot serve faults (P(play) .15–.72) under the fault prior.
-- **AC-4.7 still short:** winner 38/41 paired, two-bounce 15/18, finals 0/3, parity false 2/12, kitchen without ankles
-  8/9. The causes: serve faults, out landings at a rally's end not decoded, the a4 split, identity swaps (Question 45).
-- **B:** K1, K3, K4, K5, K11, K18, K19 and K20 by SPEC §7, with num / den and rally ids.
-  - `test_metrics.py` 18/18; `test_m5.py` 4/4 (K3 median error .025 s, K18 .009 / .008 m); schema valid.
-  - D-PUB: every KPI per clip with coverage. K1 and K5 are limited by landing points and `unknown` types
-    (F-v2-36 / 58). Readings: Question 46.
-- **Own sample (265 rows):** in-play hits O / D / W .982 / .895 / .688, bounces 1.000 / 1.000 / 1.000, hitter .964 /
-  .882, recall .775 / .681.
-  - One reading is worse by the sample rule: Orlando dead-time bounces .708 (all 6 emitted by M4 round 3's build).
-    Daytona recall is .681, not worse (2 windows re-judged blind for a misread label).
-- **Tests:** unit 534; acceptance 273 passed, 5 failed (AC-4.7), 39 skipped; women stage 78.3 s. Questions 43–46 below.
-M4 round 3's log and questions 41–42: [`archive/CURRENT_m4_round3_2026-11-25.md`](archive/CURRENT_m4_round3_2026-11-25.md).
+### M5 round 2 (builder) — pending
+M5 round 1's log and questions 43–46: [`archive/CURRENT_m5_round1_2026-11-26.md`](archive/CURRENT_m5_round1_2026-11-26.md).
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -162,57 +144,15 @@ M4 round 3's log and questions 41–42: [`archive/CURRENT_m4_round3_2026-11-25.m
    end stands; (b) A stands — QC's difference audit clears Orlando, Daytona's +3 dead bounces are F-v2-56.
 41–42. Answered 2026-11-25 in ACCEPTANCE M4 › "Answers (Questions 41–42)": shot types join the ball + event group, cap 1,750,
    reuse of `reconstruct`'s fits allowed (M5 round 1 A0); keep Answer 37's literal formation rule.
-43. **A formation rule for a4 (a rally split at a setup seen mid-rally): which cost may it have on D-PUB?**
-    - Three variants were measured. On the simulator each fixes seed 201's two splits (rallies 49 → 47 = truth, final
-      1–0 → 11–8) and the 9th kitchen fault (`test_nvz_faults_reported` 8 → 9/9, PASS).
-    - Each changes D-PUB (changed events blind-judged; evidence, "What does not ship"):
-      - **A14f** "a fresh setup ends a rally only from its third shot": Daytona gains a dead-time hit (192.49) and
-        loses two true bounces; women gains two dead-time events.
-      - **A16** "… or after a gap ≥ rally.min_dead_s": Daytona gains a false serve (655.52), an invented point (23
-        `parity_ok` flips) and loses the two bounces.
-      - **A17** "only after a dead-ball gap ≥ rally.min_dead_s":
-        - Daytona gains a true hit (394.04) and QC's false K8D47 (394.74; dev "other false" 13 → 14/52); two points
-          merge across the 137.0 change (end matched .878 → .854);
-        - Orlando: rallies 63 → 61, one true bounce traded for another;
-        - women: +2 true;
-        - dev retention 174/216.
-    - Shipped: none.
-    - (a) Keep none. (b) Ship A17's rule and accept those costs. (c) Another direction from QC.
-44. **May a rally opened without its serve start at the ball's first observed flight?**
-    - SPEC v2.12 says "the formation's break". That start gains nothing on the simulator, and it was not measured on
-      D-PUB (that run crashed). The shipped decoder keeps its start at the first decoded event.
-    - The ball-flight start (A14e) pairs end_change_match 159.0 (`test_ac_4_2_rally_winner` +1 pair).
-    - On D-PUB it moves 47 rally starts (some across contact candidates or along a held ball) and women's rallies
-      35 → 34.
-      - Gains: Orlando's false hit 349.23 becomes the true serve 349.15; women +1 true bounce (762.50), −1 false hit
-        (387.09).
-      - Costs: women +1 dead-time hit (243.24), −1 true bounce (387.49).
-    - (a) Keep the shipped start. (b) Allow the ball-flight start, bounded by the last contact candidate (and update
-      SPEC).
-45. **Identity swaps are the only remaining cause of three simulator misses. May an M5 round unfreeze identity for
-    them?**
-    - `two_bounce_faults` 109.70: the B1 / B2 tracks swap between 108.9 and 117.3 s. The next serve reads B1 (truth B2),
-      and "partner serves next" overrules the true fault.
-    - `parity_errors` 53.00: the decoded server's track stands at the true partner. Fixing it alone gives false alarms
-      1/12 = .083, within the gate.
-    - `full_game_201` 451.2: B2 stands at the true B1.
-    - (a) The gates stay short on these cases. (b) Unfreeze identity for the serve read (players then change).
-46. **KPI readings where SPEC §7 is open (B):**
-    - `rally_ids`: a sibling object per block (KPI key → rally ids, the denominator's rallies; K3 also
-      `K3_kitchen_arrival_s_never`). The schema's distribution and rate objects allow no list.
-    - K1: a serve that lands in = inside the lines of the receiver's half (no service-court check); faults left out.
-    - K3: a player not tracked in the rally is not counted; never at the line is the extra `n_never`, outside n.
-    - K4: only rallies where both teams' pairs are tracked.
-    - K5: the mix is over third shots with a known type, plus "other"; `unknown` is counted but is not in the mix;
-      the win rate is over rallies with a winner.
-    - K18: in-rally frames with both partners.
-    - K3 / K5: shot 3 counts only when the serving team hits it (Daytona: 39 of 40 third shots).
-    - Not built:
-      - SPEC's MVP splits K11 by zone × shot type and K5 by `receivers_at_line` and by outcome (the column does not
-        exist yet);
-      - may they join round 2's fixtures?
+43–46. Answered 2026-11-26 in ACCEPTANCE M5 › "Answers (Questions 43–46)": (c) a split-guard only if every D-PUB guard holds;
+   (b) the ball-flight start, bounded and flagged; (c) identity frozen, the outcome reads `identity_doubt`; your KPI readings are SPEC
+   v2.13 §7, the MVP splits join round 2 on QC's new fixtures.
 
 ## QC log / backlog
+2026-11-26: M5 round 1 verdict — A0, A, B accepted; audit `m5_round1_events_audit` (two-stage re-judge, 49 items); SPEC v2.13 (§3 KPI
+zones, §4.2 shot columns, unseen-serve start, §7 readings); `test_metrics.py` 8 new fixtures (K2, serve in-rate, server back at the
+return, K6, K8 by height, K10 converted, K11 by zone / shot type, K12, K5 by receivers at line); QC_PROTOCOL 3d two-stage re-judge;
+DECISIONS D26 (M5 rounds 2–3, then close); ACCEPTANCE verdict, answers 43–46, round 2; BUILD_BRIEF. Owner's calibration check still open.
 2026-11-25: M4 round 3 verdict and **M4 CLOSED** (D24, D25: five D-SYN shortfalls carried as AC-4.7 to M5 round 1 by the owner's
 direction); audit `m4_round3_events_audit`; `keys.py` decoder 560, ball + event + shot types 1,750; ACCEPTANCE M4 close, AC-4.7, M5
 round 1; `qc/CURRENT_MILESTONE` = 5; BUILD_BRIEF. QC to write fixtures for the rest of the MVP eight before M5 round 2. Owner's

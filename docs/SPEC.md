@@ -83,6 +83,8 @@ model's left/right are mirrored relative to the camera, calib must detect it (ho
 
 Zones (distance from net, |Y − 6.7056|): NVZ ≤ 2.1336; **transition** 2.1336–5.0; **back** > 5.0. "At the line" = feet within
 `kitchen.at_line_max_m` (default 0.6) behind the NVZ line and not inside NVZ.
+**[v2.13, 2026-11-26]** For the KPIs (K6, K11) "at the line" is not transition: **line** = NVZ or at the line (≤ 2.7336 m),
+**transition** = 2.7336–5.0 m (inclusive of 5.0), **baseline** = > 5.0 m — of the feet for K6, of the contact point for K11.
 
 ## 4. Data contracts
 
@@ -142,7 +144,8 @@ The run is **deterministic**: the same stream, config, roster and corrections gi
 `shots` — shot_id, rally_id, idx (1 = serve, 2 = return, 3 = third …), player_id, team, frame, t, contact_x, contact_y,
   contact_z, is_volley, shot_type, landing_x, landing_y, landing_zone, speed_out (m/s), apex_z, net_clearance (m),
   outcome (`in_play`,`winner`,`error_net`,`error_out`,`error_double_bounce`,`fault_two_bounce`,`fault_nvz`,`unknown`),
-  confidence
+  confidence; **[v2.13]** attack_height (`above` / `below` / null, §5.7 speedup), popup (bool / null for shots that are not soft),
+  popup_converted (bool / null), receivers_at_line (bool on shot idx 3, else null)
 `rallies` — rally_id, t_start, t_end, server_id, receiver_id, n_shots, winner_team, end_reason, score_before, score_after,
   parity_ok (bool|None), **[v2]** identity_conf (json: {player_id: conf}), review_flags (json list: `low_identity_conf`,
   `uncertain_line_call`, `score_mismatch`, `manual_correction`), clip_path
@@ -348,7 +351,8 @@ Event semantics:
 - **[v2.12, 2026-11-20] One point, one rally: the match is segmented into points before contacts are typed (M3 round 8).**
   Round 7 halved dead-time events, but every contact-level rule that removed more also removed true play (Question 14). The
   analysis is offline, so it uses hindsight: serves are found first (formation from `players.parquet` + the server's paddle
-  contact behind his baseline, or the formation's break when the contact is unseen; a clip start, jump cut or insert end may
+  contact behind his baseline, or the formation's break when the contact is unseen — **[v2.13]** or the ball's first observed
+  flight after the formation, never before the last contact candidate (M5 Answer 44), flagged `start_from_flight`; a clip start, jump cut or insert end may
   also open a point on edited footage). Between two consecutive serves there is exactly one rally; its end is one change point
   that best separates play (rules, ball liveness) from dead time (players' motion after the point, ball at rest or held). The
   decoder types contacts only inside [serve, end]; the server hits the serve and the receiver the return. Nothing between an end
@@ -454,6 +458,25 @@ Per player (P), per team (T), per match (M). All rates also expose numerator & d
 7. Partners: K18, K19 at opponent contact — AoP p.126–127, 75.
 8. Transition zone: K6 (% of opponent contacts in transition) — AoP p.56, 62, 94.
 K24 (points on serve / return, progression) is cheap context and comes with M4. Then the rest of the list.
+**[v2.13, 2026-11-26] QC readings (M5 Answers 46, round-2 fixtures in `tests/acceptance/test_metrics.py`):**
+- Every block (`match`, each team, each player) has a sibling `rally_ids`: KPI key → the ids of the denominator's rallies
+  (clip links, AC-5.2); K3 also `K3_kitchen_arrival_s_never`.
+- K1 / K2 count serves / returns whose shot outcome is in play (the rules' call, which owns the service court) and that have a
+  landing point; depth = distance from the landing point to the receiving half's baseline. New rates on the server:
+  `K1_serve_in_rate` (serves in play / serves) and `K1_server_back_at_return_rate` (feet behind his baseline at the return contact).
+- K3: an untracked player is not counted; a player who never reaches the line is `n_never`, outside `n`. Shot 3 counts for K3 / K5
+  only when the serving team hits it.
+- K4: rallies where both teams' pairs are tracked. K18: in-rally frames with both partners tracked.
+- K5: `pct` over the third shots of a known type (drop / drive / lob / other); `unknown` is in `counts`, not in `pct`; win rate over
+  rallies with a winner; `by_receivers_at_line` = `{"true": mix, "false": mix}` from the shots' `receivers_at_line`.
+- K6: dwell = seconds in transition (§3 v2.13) per rally, a distribution over the player's rallies (zeros included);
+  `pct_at_opp_contact` = share of the opponents' contacts (serves included) at which the player stands in transition.
+- K8: `K8_speedup_by_height` = `{"counts": {"above", "below"}}` from `attack_height`.
+- K10: pop-ups / soft shots (speed_out < 10 m/s) from the shots' `popup`; `K10_popup_converted_rate` = converted / pop-ups.
+- K11: `K11_error_by_zone` (`line` / `transition` / `baseline`, the contact point, §3 v2.13) and `K11_error_by_shot_type`, both
+  `{"counts": …}`.
+- K12: unforced = an error on a ball whose incoming shot was a dink, a drop or a return; rate over the player's shots after the
+  serve (idx ≥ 2).
 Redefined **[v2]**: K12 unforced = error on a ball whose incoming shot was a dink / drop / non-attacking return (no speed condition);
 K14 = a 3-band categorical (too low / good / pop-up) instead of a distribution; K21 = distance of the **pair midpoint** from the centre
 of their half at opponent contact plus the pair's spacing (per-player centre distance penalises correct shadowing, AoP p.126);

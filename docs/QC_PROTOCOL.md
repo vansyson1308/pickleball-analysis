@@ -114,6 +114,12 @@ No development ground truth is labelled by hand. Every verdict on D-PUB uses:
   measurement when QC's blind re-judge of ≥ 24 of its items (12 per roster clip, context strip each) agrees on ≥ 85 % of the
   decided ones; below that QC draws its own full-size sample. QC always reproduces the run on L, runs every probe and the dev
   set, and keeps its right to a fresh sample of its own (it draws one for every milestone close). Round 9: 19/20.
+- **Two-stage re-judge (2026-11-26, M5 round 1):** when the first blind draw of 24 agrees on fewer than 85 % of the decided
+  items and every difference has the builder stricter than QC (an event the builder calls false or dead that QC called
+  true — the sample then under-states precision), QC draws a second blind 24 (new seed, the first draw's items excluded)
+  before deciding; the builder's sample stands when the pooled agreement is ≥ 85 %. A difference where the builder is the
+  more lenient one, or a pooled agreement below 85 %, means QC draws its own full sample. M5 round 1: 20/24, then 21/22,
+  pooled 41/46 = .891 (3 of the first draw's 4 differences were QC's own, dead time read as play).
 - **Sampling from M4 (2026-11-21, Question 31):** a fresh sample excludes ±15 frames of QC audit events only (the dev set);
   earlier builder sample items may be drawn again, since every gate run is leave-one-clip-out and keeps them held out. A clip
   with fewer than 30 miss-check windows reports its n.
