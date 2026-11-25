@@ -15,7 +15,7 @@ from pickleball_analysis.config import load_config
 from pickleball_analysis.geometry import BALL_DIAMETER_M
 from pickleball_analysis.io.tables import conform
 from pickleball_analysis.physics.ball3d import fit_flight, trajectory
-from pickleball_analysis.physics.flights import reconstruct
+from pickleball_analysis.physics.flights import physical_arcs, reconstruct, selected_sizes
 from pickleball_analysis.types import Box, FrameDetections
 
 
@@ -140,7 +140,7 @@ def test_fitted_contact_and_shot_share_the_same_metric_flight(end_kind):
         )
     timeline = CalibrationTimeline(IMAGE_SIZE)
     timeline.manual = camera
-    ball, table, events, shots, info = reconstruct(
+    inputs = (
         conform(pd.DataFrame(balls), "ball"),
         conform(pd.DataFrame(contacts), "events"),
         conform(pd.DataFrame(people), "players"),
@@ -148,6 +148,20 @@ def test_fitted_contact_and_shot_share_the_same_metric_flight(end_kind):
         timeline,
         load_config(overrides={"ball": {"drag_k": 0}}),
     )
+    ball, table, events, shots, info = reconstruct(*inputs)
+    kept = reconstruct(*inputs, keep_arcs=True)[4]  # Answer 41: the same fits, handed back for the shot types
+    arcs = kept.pop("arcs")
+    assert "arcs" not in info and kept == info
+    sized = inputs[0].assign(size_px=selected_sizes(inputs[0], stream))  # the refit the shot types used to make
+    refit = physical_arcs(
+        sized, inputs[1].reset_index(drop=True), timeline, inputs[5], info["effective_box_diameter_m"]
+    )
+    shape = [(a.left, a.right, a.start, a.end, a.valid, a.outside, a.fit is None) for a in arcs]
+    assert shape == [(a.left, a.right, a.start, a.end, a.valid, a.outside, a.fit is None) for a in refit]
+    for mine, theirs in zip(arcs, refit, strict=True):
+        if mine.fit is not None:
+            clock = np.linspace(mine.start, mine.end, 5)
+            np.testing.assert_allclose(mine.fit.at(clock), theirs.fit.at(clock))
     # The fitted depth is evidence only (QC F-v2-36): a 2-D hit whose fitted point lies on the ground stays a hit.
     assert list(events.type) == ["hit", {"bounce": "bounce", "hit": "hit"}[end_kind]]
     assert json.loads(table.evidence.iloc[-1])["on_ground"] is True
@@ -286,3 +300,11 @@ def test_observed_depth_resolves_overlapping_players_without_moving_their_tracks
     assert list(events.player_id) == ["B1"]
     assert list(shots.player_id) == ["B1"]
     pd.testing.assert_frame_equal(players, unchanged)
+
+
+def test_reconstruct_without_a_ball_keeps_no_arcs():
+    def run(**kw):
+        return reconstruct(conform(None, "ball"), conform(None, "events"), conform(None, "players"), [], None,
+                           load_config(), **kw)[4]  # fmt: skip
+
+    assert run(keep_arcs=True) == {"arcs": []} and run() == {}

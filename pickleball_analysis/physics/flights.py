@@ -150,13 +150,22 @@ def shot_values(arc: Arc, t: float) -> dict:
 
 
 def reconstruct(
-    ball: pd.DataFrame, contacts: pd.DataFrame, players: pd.DataFrame, stream, timeline, cfg: Config, pose=None
+    ball: pd.DataFrame,
+    contacts: pd.DataFrame,
+    players: pd.DataFrame,
+    stream,
+    timeline,
+    cfg: Config,
+    pose=None,
+    keep_arcs: bool = False,
 ):
-    """Fit observed flights, then type every contact candidate from its depth (events.contacts)."""
+    """Fit observed flights, then type every contact candidate from its depth (events.contacts). With `keep_arcs` the
+    info also carries the fitted arcs themselves (`arcs`, between the candidate rows), for the shot types to reuse."""
     ball = ball.copy()
     contacts = contacts.reset_index(drop=True).copy()
     if ball.empty:
-        return ball, conform(None, "contacts"), conform(None, "events"), conform(None, "shots"), {}
+        info = {"arcs": []} if keep_arcs else {}
+        return ball, conform(None, "contacts"), conform(None, "events"), conform(None, "shots"), info
     ball["size_px"] = selected_sizes(ball, stream)
     arcs = physical_arcs(ball, contacts, timeline, cfg)
     diameters = []
@@ -266,6 +275,8 @@ def reconstruct(
         residual_median_px=float(np.median(residuals)) if residuals else None,
         residual_p95_px=float(np.percentile(residuals, 95)) if residuals else None,
     )
+    if keep_arcs:
+        info["arcs"] = arcs
     columns = ["frame", "t", "kind", "player_id", "u", "v", "conf", "x", "y", "z", "evidence", "source"]
     table = pd.DataFrame(rows, columns=columns)
     held, duplicates = prune_handling(ball, table, players, timeline, cfg)

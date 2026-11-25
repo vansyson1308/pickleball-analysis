@@ -2,8 +2,8 @@
 and the court, after the outcome stage has numbered the shots. Nothing else changes: no contact, event or rally.
 
 The flight is the physics fit (SPEC 5.5, `physics.flights.physical_arcs`: gravity and drag) of the ball between the
-contact candidates - the very fits `physics.flights.reconstruct` makes (same ball rows, candidates and size model),
-from which the shots' `speed_out` comes; a decoded hit's own candidate gives its outgoing and incoming fit:
+contact candidates - `physics.flights.reconstruct`'s own fits, reused (Answer 41), from which the shots' `speed_out`
+comes; a decoded hit's own candidate gives its outgoing and incoming fit:
 - launch: the outgoing fit's vertical velocity at the contact (descending launch < 0);
 - apex and landing: the outgoing fit carried forward to the floor (a ball taken before it lands, or leaving the
   picture rising, still has its apex and its landing);
@@ -24,7 +24,6 @@ import pandas as pd
 from ..config import Config
 from ..geometry import COURT_WIDTH_M, NET_Y_M, NVZ_DEPTH_M
 from ..physics.ball3d import GRAVITY
-from ..physics.flights import physical_arcs, selected_sizes
 
 G = float(-GRAVITY[2])
 
@@ -158,15 +157,13 @@ def classify(shot, fl: dict, feet_y: float | None, prev: list[str], cfg: Config,
     return "unknown"
 
 
-def flights(events: pd.DataFrame, candidates: pd.DataFrame, ball: pd.DataFrame, frames, timeline, cfg: Config,
-            size_model) -> dict:  # fmt: skip
-    """Per decoded hit frame: the physics fit's launch, apex, landing and incoming speed. `candidates` and `ball` are
-    the inputs of `reconstruct` (its candidate rows in order: `contact_id` - 1), `size_model` its fitted ball size.
+def flights(events: pd.DataFrame, candidates: pd.DataFrame, arcs) -> dict:
+    """Per decoded hit frame: the physics fit's launch, apex, landing and incoming speed. `arcs` are `reconstruct`'s
+    own fits (`keep_arcs`) between its input candidates `candidates` (rows in order: `contact_id` - 1; Answer 41).
     Only the fits reconstruct keeps (valid, not off the court); the bounce cap only after a decoded bounce."""
     cands = candidates.reset_index(drop=True)
-    sized = ball.assign(size_px=selected_sizes(ball, frames))
     out_fit, in_fit, ending = {}, {}, {}
-    for arc in physical_arcs(sized, cands, timeline, cfg, size_model):
+    for arc in arcs:
         if arc.right is not None:
             ending[arc.right] = arc
         if arc.fit is None or not arc.valid or arc.outside:  # reconstruct's own filter: no off-court flight

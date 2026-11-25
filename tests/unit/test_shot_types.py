@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from pickleball_analysis.config import load_config
 from pickleball_analysis.events import shot_types as T
 from pickleball_analysis.geometry import NET_Y_M, NVZ_DEPTH_M
+from pickleball_analysis.physics.flights import Arc
 from pickleball_analysis.physics.integrate import trajectory
 
 CFG = load_config()
@@ -95,3 +97,36 @@ def test_the_incoming_speed_is_capped_by_physics_and_a_bound_alone_only_rules_a_
     assert T.fast_in(fl(speed_in=None), 12.0, 10.0) is None  # an upper limit above 10 proves nothing
     assert T.fast_in(dict(fl(speed_in=None), speed_in_max=7.0), 12.0, 10.0) is False  # slower at the bounce before
     assert T.fast_in(fl(speed_in=13.0), None, 10.0) is True
+
+
+class Ballistic:
+    """A drag-free flight from (x, y, z) at t0 with velocity v: the fit's `at` interface."""
+
+    def __init__(self, t0, start, velocity):
+        self.t0, self.p, self.v = t0, np.asarray(start, float), np.asarray(velocity, float)
+
+    def at(self, times):
+        dt = np.asarray(times, float)[:, None] - self.t0
+        g = np.array([0.0, 0.0, -T.G])
+        return np.hstack([self.p + self.v * dt + 0.5 * g * dt**2, self.v + g * dt])
+
+
+def test_flights_reads_the_kept_arcs_of_the_hit_and_caps_after_a_decoded_bounce():
+    cands = pd.DataFrame(dict(t=[0.0, 0.5, 1.5]))  # a bounce, then the hit, then the next contact
+    before = Ballistic(-0.6, (3.0, 9.0, 1.8), (0.0, -6.0, 0.0))  # into the bounce at t = 0
+    incoming = Ballistic(0.0, (3.0, 5.4, 0.0), (0.0, -4.0, 3.0))  # bounce -> hit
+    outgoing = Ballistic(0.5, (3.0, 3.4, 0.6), (0.0, 7.0, 3.0))  # hit -> over the net
+    arcs = [
+        Arc(None, 0, -0.6, 0.0, before, valid=True),
+        Arc(0, 1, 0.0, 0.5, incoming, valid=True),
+        Arc(1, 2, 0.5, 1.5, outgoing, valid=True),
+        Arc(2, None, 1.5, 2.0, None),  # no fit: not read
+    ]
+    events = pd.DataFrame(dict(type=["bounce", "hit"], frame=[0, 15], t=[0.0, 0.5],
+                               attrs=['{"contact_id": 1}', '{"contact_id": 2}']))  # fmt: skip
+    got = T.flights(events, cands, arcs)[15]
+    assert got["vz0"] == pytest.approx(3.0) and got["apex"] > 0.6 and got["land"][1] > NET_Y_M
+    assert got["speed_in"] == pytest.approx(np.linalg.norm(incoming.at([0.5])[0, 3:]))
+    assert got["speed_in_max"] == pytest.approx(np.linalg.norm(before.at([0.0])[0, 3:]))  # the speed into the bounce
+    outside = [*arcs[:2], Arc(1, 2, 0.5, 1.5, outgoing, valid=True, outside=True), arcs[3]]
+    assert T.flights(events, cands, outside)[15]["vz0"] is None  # reconstruct's filter: no off-court flight

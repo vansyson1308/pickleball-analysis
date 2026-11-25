@@ -116,10 +116,10 @@ def analyze_detections(
     ball, candidates, ball_info = track_contacts(
         frames, players, timeline, image_size, cfg, baseline=initial_ball, pose=pose
     )
-    tracked = ball  # reconstruct's input rows: the shot types refit its flights
     ball, contacts, contact_events, shots, fit_info = reconstruct(
-        ball, candidates, players, frames, timeline, cfg, pose=pose
+        ball, candidates, players, frames, timeline, cfg, pose=pose, keep_arcs=True
     )
+    arcs = fit_info.pop("arcs")  # reconstruct's own fits: the shot types reuse them (Answer 41)
     contact_events, shots, rallies = decoded(
         contacts, contact_events, shots, players, cfg, ball, frames
     )  # the rally decoder (SPEC 5.6 v2.12); the detection stream scales the scorer's ball image speed
@@ -140,8 +140,7 @@ def analyze_detections(
             json.dumps(json.loads(a) | {"nvz_seen_frac": round(share[int(f)], 3)}) if k == "hit" and f in share else a
             for a, k, f in zip(contact_events["attrs"], contact_events.type, contact_events.frame, strict=True)
         ]
-    size = fit_info.get("effective_box_diameter_m")
-    flown = shot_flights(contact_events, candidates, tracked, frames, timeline, cfg, size)
+    flown = shot_flights(contact_events, candidates, arcs)
     shots["shot_type"] = shot_types(shots, players, flown, cfg)  # SPEC 5.7 types from the physics fit
     inferred = {rid for rid, flags in score_flags.items() if "inferred" in flags}  # points with no decoded rally
     ball_info.update(fit_info)
