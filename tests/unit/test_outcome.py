@@ -224,17 +224,31 @@ def test_a_point_the_serves_require_is_inferred_and_one_they_cannot_settle_is_no
           (22.3, "hit", "B2", 3), (23.0, "bounce", (3.0, -1.0))]  # fmt: skip
     r3 = [(40.0, "hit", "A1", 1), (40.7, "bounce", (1.5, 11.0)), (41.2, "hit", "B1", 2), (41.9, "bounce", (2.0, 2.0)),
           (42.3, "hit", "A2", 3), (43.0, "bounce", (2.0, 12.0)), (43.4, "bounce", (2.5, 12.5))]  # fmt: skip
-    _, rallies, summary, flags = _run(r1 + r2 + r3, [10.0, 20.0, 40.0], [12.8, 23.0, 43.4])
+    # B set up for it (B2 behind the far baseline, 26-28 s), and A for its own serve (A1 behind the near one, 36-39.5 s)
+    a_set, b_set = {"A1": [(36.0, 4.5, 0.2), (39.5, 4.5, 1.0)]}, {"B2": [(26.0, 4.5, 13.2), (28.0, 4.5, 12.4)]}
+    _, rallies, summary, flags = _run(r1 + r2 + r3, [10.0, 20.0, 40.0], [12.8, 23.0, 43.4], moves=a_set | b_set)
     assert len(rallies) == 4 and rallies.rally_id.tolist() == [1, 2, 4, 3]  # decoded ids kept; the inferred one next
     assert rallies.score_before.tolist() == ["0-0-2", "0-0-1", "0-0-2", "0-0-1"]
     assert rallies.winner_team.tolist() == ["B", "A", "A", "A"] and rallies.end_reason.iloc[2] == "unknown"
     assert 23.0 < rallies.t_start.iloc[2] < 40.0 and "inferred" in flags[4] and "score_mismatch" in flags[4]
+    # one formation only, the next serve's own (F-v2-62): nobody set up for a point in between, none is inferred
+    for moves in (a_set, None):
+        _, rallies, _, flags = _run(r1 + r2 + r3, [10.0, 20.0, 40.0], [12.8, 23.0, 43.4], moves=moves)
+        assert len(rallies) == 3 and "score_mismatch" in flags[3] and "inferred" not in flags[3]
+    # a formation of the other team counts too (Question 54: the engine's server number may have drifted)
+    other = {"A2": [(26.0, 1.5, 0.2), (28.0, 1.5, 1.0)]}
+    _, rallies, _, flags = _run(r1 + r2 + r3, [10.0, 20.0, 40.0], [12.8, 23.0, 43.4], moves=a_set | other)
+    assert len(rallies) == 4 and "inferred" in flags[4]
+    # B's formation before B's own rally ended (dead time inside it) is not one for the point after it
+    early = {"B2": [(21.0, 4.5, 13.2), (22.5, 4.5, 12.4)]}
+    _, rallies, _, _ = _run(r1 + r2 + r3, [10.0, 20.0, 40.0], [12.8, 23.0, 43.4], moves=a_set | early)
+    assert len(rallies) == 3
     # with B's ball in at 23 s (B wins), the next serve A needs two points B lost: no single point fits, no guess
     won = r2[:-1] + [(23.0, "bounce", (3.0, 2.0)), (23.4, "bounce", (3.5, 2.5))]
-    _, rallies, _, flags = _run(r1 + won + r3, [10.0, 20.0, 40.0], [12.8, 23.4, 43.4])
+    _, rallies, _, flags = _run(r1 + won + r3, [10.0, 20.0, 40.0], [12.8, 23.4, 43.4], moves=a_set | b_set)
     assert len(rallies) == 3 and "score_mismatch" in flags[2] and "inferred" not in flags[2]
     # B1's serve not decoded (the rally starts at the return): the serves alone cannot require a point, no guess
-    _, rallies, _, flags = _run(r1 + r2[2:] + r3, [10.0, 21.2, 40.0], [12.8, 23.0, 43.4])
+    _, rallies, _, flags = _run(r1 + r2[2:] + r3, [10.0, 21.2, 40.0], [12.8, 23.0, 43.4], moves=a_set | b_set)
     assert len(rallies) == 3 and not any("inferred" in f for f in flags.values())
 
 
@@ -323,4 +337,57 @@ def test_a_server_read_after_the_partners_crossed_is_doubt_and_overrules_no_deco
     _, rallies, _, flags = _run(seq, starts, ends, moves=crossed)
     assert rallies.winner_team.tolist()[1] == "B" and rallies.end_reason.tolist()[1] == "fault_two_bounce"
     assert "identity_doubt" in flags[3] and "identity_doubt" not in flags[2]
-    assert rallies.parity_ok.tolist()[2] is not False  # a server read in doubt sets no parity false
+    assert rallies.parity_ok.tolist()[2] is False  # parity reads every team (Answer 47): the read is flagged for review
+
+
+def _candidates(*items) -> pd.DataFrame:
+    """Contact candidates (t, kind, ground point) with their frame."""
+    rows = [dict(t=t, frame=round(t * FPS), kind=k, evidence=json.dumps(dict(ground_m=list(g), ground_sigma_m=0.05)))
+            for t, k, g in items]  # fmt: skip
+    return pd.DataFrame(rows, columns=["t", "frame", "kind", "evidence"])
+
+
+def test_with_no_decoded_bounce_after_the_last_hit_the_next_floor_candidate_is_its_floor_point():
+    # M5 round 3 (F-v2-63): B1's ball (shot 4) has no decoded bounce; the first candidate after it, a floor one within
+    # the lost-ball time, is its floor point (a bounce, z = 0): beyond the near baseline it is out (A wins), on B's own
+    # half it is net (A wins), inside A's half it is in (B wins, unknown).
+    served = RALLY[:4] + [(12.3, "hit", "A2", 3), (13.0, "bounce", (2.0, 11.0)), (13.4, "hit", "B1", 4)]
+
+    def end(*items, seq=served, flags=False):
+        events = _events(seq)
+        out = O.apply(_shots(events), _rallies([10.0], [seq[-1][0]]), events, _candidates(*items), _players(17.0),
+                      MatchMeta(), load_config())  # fmt: skip
+        return out[3][1] if flags else (out[1].end_reason.iloc[0], out[1].winner_team.iloc[0])
+
+    assert end((14.3, "floor", (3.0, -1.0))) == ("out", "A")
+    assert end((14.0, "floor", (3.0, 9.0))) == ("net", "A")
+    assert end((14.1, "floor", (3.0, 4.0))) == ("unknown", "B")
+    none = ("unknown", None)  # no floor point and no next serve: no winner
+    assert end((13.9, "paddle", (3.0, 2.0)), (14.3, "floor", (3.0, -1.0))) == none  # a contact first: not its floor
+    assert end((13.8, "foreign", (9.0, 2.0)), (14.3, "floor", (3.0, -1.0))) == none  # a far-out landing, perhaps
+    assert end((13.4 + load_config().rally.lost_ball_s + 0.1, "floor", (3.0, -1.0))) == none  # lost by then
+    assert end((14.3, "floor", (np.nan, np.nan))) == none  # no ground point
+    assert "uncertain_line_call" in end((14.3, "floor", (3.0, -0.04)), flags=True)  # in by less than its sigma
+    near = RALLY[:4] + [(12.3, "hit", "A2", 3)]  # A2 hits from the near half (the camera's)
+    assert end((13.0, "floor", (3.0, 6.8)), seq=near) == none  # past the net, read in: a ball at the net shows there
+    assert end((13.0, "floor", (3.0, 5.0)), seq=near) == ("net", "B")  # back on his own half
+    assert end((13.0, "floor", (3.0, 14.0)), seq=near) == ("out", "B")
+    bounced = _events(served + [(14.2, "bounce", (3.0, 4.0))])  # a decoded bounce stands
+    rallies = O.apply(_shots(bounced), _rallies([10.0], [14.2]), bounced, _candidates((14.4, "floor", (3.0, -1.0))),
+                      _players(17.0), MatchMeta(), load_config())[1]  # fmt: skip
+    assert rallies.winner_team.iloc[0] == "B"
+    serve = _events(RALLY[:1])  # A1's serve with no decoded bounce, its floor candidate long (beyond the far baseline)
+    rallies = O.apply(_shots(serve), _rallies([10.0], [10.0]), serve, _candidates((10.7, "floor", (1.5, 14.2))),
+                      _players(14.0), MatchMeta(), load_config())[1]  # fmt: skip
+    assert rallies.end_reason.iloc[0] == "service_fault" and rallies.winner_team.iloc[0] == "B"
+
+
+def test_a_formation_broken_for_a_moment_is_one_and_the_next_serves_own_is_not_a_missed_points():
+    # diff review: one team's setups on one side less than rally.min_dead_s apart are one formation (as point.groups)
+    from pickleball_analysis.events.point import Setup  # noqa: PLC0415
+
+    split = [Setup(36.0, 37.0, "A", 0), Setup(38.0, 39.5, "A", 0), Setup(26.0, 28.0, "B", 1)]
+    forms = O.formations(split, load_config())
+    assert forms == [(26.0, 28.0, "B"), (36.0, 39.5, "A")]
+    assert O.formed(forms, 23.0, 40.0, "A") == {"B"}  # A's one formation is its next serve's own
+    assert O.formed(forms, 23.0, 40.0, "B") == set()  # B's is the next serve's own

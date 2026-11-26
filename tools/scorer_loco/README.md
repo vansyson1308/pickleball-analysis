@@ -23,7 +23,7 @@ the D-PUB rows; each boosted head starts each domain from its own base log-odds 
 (`base`; the simulator's is recorded as `domain_base`), so the product has one model and no domain input. The
 transition fit gives the simulator its own prior and label noise (fit only).
 Seed 20261121 (default). Since M4 round 1 each file also holds the rally decoder's transition constants (`transitions`:
-miss, start, end in log-odds, and the in-play prior correction), the configuration values its features and the decoder
+miss, start, end and, from M5 round 3, serve_fault (a serve's own end) in log-odds, and the in-play prior correction), the configuration values its features and the decoder
 read (`config`; a model is refused under another configuration), and the maximum-likelihood fit of those constants on
 the training clips' corpus (`transitions_fit`: the fitted values, log-likelihood, label noise). `--transitions round10`
 keeps round 10's constants in use (start = the log-odds of `hits.min_contact_conf`, miss = end = half of it, prior 0):
@@ -32,7 +32,10 @@ retention (docs/M4_ROUND1_EVIDENCE.md, CURRENT Question 33). With the simulator 
 passes the dev-set guards but not `pub_score`'s Daytona gate (dead after .15 > .10; docs/M4_ROUND2_EVIDENCE.md), so
 round 10's constants stay. Without the flag the fitted constants are used. QC re-judgements key
 builder items by id (Question 30 b). The committed files and logs were written to a staging folder
-(round 1: `runs/m4r1/models/final/`; round 2: `runs/m4r2/models/S3/`, named in the logs) and copied here unchanged. Each model records the sha256 (16 hex) of what it read from the training clips (`inputs`: the
+(round 1: `runs/m4r1/models/final/`; round 2: `runs/m4r2/models/S3/`; M5 round 3: `runs/m5r3/models/F3/`, named in the
+logs) and copied here unchanged. M5 round 3 re-ran the trainer on the same inputs: the heads are byte-identical, and
+the serve-fault constant fitted alone is recorded (`transitions_fit.serve_fault`), not in use (Answer 48;
+docs/M5_ROUND3_EVIDENCE.md). Each model records the sha256 (16 hex) of what it read from the training clips (`inputs`: the
 used columns of `contacts.parquet`, `players.parquet` and `ball.parquet` as CSV, and the detections file) and of its
 corpus table (`corpus_sha`); with the same inputs and numpy the file is the same (checked on Windows; QC checks on L).
 The tool chooses nothing on the `--eval` clip, which is only reported in the log. The builder did look at LOCO

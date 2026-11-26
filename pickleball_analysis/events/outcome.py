@@ -16,13 +16,21 @@ match its score with the serve rotation and parity flags.
   and play goes on. A fault after which the hitter's team hits again in the rally was none (play went on).
 - Otherwise the ball's last events end the rally: the first bounce after the last hit clearly out (lines are in, an
   uncertain call scores in and is flagged: 8.B, 8.D) or on the hitter's own half (net) loses it for the last hitter;
-  two bounces on the far half win it; one bounce in and nothing after wins it too (end reason unknown).
+  two bounces on the far half win it; one bounce in and nothing after wins it too (end reason unknown). With no
+  decoded bounce after the last hit, the ball's next floor point (M5 round 3, F-v2-63; `next_floor`) is a floor
+  candidate that is the first candidate after the hit, within `rally.lost_ball_s` (a bounce: its ground point through
+  the homography, z = 0); it is read as a decoded bounce would be (out, net on the hitter's own half, a serve's fault,
+  or in) - except a far-half point read in after a near-side hit: a ball meeting the net shows just past it from a
+  camera behind the near baseline, so that one could be a net ball (out and net lose for the hitter either way).
+  Otherwise no end, as before.
 - Winner and score (ACCEPTANCE M4 round 2 B, Answer 34): `ScoreEngine` per game; a point needs a serve, and the next
   serve shows who won it (side out: the same server again is a point, the partner is server 2, the other team a side
   out; rally scoring: the winner serves). The first of the rally's ends the next serve does not contradict is taken
   (a fault the next serve contradicts was none). When it contradicts them all, the winner it shows decides. When it
   contradicts both winners and both serves were seen, one point with no decoded rally is inferred if exactly one fits
-  the next serve's team and server (a rally row `inferred`, end reason `unknown`). Otherwise the sequence cannot settle
+  the next serve's team and server (a rally row `inferred`, end reason `unknown`) and someone set up for it: a
+  formation after this rally's end and before the next serve's own (M5 round 3, F-v2-62: one formation is one serve;
+  of either team, as the engine's server number may have drifted - Question 54). Otherwise the sequence cannot settle
   it: `score_mismatch`, no guess - no point is inferred, and the first end the ball shows stands (one bounce in and
   nothing after is one; a shot's `unknown` never makes one), else no winner. No point is inferred after a serve out of
   step, whose server number the engine assumed.
@@ -34,7 +42,7 @@ match its score with the serve rotation and parity flags.
 - Identity doubt (M5 Answer 45; identity stays frozen): where a seen serve's team's two players came within
   `rules.identity_doubt_m` of each other since that team's last seen serve, the server read from it is in doubt (flagged
   `identity_doubt`): where the sequence infers no missed point, it overrules no decoded fault (two-bounce, kitchen,
-  out, net: the sequence reads its team only there), and parity does not read that team in its rally.
+  out, net: the sequence reads its team only there). Parity reads every team (Answer 47).
 - Parity (5.B.3): each team's starting server, the player most often where the score's parity puts him, stands in the
   right court at an even team score. A team's court is read from its player in the rally - the server's own position,
   the receiver as the player who returns (stacked partners stand anywhere) - and a rally where a team stands otherwise
@@ -72,6 +80,17 @@ def _at(players: pd.DataFrame, t: float) -> pd.DataFrame:
     return players[players.t == times[np.argmin(np.abs(times - t))]] if len(times) else players
 
 
+def _bounce(t: float, frame: int, ev: dict, critical: float) -> tuple:
+    """A bounce's row (`COLUMNS`) from its evidence: the ground point, its clear out call and whether it is uncertain."""
+    x, y = ev.get("ground_m") or (np.nan, np.nan)
+    x, y, sigma = float(x if x is not None else np.nan), float(y if y is not None else np.nan), ev.get("ground_sigma_m")
+    sigma = float(sigma or 0.0)
+    beyond = _beyond(x, y) if np.isfinite(x) and np.isfinite(y) else -np.inf
+    half = int(y >= NET_Y_M) if np.isfinite(y) else -1
+    return (t, frame, "bounce", half, None, None, 0, beyond > critical * sigma, x, y, sigma,
+            0 < beyond <= critical * sigma, False)  # fmt: skip
+
+
 def seen(events: pd.DataFrame, players: pd.DataFrame, cfg: Config) -> pd.DataFrame:
     """The decoded hits and bounces in time order with their half (0 near, 1 far), the hitter's team, the decoder's shot
     number (from its state), whether a fitted flight came into the contact, and a bounce's ground point with its clear
@@ -89,13 +108,22 @@ def seen(events: pd.DataFrame, players: pd.DataFrame, cfg: Config) -> pd.DataFra
             rows.append((e.t, e.frame, "hit", int(y >= NET_Y_M), team, e.player_id, shot, False, np.nan, np.nan, 0.0,
                          False, arrived))  # fmt: skip
             continue
-        x, y = ev.get("ground_m") or (np.nan, np.nan)
-        sigma = float(ev.get("ground_sigma_m") or 0.0)
-        beyond = _beyond(x, y) if np.isfinite(x) and np.isfinite(y) else -np.inf
-        half = int(y >= NET_Y_M) if np.isfinite(y) else -1
-        rows.append((e.t, e.frame, "bounce", half, None, None, 0, beyond > critical * sigma, x, y, sigma,
-                     0 < beyond <= critical * sigma, False))  # fmt: skip
+        rows.append(_bounce(e.t, e.frame, ev, critical))
     return pd.DataFrame(rows, columns=COLUMNS)
+
+
+def next_floor(contacts: pd.DataFrame, after: float, until: float, half: int, cfg: Config) -> dict | None:
+    """The ball's next floor point after a rally's last hit at `after` (by a player on `half`) when no decoded bounce
+    follows it: the first candidate after it, before `until` and within `rally.lost_ball_s`, if a floor one with a
+    ground point (a bounce row, `COLUMNS`); None otherwise, and for a far-half point read in after a near-side hit."""
+    later = contacts[(contacts.t > after) & (contacts.t < min(until, after + cfg.rally.lost_ball_s))]
+    first = later.sort_values("t").head(1)
+    if first.empty or first.kind.iloc[0] != "floor":
+        return None
+    row = dict(zip(COLUMNS, _bounce(float(first.t.iloc[0]), int(first.frame.iloc[0]),
+                                    json.loads(first.evidence.iloc[0]), critical_value(cfg)), strict=True))  # fmt: skip
+    seen_over_net = half == 0 and row["half"] == 1 and not row["out"]  # a ball at the net shows there too
+    return row if row["half"] >= 0 and not seen_over_net else None
 
 
 def _floors(contacts: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
@@ -157,8 +185,9 @@ def _hit(e: dict, prev: dict | None, floors) -> dict:
     return dict(e, idx=k, volley=volley, outcome="unknown" if unsure else "in_play", after=[])
 
 
-def play(seq: pd.DataFrame, floors, feet: pd.DataFrame, fps: float, server_x: float, cfg: Config):
-    """One rally's hits (index, volley flag, outcome) and its possible ends in order: (winner, reason, hit position)."""
+def play(seq: pd.DataFrame, floors, feet: pd.DataFrame, fps: float, server_x: float, cfg: Config, floor=None):
+    """One rally's hits (index, volley flag, outcome) and its possible ends in order: (winner, reason, hit position);
+    `floor`: the ball's next floor point after the last hit (`next_floor`), its first bounce when none was decoded."""
     hits: list[dict] = []
     for e in seq.to_dict("records"):
         if e["kind"] == "bounce":
@@ -166,6 +195,8 @@ def play(seq: pd.DataFrame, floors, feet: pd.DataFrame, fps: float, server_x: fl
                 hits[-1]["after"].append(e)
             continue
         hits.append(_hit(e, hits[-1] if hits else None, floors))
+    if hits and not hits[-1]["after"] and floor is not None:
+        hits[-1]["after"].append(floor)
     ends, margin = [], cfg.rules.nvz_clear_margin_m
     for pos, h in enumerate(hits):
         if h["team"] not in TEAMS:
@@ -226,12 +257,12 @@ def formation_server(players: pd.DataFrame, setups: list, team: str, t: float, c
     return behind.index[0] if len(back) == 2 and len(behind) == 1 and len(front) == 1 else None
 
 
-def serves(rallies: pd.DataFrame, plays: list, players: pd.DataFrame, cfg: Config) -> list[tuple]:
+def serves(rallies: pd.DataFrame, plays: list, players: pd.DataFrame, setups: list, cfg: Config) -> list[tuple]:
     """Per rally (serving team, server, the teams' known courts, how the server is known): the seen serve's hitter
     in his own court and the returner in the same court name (the diagonal); after an unseen serve the returner's
     opponents, the server named from their serve formation (`position`) or unknown. A server named from positions
     decides a winner; no point is inferred from him (Answer 37 b), and he does not enter the courts parity reads."""
-    out, setups = [], point_setups(players, cfg)
+    out = []
     for r, (hits, _) in zip(rallies.itertuples(), plays, strict=True):
         first = hits[0] if hits else None
         if first is None or first["team"] not in TEAMS or first["idx"] > 2:
@@ -308,10 +339,31 @@ def _choose(ends: list, rate: dict) -> tuple[tuple | None, str | None]:
     return None, "no winner"
 
 
-def _missed(engine: ScoreEngine, ends: list, server, nxt) -> tuple[str, str] | None:
+def formations(setups: list, cfg: Config) -> list[tuple]:
+    """(t0, t1, team) of each formation: one team's setups on one side less than `rally.min_dead_s` apart are one (a
+    formation broken for a moment; like `point.groups`' merge, though across another team's setup and per team)."""
+    out: list[list] = []
+    for s in sorted(setups, key=lambda s: s.t0):
+        same = [f for f in out if f[2:] == [s.team, s.side] and s.t0 - f[1] < cfg.rally.min_dead_s]
+        if same:
+            same[-1][1] = max(same[-1][1], s.t1)
+        else:
+            out.append([s.t0, s.t1, s.team, s.side])
+    return [tuple(f[:3]) for f in out]
+
+
+def formed(forms: list, after: float, serve: float, nxt_team) -> set:
+    """The teams that set up after `after` (a rally's end) and before the next serve's own formation (the last of its
+    team, `nxt_team`, begun before the serve at `serve`): the teams that may have served a point missed in between."""
+    own = max((t0 for t0, _, team in forms if team == nxt_team and t0 < serve), default=serve)
+    return {team for t0, t1, team in forms if t0 >= after and t1 <= own}
+
+
+def _missed(engine: ScoreEngine, ends: list, server, nxt, formations: set) -> tuple[str, str] | None:
     """When no outcome of this rally alone reaches the next serve and both serves were seen (each server named): (this
     rally's winner, the one missed point's winner) if exactly one pair reaches its team and server (the same player or
-    his partner) - this rally's winner the first end's the ball shows, when there is one. An unseen serve, or
+    his partner) - this rally's winner the first end's the ball shows, when there is one - and a team set up for it
+    (`formations` not empty: a condition, never a choice between fits). An unseen serve, or
     one out of step (its server number assumed), leaves the engine's state to earlier choices, so the serves alone
     cannot require a point there."""
     if nxt is None or None in (nxt[0], nxt[1], server):
@@ -323,7 +375,7 @@ def _missed(engine: ScoreEngine, ends: list, server, nxt) -> tuple[str, str] | N
             twice, same = _path(engine, [w1, w2])
             if not (once.game_over or twice.game_over) and _fits(twice, same, server, nxt) > 0:
                 fits.append((w1, w2))
-    return fits[0] if len(fits) == 1 else None
+    return fits[0] if len(fits) == 1 and formations else None  # a formation for it (Question 54: either team)
 
 
 def _resync(engine: ScoreEngine, team: str) -> None:
@@ -335,7 +387,8 @@ def _resync(engine: ScoreEngine, team: str) -> None:
 def score(rallies: pd.DataFrame, plays: list, players: pd.DataFrame, meta, cfg: Config):
     """Per rally: the chosen end (winner, reason, hit position), calls before and after, team scores, notes; the games;
     the serves."""
-    seen_serves = serves(rallies, plays, players, cfg)
+    setups = point_setups(players, cfg)
+    seen_serves, forms = serves(rallies, plays, players, setups, cfg), formations(setups, cfg)
     doubt = doubts(rallies, seen_serves, players, cfg)
     by_serve = [s[1] if s[3] == "seen" else None for s in seen_serves]  # only a seen serve may require a point
     given = meta.first_server_team if meta.roster is not None else None  # names are the product's own without a roster
@@ -351,7 +404,10 @@ def score(rallies: pd.DataFrame, plays: list, players: pd.DataFrame, meta, cfg: 
         nxt = seen_serves[i + 1][:2] if i + 1 < len(seen_serves) else None
         rate = {w: _agreement(engine, w, seen_serves[i][1], nxt) for w in TEAMS}
         seen_next = (nxt[0], by_serve[i + 1]) if nxt is not None else None
-        missed = _missed(engine, ends, by_serve[i], seen_next) if max(rate.values()) < 0 and not resynced else None
+        missed = None
+        if max(rate.values()) < 0 and not resynced and nxt is not None:
+            at = plays[i + 1][0][0]["t"] if plays[i + 1][0] else rallies.t_start.iloc[i + 1]  # the next serve
+            missed = _missed(engine, ends, by_serve[i], seen_next, formed(forms, r.t_end, at, nxt[0]))
         if missed is None and nxt is not None and doubt[i + 1] and ends and ends[0][1] in FAULT_ENDS:  # Answer 45
             rate = {w: _agreement(engine, w, seen_serves[i][1], (nxt[0], None)) for w in TEAMS}
         chosen, note = _choose(ends, rate) if missed is None else (next((e for e in ends if e[0] == missed[0]),
@@ -380,10 +436,9 @@ def score(rallies: pd.DataFrame, plays: list, players: pd.DataFrame, meta, cfg: 
     return rows, games, seen_serves, doubt
 
 
-def parity(rallies, rows: list, games: list, players: pd.DataFrame, seen_serves: list, mode: str, doubted) -> list:
+def parity(rallies, rows: list, games: list, players: pd.DataFrame, seen_serves: list, mode: str) -> list:
     """parity_ok per rally: every team's starting server (by majority over its game) in the right court at an even team
-    score, his partner at an odd one; None where no team's courts are seen. A team whose server read is in doubt
-    (`doubted`: rally id -> team) is not read in that rally. Singles is not checked here."""
+    score, his partner at an odd one; None where no team's courts are seen. Singles is not checked here."""
     if mode != "doubles":
         return [None] * len(rows)
     by_id, out = {row["rally_id"]: row for row in rows if row["rally_id"] is not None}, {}
@@ -395,7 +450,7 @@ def parity(rallies, rows: list, games: list, players: pd.DataFrame, seen_serves:
             votes: dict[str, int] = {}
             for rid, teams in here.items():
                 right, ids = teams.get(team, (None, []))
-                if len(ids) == 2 and doubted.get(rid) != team:
+                if len(ids) == 2:
                     vote = right if by_id[rid]["scores"][team] % 2 == 0 else next(p for p in ids if p != right)
                     votes[vote] = votes.get(vote, 0) + 1
             starting[team] = max(sorted(votes), key=lambda p: votes[p]) if votes else None
@@ -403,7 +458,7 @@ def parity(rallies, rows: list, games: list, players: pd.DataFrame, seen_serves:
             checks = [
                 (right == starting[team]) == (parity_side(by_id[rid]["scores"][team], "starting") == "right")
                 for team, (right, ids) in teams.items()
-                if team in TEAMS and len(ids) == 2 and starting.get(team) in ids and doubted.get(rid) != team
+                if team in TEAMS and len(ids) == 2 and starting.get(team) in ids
             ]
             out[rid] = all(checks) if checks else None
     return [out.get(row["rally_id"]) for row in rows]
@@ -442,11 +497,18 @@ def apply(shots: pd.DataFrame, rallies: pd.DataFrame, events, contacts, players,
         seq = events_seen[(events_seen.t >= r.t_start) & (events_seen.t < until)]
         serve = seq[seq.kind == "hit"].head(1)
         x = _at(players, r.t_start).set_index("player_id").x.get(serve.player.iloc[0], np.nan) if len(serve) else np.nan
-        plays.append(play(seq, floors, feet, fps, x, cfg))
-        uncertain.append(bool(seq.uncertain.any()))
+        hit = seq[seq.kind == "hit"].tail(1)
+        bounced = len(hit) and (seq.loc[seq.t > hit.t.iloc[0], "kind"] == "bounce").any()
+        floor = (
+            next_floor(contacts, float(hit.t.iloc[0]), until, int(hit.half.iloc[0]), cfg)
+            if len(hit) and not bounced
+            else None
+        )
+        plays.append(play(seq, floors, feet, fps, x, cfg, floor))
+        uncertain.append(bool(seq.uncertain.any()) or bool(floor is not None and floor["uncertain"]))
     rows, games, seen_serves, doubt = score(rallies, plays, players, meta, cfg)
     doubted = {int(r.rally_id): s[0] for r, s, d in zip(rallies.itertuples(), seen_serves, doubt, strict=True) if d}
-    ok = parity(rallies, rows, games, players, seen_serves, meta.mode, doubted)
+    ok = parity(rallies, rows, games, players, seen_serves, meta.mode)
     decoded = [row for row in rows if row["rally_id"] is not None]
     by_frame = {}
     for (hits, _), row in zip(plays, decoded, strict=True):

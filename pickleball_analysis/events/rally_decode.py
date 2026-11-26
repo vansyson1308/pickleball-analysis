@@ -49,8 +49,10 @@ def parts(state: int) -> tuple[str, int, int]:
     return family, index // 3, index % 3 + 1
 
 
-def moves(state: int, label: Label, miss: float, start: float, crossings: int = 2):
-    """Legal transitions and missed-contact costs, subject to the available time to cross the net."""
+def moves(state: int, label: Label, miss: float, start: float, crossings: int = 2, fault=None):
+    """Legal transitions and missed-contact costs, subject to the available time to cross the net. A serve that ends
+    its rally (lands out, or bounces on the server's side) costs `fault` (M5 Answer 48; `start` when not given)."""
+    fault = start if fault is None else fault
     family, side, shot = parts(state)
     nxt, s = min(shot + 1, 3), label.side
     if label.kind == "none":
@@ -74,7 +76,7 @@ def moves(state: int, label: Label, miss: float, start: float, crossings: int = 
         cost = miss * (2 if family == "fly" and shot == 1 else 1)
         return [(FLY[(s, 3)], cost, None)] if crossings >= 1 + (family == "fly") else []
     if s == OUT:  # a serve that lands out is a fault
-        return [(DEAD, start if family == "fly" and shot == 1 else 0.0, "out" if family == "fly" else "double_bounce")]
+        return [(DEAD, fault if family == "fly" and shot == 1 else 0.0, "out" if family == "fly" else "double_bounce")]
     if family == "fly" and side != s:
         return [(BNC[(s, shot)], miss if shot == 1 and not label.deep else 0.0, None)]
     if family == "bnc" and side == s:
@@ -82,17 +84,19 @@ def moves(state: int, label: Label, miss: float, start: float, crossings: int = 
     if family == "fly" and side == s:
         # did not cross (a serve that bounces on the server's side is a fault: rare), or a missed contact over there
         if shot == 1:
-            return [(DEAD, start, "net")]
+            return [(DEAD, fault, "net")]
         return [(DEAD, 0.0, "net")] + [(BNC[(s, 3)], miss, None)] * (crossings >= 2)
     return [(BNC[(s, 3)], miss, None)] * (crossings >= 1)  # bounced on both sides: a contact missed in between
 
 
 CLOCK = 8  # live states carry the time since the rally's last event: lost_ball_s / (CLOCK - 1) steps, the last past it
 HALF = 1 + (N_STATES - 1) * CLOCK  # the states once while the current setup's serve is unused, once when it is used
-M, S, E = np.eye(3)  # a transition's cost in the learned constants (scorer model): missed contact, rally start, end
+# a transition's cost in the learned constants (scorer model): missed contact, rally start, end, a serve's own end (a
+# one-shot serve fault: M5 Answer 48)
+M, S, E, F = np.eye(4)
 
 
-# One observation's transitions: flat (prev, label, next) cell, label, log clock share, cost coefficients of (M, S, E),
+# One observation's transitions: flat (prev, label, next) cell, label, log clock share, cost coefficients of (M, S, E, F),
 # whether the emission is in play (not none in dead time), end reason; and the MAP clock-rounding cost per prev.
 Step = namedtuple("Step", "cell label base coef play why fix")
 
@@ -120,7 +124,7 @@ def transitions(labels, gap, cfg: Config, fresh=True, zoned=False, after=0, size
             elapsed = clock * step + gap  # the clock, rounded by chance, stands for clock steps
             lost = elapsed > cfg.rally.lost_ball_s
             unseen = M * elapsed / cfg.rally.lost_ball_s if lost else 0 * M
-            fault = S * (rally in SERVED)  # a serve is followed by its bounce
+            fault = F * (rally in SERVED)  # a serve is followed by its bounce
             # the players set up the next serve: the rally is over (a start's cost to go on) - unless they come back
             # (`back`) into the formation their serve broke while its serve or return is in play (M5 a4)
             setup = fresh and zoned and not (back and parts(rally)[2] < 3)
@@ -131,7 +135,7 @@ def transitions(labels, gap, cfg: Config, fresh=True, zoned=False, after=0, size
             ticks = [(int(x), 1 - x % 1), (int(x) + 1, x % 1)] if x < CLOCK - 1 else [(CLOCK - 1, 1.0)]
             fix[prev] = -np.log(max(s for _, s in ticks)) if mid != DEAD else fix[prev]
             for j, label in enumerate(labels):
-                for nxt, c1, why1 in moves(mid, label, M, S, int(min(elapsed / cfg.rally.cross_s, 2))):
+                for nxt, c1, why1 in moves(mid, label, M, S, int(min(elapsed / cfg.rally.cross_s, 2)), F):
                     if relax and live(mid) and nxt == DEAD:
                         c1 = c1 - M  # observing the terminal fault also ends the rally
                     opened = mid == DEAD and nxt != DEAD

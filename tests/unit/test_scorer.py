@@ -294,16 +294,21 @@ def test_the_transition_fit_gradient_matches_finite_differences():
     steps = R.steps_of([(ls, c) for ls, c in zip(labels, costs, strict=True)], times, cfg)
     masks = {i: ft.admissible(labels[i], len(steps[0].fix), kind, play)
              for i, kind, play in ((0, "paddle", 1), (1, "floor", None), (3, None, 1), (5, "none", 0))}  # fmt: skip
-    params = np.array([1.2, 2.5, 0.8, 0.3, -2.0, -0.4, -3.0])  # shared constants, D-PUB prior / eps, simulator's
+    params = np.array([1.2, 2.5, 0.8, 2.0, 0.3, -2.0, -0.4, -3.0])  # shared constants, D-PUB prior / eps, simulator's
     before = {0: "dead", 1: "live", 3: "live"}  # a simulator clip also says where its rally begins
     for clip in (ft.Clip("pub", steps, costs, masks), ft.Clip("sim", steps, costs, masks, "sim", 0.5, before)):
         value, grad = ft.clip_loglik(clip, params)
         numeric = [
-            (ft.clip_loglik(clip, params + h)[0] - ft.clip_loglik(clip, params - h)[0]) / 2e-3 for h in np.eye(7) * 1e-3
+            (ft.clip_loglik(clip, params + h)[0] - ft.clip_loglik(clip, params - h)[0]) / 2e-3 for h in np.eye(8) * 1e-3
         ]  # the weights are float32
         assert np.isfinite(value) and value < 0 and np.allclose(grad, numeric, atol=1e-3)
-        mine = [5, 6] if clip.domain == "sim" else [3, 4]  # a domain moves only its own prior and label noise
-        assert np.allclose(np.delete(grad, [0, 1, 2, *mine]), 0.0)
+        mine = [6, 7] if clip.domain == "sim" else [4, 5]  # a domain moves only its own prior and label noise
+        assert np.allclose(np.delete(grad, [0, 1, 2, 3, *mine]), 0.0)
+    # M5 Answer 48: a fit with parameters held moves only the others
+    pub = ft.Clip("pub", steps, costs, masks)
+    held = {0: 1.2, 1: 2.5, 2: 0.8, 4: 0.0, 6: 0.0}
+    fitted, _, ended = ft.fit([pub], params, lambda _: None, held)
+    assert all(fitted[i] == v for i, v in held.items()) and fitted[3] != params[3] and "converged" in ended
 
 
 def test_simulator_candidates_are_labelled_from_truth_and_weighted_as_one_domain():

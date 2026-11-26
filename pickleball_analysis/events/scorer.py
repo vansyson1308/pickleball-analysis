@@ -37,7 +37,9 @@ CONFIG = ("ball.max_gap_s", "hits.min_contact_conf", "rally.cross_s", "rally.los
 # Drill-exempt (Answer 36): read too and recorded; the model names them (`config_exempt`) and is not refused when they
 # differ (drills, `--no-score`, run the match model); run.json records an exemption used.
 MODES = ("rally.points",)
-TRANSITIONS = ("miss", "start", "end")  # log-odds costs: a contact missed in between, a rally start, an unexplained end
+# log-odds costs: a contact missed in between, a rally start, an unexplained end, a serve's own end (a one-shot serve
+# fault, M5 Answer 48: fitted on its own, the others held at their values in use)
+TRANSITIONS = ("miss", "start", "end", "serve_fault")
 POSE = ("wrist_fl", "beyond_fl", "wrist_speed")
 CLIP_P = 1e-4  # no label is certain: a probability never reaches 0 or 1
 MIN_BOX_PX = 1.0  # a degenerate person box never divides by zero

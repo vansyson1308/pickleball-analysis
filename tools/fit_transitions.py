@@ -9,13 +9,13 @@ cell with probability 1 - eps (eps is fitted with the rest and not used by the p
 heads that did not see the candidate's time block (out-of-fold), so the constants match held-out evidence. Apart from
 the kinks of a cell's max over its alternatives the gradient is exact: E[features | labels] - E[features].
 
-Two domains (ACCEPTANCE M4 round 2 A, Answer 33): the verified D-PUB corpus and simulator truth. They share the three
-transition constants; each has its own in-play prior and label noise in the fit only (the product uses the D-PUB
-prior everywhere). A simulator clip is labelled throughout, and also says where its rallies begin and end: the state
+Two domains (ACCEPTANCE M4 round 2 A, Answer 33): the verified D-PUB corpus and simulator truth. They share the
+transition constants (four from M5 round 3); each has its own in-play prior and label noise in the fit only (the product uses the D-PUB
+prior everywhere). `fixed` holds parameters at given values (M5 Answer 48: the serve-fault constant alone). A simulator clip is labelled throughout, and also says where its rallies begin and end: the state
 before a rally's first candidate is dead time, before its later candidates play. A clip's log-likelihood enters with
 its domain weight.
-Parameters: miss, start, end (log-odds, `scorer.TRANSITIONS`); prior and logit(eps) of D-PUB; prior and logit(eps) of
-the simulator."""
+Parameters: miss, start, end, serve_fault (log-odds, `scorer.TRANSITIONS`); prior and logit(eps) of D-PUB; prior and
+logit(eps) of the simulator."""
 
 from __future__ import annotations
 
@@ -26,9 +26,11 @@ from scipy.optimize import minimize
 from scipy.special import expit, logsumexp
 
 from pickleball_analysis.events import rally_decode as R
+from pickleball_analysis.events import scorer
 
-BOUNDS = [(0.0, 12.0)] * 3 + [(-10.0, 10.0), (-9.0, 0.0)] * 2  # costs >= 0; eps between 1e-4 and 0.5
-DOMAIN = {"pub": 3, "sim": 5}  # where a domain's prior and logit(eps) sit in the parameters
+NC = len(scorer.TRANSITIONS)  # the decoder's constants, first in the parameters
+BOUNDS = [(0.0, 12.0)] * NC + [(-10.0, 10.0), (-9.0, 0.0)] * 2  # costs >= 0; eps between 1e-4 and 0.5
+DOMAIN = {"pub": NC, "sim": NC + 2}  # where a domain's prior and logit(eps) sit in the parameters
 
 
 @dataclass
@@ -77,7 +79,7 @@ def _pass(ws: list, steps: list, firsts: list, masks: dict):
     for w in ws:
         prev = logsumexp(prev[:, None, None] + w, axis=(0, 1))
         alpha.append(prev)
-    logz, beta, grad, admitted = logsumexp(alpha[-1]), np.zeros(size), np.zeros(4), 0.0
+    logz, beta, grad, admitted = logsumexp(alpha[-1]), np.zeros(size), np.zeros(NC + 1), 0.0
     for i in range(len(ws) - 1, -1, -1):
         before = alpha[i - 1] if i else init
         cells = steps[i].cell[firsts[i]]
@@ -92,7 +94,7 @@ def _pass(ws: list, steps: list, firsts: list, masks: dict):
 def clip_loglik(clip: Clip, params: np.ndarray) -> tuple[float, np.ndarray]:
     """The clip's corpus log-likelihood and its gradient in `params`, both times the clip's domain weight."""
     k = DOMAIN[clip.domain]
-    theta, prior, eps = params[:3], params[k], expit(params[k + 1])
+    theta, prior, eps = params[:NC], params[k], expit(params[k + 1])
     filled = [R.weights(s, theta, c - prior) for s, c in zip(clip.steps, clip.costs, strict=True)]
     ws, firsts = [w for w, _ in filled], [f for _, f in filled]
     free, grad_free, _ = _pass(ws, clip.steps, firsts, {})
@@ -105,23 +107,29 @@ def clip_loglik(clip: Clip, params: np.ndarray) -> tuple[float, np.ndarray]:
     held, grad_held, admitted = _pass(clamped, clip.steps, firsts, full)
     n = len(clip.masks)
     grad = np.zeros(len(params))
-    grad[:3], grad[k] = (grad_held - grad_free)[:3], (grad_held - grad_free)[3]
+    grad[:NC], grad[k] = (grad_held - grad_free)[:NC], (grad_held - grad_free)[NC]
     grad[k + 1] = (n - admitted) * (1 - eps) - admitted * eps
     return clip.weight * (held - free), clip.weight * grad
 
 
-def fit(clips: list[Clip], start: np.ndarray, log) -> tuple[np.ndarray, float]:
-    """Maximise the corpus log-likelihood over the clips from `start`; returns the parameters and the log-likelihood."""
+def fit(clips: list[Clip], start: np.ndarray, log, fixed: dict | None = None) -> tuple[np.ndarray, float, dict]:
+    """Maximise the corpus log-likelihood over the clips from `start`, the parameters in `fixed` (index -> value) held;
+    returns the parameters, the log-likelihood and how the optimiser ended (converged, iterations)."""
+    start = np.array(start, dtype=float)
+    bounds = list(BOUNDS)
+    for i, v in (fixed or {}).items():
+        start[i], bounds[i] = v, (v, v)
 
     def objective(params):
         total, grad = 0.0, np.zeros(len(params))
         for clip in clips:
             value, g = clip_loglik(clip, params)
             total, grad = total + value, grad + g
-        log(f"    fit: miss {params[0]:.3f} start {params[1]:.3f} end {params[2]:.3f} prior {params[3]:.3f} "
-            f"eps {expit(params[4]):.4f}; simulator prior {params[5]:.3f} eps {expit(params[6]):.4f}: "
-            f"log-likelihood {total:.3f}")  # fmt: skip
+        log(f"    fit: miss {params[0]:.3f} start {params[1]:.3f} end {params[2]:.3f} serve fault {params[3]:.3f} "
+            f"prior {params[4]:.3f} eps {expit(params[5]):.4f}; simulator prior {params[6]:.3f} "
+            f"eps {expit(params[7]):.4f}: log-likelihood {total:.3f}")  # fmt: skip
         return -total, -grad
 
-    res = minimize(objective, start, jac=True, method="L-BFGS-B", bounds=BOUNDS, options=dict(maxiter=60))
-    return res.x, float(-res.fun)
+    res = minimize(objective, start, jac=True, method="L-BFGS-B", bounds=bounds, options=dict(maxiter=60))
+    log(f"    optimiser: converged {bool(res.success)} after {int(res.nit)} iterations ({res.message})")
+    return res.x, float(-res.fun), dict(converged=bool(res.success), iterations=int(res.nit))

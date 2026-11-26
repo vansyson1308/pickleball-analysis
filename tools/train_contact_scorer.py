@@ -20,9 +20,15 @@ correction, fitted by maximum likelihood on the training clips' corpus under the
 ACCEPTANCE M4 round 1 A). Their emissions come from heads of the chosen sizes that did not see the candidate's 120-s
 block (five folds of the blocks, seed + 1), and the model records every configuration value the features and the decoder
 read (`scorer.CONFIG`). The fit starts from round 10's hand-set constants (start = the log-odds of hits.min_contact_conf,
-miss = end = half of it, prior 0). It is always run and recorded (`transitions_fit`); `--transitions round10` keeps round
-10's constants in use (`transitions`): on this corpus the fit drives the unexplained-end cost to its bound 0, lowers
-the start cost and trades dead time for retention (docs/M4_ROUND1_EVIDENCE.md, CURRENT Question 33).
+miss = end = half of it, a serve's own end = start, prior 0). It is always run and recorded (`transitions_fit`);
+`--transitions round10` keeps round 10's constants in use (`transitions`): on this corpus the fit drives the
+unexplained-end cost to its bound 0, lowers the start cost and trades dead time for retention (docs/M4_ROUND1_EVIDENCE.md,
+CURRENT Question 33). The serve-fault constant (the serve -> end path, M5 Answer 48) is then fitted alone by maximum
+likelihood on the same corpus, with miss, start, end at round 10's values and both domains' priors at the product's 0
+(the label noise of each domain fitted with it) and recorded (`transitions_fit.serve_fault`); `--transitions
+round10_serve_fault` puts it in use with round 10's other constants, `round10` keeps round 10's serve-fault cost (the
+start's), and `fit` uses the full fit's. M5 round 3 measured the fitted constant and kept round 10's: on Daytona it
+breaks points into one-shot rallies (docs/M5_ROUND3_EVIDENCE.md).
 
 Simulator truth is a second domain (ACCEPTANCE M4 round 2 A, Answer 33): `--sim-root` names the clips
 tools/sim_corpus.py wrote (seeds >= 1000; the model lists their scenarios and seeds).
@@ -506,9 +512,10 @@ def out_of_fold(model: dict, kind: str, rows: dict, clips: dict, seed: int) -> d
 
 
 def round10(cfg) -> np.ndarray:
-    """Round 10's hand-set constants (miss, start, end, prior, logit eps): the fit's start."""
+    """Round 10's hand-set constants (miss, start, end, serve fault, prior, logit eps): the fit's start. A serve's own end
+    cost a start until M5 Answer 48."""
     g = float(np.log(cfg.hits.min_contact_conf / (1 - cfg.hits.min_contact_conf)))
-    return np.array([g / 2, g, g / 2, 0.0, np.log(0.05 / 0.95)])
+    return np.array([g / 2, g, g / 2, g, 0.0, np.log(0.05 / 0.95)])
 
 
 def transitions_fit(cfg, table: pd.DataFrame, clips: dict, oof: dict, log) -> tuple[dict, dict]:
@@ -537,19 +544,37 @@ def transitions_fit(cfg, table: pd.DataFrame, clips: dict, oof: dict, log) -> tu
         log(f"  domain weights: D-PUB 1, simulator {n_pub / n_sim:.4f} ({n_pub} / {n_sim} labelled candidates)")
     start = np.r_[round10(cfg), 0.0, np.log(0.05 / 0.95)]
     log(f"  start (round 10's constants): {np.round(start, 4).tolist()}")
-    params, loglik = FT.fit(data, start, log)
+    params, loglik, ended = FT.fit(data, start, log)
     names = (*scorer.TRANSITIONS, "prior")
-    eps, eps_sim = (float(1 / (1 + np.exp(-params[k]))) for k in (4, 6))
+    pub, sim = FT.DOMAIN["pub"], FT.DOMAIN["sim"]
+    eps, eps_sim = (float(1 / (1 + np.exp(-params[k + 1]))) for k in (pub, sim))
     log("  fitted: " + ", ".join(f"{k} {v:.4f}" for k, v in zip(names, params, strict=False))
-        + f"; label noise eps {eps:.4f}; simulator prior {params[5]:.4f} eps {eps_sim:.4f}; log-likelihood {loglik:.3f}")  # fmt: skip
+        + f"; label noise eps {eps:.4f}; simulator prior {params[sim]:.4f} eps {eps_sim:.4f}; log-likelihood {loglik:.3f}")  # fmt: skip
     info = dict(
         log_likelihood=loglik,
+        optimiser=ended,
         label_noise=eps,
         labelled=n_pub,
         simulator=dict(
-            prior=float(params[5]), label_noise=eps_sim, labelled=n_sim, weight=n_pub / n_sim if n_sim else None
+            prior=float(params[sim]), label_noise=eps_sim, labelled=n_sim, weight=n_pub / n_sim if n_sim else None
         ),
     )
+    held = dict(enumerate(round10(cfg)[:3])) | {pub: 0.0, sim: 0.0}  # M5 Answer 48: no other constant moves
+    log(
+        f"  the serve-fault constant alone (held: miss, start, end {np.round(round10(cfg)[:3], 4).tolist()}, priors 0):"
+    )
+    alone, loglik_alone, ended_alone = FT.fit(data, start, log, held)
+    k = scorer.TRANSITIONS.index("serve_fault")
+    info["serve_fault"] = dict(
+        value=float(alone[k]),
+        log_likelihood=loglik_alone,
+        optimiser=ended_alone,
+        label_noise=float(1 / (1 + np.exp(-alone[pub + 1]))),
+        simulator_label_noise=float(1 / (1 + np.exp(-alone[sim + 1]))),
+        held=dict(zip(scorer.TRANSITIONS[:3], map(float, round10(cfg)[:3]), strict=True))
+        | dict(prior=0.0, simulator_prior=0.0),
+    )
+    log(f"  serve fault {alone[k]:.4f} (round 10: {round10(cfg)[k]:.4f}); log-likelihood {loglik_alone:.3f}")
     return dict(zip(names, map(float, params), strict=False)), info
 
 
@@ -563,7 +588,9 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=20261121)
     ap.add_argument("--corpus-csv", type=Path)
     ap.add_argument("--kind", choices=("trees", "lr"), default="trees")
-    ap.add_argument("--transitions", choices=("fit", "round10", "none"), default="fit")  # none: no fit (screening)
+    ap.add_argument(
+        "--transitions", choices=("fit", "round10", "round10_serve_fault", "none"), default="fit"
+    )  # none: no fit
     ap.add_argument("--sim-root", type=Path, help="tools/sim_corpus.py's output: simulator truth as a second domain")
     ap.add_argument(
         "--sim-one-shot-copies",
@@ -666,6 +693,8 @@ def main() -> None:
         oof = out_of_fold(model, args.kind, labelled, clips, args.seed)
         fitted, info = transitions_fit(cfg, table[train], clips, oof, log)
     keep = dict(zip((*scorer.TRANSITIONS, "prior"), map(float, round10(cfg)), strict=False))
+    if args.transitions == "round10_serve_fault":  # round 10's constants, the serve-fault one fitted alone (Answer 48)
+        keep["serve_fault"] = info["serve_fault"]["value"]
     model["transitions"] = fitted if args.transitions == "fit" else keep
     model["transitions_fit"] = dict(info, fitted=fitted, used=args.transitions)
     log(f"  in use: {args.transitions} {model['transitions']}")

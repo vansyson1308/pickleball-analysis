@@ -28,8 +28,8 @@ KIND_TYPE = {"paddle": (0.92, 0.05, 0.03), "floor": (0.03, 0.92, 0.05)}  # P(pad
 
 
 UNIT = np.log(0.95 / 0.05)  # round 10's hand-set constants: a rally start; a missed contact and an end cost half
-RULES = dict(miss=UNIT / 2, start=UNIT, end=UNIT / 2, prior=0.0)
-THETA = np.array([1.0, 2.0, 1.0])  # miss, start, end for the transition tests
+RULES = dict(miss=UNIT / 2, start=UNIT, end=UNIT / 2, serve_fault=UNIT, prior=0.0)  # a serve's end: a start
+THETA = np.array([1.0, 2.0, 1.0, 2.0])  # miss, start, end, serve fault for the transition tests
 
 
 @pytest.fixture(autouse=True)
@@ -517,9 +517,9 @@ def test_receiver_taps_after_an_unused_setup_are_not_an_exchange():
 def test_weights_take_the_likeliest_way_into_a_cell_and_the_constants_enter_linearly():
     cfg, labels = load_config(), [R.Label("none"), R.Label("hit", 0, "A1")]
     step = R.transitions(labels, 0.7, cfg)  # time for two crossings
-    assert step.coef.shape == (len(step.cell), 3) and len(step.why) == len(step.cell)
+    assert step.coef.shape == (len(step.cell), 4) and len(step.why) == len(step.cell)
     w1, first = R.weights(step, THETA, np.zeros(2))
-    w2, _ = R.weights(step, THETA + [0.5, 0.0, 0.0], np.zeros(2))
+    w2, _ = R.weights(step, THETA + [0.5, 0.0, 0.0, 0.0], np.zeros(2))
     third = 1 + (R.FLY[(0, 3)] - 1) * R.CLOCK  # A's shot in flight: A again needs B's shot missed in between
     assert np.isclose(w1[third, 1].max() - w2[third, 1].max(), 0.5)  # one missed contact: its cost once
     assert np.all(np.diff(step.cell[first]) > 0)  # one entry per cell, in cell order
@@ -559,3 +559,23 @@ def test_the_decoders_own_serve_is_not_replaced_by_a_later_serve_in_its_formatio
     starts, _ = R.point_anchors(cands, times, np.zeros(5, dtype=int), [P.Setup(8.0, 12.5, "A", 0)], [1] * 5, path,
                                 [None] * 5, load_config())  # fmt: skip
     assert list(starts) == [0]
+
+
+def test_a_serves_own_end_costs_the_serve_fault_constant_and_nothing_else_does():
+    # M5 Answer 48: a serve that lands out (or ends its rally before its bounce) pays F, not the start constant S
+    cfg = load_config()
+    labels, costs = [R.Label("none"), R.Label("bounce", R.OUT)], np.array([0.0, -1.0])
+    step = R.transitions(labels, 0.5, cfg)
+    served = 1 + (R.FLY[(0, 1)] - 1) * R.CLOCK  # the near serve in flight, clock 0
+    theta = np.array([1.0, 2.0, 1.0, 2.0])
+    base = R.weights(step, theta, costs)[0]
+    fault = R.weights(step, theta + [0, 0, 0, 3.0], costs)[0]
+    start = R.weights(step, theta + [0, 3.0, 0, 0], costs)[0]
+    assert np.isclose(base[served, 1, R.DEAD] - fault[served, 1, R.DEAD], 3.0)  # the serve out: F
+    assert np.isclose(base[served, 1, R.DEAD], start[served, 1, R.DEAD])  # S does not price it
+    assert np.isclose(base[served, 0, R.DEAD] - fault[served, 0, R.DEAD], 3.0)  # its rally lost before the bounce: F
+    own = R.transitions([R.Label("none"), R.Label("bounce", 0)], 0.5, cfg)  # the serve bounces on the server's side
+    base_own, fault_own = (R.weights(own, th, costs)[0] for th in (theta, theta + [0, 0, 0, 3.0]))
+    assert np.isclose(base_own[served, 1, R.DEAD] - fault_own[served, 1, R.DEAD], 3.0)
+    rally = 1 + (R.FLY[(0, 3)] - 1) * R.CLOCK  # a third shot in flight: its out ball pays neither
+    assert np.isclose(base[rally, 1, R.DEAD], fault[rally, 1, R.DEAD])
