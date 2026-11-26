@@ -75,7 +75,7 @@ def test_the_outgoing_fit_is_carried_to_its_apex_and_the_floor():
 
 
 def test_shot_types_runs_a_rally_in_order_and_keeps_shots_outside_rallies():
-    players = pd.DataFrame(dict(frame=[30, 60, 90, 120], player_id=["A1", "B1", "A2", "B2"],
+    players = pd.DataFrame(dict(frame=[30, 60, 90, 120], player_id=["A1", "B1", "A2", "B2"], x=3.0,
                                 y=[0.5, 13.0, NEAR_LINE + 0.2, NET_Y_M + NVZ_DEPTH_M - 0.2]))  # fmt: skip
     shots = pd.DataFrame([
         dict(rally_id=1, idx=1, t=1.0, frame=30, player_id="A1", contact_y=0.5, contact_z=1.0, speed_out=12),
@@ -130,3 +130,35 @@ def test_flights_reads_the_kept_arcs_of_the_hit_and_caps_after_a_decoded_bounce(
     assert got["speed_in_max"] == pytest.approx(np.linalg.norm(before.at([0.0])[0, 3:]))  # the speed into the bounce
     outside = [*arcs[:2], Arc(1, 2, 0.5, 1.5, outgoing, valid=True, outside=True), arcs[3]]
     assert T.flights(events, cands, outside)[15]["vz0"] is None  # reconstruct's filter: no off-court flight
+
+
+def test_a_shot_without_a_fitted_flight_is_typed_from_ground_evidence_and_flagged():
+    # M5 round 3 b2: A2 at the NVZ line dinks (no fitted flight) and the ball lands in B's NVZ 1.0 s later; a 2-D flight
+    # from 1 m: slow, low -> a dink (the incoming 2-D speed of B1's return is slow too: no reset). B2 at the far line
+    # volleys it hard to A1 at the near line 0.37 s later: fast and low between two feet -> a drive (a slow volley's
+    # landing is unknown: dink, drop and reset cannot be told).
+    near = NET_Y_M - NVZ_DEPTH_M - 0.2
+    players = pd.DataFrame(dict(frame=[30, 60, 90, 114, 125], player_id=["A1", "B1", "A2", "B2", "A1"], x=3.0,
+                                y=[0.5, 13.0, near, NET_Y_M + NVZ_DEPTH_M + 0.2, near]))  # fmt: skip
+    base = dict(rally_id=1, contact_y=np.nan, contact_z=np.nan, speed_out=np.nan, bounce_x=np.nan, bounce_y=np.nan,
+                bounce_t=np.nan, shot_type=None)  # fmt: skip
+    shots = pd.DataFrame([
+        dict(base, idx=1, t=1.0, frame=30, player_id="A1", speed_out=12.0),
+        dict(base, idx=2, t=2.0, frame=60, player_id="B1", bounce_x=3.0, bounce_y=5.5, bounce_t=2.95),
+        dict(base, idx=3, t=3.0, frame=90, player_id="A2", bounce_x=3.0, bounce_y=NET_Y_M + 1.0, bounce_t=4.0),
+        dict(base, idx=4, t=3.8, frame=114, player_id="B2"),
+        dict(base, idx=5, t=125 / 30, frame=125, player_id="A1"),
+    ])  # fmt: skip
+    shots = shots.assign(team=shots.player_id.str[0])
+    types, flat = T.shot_types(shots, players, {}, CFG, flags=True)
+    assert types.tolist() == ["serve", "return", "dink", "drive", "unknown"]  # the last: no landing, no next hitter
+    # the volley path only for the opponent's next shot in order, not known to have bounced before it
+    missed = shots.assign(idx=[1, 2, 3, 4, 6])  # a contact missed between B2's shot and the next
+    assert T.shot_types(missed, players, {}, CFG).tolist()[3] == "unknown"
+    bounced = shots.assign(is_volley=pd.array([None, None, None, None, False], dtype="boolean"))
+    assert T.shot_types(bounced, players, {}, CFG).tolist()[3] == "unknown"
+    assert flat.tolist() == [False, False, True, True, False]
+    fitted = shots.assign(speed_out=[12.0, 8.0, 15.0, np.nan, np.nan])  # A2's shot fitted (15 m/s, no apex)
+    assert not T.shot_types(fitted, players, {}, CFG, flags=True)[1][2]  # a fitted shot keeps its own typing
+    held = type(CFG)(CFG | {"shots": CFG.shots | {"withhold_fits": True}})  # test-only: ground evidence for every shot
+    assert T.shot_types(fitted, players, {}, held, flags=True)[1][2]

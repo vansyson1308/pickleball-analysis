@@ -391,3 +391,30 @@ def test_a_formation_broken_for_a_moment_is_one_and_the_next_serves_own_is_not_a
     assert forms == [(26.0, 28.0, "B"), (36.0, 39.5, "A")]
     assert O.formed(forms, 23.0, 40.0, "A") == {"B"}  # A's one formation is its next serve's own
     assert O.formed(forms, 23.0, 40.0, "B") == set()  # B's is the next serve's own
+
+
+def test_a_shot_without_its_fits_landing_lands_at_its_first_bounce_on_the_other_half():
+    # SPEC v2.14 (b1): the first decoded bounce on the other half before the next hit, at its floor point; a fitted
+    # landing stays. RALLY: A1's serve lands at (1.5, 11.0), B1's return at (2.0, 2.0), A2's ball out at (3.0, 14.5).
+    events = _events(RALLY)
+    shots = _shots(events)
+    shots.loc[1, ["landing_x", "landing_y"]] = [2.5, 2.5]  # B1's return has its fit's landing
+    out, _, _, _ = O.apply(
+        shots, _rallies([10.0], [13.0]), events, _floors(), _players(15.0), MatchMeta(), load_config()
+    )
+    assert out.landing_from_bounce.tolist() == [True, False, True]
+    assert out.landing_x.tolist() == [1.5, 2.5, 3.0] and out.landing_y.tolist() == [11.0, 2.5, 14.5]
+    assert out.bounce_t.tolist() == [10.7, 11.9, 13.0]  # every hit's first bounce over there, for the shot types
+
+
+def test_a_floor_candidate_read_after_the_last_hit_ends_the_rally_but_is_not_its_landing():
+    # b1 reads decoded bounce events only (SPEC v2.14); the floor point `next_floor` adds after a last hit (A) is not one
+    seq = RALLY[:5]  # A2's ball at 12.3 s with no decoded bounce after it
+    events = _events(seq)
+    out, rallies, _, _ = O.apply(_shots(events), _rallies([10.0], [12.3]), events, _candidates((13.0, "floor", (3.0, 14.5))),
+                                 _players(16.0), MatchMeta(), load_config())  # fmt: skip
+    assert (
+        rallies.end_reason.tolist() == ["out"]
+        and np.isnan(out.landing_x.iloc[2])
+        and not out.landing_from_bounce.iloc[2]
+    )

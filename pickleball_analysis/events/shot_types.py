@@ -8,7 +8,10 @@ comes; a decoded hit's own candidate gives its outgoing and incoming fit:
 - apex and landing: the outgoing fit carried forward to the floor (a ball taken before it lands, or leaving the
   picture rising, still has its apex and its landing);
 - incoming speed: the incoming fit's speed at the contact; the hitter's feet from the players table.
-A flight without a valid fit leaves those values unknown. The rules are SPEC 5.7's with `shots.*` thresholds, resolved
+A shot after the return without a fitted flight is typed from ground evidence (`typed_2d`, M5 round 3, `ground_flight`):
+the hitter's feet, its landing (the first bounce's floor point) or, volleyed, the next hitter's feet, and the time in
+between, as a drag-free flight from `shots.typed_2d_contact_z_m` (shorter than a drop from there: a high contact);
+without that evidence its values stay unknown. The rules are SPEC 5.7's with `shots.*` thresholds, resolved
 in the order serve, return, overhead, lob, speedup, reset, dink, drop, drive (QC's reading of the overlaps, ACCEPTANCE
 M4 tests). Each rule is true, false or cannot be told from the evidence; the first true rule types the shot, and a rule
 that cannot be told before it makes the shot `unknown` (an earlier type might apply).
@@ -115,41 +118,18 @@ def classify(shot, fl: dict, feet_y: float | None, prev: list[str], cfg: Config,
     last = prev[-s.speedup_prev_dinks :]
     dinks = (False if len(last) < s.speedup_prev_dinks or any(p not in ("dink", "unknown") for p in last)
              else True if all(p == "dink" for p in last) else None)  # fmt: skip
+    low = _and(_cmp(cz, lambda z: z < s.reset_low_contact_z_m), None if at_line is None else not at_line)
     rules = [
         ("overhead", _and(_cmp(cz, lambda z: z >= s.overhead_min_contact_z_m), _cmp(fl["vz0"], lambda v: v < 0))),
         ("lob", _cmp(apex, lambda a: a >= s.lob_min_apex_m)),
         ("speedup", _and(dinks, _cmp(speed, lambda v: v >= s.speedup_min_speed_mps))),
-        (
-            "reset",
-            _and(
-                soft,
-                lands_nvz,
-                _or(
-                    fast_in(fl, bound, s.reset_incoming_min_speed_mps),
-                    _and(_cmp(cz, lambda z: z < s.reset_low_contact_z_m), None if at_line is None else not at_line),
-                ),
-            ),
-        ),  # fmt: skip
-        (
-            "dink",
-            _and(
-                abs(behind) <= s.dink_contact_max_from_nvz_m, lands_nvz, _cmp(speed, lambda v: v < s.dink_max_speed_mps)
-            ),
-        ),  # fmt: skip
-        (
-            "drop",
-            _and(
-                behind > s.drop_contact_min_behind_nvz_m,
-                lands_near,
-                _cmp(apex, lambda a: a < s.drop_max_apex_m),
-                _cmp(speed, lambda v: v < s.drop_max_speed_mps),
-            ),
-        ),  # fmt: skip
-        (
-            "drive",
-            _and(_cmp(speed, lambda v: v >= s.drive_min_speed_mps), _cmp(apex, lambda a: a < s.drive_max_apex_m)),
-        ),
-    ]
+        ("reset", _and(soft, lands_nvz, _or(fast_in(fl, bound, s.reset_incoming_min_speed_mps), low))),
+        ("dink", _and(abs(behind) <= s.dink_contact_max_from_nvz_m, lands_nvz,
+                      _cmp(speed, lambda v: v < s.dink_max_speed_mps))),
+        ("drop", _and(behind > s.drop_contact_min_behind_nvz_m, lands_near, _cmp(apex, lambda a: a < s.drop_max_apex_m),
+                      _cmp(speed, lambda v: v < s.drop_max_speed_mps))),
+        ("drive", _and(_cmp(speed, lambda v: v >= s.drive_min_speed_mps), _cmp(apex, lambda a: a < s.drive_max_apex_m))),
+    ]  # fmt: skip
     for name, verdict in rules:
         if verdict is None:
             return "unknown"
@@ -189,25 +169,50 @@ def flights(events: pd.DataFrame, candidates: pd.DataFrame, arcs) -> dict:
     return result
 
 
-def shot_types(shots: pd.DataFrame, players: pd.DataFrame, fl_by_frame: dict, cfg: Config) -> pd.Series:
+def ground_flight(shot, nxt, xy: pd.DataFrame, z0: float, speed_in) -> tuple[dict, float] | None:
+    """typed_2d: a shot's launch, apex and speed from its ground evidence (module docstring), or None without it."""
+    seen, bounced = lambda s: (s.frame, s.player_id) in xy.index, np.isfinite(shot.bounce_t)  # noqa: E731
+    volley = nxt is not None and seen(nxt) and nxt.idx == shot.idx + 1 and nxt.team != shot.team  # taken next, in order
+    if not seen(shot) or not (bounced or volley and nxt.get("is_volley") is not False):  # bounced before it: unknown
+        return None
+    end, z1 = ((shot.bounce_x, shot.bounce_y), 0.0) if bounced else (tuple(xy.loc[(nxt.frame, nxt.player_id)]), z0)
+    dt = (shot.bounce_t if bounced else nxt.t) - shot.t
+    if not dt > 0:
+        return None
+    vz, (fx, fy) = (z1 - z0 + G * dt**2 / 2) / dt, xy.loc[(shot.frame, shot.player_id)]
+    fl = dict(vz0=vz, apex=z0 + max(vz, 0.0) ** 2 / (2 * G), land=end if bounced else None, speed_in=speed_in)
+    return fl, float(np.hypot(np.hypot(end[0] - fx, end[1] - fy) / dt, vz))
+
+
+def shot_types(shots: pd.DataFrame, players: pd.DataFrame, fl_by_frame: dict, cfg: Config, flags: bool = False):
     """The shots' `shot_type` column: every rally in shot order (serve and return by index); shots outside a rally keep
-    theirs. `fl_by_frame`: `flights()` per hit frame."""
-    feet = players.set_index(["frame", "player_id"]).y
+    theirs. `fl_by_frame`: `flights()` per hit frame. With `flags`, also the shots typed from ground evidence (a type,
+    not `unknown`)."""
+    s, xy = cfg.shots, players.drop_duplicates(["frame", "player_id"]).set_index(["frame", "player_id"])[["x", "y"]]
     empty = dict(vz0=None, apex=None, land=None, speed_in=None)
-    types = pd.Series("unknown", index=shots.index, dtype=object)
+    shots = shots.assign(**{c: shots.get(c, np.nan) for c in ("bounce_x", "bounce_y", "bounce_t")})  # outcome stage
+    types, flat = pd.Series("unknown", index=shots.index, dtype=object), pd.Series(False, index=shots.index)
     for _, rally in shots[shots.rally_id > 0].sort_values(["rally_id", "idx", "t"]).groupby("rally_id", sort=False):
-        prev: list[str] = []
-        before, fl_before = None, empty
-        for i, shot in rally.iterrows():
-            fy = feet.get((shot.frame, shot.player_id))
-            fy = None if fy is None or not np.isfinite(fy) else float(fy)
+        prev, rows, (before, fl_before, speed_in) = [], list(rally.iterrows()), (None, empty, None)
+        for k, (i, shot) in enumerate(rows):
+            fy = None if (v := xy.y.get((shot.frame, shot.player_id))) is None or not np.isfinite(v) else float(v)
             fl = fl_by_frame.get(int(shot.frame), empty)
             bound = energy_bound(before, fl_before) if before is not None and shot.idx == before.idx + 1 else None
-            fl = fl if np.isfinite(shot.speed_out) else empty  # reconstruct gave this shot no fitted flight
+            fitted = np.isfinite(shot.speed_out) and not s.withhold_fits  # the switch: a test-only config
+            fl = fl if fitted else empty  # reconstruct gave this shot no fitted flight
+            own = (shot if fitted else pd.Series({**shot, "speed_out": np.nan}, name=i), fl)  # its bound: fitted only
+            nxt = rows[k + 1][1] if k + 1 < len(rows) else None
+            ground = None if fitted else ground_flight(shot, nxt, xy, s.typed_2d_contact_z_m, speed_in)
+            if ground is not None and shot.idx >= 3:  # the serve's and the return's give the next one's speed in
+                fl, flat[i] = ground[0], True  # a flight shorter than a drop from the assumed height: from above it
+                cz = s.overhead_min_contact_z_m if fl["vz0"] < 0 else s.typed_2d_contact_z_m
+                shot = pd.Series({**shot, "speed_out": ground[1], "contact_y": np.nan, "contact_z": cz}, name=i)
             types[i] = classify(shot, fl, fy, prev, cfg, bound)
             prev.append(types[i])
-            before, fl_before = shot, fl
-    return types.where(shots.rally_id > 0, shots.shot_type.where(shots.rally_id <= 0))
+            before, fl_before = own
+            speed_in = float(shot.speed_out) if fitted else ground[1] if ground is not None else None
+    types = types.where(shots.rally_id > 0, shots.shot_type.where(shots.rally_id <= 0))
+    return (types, flat & (types != "unknown")) if flags else types
 
 
 ATTACKS = ("speedup", "overhead", "drive")  # an answer that converts a pop-up
@@ -215,14 +220,15 @@ ERRORS = ("error_net", "error_out", "error_double_bounce", "fault_two_bounce", "
 
 
 def shot_columns(shots: pd.DataFrame, players: pd.DataFrame, fl_by_frame: dict, cfg: Config) -> pd.DataFrame:
-    """SPEC v2.13 §4.2 columns of the typed shots (null where they do not apply or cannot be told):
+    """SPEC v2.13 §4.2 columns of the typed shots (null where they do not apply or cannot be told; v2.14 readings):
     - attack_height: a speedup's contact above or below the net's height there;
-    - popup: a soft shot (speed_out < shots.popup_max_speed_mps) whose fitted flight stands at least shots.popup_height_m
-      high over the opponent's side, wherever it lands (null when not soft or without a fit);
+    - popup: a soft shot (speed_out < shots.popup_max_speed_mps) from the third shot on whose fitted flight stands at
+      least shots.popup_height_m high over the opponent's side, wherever it lands (null when not soft, the serve or the
+      return, or without a fit);
     - popup_converted: the opponent's next shot of a pop-up is a speedup / overhead / drive that won (its outcome) or drew
-      an error (the reply's outcome);
-    - receivers_at_line: on shot 3, both opponents' feet within kitchen.at_line_max_m of their NVZ line at the contact
-      (null unless two of them are seen at that frame)."""
+      an error (the reply's outcome); an answer of no known team is no opponent's;
+    - receivers_at_line: on shot 3, both opponents' feet in §3's line zone at the contact: within kitchen.at_line_max_m
+      behind their NVZ line, the NVZ included (null unless two of them are seen at that frame)."""
     s, line, names = (
         cfg.shots,
         cfg.kitchen.at_line_max_m,
@@ -236,16 +242,18 @@ def shot_columns(shots: pd.DataFrame, players: pd.DataFrame, fl_by_frame: dict, 
             i, fl = shot.Index, fl_by_frame.get(int(shot.frame), {})
             if shot.shot_type == "speedup" and np.isfinite(shot.contact_z) and np.isfinite(shot.contact_x):
                 out.at[i, "attack_height"] = "above" if shot.contact_z > net_height_at(shot.contact_x) else "below"
-            if np.isfinite(shot.speed_out) and shot.speed_out < s.popup_max_speed_mps and fl.get("apex") is not None:
+            soft = np.isfinite(shot.speed_out) and shot.speed_out < s.popup_max_speed_mps and shot.idx >= 3
+            if soft and fl.get("apex") is not None:
                 out.at[i, "popup"] = fl["opp"] is not None and fl["opp"] >= s.popup_height_m
             if out.at[i, "popup"] is True:
                 nxt, reply = (rows[k + j] if k + j < len(rows) else None for j in (1, 2))
-                attack = nxt is not None and nxt.team not in (shot.team, None) and nxt.shot_type in ATTACKS
+                theirs = nxt is not None and isinstance(nxt.team, str) and nxt.team != shot.team  # F-v2-64: NaN
+                attack = theirs and nxt.shot_type in ATTACKS
                 drew = reply is not None and reply.outcome in ERRORS
                 out.at[i, "popup_converted"] = bool(attack and (nxt.outcome == "winner" or drew))
             third = shot.idx == 3 and isinstance(shot.team, str) and shot.frame in seen.index  # its receivers known
             here = seen.loc[[shot.frame]] if third else seen.iloc[0:0]
             ys = here[here.team.notna() & (here.team != shot.team)].drop_duplicates("player_id").y.to_numpy(float)
             if len(ys) >= 2:
-                out.at[i, "receivers_at_line"] = bool((np.abs(np.abs(ys - NET_Y_M) - NVZ_DEPTH_M) <= line).all())
+                out.at[i, "receivers_at_line"] = bool((np.abs(ys - NET_Y_M) <= NVZ_DEPTH_M + line).all())
     return out

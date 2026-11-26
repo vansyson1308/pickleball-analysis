@@ -98,6 +98,18 @@
       },
       "additionalProperties": false
     },
+    "rate_known": {
+      "description": "A rate over the items with a known outcome, and how many were unknown (K1_serve_in_rate, SPEC v2.14)",
+      "type": "object",
+      "required": ["value", "num", "den", "n_unknown"],
+      "properties": {
+        "value": {"oneOf": [{"type": "null"}, {"type": "number", "minimum": 0}]},
+        "num": {"type": "number", "minimum": 0},
+        "den": {"type": "number", "minimum": 0},
+        "n_unknown": {"$ref": "#/$defs/int_or_null"}
+      },
+      "additionalProperties": false
+    },
     "count": {
       "type": "object",
       "required": ["count"],
@@ -150,8 +162,8 @@
         "K7_dinks_per_rally": {"$ref": "#/$defs/distribution"},
         "K18_partner_distance_m": {"$ref": "#/$defs/distribution"},
         "K19_split_rate": {"$ref": "#/$defs/rate"},
-        "K24_points_won_on_serve": {"$ref": "#/$defs/count"},
-        "K24_points_won_on_return": {"$ref": "#/$defs/count"},
+        "K24_points_won_on_serve": {"$ref": "#/$defs/rate"},
+        "K24_points_won_on_return": {"$ref": "#/$defs/rate"},
         "K24_side_outs": {"$ref": "#/$defs/count"}
       },
       "additionalProperties": {"$ref": "#/$defs/kpi"}
@@ -168,7 +180,7 @@
       ],
       "properties": {
         "K1_serve_depth_m": {"$ref": "#/$defs/distribution"},
-        "K1_serve_in_rate": {"$ref": "#/$defs/rate"},
+        "K1_serve_in_rate": {"$ref": "#/$defs/rate_known"},
         "K1_server_back_at_return_rate": {"$ref": "#/$defs/rate"},
         "K2_return_depth_m": {"$ref": "#/$defs/distribution"},
         "K3_kitchen_arrival_s": {"$ref": "#/$defs/distribution"},

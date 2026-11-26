@@ -41,6 +41,13 @@ def test_carried_reads_the_flight_over_the_opponents_side():
     )  # from beyond the net down to the floor: never over the other side
 
 
+def test_the_serve_and_the_return_are_never_popups():
+    # SPEC v2.14 §7 (Answer 50): the two-bounce rule makes neither attackable in the air
+    flown = {30: dict(apex=1.6, opp=1.4), 60: dict(apex=1.6, opp=1.4), 75: dict(apex=1.6, opp=1.4)}
+    out = columns([shot(1, "A1", 30, kind="serve"), shot(2, "B1", 60, kind="return"), shot(3, "A2", 75)], flown)
+    assert out.popup.tolist() == [None, None, True]
+
+
 def test_a_soft_shot_high_over_the_opponents_side_is_a_popup_wherever_it_lands():
     rows = [shot(4, "A1", 30), shot(5, "B1", 60, kind="drive", speed=15.0), shot(6, "A2", 75, speed=4.0),
             shot(7, "B2", 80, speed=12.0)]  # fmt: skip
@@ -77,6 +84,9 @@ def test_receivers_at_line_on_the_third_shot_only_and_only_when_both_are_seen():
     assert columns(third, seen=players(ys=(FAR_LINE + 0.3, FAR_LINE + 1.0))).receivers_at_line[0] is False
     inside = players(ys=(FAR_LINE - 0.3, FAR_LINE + 0.2))  # within at_line_max_m of the line, either side of it
     assert columns(third, seen=inside).receivers_at_line[0] is True
+    deep = players(ys=(NET_Y_M + 1.0, FAR_LINE + 0.5))  # §3's line zone: the NVZ included (Answer 50)
+    assert columns(third, seen=deep).receivers_at_line[0] is True
+    assert columns(third, seen=players(ys=(NET_Y_M + 1.0, FAR_LINE + 0.7))).receivers_at_line[0] is False
     assert columns(third, seen=players().iloc[:3]).receivers_at_line[0] is None  # one receiver not seen
     assert columns([shot(4, "A1", 90)]).receivers_at_line[0] is None
 
@@ -85,5 +95,6 @@ def test_shots_outside_a_rally_or_without_a_team_get_null_columns():
     flown = {30: dict(apex=1.6, opp=1.4), 90: dict(apex=1.6, opp=1.4)}
     out = columns([shot(3, "A1", 30, rally=0), dict(shot(3, "A1", 90), team=None)], flown)
     assert out.popup.tolist()[0] is None and out.receivers_at_line.tolist() == [None, None]
-    lone = columns([shot(4, "A1", 30), dict(shot(5, "B1", 60, kind="drive", outcome="winner"), team=None)], flown)
-    assert lone.popup_converted[0] is False  # an answer of no known team converts nothing
+    for none in (None, np.nan):  # F-v2-64: pandas 3 stores a missing team as NaN
+        lone = columns([shot(4, "A1", 30), dict(shot(5, "B1", 60, kind="drive", outcome="winner"), team=none)], flown)
+        assert lone.popup_converted[0] is False  # an answer of no known team converts nothing

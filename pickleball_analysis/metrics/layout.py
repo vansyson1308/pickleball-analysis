@@ -39,9 +39,12 @@ VERDICTS = ("ok", "flag", "uncertain")
 PLAYER_RALLY_KPIS = ("K1_serve_depth_m", "K1_serve_in_rate", "K1_server_back_at_return_rate", "K2_return_depth_m",
                      "K3_kitchen_arrival_s", "K3_kitchen_arrival_s_never", "K6_transition_dwell_s", "K8_speedup_count",
                      "K8_speedup_win_rate", "K8_speedup_by_height", "K10_popup_rate", "K10_popup_converted_rate",
-                     "K11_error_counts", "K11_error_by_zone", "K11_error_by_shot_type", "K12_unforced_error_rate",
-                     "K20_set_at_contact_rate")  # fmt: skip
-TEAM_RALLY_KPIS = ("K4_line_first_rate", "K5_third_shot_mix", "K18_partner_distance_m", "K19_split_rate")
+                     "K9_reset_success_rate", "K11_error_counts", "K11_error_by_zone", "K11_error_by_shot_type",
+                     "K12_unforced_error_rate", "K13_winners", "K14_net_clearance_m", "K20_set_at_contact_rate",
+                     "K21_center_recovery_m")  # fmt: skip
+TEAM_RALLY_KPIS = ("K4_line_first_rate", "K5_third_shot_mix", "K7_dinks_per_rally", "K18_partner_distance_m",
+                   "K19_split_rate", "K24_points_won_on_serve", "K24_points_won_on_return", "K24_side_outs")  # fmt: skip
+MATCH_RALLY_KPIS = ("K7_dinks_per_rally",)
 
 
 def dist(values: Iterable[float] | None = None, **extras: Any) -> dict[str, Any]:
@@ -71,7 +74,7 @@ def scalar(value: float | None = None) -> dict[str, Any]:
 def empty_player_block() -> dict[str, Any]:
     return {
         "K1_serve_depth_m": dist(pct_within_1_5m=None),
-        "K1_serve_in_rate": rate(),
+        "K1_serve_in_rate": rate() | {"n_unknown": None},  # SPEC v2.14: over known outcomes
         "K1_server_back_at_return_rate": rate(),
         "K2_return_depth_m": dist(pct_within_1_5m=None),
         "K3_kitchen_arrival_s": dist(n_never=None),
@@ -92,7 +95,7 @@ def empty_player_block() -> dict[str, Any]:
         "K16_max_speed_mps": scalar(),
         "K17_avg_speed_in_rally_mps": scalar(),
         "K20_set_at_contact_rate": rate(),
-        "K21_center_recovery_m": dist(),
+        "K21_center_recovery_m": dist(spacing_mean=None),
         "K22_technique": {
             c: {"counts": {v: None for v in VERDICTS}, "pct": {v: None for v in VERDICTS}} for c in TECHNIQUE_CHECKS
         },
@@ -128,15 +131,15 @@ def empty_team_block() -> dict[str, Any]:
         "K7_dinks_per_rally": dist(),
         "K18_partner_distance_m": dist(pct_time_2_4m=None),
         "K19_split_rate": rate(),
-        "K24_points_won_on_serve": count(),
-        "K24_points_won_on_return": count(),
+        "K24_points_won_on_serve": rate(),
+        "K24_points_won_on_return": rate(),
         "K24_side_outs": count(),
         "rally_ids": {k: [] for k in TEAM_RALLY_KPIS},
     }
 
 
 def empty_match_block() -> dict[str, Any]:
-    return {"K7_dinks_per_rally": dist(), "n_rallies": count()}
+    return {"K7_dinks_per_rally": dist(), "n_rallies": count(), "rally_ids": {k: [] for k in MATCH_RALLY_KPIS}}
 
 
 def empty_metrics(meta: dict[str, Any], teams: dict[str, list[str]]) -> dict[str, Any]:

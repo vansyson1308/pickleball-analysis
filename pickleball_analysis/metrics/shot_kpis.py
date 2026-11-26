@@ -47,9 +47,12 @@ def put(block: dict[str, Any], key: str, value: dict[str, Any], rally_ids) -> No
 
 
 def serve_and_return(block, pid: str, own: pd.DataFrame, shots: pd.DataFrame, pos: Positions, cfg: Config) -> None:
-    """K1_serve_in_rate, K1_server_back_at_return_rate and K2_return_depth_m."""
+    """K1_serve_in_rate (over serves with a known outcome, with `n_unknown`), K1_server_back_at_return_rate and
+    K2_return_depth_m."""
     serves = own[own.idx == 1]
-    put(block, "K1_serve_in_rate", rate(int(serves.outcome.isin(IN_PLAY).sum()), len(serves)), serves.rally_id)
+    known = serves[serves.outcome != "unknown"]  # SPEC v2.14: over serves with a known outcome
+    value = rate(int(known.outcome.isin(IN_PLAY).sum()), len(known)) | {"n_unknown": len(serves) - len(known)}
+    put(block, "K1_serve_in_rate", value, known.rally_id)
     back, seen = 0, []
     for s in serves.itertuples():
         ret = shots[(shots.rally_id == s.rally_id) & (shots.idx == 2) & (shots.team != s.team)]

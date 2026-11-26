@@ -134,15 +134,24 @@ def analyze_detections(
     shots, rallies, score, score_flags = point_outcomes(
         shots, rallies, contact_events, contacts, players, meta, cfg, pose=pose, ground=ground
     )  # kitchen faults from the hitter's pose ankles (SPEC 5.7)
+    extra_attrs: dict[int, dict] = {}  # a hit event's attrs from the shot's later stages
     if "nvz_seen_frac" in shots:  # Answer 38: a kitchen candidate's seen share of the momentum window, in its attrs
         seen_frac = shots.pop("nvz_seen_frac")
-        share = {int(f): float(v) for f, v in zip(shots.frame, seen_frac, strict=True) if pd.notna(v)}
-        contact_events["attrs"] = [
-            json.dumps(json.loads(a) | {"nvz_seen_frac": round(share[int(f)], 3)}) if k == "hit" and f in share else a
-            for a, k, f in zip(contact_events["attrs"], contact_events.type, contact_events.frame, strict=True)
-        ]
+        for f, v in zip(shots.frame, seen_frac, strict=True):
+            if pd.notna(v):
+                extra_attrs.setdefault(int(f), {})["nvz_seen_frac"] = round(float(v), 3)
+    if "landing_from_bounce" in shots:  # SPEC v2.14: a landing at the first bounce's floor point, in the hit's attrs
+        for f in shots.frame[shots.pop("landing_from_bounce").astype(bool)]:
+            extra_attrs.setdefault(int(f), {})["landing_from_bounce"] = True
     flown = shot_flights(contact_events, candidates, arcs)
-    shots["shot_type"] = shot_types(shots, players, flown, cfg)  # SPEC 5.7 types from the physics fit
+    shots["shot_type"], flat = shot_types(shots, players, flown, cfg, flags=True)  # SPEC 5.7, from the physics fit
+    for f in shots.frame[flat]:  # else from ground evidence (M5 round 3 b2), flagged in the hit's attrs
+        extra_attrs.setdefault(int(f), {})["typed_2d"] = True
+    shots = shots.drop(columns=["bounce_x", "bounce_y", "bounce_t"], errors="ignore")
+    contact_events["attrs"] = [
+        json.dumps(json.loads(a) | extra_attrs[int(f)]) if k == "hit" and int(f) in extra_attrs else a
+        for a, k, f in zip(contact_events["attrs"], contact_events.type, contact_events.frame, strict=True)
+    ]
     extra = shot_columns(shots, players, flown, cfg)  # SPEC v2.13 §4.2: attack height, pop-ups, receivers at the line
     shots = conform(shots.assign(**{c: extra[c] for c in extra}), "shots")
     inferred = {rid for rid, flags in score_flags.items() if "inferred" in flags}  # points with no decoded rally

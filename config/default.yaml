@@ -201,6 +201,8 @@ shots:
   speedup_prev_dinks: 2
   popup_max_speed_mps: 10.0   # a soft shot (pop-up candidate, K10): speed_out below this (SPEC 5.7 v2)
   popup_height_m: 1.1         # a pop-up stands at least this high over the opponent's side (SPEC 5.7 v2)
+  typed_2d_contact_z_m: 1.0   # typed_2d: the contact height a shot without a fitted flight is assumed hit at (waist)
+  withhold_fits: false        # test-only (M5 round 3 b2): type every shot after the return from ground evidence
 
 pose:
   weights: yolo26s-pose.pt  # Ultralytics COCO-17 pose (persons.download_url / cache_dir), D21

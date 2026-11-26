@@ -56,7 +56,7 @@ def test_zones_of_the_kpis_are_line_transition_and_baseline_from_the_net():
     assert zones == ["line", "line", "transition", "transition", "baseline", None]
 
 
-def test_serve_in_rate_counts_every_serve_and_the_return_depth_only_returns_in_play_with_a_landing():
+def test_serve_in_rate_counts_known_outcomes_and_the_return_depth_only_returns_in_play_with_a_landing():
     s = pd.DataFrame([
         shot(1, 1, "A1", 1, "serve"), shot(1, 2, "B1", 10, "return", land=(2.0, 3.0)),
         shot(2, 1, "A1", 20, "serve", "error_net"),
@@ -65,8 +65,9 @@ def test_serve_in_rate_counts_every_serve_and_the_return_depth_only_returns_in_p
     ])  # fmt: skip
     r = rallies((1, 0.0, 1.5, "B", []), (2, 2.0, 2.5, "B", []), (3, 3.0, 4.2, "A", []), (4, 4.5, 5.5, "B", []))
     out = metrics(Match(players(back), s, r))
-    assert out["A1"]["K1_serve_in_rate"] == {"value": 0.5, "num": 2, "den": 4}  # unknown is not in play
-    assert out["A1"]["rally_ids"]["K1_serve_in_rate"] == [1, 2, 3, 4]
+    # SPEC v2.14 (Answer 50): over the serves with a known outcome; the unknown one is counted apart
+    assert out["A1"]["K1_serve_in_rate"] == {"value": 2 / 3, "num": 2, "den": 3, "n_unknown": 1}
+    assert out["A1"]["rally_ids"]["K1_serve_in_rate"] == [1, 2, 4]
     k2 = out["B1"]["K2_return_depth_m"]  # far returner: the near baseline (y 0) is the target
     assert k2["n"] == 2 and k2["mean"] == 1.75 and k2["pct_within_1_5m"] == 0.5
     assert out["B1"]["rally_ids"]["K2_return_depth_m"] == [1, 4]
@@ -124,7 +125,7 @@ def test_speedups_popups_and_unforced_errors_read_the_shot_columns():
 def test_without_rallies_or_shots_every_new_kpi_has_zero_denominators():
     out = metrics(Match(players(back), pd.DataFrame([shot(1, 1, "A1", 1)]).iloc[0:0], rallies((1, 0.0, 1.0, "A", []))))
     a1 = out["A1"]
-    assert a1["K1_serve_in_rate"] == {"value": None, "num": 0, "den": 0}
+    assert a1["K1_serve_in_rate"] == {"value": None, "num": 0, "den": 0, "n_unknown": 0}
     assert a1["K6_transition_dwell_s"]["n"] == 1 and a1["K6_transition_dwell_s"]["pct_at_opp_contact"] is None
     assert a1["K12_unforced_error_rate"]["den"] == 0 and sum(a1["K11_error_by_zone"]["counts"].values()) == 0
 

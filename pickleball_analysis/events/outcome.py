@@ -43,6 +43,8 @@ match its score with the serve rotation and parity flags.
   `rules.identity_doubt_m` of each other since that team's last seen serve, the server read from it is in doubt (flagged
   `identity_doubt`): where the sequence infers no missed point, it overrules no decoded fault (two-bounce, kitchen,
   out, net: the sequence reads its team only there). Parity reads every team (Answer 47).
+- Landing (SPEC v2.14, K1 / K2 depth): a shot whose fit gives no landing lands at its first decoded bounce on the
+  other half before the next hit (the bounce's floor point through the homography), flagged `landing_from_bounce`.
 - Parity (5.B.3): each team's starting server, the player most often where the score's parity puts him, stands in the
   right court at an even team score. A team's court is read from its player in the rally - the server's own position,
   the receiver as the player who returns (stacked partners stand anywhere) - and a rally where a team stands otherwise
@@ -123,7 +125,7 @@ def next_floor(contacts: pd.DataFrame, after: float, until: float, half: int, cf
     row = dict(zip(COLUMNS, _bounce(float(first.t.iloc[0]), int(first.frame.iloc[0]),
                                     json.loads(first.evidence.iloc[0]), critical_value(cfg)), strict=True))  # fmt: skip
     seen_over_net = half == 0 and row["half"] == 1 and not row["out"]  # a ball at the net shows there too
-    return row if row["half"] >= 0 and not seen_over_net else None
+    return dict(row, candidate=True) if row["half"] >= 0 and not seen_over_net else None  # not a decoded event
 
 
 def _floors(contacts: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
@@ -513,12 +515,21 @@ def apply(shots: pd.DataFrame, rallies: pd.DataFrame, events, contacts, players,
     by_frame = {}
     for (hits, _), row in zip(plays, decoded, strict=True):
         for h, outcome in zip(hits, _outcomes(hits, row["end"]), strict=True):
-            by_frame[h["frame"]] = (h["idx"], h["volley"], outcome, h.get("nvz_seen_frac"))
+            land = next(((b["x"], b["y"], b["t"]) for b in h["after"] if b["half"] == 1 - h["half"] and not
+                         b.get("candidate")), None)  # fmt: skip
+            by_frame[h["frame"]] = (h["idx"], h["volley"], outcome, h.get("nvz_seen_frac"), land)
     known = [by_frame.get(f) for f in shots.frame]
     shots["idx"] = [k[0] if k else old for k, old in zip(known, shots.idx, strict=True)]
     shots["is_volley"] = pd.array([k[1] if k else None for k in known], dtype="boolean")
     shots["outcome"] = [k[2] if k else old for k, old in zip(known, shots.outcome, strict=True)]
     shots["nvz_seen_frac"] = [np.nan if k is None or k[3] is None else k[3] for k in known]  # Answer 38, to attrs
+    for n, col in enumerate(("bounce_x", "bounce_y", "bounce_t")):  # each hit's first bounce there (shot types)
+        shots[col] = [k[4][n] if k is not None and k[4] is not None else np.nan for k in known]
+    landed = np.isfinite(shots.bounce_x.to_numpy(float)) & ~np.isfinite(shots.landing_x.to_numpy(float))
+    shots["landing_x"], shots["landing_y"] = (
+        shots[c].where(~landed, shots[f"bounce_{c[-1]}"]) for c in ("landing_x", "landing_y")
+    )
+    shots["landing_from_bounce"] = landed  # to the hit's attrs
     shots["shot_type"] = [
         {1: "serve", 2: "return"}.get(k, old) for k, old in zip(shots.idx, shots.shot_type, strict=True)
     ]
