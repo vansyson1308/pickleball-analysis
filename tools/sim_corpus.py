@@ -25,9 +25,12 @@ from pickleball_analysis import analyze_detections  # noqa: E402
 from pickleball_analysis.io.detections import DETECTIONS_FILE, save_detections  # noqa: E402
 from pickleball_analysis.io.writers import write_table  # noqa: E402
 from qc.sim import scenarios as S  # noqa: E402
+from qc.sim.rally import SimConfig  # noqa: E402
 
-# name -> (generator, seed, detector changes): the generators of the gated M3 / M4 rally, score, fault, parity and crossing
-# tests (not basic_game, high_fps, singles_game), seeds >= 1000, and one weaker detector
+# name -> (generator, seed, detector changes[, simulator changes]): the generators of the gated M3 / M4 rally, score,
+# fault, parity and crossing tests (not basic_game, high_fps, singles_game), seeds >= 1000, and one weaker detector.
+# Generator "simconfig" is QC's `make` on a SimConfig with the given simulator changes (M5 round 2 a3: one-shot serve
+# faults oversampled, F-v2-60; the gated scenes serve 5 % faults).
 SCENARIOS = {
     "ecm1001": ("end_change_match", 1001, {}),
     "full1002": ("full_game", 1002, {}),
@@ -41,13 +44,18 @@ SCENARIOS = {
         dict(ball_drop_p=0.15, ball_drop_near_player_p=0.4, ball_fp_rate=0.3, ball_sigma_px=2.0),
     ),  # fmt: skip
     "pose1008": ("technique_cases", 1008, {}),
+    "serve1009": ("simconfig", 1009, {}, dict(max_rallies=40, p_serve_error=0.4)),
+    "serve1010": ("simconfig", 1010, {}, dict(max_rallies=40, p_serve_error=0.4, p_stack=0.15, p_poach=0.25)),
 }
-assert all(seed >= 1000 for _, seed, _ in SCENARIOS.values()), "simulator seeds below 1000 belong to the gates"
+assert all(spec[1] >= 1000 for spec in SCENARIOS.values()), "simulator seeds below 1000 belong to the gates"
 
 
 def scenario(name: str):
-    generator, seed, noise = SCENARIOS[name]
-    sc = getattr(S, generator)(seed)
+    generator, seed, noise, *sim = SCENARIOS[name]
+    if generator == "simconfig":
+        sc = S.make(f"simconfig[{seed}]", SimConfig(seed=seed, **sim[0]))
+    else:
+        sc = getattr(S, generator)(seed)
     return S.with_noise(sc, **noise) if noise else sc
 
 

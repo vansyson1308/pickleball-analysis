@@ -319,3 +319,12 @@ def test_simulator_candidates_are_labelled_from_truth_and_weighted_as_one_domain
     assert [lab["before"] for lab in labels] == ["dead", "live", "live", "live", "live", None]
     w = tool.domain_weights(np.array(["pub", "pub", "pub", "sim", "sim", "sim", "sim", "sim", "sim"]))
     assert np.isclose(w[3:].sum(), w[:3].sum()) and (w[:3] == 1).all()
+
+
+def test_the_candidates_of_a_one_shot_rally_are_found_for_oversampling():
+    # M5 round 2 a3: a rally with one true hit (a serve fault or an ace) is oversampled in the simulator domain
+    tool = _tool()
+    contacts = pd.DataFrame(dict(t=[1.0, 1.5, 1.9, 5.0, 5.5, 6.0, 9.0]))
+    truth = dict(fps=30.0, hits=[dict(frame=30, t=1.0), dict(frame=150, t=5.0), dict(frame=180, t=6.0)],
+                 rallies=[dict(rally_id=0, t_start=1.0, t_last=1.5), dict(rally_id=1, t_start=5.0, t_last=6.0)])  # fmt: skip
+    assert tool.one_shot(contacts, truth).tolist() == [True, True, False, False, False, False, False]

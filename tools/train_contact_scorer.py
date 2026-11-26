@@ -410,6 +410,17 @@ def sim_labels(contacts: pd.DataFrame, truth: dict) -> list[dict]:
     return [dict(index=i, type=str(kind[i]), play=int(play[i]), before=before[i]) for i in range(len(times))]
 
 
+def one_shot(contacts: pd.DataFrame, truth: dict) -> np.ndarray:
+    """The simulator candidates inside a rally with one true hit (a serve fault or an ace), serve to last event +-TOL."""
+    times, hits, slack = contacts.t.to_numpy(float), np.array([e["t"] for e in truth["hits"]]), TOL / truth["fps"]
+    out = np.zeros(len(times), dtype=bool)
+    for r in truth["rallies"]:
+        a, b = r["t_start"] - slack, r["t_last"] + slack
+        if ((hits >= a) & (hits <= b)).sum() == 1:
+            out |= (times >= a) & (times <= b)
+    return out
+
+
 def domain_weights(domains: np.ndarray) -> np.ndarray:
     """Row weights giving each domain the same total: a simulator row weighs (D-PUB rows) / (simulator rows)."""
     sim = domains == "sim"
@@ -554,6 +565,12 @@ def main() -> None:
     ap.add_argument("--kind", choices=("trees", "lr"), default="trees")
     ap.add_argument("--transitions", choices=("fit", "round10", "none"), default="fit")  # none: no fit (screening)
     ap.add_argument("--sim-root", type=Path, help="tools/sim_corpus.py's output: simulator truth as a second domain")
+    ap.add_argument(
+        "--sim-one-shot-copies",
+        type=int,
+        default=1,
+        help="each simulator candidate of a one-shot rally (a serve fault or an ace) enters this many times",
+    )
     args = ap.parse_args()
     if WOMEN in args.train:
         raise SystemExit("women never trains (ACCEPTANCE M3 round 10)")
@@ -588,17 +605,21 @@ def main() -> None:
         truth = json.loads((args.sim_root / name / "truth.json").read_text(encoding="utf-8"))
         blocks = [f"{name}:{int(t // 120)}" for t in contacts.t]
         clips[name] = dict(contacts=contacts, x=xs, players=players, blocks=blocks, domain="sim")
-        labels = sim_labels(contacts, truth)
+        labels, short = sim_labels(contacts, truth), one_shot(contacts, truth)
         for lab in labels:
             i = lab["index"]
-            rows.append(dict(clip=name, index=i, frame=int(contacts.frame[i]), kind=contacts.kind[i], source="sim",
-                             rule="truth", type=lab["type"], play=lab["play"], block=blocks[i], domain="sim",
-                             before=lab["before"]))  # fmt: skip
-            kept.append(xs[i])
-        generator, seed, noise = truth["scenario"]
+            for _ in range(args.sim_one_shot_copies if short[i] else 1):  # oversampled: one-shot rallies (M5 a3)
+                rows.append(dict(clip=name, index=i, frame=int(contacts.frame[i]), kind=contacts.kind[i], source="sim",
+                                 rule="truth", type=lab["type"], play=lab["play"], block=blocks[i], domain="sim",
+                                 before=lab["before"]))  # fmt: skip
+                kept.append(xs[i])
+        generator, seed, noise, *changes = truth["scenario"]
         assert seed >= 1000, f"{name}: simulator seeds below 1000 belong to the gates"
         sim_info[name] = dict(generator=generator, seed=seed, detector=noise, candidates=len(contacts),
-                              rallies=len(truth["rallies"]), inputs={n: sha(args.sim_root / name / n) for n in
+                              **(dict(simulator=changes[0]) if changes else {}),
+                              rallies=len(truth["rallies"]),
+                              **(dict(one_shot_candidates=int(short.sum())) if args.sim_one_shot_copies != 1 else {}),
+                              inputs={n: sha(args.sim_root / name / n) for n in
                               ("contacts.parquet", "players.parquet", "ball.parquet", DETECTIONS_FILE)})  # fmt: skip
         log(f"{name} (simulator, {generator} seed {seed}): {len(contacts)} candidates, {len(truth['rallies'])} rallies")
     table, x = pd.DataFrame(rows), np.array(kept)
@@ -656,7 +677,8 @@ def main() -> None:
     }
     corpus = hashlib.sha256(table[train].to_csv(index=False, lineterminator="\n").encode()).hexdigest()[:16]
     model.update(kind=args.kind, trained_on=sorted(args.train), seed=args.seed, corpus_rows=int(train.sum()),
-                 corpus_sha=corpus, inputs=inputs, sim_domain=sim_info)  # fmt: skip
+                 corpus_sha=corpus, inputs=inputs, sim_domain=sim_info,
+                 **(dict(sim_one_shot_copies=args.sim_one_shot_copies) if args.sim_one_shot_copies != 1 else {}))  # fmt: skip
     p_type, p_play = scorer.probabilities(rounded(model), x)  # the file as written
     for clip in args.eval:  # held out: reported, never used to choose anything
         ev = table["clip"].eq(clip).to_numpy()

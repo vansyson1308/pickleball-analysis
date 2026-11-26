@@ -103,7 +103,7 @@ def expanded(state: int) -> tuple[int, int]:
     return (DEAD, 0) if state == DEAD else (1 + (state - 1) // CLOCK, (state - 1) % CLOCK)
 
 
-def transitions(labels, gap, cfg: Config, fresh=True, zoned=False, after=0, size=2 * HALF) -> Step:
+def transitions(labels, gap, cfg: Config, fresh=True, zoned=False, after=0, size=2 * HALF, back=False) -> Step:
     """Expanded-state transitions of one observation. A used setup cannot start twice. After the third shot the relaxed
     cue makes ending free. The two adjacent clock steps share probability according to elapsed time; MAP cancels the
     cost of choosing the more likely step."""
@@ -121,7 +121,9 @@ def transitions(labels, gap, cfg: Config, fresh=True, zoned=False, after=0, size
             lost = elapsed > cfg.rally.lost_ball_s
             unseen = M * elapsed / cfg.rally.lost_ball_s if lost else 0 * M
             fault = S * (rally in SERVED)  # a serve is followed by its bounce
-            setup = fresh and zoned  # the players set up the next serve: the rally is over (a start's cost to go on)
+            # the players set up the next serve: the rally is over (a start's cost to go on) - unless they come back
+            # (`back`) into the formation their serve broke while its serve or return is in play (M5 a4)
+            setup = fresh and zoned and not (back and parts(rally)[2] < 3)
             going = (rally, unseen + S * setup + M * relax, None, elapsed)
             starts = [going, (DEAD, fault + E * (not (lost or setup or relax)), "lost", 0.0)]
         for mid, c0, why0, elapsed in starts:
@@ -167,7 +169,13 @@ def steps_of(candidates, times: np.ndarray, cfg: Config, groups=None, relaxed=No
     after = np.r_[False, np.zeros(n - 1, dtype=bool) if relaxed is None else relaxed[:-1]][:n]
     gaps = np.r_[np.inf, np.diff(times)][:n]
     fresh = (np.r_[-2, groups[:-1]][:n] != groups) | (gaps >= cfg.rally.min_dead_s)
-    return [transitions(c[0], gaps[i], cfg, fresh[i], groups[i] >= 0, after[i], size) for i, c in enumerate(candidates)]
+    seen = np.maximum.accumulate(np.where(groups >= 0, np.arange(n), -1))  # the last candidate in a formation, up to i
+    back = (groups >= 0) & (np.r_[-1, seen[:-1]][:n] >= 0) & (groups[np.r_[0, seen[:-1]][:n].clip(0)] == groups)
+    back &= np.r_[-2, groups[:-1]][:n] != groups  # back into it from outside: a formation the serve broke
+    return [
+        transitions(c[0], gaps[i], cfg, fresh[i], groups[i] >= 0, after[i], size, back[i])
+        for i, c in enumerate(candidates)
+    ]
 
 
 def decode(candidates, times: np.ndarray, cfg: Config, theta: np.ndarray, groups=None, relaxed=None):
@@ -308,6 +316,31 @@ def point_anchors(candidates, times, owners, zones, chosen, path, why, cfg):
     return sorted(starts), changes
 
 
+def flight_starts(rallies: pd.DataFrame, times: np.ndarray, zones, ball, cfg: Config) -> pd.Series:
+    """Answer 44 (SPEC v2.13): a rally opened without its serve (no server) starts at the ball's first observed flight
+    that leads to its first event (observations linked back over gaps <= `hits.link_gap_s`), after the formation of its
+    point (the last setup since the previous rally), never before the last contact candidate nor more than
+    `rally.lost_ball_s` before. None where it does not move."""
+    seen = np.sort(ball.t[ball.source == "det"].to_numpy(float)) if ball is not None else np.zeros(0)
+    seen, zones = (seen if len(seen) else np.array([np.inf])), (zones if cfg.rally.points else [])  # drills: no setups
+    out, before = [], np.r_[-np.inf, rallies.t_end.to_numpy(float)][: len(rallies)]
+    for start, prev, server in zip(rallies.t_start.to_numpy(float), before, rallies.server_id, strict=True):
+        formed = max((z.t0 for z in zones if prev <= z.t0 < start), default=None)
+        floor = max(
+            np.inf if formed is None else formed,
+            prev,
+            start - cfg.rally.lost_ball_s,
+            times[times < start].max(initial=-np.inf),
+        )
+        i = int(np.searchsorted(seen, start, side="right")) - 1
+        linked = i >= 0 and start - seen[i] <= cfg.hits.link_gap_s  # the first event's own flight was seen
+        while 0 < i and seen[i] - seen[i - 1] <= cfg.hits.link_gap_s and seen[i - 1] > floor:
+            i -= 1
+        stay = isinstance(server, str) or formed is None or not linked or not floor < seen[max(i, 0)] < start
+        out.append(None if stay else float(seen[i]))
+    return pd.Series(out, index=rallies.index, dtype=object)
+
+
 def prepared(rows: pd.DataFrame, players: pd.DataFrame, cfg: Config, costs: np.ndarray):
     """The decoder's inputs for candidates sorted by time: label options with emission costs, times, setups, setup
     groups and the relaxed cue after each candidate."""
@@ -379,6 +412,9 @@ def decode_events(
         mine = (clock >= begin) & (clock < until)
         rallies.loc[k, "t_end"] = max(float(rallies.t_end.iloc[k]), float(clock[mine].max()) if mine.any() else 0.0)
         rallies.loc[k, "n_shots"] = int((mine & (kinds == "hit")).sum())
+    flown = flight_starts(rallies, times, zones, ball, cfg)  # an unseen serve: the ball's first flight (Answer 44)
+    rallies["t_start"] = flown.where(flown.notna(), rallies.t_start).astype(float)
+    rallies["review_flags"] = [json.dumps(["start_from_flight"] if f is not None else []) for f in flown]
     events = rows.loc[keep].copy()
     for i in keep:  # a paddle candidate retyped a bounce is on the floor at its ground point
         if labels[i].kind == "bounce" and rows.kind.iloc[i] == "paddle":

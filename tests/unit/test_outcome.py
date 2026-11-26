@@ -307,3 +307,20 @@ def test_the_formation_names_the_one_serving_player_behind_the_baseline_and_nobo
     far = [Setup(0.5, 2.5, "B", 1)]
     b1, b2 = dict(team="B", player_id="B1", x=1.5, y=13.9), dict(team="B", player_id="B2", x=4.5, y=12.5)
     assert O.formation_server(at(b1, b2), far, "B", 3.0, cfg) == "B1"
+
+
+def test_a_server_read_after_the_partners_crossed_is_doubt_and_overrules_no_decoded_fault():
+    # Answer 45: B serves at 0-0-1; A1 volleys the serve (two-bounce fault: B wins) and B1 serves again, but the next serve
+    # reads B2 - the partner, which would mean B lost. Read through a swap of the tracks it is doubt: the fault stands.
+    first = [(10.0, "hit", "A1", 1), (10.7, "bounce", (1.5, 11.0)), (11.2, "hit", "B1", 2), (11.9, "bounce", (2.0, 2.0)),
+             (12.3, "hit", "A2", 3), (12.6, "bounce", (2.0, 3.0))]  # A into its own half: side out  # fmt: skip
+    second = [(20.0, "hit", "B1", 1), (21.0, "hit", "A1", 2)]  # the serve volleyed
+    third = [(30.0, "hit", "B2", 1), (30.7, "bounce", (1.5, 2.0))]
+    seq, starts, ends = first + second + third, [10.0, 20.0, 30.0], [12.6, 21.0, 30.7]
+    _, rallies, _, flags = _run(seq, starts, ends)
+    assert rallies.winner_team.tolist()[1] == "A" and "identity_doubt" not in flags[3]  # the partner overrules it
+    crossed = {"B1": [(24.0, 3.0, 12.4), (26.0, 1.5, 12.4)], "B2": [(24.0, 3.6, 12.4), (26.0, 4.5, 12.4)]}
+    _, rallies, _, flags = _run(seq, starts, ends, moves=crossed)
+    assert rallies.winner_team.tolist()[1] == "B" and rallies.end_reason.tolist()[1] == "fault_two_bounce"
+    assert "identity_doubt" in flags[3] and "identity_doubt" not in flags[2]
+    assert rallies.parity_ok.tolist()[2] is not False  # a server read in doubt sets no parity false

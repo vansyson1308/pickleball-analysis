@@ -31,6 +31,10 @@ match its score with the serve rotation and parity flags.
   winner, so the score that follows may differ, but no point is inferred from it), and positions set `parity_ok`. Every inference is flagged `score_mismatch`. The first server
   is the given one when a roster names the teams, else the first serve's team (DECISIONS D7); a later game's first
   server is the first serve seen in it, else the team that did not serve first in the game before (21.F).
+- Identity doubt (M5 Answer 45; identity stays frozen): where a seen serve's team's two players came within
+  `rules.identity_doubt_m` of each other since that team's last seen serve, the server read from it is in doubt (flagged
+  `identity_doubt`): where the sequence infers no missed point, it overrules no decoded fault (two-bounce, kitchen,
+  out, net: the sequence reads its team only there), and parity does not read that team in its rally.
 - Parity (5.B.3): each team's starting server, the player most often where the score's parity puts him, stands in the
   right court at an even team score. A team's court is read from its player in the rally - the server's own position,
   the receiver as the player who returns (stacked partners stand anywhere) - and a rally where a team stands otherwise
@@ -55,6 +59,7 @@ from .score import TEAMS, ScoreEngine, other_team, parity_side
 COLUMNS = ["t", "frame", "kind", "half", "team", "player", "shot", "out", "x", "y", "sigma", "uncertain", "arrived"]
 TERMINAL = {"out": "error_out", "net": "error_net", "double_bounce": "winner", "service_fault": "error_out"}
 MISMATCH = "score_mismatch"
+FAULT_ENDS = ("fault_two_bounce", "fault_nvz", "out", "net", "service_fault")  # an identity in doubt overrules none
 
 
 def _beyond(x: float, y: float) -> float:
@@ -248,6 +253,20 @@ def serves(rallies: pd.DataFrame, plays: list, players: pd.DataFrame, cfg: Confi
     return out
 
 
+def doubts(rallies: pd.DataFrame, seen_serves: list, players: pd.DataFrame, cfg: Config) -> list[bool]:
+    """Per rally: its seen serve's server read is in doubt (Answer 45): his team's two players came within
+    `rules.identity_doubt_m` of each other between that team's last seen serve and this one."""
+    out, last = [], {}
+    for r, (team, server, _, how) in zip(rallies.itertuples(), seen_serves, strict=True):
+        since, here = last.get(team, np.inf), how == "seen" and server is not None
+        mine = players[(players.team == team) & players.t.between(since, r.t_start)]  # empty before its first serve
+        g = mine[mine.groupby("frame").frame.transform("size") == 2].groupby("frame")
+        near = np.hypot(g.x.max() - g.x.min(), g.y.max() - g.y.min()) < cfg.rules.identity_doubt_m
+        out.append(here and bool(near.any()))
+        last[team] = r.t_start if here else since
+    return out
+
+
 def _path(engine: ScoreEngine, winners) -> tuple[ScoreEngine, bool | None]:
     """The engine after these rallies' winners, and whether the same player serves then (False: his partner; None:
     the serve left his team on the way, so his identity tells nothing)."""
@@ -317,6 +336,7 @@ def score(rallies: pd.DataFrame, plays: list, players: pd.DataFrame, meta, cfg: 
     """Per rally: the chosen end (winner, reason, hit position), calls before and after, team scores, notes; the games;
     the serves."""
     seen_serves = serves(rallies, plays, players, cfg)
+    doubt = doubts(rallies, seen_serves, players, cfg)
     by_serve = [s[1] if s[3] == "seen" else None for s in seen_serves]  # only a seen serve may require a point
     given = meta.first_server_team if meta.roster is not None else None  # names are the product's own without a roster
     first = given or next((s[0] for s in seen_serves if s[0] is not None), None) or "A"
@@ -332,6 +352,8 @@ def score(rallies: pd.DataFrame, plays: list, players: pd.DataFrame, meta, cfg: 
         rate = {w: _agreement(engine, w, seen_serves[i][1], nxt) for w in TEAMS}
         seen_next = (nxt[0], by_serve[i + 1]) if nxt is not None else None
         missed = _missed(engine, ends, by_serve[i], seen_next) if max(rate.values()) < 0 and not resynced else None
+        if missed is None and nxt is not None and doubt[i + 1] and ends and ends[0][1] in FAULT_ENDS:  # Answer 45
+            rate = {w: _agreement(engine, w, seen_serves[i][1], (nxt[0], None)) for w in TEAMS}
         chosen, note = _choose(ends, rate) if missed is None else (next((e for e in ends if e[0] == missed[0]),
                                                                         (missed[0], "unknown", None)), None)  # fmt: skip
         notes += [note] if note else []
@@ -355,12 +377,13 @@ def score(rallies: pd.DataFrame, plays: list, players: pd.DataFrame, meta, cfg: 
     games[-1].setdefault("final", dict(engine.score))
     games[-1].setdefault("complete", False)
     games[-1].setdefault("winner", None)
-    return rows, games, seen_serves
+    return rows, games, seen_serves, doubt
 
 
-def parity(rallies: pd.DataFrame, rows: list, games: list, players: pd.DataFrame, seen_serves: list, mode: str) -> list:
+def parity(rallies, rows: list, games: list, players: pd.DataFrame, seen_serves: list, mode: str, doubted) -> list:
     """parity_ok per rally: every team's starting server (by majority over its game) in the right court at an even team
-    score, his partner at an odd one; None where no team's courts are seen. Singles is not checked here."""
+    score, his partner at an odd one; None where no team's courts are seen. A team whose server read is in doubt
+    (`doubted`: rally id -> team) is not read in that rally. Singles is not checked here."""
     if mode != "doubles":
         return [None] * len(rows)
     by_id, out = {row["rally_id"]: row for row in rows if row["rally_id"] is not None}, {}
@@ -372,7 +395,7 @@ def parity(rallies: pd.DataFrame, rows: list, games: list, players: pd.DataFrame
             votes: dict[str, int] = {}
             for rid, teams in here.items():
                 right, ids = teams.get(team, (None, []))
-                if len(ids) == 2:
+                if len(ids) == 2 and doubted.get(rid) != team:
                     vote = right if by_id[rid]["scores"][team] % 2 == 0 else next(p for p in ids if p != right)
                     votes[vote] = votes.get(vote, 0) + 1
             starting[team] = max(sorted(votes), key=lambda p: votes[p]) if votes else None
@@ -380,7 +403,7 @@ def parity(rallies: pd.DataFrame, rows: list, games: list, players: pd.DataFrame
             checks = [
                 (right == starting[team]) == (parity_side(by_id[rid]["scores"][team], "starting") == "right")
                 for team, (right, ids) in teams.items()
-                if team in TEAMS and len(ids) == 2 and starting.get(team) in ids
+                if team in TEAMS and len(ids) == 2 and starting.get(team) in ids and doubted.get(rid) != team
             ]
             out[rid] = all(checks) if checks else None
     return [out.get(row["rally_id"]) for row in rows]
@@ -421,8 +444,9 @@ def apply(shots: pd.DataFrame, rallies: pd.DataFrame, events, contacts, players,
         x = _at(players, r.t_start).set_index("player_id").x.get(serve.player.iloc[0], np.nan) if len(serve) else np.nan
         plays.append(play(seq, floors, feet, fps, x, cfg))
         uncertain.append(bool(seq.uncertain.any()))
-    rows, games, seen_serves = score(rallies, plays, players, meta, cfg)
-    ok = parity(rallies, rows, games, players, seen_serves, meta.mode)
+    rows, games, seen_serves, doubt = score(rallies, plays, players, meta, cfg)
+    doubted = {int(r.rally_id): s[0] for r, s, d in zip(rallies.itertuples(), seen_serves, doubt, strict=True) if d}
+    ok = parity(rallies, rows, games, players, seen_serves, meta.mode, doubted)
     decoded = [row for row in rows if row["rally_id"] is not None]
     by_frame = {}
     for (hits, _), row in zip(plays, decoded, strict=True):
@@ -455,7 +479,8 @@ def apply(shots: pd.DataFrame, rallies: pd.DataFrame, events, contacts, players,
         progression.append(dict(rally_id=ids[n], score_after=row["after"], notes=notes))
         flags[ids[n]] = ([MISMATCH] * bool(notes) + ["inferred"] * (row["rally_id"] is None)
                          + ["uncertain_line_call"] * lines.get(row["rally_id"], False)
-                         + ["server_from_position"] * (row["rally_id"] in placed))  # fmt: skip
+                         + ["server_from_position"] * (row["rally_id"] in placed)
+                         + ["identity_doubt"] * (row["rally_id"] in doubted))  # fmt: skip
     summary = dict(final=[final.get("A", 0), final.get("B", 0)], games=games, progression=progression,
                    parity_violations=int(sum(v is False for v in ok)))  # fmt: skip
     return shots, rallies, summary, flags

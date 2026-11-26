@@ -70,21 +70,24 @@ def start(t: float, team, side: int, deep: bool, zones: list[Setup], opened: np.
 
 
 def groups(times: np.ndarray, zones: list[Setup], cfg: Config, through_play: bool = False) -> np.ndarray:
-    """Per candidate time: the index of the setup it is in (overlapping serve zones of both teams are one), -1 none."""
-    spans: list[list[float]] = []
+    """Per candidate time: the index of the setup it is in (overlapping serve zones of both teams are one), -1 none.
+    One team's zones on one side less than `rally.min_dead_s` apart (a formation its serve broke) share the index, so
+    candidates across them are one setup (its serve used once) unless `through_play` (owners keep their own)."""
+    spans: list[list] = []
     for z in sorted(zones if cfg.rally.points else [], key=lambda z: z.t0):  # drills: no setups
         a, b = z.t0 + cfg.rally.min_dead_s / 2, z.t1 + cfg.rally.min_dead_s / 2
         if spans and a <= spans[-1][1]:
             spans[-1][1] = max(spans[-1][1], b)
         else:
-            spans.append([a, b])
+            held = spans and spans[-1][2] == (z.team, z.side) and a - spans[-1][1] < cfg.rally.min_dead_s
+            spans.append([a, b, (z.team, z.side), spans[-1][3] if held and not through_play else len(spans)])
     out = np.full(len(times), -1)
-    for k, (a, b) in enumerate(spans):
+    for a, b, _, k in spans:
         out[(times >= a) & (times <= b)] = k
     if through_play and spans:
         # Each formation owns the point through the beginning of the next formation.
         # A further complete setup during a contact-free interval can serve a new point.
-        starts = np.array([a for a, _ in spans]) - cfg.rally.min_dead_s / 2
+        starts = np.array([s[0] for s in spans]) - cfg.rally.min_dead_s / 2
         owner = np.searchsorted(starts, times, side="right") - 1
         new_setup = np.r_[False, np.diff(times) >= cfg.rally.min_dead_s] & (out >= 0)
         out = np.where(owner >= 0, owner + np.cumsum(new_setup), -1)

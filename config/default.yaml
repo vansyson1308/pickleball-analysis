@@ -176,6 +176,7 @@ rules:
   nvz_clear_margin_m: 0.15
   inout_uncertainty_m: 0.05
   nvz_momentum_s: 0.7   # NVZ volley check: the feet from contact until the momentum stops (USAP 11.A, SPEC 5.7)
+  identity_doubt_m: 1.0  # partners this close since their team's last seen serve: its server read is doubt (M5 A45)
 
 score:
   scoring: sideout      # sideout | rally

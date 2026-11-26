@@ -123,6 +123,7 @@ def analyze_detections(
     contact_events, shots, rallies = decoded(
         contacts, contact_events, shots, players, cfg, ball, frames
     )  # the rally decoder (SPEC 5.6 v2.12); the detection stream scales the scorer's ball image speed
+    decoder_flags = {int(r.rally_id): json.loads(r.review_flags or "[]") for r in rallies.itertuples()}  # Answer 44
     # the point's outcome, the winner and the score (SPEC 5.7); manual rally / score corrections still override it
     h = float(cfg.pose.ankle_height_m)  # an ankle's ray meets the plane at its height, not the floor
 
@@ -190,7 +191,7 @@ def analyze_detections(
     review_needed = [r for r in annotate_identity(rallies, players, tracker, fps) if r not in inferred]
     for index, rally in rallies.iterrows():
         own = [] if int(rally.rally_id) in inferred else json.loads(rally.review_flags)  # no players to check there
-        flags = own + score_flags.get(int(rally.rally_id), [])
+        flags = own + decoder_flags.get(int(rally.rally_id), []) + score_flags.get(int(rally.rally_id), [])
         if timeline.status == "unlocked":
             flags.append("calibration_unlocked")
         rallies.at[index, "review_flags"] = json.dumps(flags)

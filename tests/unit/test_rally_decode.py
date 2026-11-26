@@ -248,6 +248,60 @@ def test_a_rally_still_live_when_the_next_setup_forms_is_over():
     assert np.isclose(new[third, 0, R.DEAD], 0.0)  # ending there is free
 
 
+def test_a_formation_resumed_while_its_serve_or_return_is_in_play_ends_no_rally():
+    # M5 a4 (Answer 43): the serving team stands set, serves, and stands set again for the return's bounce. One team's
+    # zones on one side less than rally.min_dead_s apart are one setup (one index, its serve used once; owners keep their
+    # own); coming back into it from outside costs no setup while the rally is at its serve or return.
+    cfg = load_config()
+    zones = [P.Setup(10.0, 12.0, "A", 0), P.Setup(13.2, 14.8, "A", 0), P.Setup(15.5, 17.0, "B", 1),
+             P.Setup(30.0, 32.0, "B", 1), P.Setup(40.0, 41.0, "B", 1), P.Setup(42.5, 44.0, "A", 0)]  # fmt: skip
+    times = np.array([11.5, 12.9, 13.1, 14.5, 17.0, 31.5, 41.5, 43.6, 44.5])
+    groups = P.groups(times, zones, cfg)
+    assert groups.tolist() == [0, 0, -1, 0, 2, 3, 4, 5, 5]  # B's 30.0 and 40.0 are too far apart to be one
+    owners = P.groups(times, zones, cfg, through_play=True)
+    assert owners[3] != owners[0]  # each formation still owns its point
+    labels, costs = [R.Label("none")], np.zeros(1)
+    returned, third = 1 + (R.FLY[(1, 2)] - 1) * R.CLOCK, 1 + (R.FLY[(0, 3)] - 1) * R.CLOCK
+    plain = _weights(labels, costs, 0.3, fresh=True, zoned=True)[0]
+    back = _weights(labels, costs, 0.3, fresh=True, zoned=True, back=True)[0]
+    assert np.isclose(back[returned, 0, 1:].max() - plain[returned, 0, 1:].max(), 2.0)  # no setup cost on the return
+    assert np.isclose(back[third, 0, 1:].max(), plain[third, 0, 1:].max())  # from the third shot: the next setup
+    steps = R.steps_of([(labels, costs)] * len(times), times, cfg, groups)
+    size = len(steps[0].fix)
+
+    def built(i, fresh, back):
+        s = R.transitions(labels, times[i] - times[i - 1], cfg, fresh, True, size=size, back=back)
+        return np.array_equal(steps[i].coef, s.coef) and np.array_equal(steps[i].cell, s.cell)
+
+    assert built(3, True, True) and not built(3, True, False)  # 14.5: back in A's formation after 13.1 outside it
+    assert built(4, True, False)  # 17.0: B's own setup
+    assert built(8, False, False)  # 44.5: inside its setup
+
+
+def test_an_unseen_serve_starts_at_the_balls_first_flight_after_the_formation_and_the_last_candidate():
+    cfg = load_config()  # Answer 44: link gap 0.4 s, at most rally.lost_ball_s before the rally's first event
+    ball = pd.DataFrame(dict(t=[7.0, *np.round(np.arange(8.6, 10.01, 0.2), 2)], source="det"))
+    rallies = pd.DataFrame(dict(t_start=[1.0, 10.0], t_end=[3.0, 12.0], server_id=["A1", None]))
+    zones = [P.Setup(5.0, 9.5, "B", 1)]
+    starts = R.flight_starts(rallies, np.array([1.0, 3.0, 10.0]), zones, ball, cfg)
+    assert starts.tolist() == [None, 8.6]  # the seen serve keeps its start; the flight's first sight, not 7.0
+    after = R.flight_starts(rallies, np.array([1.0, 3.0, 9.0, 10.0]), zones, ball, cfg)
+    assert after.tolist() == [None, 9.2]  # never before the last contact candidate (9.0)
+    early = R.flight_starts(rallies, np.array([1.0, 3.0, 10.0]), [P.Setup(9.0, 9.5, "B", 1)], ball, cfg)
+    assert early.tolist() == [None, 9.2]  # nor before the formation
+    assert R.flight_starts(rallies, np.array([1.0, 3.0, 10.0]), [P.Setup(2.0, 9.5, "B", 1)], ball, cfg).tolist() == [
+        None,
+        None,
+    ]  # no formation of this point: the decoded start stands
+    long = pd.DataFrame(dict(t=np.round(np.arange(6.0, 10.01, 0.2), 2), source="det"))
+    assert R.flight_starts(rallies, np.array([1.0, 3.0, 10.0]), zones, long, cfg).tolist() == [None, 8.2]
+    hidden = ball[ball.t < 9.5]  # the ball not seen within hits.link_gap_s of the first event: no flight of its own
+    assert R.flight_starts(rallies, np.array([1.0, 3.0, 10.0]), zones, hidden, cfg).tolist() == [None, None]
+    assert R.flight_starts(rallies, np.array([1.0, 3.0, 10.0]), zones, ball.iloc[0:0], cfg).tolist() == [None, None]
+    drills = load_config(overrides={"rally": {"points": False}})  # no setups in drills: nothing moves
+    assert R.flight_starts(rallies, np.array([1.0, 3.0, 10.0]), zones, ball, drills).tolist() == [None, None]
+
+
 def test_a_live_rally_does_not_skip_a_floor_contact_for_free():
     labels = [R.Label("none"), R.Label("bounce", 0)]
     costs = S.costs_from(np.array([KIND_TYPE["floor"]]), np.array([0.9]))[0, [0, 2]]  # none in play, bounce
