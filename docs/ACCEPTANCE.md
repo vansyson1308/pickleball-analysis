@@ -640,7 +640,7 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
   M5's close, where the carried D-PUB gates are claimed.
 
 ## M5 — Metrics
-- AC-5.1 Every KPI K1–K24 of SPEC §7 v2 implemented (MVP eight first, hand-back allowed after the eight); `tests/acceptance/test_metrics.py` hand-computed fixtures pass (tolerance 1 %).
+- AC-5.1 Every KPI K1–K24 of SPEC §7 v2 implemented (MVP eight first, hand-back allowed after the eight; **K22 / K23, technique, move to M6 — DECISIONS D27**); `tests/acceptance/test_metrics.py` hand-computed fixtures pass (tolerance 1 %).
 - AC-5.2 `metrics.json` validates against `schemas/metrics.schema.json`; every rate exposes numerator & denominator; every rally-based KPI exposes the rally ids behind it (for clip links).
 - AC-5.3 D-SYN: K3 kitchen_arrival_s error median ≤ 0.2 s; K18 partner distance error ≤ 0.15 m.
 - AC-5.4 [OWN] QC hand-computes the MVP KPIs on 10 rallies of one D-OWN session from the clips: agreement within 10 % (rates) / 0.3 s (times) / 0.3 m (distances).
@@ -709,7 +709,7 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
       zone and by shot type, K12 (v2 unforced) and K5 by `receivers_at_line` are in `tests/acceptance/test_metrics.py`
       (8 new tests, failing now; the shot columns `attack_height`, `popup`, `popup_converted`, `receivers_at_line` are
       SPEC v2.13 §4.2). K11 ships the two marginal splits; the zone × type cross is round 3's if the report needs it.
-- **M5 round 2 (2026-11-26, DECISIONS D26) — AC-4.7 (A), the rest of the MVP eight (B). Two parts, two commits each
+- **M5 round 2 (2026-11-26, DECISIONS D26, accepted the same day) — AC-4.7 (A), the rest of the MVP eight (B). Two parts, two commits each
   measured on its own; every number before / after on the simulator and on D-PUB.**
   - **A — AC-4.7.** (a3) one-shot serve faults: oversample them in the scorer's simulator domain (seeds ≥ 1000, e.g. a
     scene with a high service-fault rate) and refit, LOCO, with Answer 33's guards; (a4) under Answer 43; Answer 44's
@@ -725,6 +725,65 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     shots after the return) and what round 2 leaves. Then M5 closes: D-SYN gates (AC-4.7, AC-5.1–5.3) pass or are
     reported to the owner with root causes; the D-PUB carry (AC-4.4–4.6) is claimed or carried at the same values; QC
     draws its own full sample; AC-5.4 waits for D-OWN.
+  - **Verdict M5 round 2 (`a4a84df` A, `ed63894` B; QC 2026-11-26, `qc/audits/m5_round2_events_audit.json`): A and B
+    ACCEPTED; KPI fixtures 26/26 and kitchen without ankles (9/9) PASS; AC-4.7 stays short (four of five) → M5 round 3,
+    M5's last (DECISIONS D26, D27).** QC paths untouched; ruff clean; budgets in (outcome 450 / 450 at its cap). L re-ran the
+    three clips with the committed LOCO models: **identical to the hand-back** — roster-clip hits and bounces identical to
+    round 1 (frame, type, hitter), women +1 hit (335.74 s); rallies 62 / 52 / 35; flags `start_from_flight` 6 / 19 / 18,
+    `identity_doubt` 20 / 20 / 6, `inferred` 2 / 1 / 0; players byte-identical; dev set 173/216, 22/81; Daytona `pub_score`
+    .878 / .879 / .05 PASS, winner 21/41, server 15/22; women (rally scoring) winner 17/36. Acceptance on L: `test_m4.py` + `test_score.py` + `test_metrics.py` (the builder's 26) + `test_m5.py` + AC-3.1b: 121 passed, 4 failed — exactly AC-4.7's four; unit 551 passed, 1 failed on pandas 3.0.5 (F-v2-64).
+    **Re-judge:** 20/24 on the blind draw, hitter 14/14; three differences have the builder stricter, one the builder more
+    lenient (OR52P035: QC blind read dead, the builder a ball off the net tape — its first floor contact, defensible on
+    review). By QC_PROTOCOL 3d the round-2 sample is therefore **not used as a measurement**; none is needed: the roster
+    clips' hits and bounces are those of round 1 (checked on L), so round 1's accepted reading stands for every D-PUB gate
+    and QC draws its own full sample at M5's close (D26).
+    **AC-4.7 (simulator):** winner 39 of 42 paired (43 needed), two-bounce 16/18, finals 1/3, parity injected 1/4 · false
+    1/12 — FAIL; kitchen without ankles **9/9 PASS** (the a4 rule). Every remaining miss is traced (`M5_ROUND2_EVIDENCE` ›
+    "AC-4.7 after A"): 9 of the 12 unpaired true rallies are one-shot serve faults (F-v2-60); 9 wrong winners come from
+    out / net ends decoded `unknown` with the next serve deciding (F-v2-63, new); parity loses 3 injected flags to Answer
+    45's parity clause (Question 47); parity 53.00 and 249.43 are identity swaps only (Answer 45: in the owner's report).
+    **D-PUB score:** the doubt fixes three Orlando winners the scoreboard confirms (319.82, 764.83, 774.36) and invents a
+    point at 344.83 (F-v2-62: dead time, one formation only; QC reproduced the row).
+  - **Answers (Questions 47–50), 2026-11-26:**
+    - **47 → (b): drop the parity clause; the score part stays.** The 1.0 m trigger fires whenever partners switch sides
+      after a won point (29 of 43 simulator rallies), and of the three injected errors it hid, two reads were right.
+      Parity's job is to flag a wrong server for review; a false flag costs a click, a hidden one costs the score. Parity
+      reads every team again; `identity_doubt` keeps a decoded fault from being overruled.
+    - **48 → (b): one fitted serve-fault constant, nothing else in the decoder moves.** A separate cost for the serve →
+      end path (a one-shot serve fault), fitted by maximum likelihood on the simulator domain (seeds ≥ 1000) and the D-PUB
+      corpus, LOCO; recorded in the model with the config it was fitted under. It ships only with Answer 33's guards and
+      these: no net dead-time event on the roster clips (QC's difference audit — a dribble or a feed must not become a
+      one-shot serve), dev dead-time contacts ≤ 22/81, `pub_score` Daytona never worse (.878 / .879), rally count and shot
+      idx held on the simulator.
+    - **49 → (a), keep it, bounded as shipped** (no new threshold). SPEC v2.14 records that a held ball may sit inside the
+      span; K18 / K17's in-rally frames carry it (+1–8 %).
+    - **50 → SPEC v2.14 §7:** `popup` from the third shot on (serve and return null); `receivers_at_line` by §3's line zone
+      (≤ 2.7336 m, NVZ included); `K1_serve_in_rate` over known outcomes with `n_unknown`; `K8_speedup_win_rate` per shot
+      (as shipped). QC's fixtures pass either way; the builder aligns the code.
+- **M5 round 3 (2026-11-26, DECISIONS D26, D27) — M5's last round: AC-4.7 (A), the KPIs on real footage and the last
+  KPIs (B). Two parts, two commits, each measured on its own; every number before / after on the simulator and on D-PUB.**
+  - **A — AC-4.7.** (a) Answer 47; (b) **an inferred point needs its own formation** — a setup of the team that would have
+    served it, between the previous rally's end and the next serve's setup (Answer 34's "a point needs a serve"; Orlando
+    344.83 has one formation only, F-v2-62); (c) Answer 48's constant; (d) **out / net ends from ground evidence**
+    (F-v2-63): after a rally's last hit, the ball's next floor point (a bounce event through the homography) outside the
+    lines → `out`; the ball falling back on the hitter's side without crossing the net plane → `net`; otherwise `unknown`
+    as now. Each measured on every `test_m4.py` gate with the trace of every remaining miss.
+  - **B — real footage and the last KPIs.** (b1) a shot's landing point from its first bounce on the receiving side when
+    the 3-D fit has none (SPEC v2.14, `landing_from_bounce`); (b2) shot types from ground evidence where the 3-D fit is
+    missing (contact point, landing point, flight time; flagged `typed_2d`), shipped only if, on the simulator with the 3-D
+    fits withheld (a test-only config switch), `typed_2d` reaches a macro accuracy ≥ .75 and the normal typing (.912) is
+    unchanged; (b3) QC's 5 new fixtures — K7, K9 / K13, K14, K21 (v2, with `spacing_mean`), K24 (rates and side-outs)
+    in `tests/acceptance/test_metrics.py` (31 / 31 must pass; K16 / K17 already pass). D-PUB, reported against targets
+    (not gates): serve landings ≥ 50 % of decoded serves and typed shots after the return ≥ 50 % on the roster clips.
+    B moves no event, rally or player. F-v2-64 (pandas 3: a team-less answer read as the opponent's) is fixed in B.
+  - **Guards (any breach returns the part):** AC-4.1 100 %; every `test_m4.py` / AC-4.6 / AC-5 test that passes now;
+    AC-4.5 / AC-4.6 never worse (paired first, then QC's difference audit); no net dead-time event added on the roster
+    clips; `pub_score` Daytona gate, end matched ≥ .878, one per point ≥ .879, winner per point not below 21/41; players
+    byte-identical; budgets (`keys.py`: outcome ≤ 520 lines, `rules:` ≤ 5 for (b) and (d)); runtime women ≤ 132 s idle.
+  - **M5 closes after round 3 (D26, D27).** D-SYN: AC-4.7, AC-5.1 (K1–K21, K24; **K22 / K23 are technique and move to M6**,
+    which owns pose checks), AC-5.2, AC-5.3 pass, or the owner gets the root causes (no round 4). D-PUB: QC draws its own
+    full sample on the final build; the carry (AC-4.4 Daytona overlay winner ≥ .85, AC-4.5, AC-4.6) is claimed or carried
+    to the next milestone's close at the same values. AC-5.4 [OWN] waits for D-OWN.
 
 ## M6 — Pose & technique
 - AC-6.1 Angle/geometry functions unit-tested (QC fixtures).

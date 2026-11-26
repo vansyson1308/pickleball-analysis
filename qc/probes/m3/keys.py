@@ -36,9 +36,10 @@ SCORER_LINES, SCORER_KEYS = (
     4,
 )  # round 10 (DECISIONS D23): events/scorer*.py, `scorer:` keys; the model JSON is data, not code
 OUTCOME_LINES, RULES_KEYS = (
-    450,
-    4,
-)  # M4 round 2: events/outcome*.py (the point's end, winner, score inference), `rules:` keys
+    520,
+    5,
+)  # M4 round 2: events/outcome*.py (the point's end, winner, score inference), `rules:` keys; 450 / 4 until 2026-11-26
+# (M5 round 3, DECISIONS D27: the out / net end from ground evidence and the inferred point's own formation)
 
 
 def count_keys(d) -> int:

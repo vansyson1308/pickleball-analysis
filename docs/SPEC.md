@@ -477,6 +477,16 @@ K24 (points on serve / return, progression) is cheap context and comes with M4. 
   `{"counts": …}`.
 - K12: unforced = an error on a ball whose incoming shot was a dink, a drop or a return; rate over the player's shots after the
   serve (idx ≥ 2).
+**[v2.14, 2026-11-26] QC readings (M5 Answers 49–50):**
+- `popup` is set on soft shots from the third shot on (idx ≥ 3); serve and return are null (the two-bounce rule makes neither
+  attackable in the air). K10's denominator follows.
+- `receivers_at_line` uses §3 v2.13's **line zone** (both receivers' feet ≤ 2.7336 m from the net, NVZ included).
+- `K1_serve_in_rate` is over serves with a known outcome; the block also gives `n_unknown`.
+- `K8_speedup_win_rate` is per speed-up shot (its team won the rally), as K5's mix is per shot.
+- A shot's landing point (K1, K2 depth; v2.14) is its 3-D fit's landing, else the first bounce event on the receiving side
+  after the contact and before the next contact (a floor point through the homography), flagged `landing_from_bounce`.
+- `start_from_flight` (the unseen serve's start) follows the ball's linked detections back to the formation; a ball held
+  before the serve may be inside that span (M5 Answer 49): rally windows may open up to `rally.lost_ball_s` early.
 Redefined **[v2]**: K12 unforced = error on a ball whose incoming shot was a dink / drop / non-attacking return (no speed condition);
 K14 = a 3-band categorical (too low / good / pop-up) instead of a distribution; K21 = distance of the **pair midpoint** from the centre
 of their half at opponent contact plus the pair's spacing (per-player centre distance penalises correct shadowing, AoP p.126);

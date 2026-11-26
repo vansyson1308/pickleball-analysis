@@ -598,3 +598,71 @@ def test_K5_by_receivers_at_line(M):
     off = k["false"]["counts"]
     assert off.get("drop", 0) == 1 and off.get("drive", 0) == 1, k
     assert sum(k["true"]["counts"].values()) == 0, k
+
+
+# ---------- M5 round 3 (QC 2026-11-26): the non-technique KPIs left, SPEC v2.14 §7 ------------------
+# K22 / K23 (technique, pose) belong to M6 and are not fixtured here.
+def test_K7_dinks_per_rally(M):
+    # Dinks: rally 0 B2 (idx 4) and A1 (idx 5) -> 2; rally 1 none -> match mean 1.0 over 2 rallies; each team 0.5.
+    m = M["match"]["K7_dinks_per_rally"]
+    assert close(m["mean"], 1.0) and m["n"] == 2, m
+    for tm in ("A", "B"):
+        k = M["teams"][tm]["K7_dinks_per_rally"]
+        assert close(k["mean"], 0.5) and k["n"] == 2, (tm, k)
+
+
+def test_K9_K13_none(M):
+    # No shot is typed reset and no shot is a winner (both rallies end in an error): rates 0/0 -> null, counts 0.
+    for p in ("A1", "A2", "B1", "B2"):
+        rate_is(M["players"][p]["K9_reset_success_rate"], 0, 0)
+        assert M["players"][p]["K13_winners"]["count"] == 0, (p, M["players"][p]["K13_winners"])
+
+
+def test_K14_net_clearance(M):
+    # Soft = speed_out < 10 m/s from the third shot on; drive = shot type drive / speedup; net errors included (the
+    # "too low" ones). A1: soft -0.1 (dink into the net), drive 0.3; A2: soft 0.2 (drop), drive 0.4; B1: drive 0.2;
+    # B2: soft 0.2 (dink). The serve and the return are neither.
+    want = {"A1": (-0.1, 0.3), "A2": (0.2, 0.4), "B1": (None, 0.2), "B2": (0.2, None)}
+    for p, (soft, drive) in want.items():
+        k = M["players"][p]["K14_net_clearance_m"]
+        for band, v in (("soft", soft), ("drive", drive)):
+            if v is None:
+                assert k[band]["n"] == 0, (p, band, k)
+            else:
+                assert k[band]["n"] == 1 and close(k[band]["mean"], v), (p, band, k)
+
+
+def test_K16_K17_speeds(M):
+    # Max speed = the fixture's segment speeds; mean speed over in-rally frames (t_start <= t <= t_end, 260 frames):
+    # A: 88 moving frames at 3.0667 -> 1.0379; B1: 47 at 3.0 -> 0.5423; B2: 59 at 2.4 -> 0.5446.
+    for p, mx, avg in (("A1", 3.0667, 1.0379), ("A2", 3.0667, 1.0379), ("B1", 3.0, 0.5423), ("B2", 2.4, 0.5446)):
+        assert close(scalar(M["players"][p]["K16_max_speed_mps"]), mx), p
+        assert close(scalar(M["players"][p]["K17_avg_speed_in_rally_mps"]), avg, rel=0.02), p
+
+
+def test_K21_center_recovery(M):
+    # SPEC v2: the pair midpoint's distance from the centre of its half (x 3.048, y 3.3528 / 10.0584) at the opponents'
+    # contacts, the same for both partners, plus the pair's mean spacing. A at B's 4 contacts: mean 2.1206, spacing 3.0;
+    # B at A's 6 contacts: mean 0.8543, median 0.9596, spacing 4.1102.
+    for p, mean, n, sp in (
+        ("A1", 2.1206, 4, 3.0),
+        ("A2", 2.1206, 4, 3.0),
+        ("B1", 0.8543, 6, 4.1102),
+        ("B2", 0.8543, 6, 4.1102),
+    ):
+        k = M["players"][p]["K21_center_recovery_m"]
+        assert close(k["mean"], mean) and k["n"] == n and close(k["spacing_mean"], sp), (p, k)
+
+
+def test_K24_serve_and_return(M):
+    # A served both rallies and lost both (side-out scoring): won on serve 0/2, on return 0/0; B won on return 2/2.
+    # Side-outs: rally 0 passes A's serve to the second server, rally 1 to B -> B took the serve once.
+    a, b = M["teams"]["A"], M["teams"]["B"]
+    rate_is(a["K24_points_won_on_serve"], 0, 2)
+    rate_is(a["K24_points_won_on_return"], 0, 0)
+    rate_is(b["K24_points_won_on_serve"], 0, 0)
+    rate_is(b["K24_points_won_on_return"], 2, 2)
+    assert b["K24_side_outs"]["count"] == 1 and a["K24_side_outs"]["count"] == 0, (
+        a["K24_side_outs"],
+        b["K24_side_outs"],
+    )
