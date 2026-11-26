@@ -27,9 +27,9 @@ from .events.outcome import apply as point_outcomes
 from .events.rally import rally_end_events
 from .events.rally_decode import decoded
 from .events.shot_types import flights as shot_flights
-from .events.shot_types import shot_types
+from .events.shot_types import shot_columns, shot_types
 from .io.roster import meta_dict, parse_meta, roster_dict, roster_entry, validate_corrections
-from .io.tables import empty_table
+from .io.tables import conform, empty_table
 from .metrics import compute_metrics
 from .physics.flights import reconstruct
 from .report.identity import annotate_identity
@@ -143,6 +143,8 @@ def analyze_detections(
         ]
     flown = shot_flights(contact_events, candidates, arcs)
     shots["shot_type"] = shot_types(shots, players, flown, cfg)  # SPEC 5.7 types from the physics fit
+    extra = shot_columns(shots, players, flown, cfg)  # SPEC v2.13 §4.2: attack height, pop-ups, receivers at the line
+    shots = conform(shots.assign(**{c: extra[c] for c in extra}), "shots")
     inferred = {rid for rid, flags in score_flags.items() if "inferred" in flags}  # points with no decoded rally
     ball_info.update(fit_info)
     ball_info["rows_removed_not_ours"] += fit_info.get("rows_removed_outside", 0)

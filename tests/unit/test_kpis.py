@@ -144,3 +144,15 @@ def test_third_shots_are_the_serving_teams_and_a_rally_without_a_winner_is_not_a
     assert out["teams"]["A"]["K5_third_shot_mix"]["win_rate"]["drop"] == {"value": 1.0, "num": 1, "den": 1}
     assert out["teams"]["B"]["K5_third_shot_mix"]["counts"]["drop"] == 0  # rally 3's shot 3 is the receivers'
     assert out["players"]["B1"]["K3_kitchen_arrival_s"]["n_never"] == 0  # untracked: not "never at the line"
+
+
+def test_third_shots_split_by_receivers_at_line_and_an_unknown_split_is_in_neither():
+    p = players(lambda pid, t: np.where(pid[0] == "A", 1.0, 12.0))
+    s = pd.DataFrame([dict(shot(1, 3, "A1", 5, "drop"), receivers_at_line=True),
+                      dict(shot(2, 3, "A2", 15, "drive"), receivers_at_line=False),
+                      dict(shot(3, 3, "A1", 25, "lob"), receivers_at_line=None)])  # fmt: skip
+    r = rallies((1, 0.0, 1.0, "A", []), (2, 1.0, 2.0, "B", []), (3, 2.0, 3.0, "A", []))
+    by = metrics(Match(p, s, r))["teams"]["A"]["K5_third_shot_mix"]["by_receivers_at_line"]
+    assert by["true"]["counts"]["drop"] == 1 and sum(by["true"]["counts"].values()) == 1
+    assert by["false"]["counts"]["drive"] == 1 and sum(by["false"]["counts"].values()) == 1
+    assert by["true"]["pct"]["drop"] == 1.0 and by["false"]["pct"]["lob"] == 0.0

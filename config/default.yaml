@@ -199,7 +199,8 @@ shots:
   reset_low_contact_z_m: 0.5
   speedup_min_speed_mps: 10.0
   speedup_prev_dinks: 2
-  popup_min_net_clearance_m: 0.6
+  popup_max_speed_mps: 10.0   # a soft shot (pop-up candidate, K10): speed_out below this (SPEC 5.7 v2)
+  popup_height_m: 1.1         # a pop-up stands at least this high over the opponent's side (SPEC 5.7 v2)
 
 pose:
   weights: yolo26s-pose.pt  # Ultralytics COCO-17 pose (persons.download_url / cache_dir), D21
@@ -222,8 +223,6 @@ metrics:
   partner_dist_max_m: 4.0
   split_dy_m: 2.5
   set_max_speed_mps: 0.5
-  unforced_incoming_max_speed_mps: 10.0
-  unforced_set_max_speed_mps: 1.0
   reset_followup_shots: 2
 
 label:

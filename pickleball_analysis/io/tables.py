@@ -77,6 +77,10 @@ TABLE_SCHEMAS: dict[str, dict[str, str]] = {
         "net_clearance": "float64",
         "outcome": "str",
         "confidence": "float64",
+        "attack_height": "str",
+        "popup": "boolean",
+        "popup_converted": "boolean",
+        "receivers_at_line": "boolean",
     },
     "rallies": {
         "rally_id": "int64",

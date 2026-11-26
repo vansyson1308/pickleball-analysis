@@ -16,11 +16,12 @@ import numpy as np
 import pandas as pd
 
 from ..config import Config
-from ..geometry import COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M
-from .layout import ERROR_TYPES, THIRD_SHOT_KEYS, THIRD_SHOT_KNOWN, THIRD_SHOT_TYPES, dist, rate
+from ..geometry import COURT_LENGTH_M, NET_Y_M
+from .layout import ERROR_TYPES, THIRD_SHOT_KNOWN, THIRD_SHOT_TYPES, counts, dist, mix, rate
 
 ERRORS = {"error_net": "net", "error_out": "out", "fault_two_bounce": "two_bounce", "fault_nvz": "nvz"}
 FAULTS = {"error_net", "error_out", "error_double_bounce", "fault_two_bounce", "fault_nvz"}
+IN_PLAY = ("in_play", "winner")  # a shot's outcome in play: it landed in (SPEC v2.13 §7, K1 / K2)
 
 
 def observed(rallies: pd.DataFrame) -> pd.DataFrame:
@@ -53,22 +54,25 @@ class Positions:
         return self.none if g is None else g[(g.t >= t0) & (g.t <= t1)]
 
 
+def landing_depth(shot, pos: Positions) -> float | None:
+    """K1 / K2 (SPEC v2.13 §7): a serve's or return's distance from its landing point to the receiving half's baseline,
+    when its outcome is in play (the rules' call owns the service court) and it has a landing point on the receiving
+    side of the net, the half the hitter does not stand in (his row at the contact, else the contact point; no line is
+    judged here). None otherwise."""
+    x, y = float(shot.landing_x), float(shot.landing_y)
+    row = pos.at(shot.player_id, int(shot.frame))
+    end = float(row.y) if row is not None else float(getattr(shot, "contact_y", np.nan))
+    if shot.outcome not in IN_PLAY or not (np.isfinite(x) and np.isfinite(y) and np.isfinite(end)):
+        return None
+    if (y >= NET_Y_M) == (end >= NET_Y_M):  # a landing on the hitter's own side is not this shot's
+        return None
+    return abs(y) if end >= NET_Y_M else abs(COURT_LENGTH_M - y)
+
+
 def serve_depth(serves: pd.DataFrame, pos: Positions) -> tuple[list[float], list[int]]:
-    """K1: landing to the receiver's baseline, for serves that land in, inside the lines of the receiver's half (the
-    server's end from his row at the serve, else the serve's contact point)."""
-    depths, ids = [], []
-    for s in serves.itertuples():
-        x, y = float(s.landing_x), float(s.landing_y)
-        row = pos.at(s.player_id, int(s.frame))
-        end = float(row.y) if row is not None else float(getattr(s, "contact_y", np.nan))
-        if s.outcome in FAULTS or not (np.isfinite(x) and np.isfinite(y) and np.isfinite(end)):
-            continue
-        far = end >= NET_Y_M  # the server's half; the ball lands in the other one
-        if not 0 <= x <= COURT_WIDTH_M or not (0 <= y < NET_Y_M if far else NET_Y_M < y <= COURT_LENGTH_M):
-            continue
-        depths.append(y if far else COURT_LENGTH_M - y)
-        ids.append(int(s.rally_id))
-    return depths, ids
+    """K1's depths and their rallies."""
+    found = [(int(s.rally_id), landing_depth(s, pos)) for s in serves.itertuples()]
+    return [d for _, d in found if d is not None], [r for r, d in found if d is not None]
 
 
 def arrival(pos: Positions, pid: str, t0: float, t_end: float, cfg: Config) -> float | None:
@@ -143,7 +147,7 @@ def rally_kpis(match, teams: dict[str, list[str]], cfg: Config, out: dict[str, A
         ids["K3_kitchen_arrival_s_never"] = never
         own = shots[shots.player_id == pid]
         errors = own[own.outcome.isin(list(ERRORS))]
-        block["K11_error_counts"] = {"counts": {e: int((errors.outcome.map(ERRORS) == e).sum()) for e in ERROR_TYPES}}
+        block["K11_error_counts"] = counts(ERROR_TYPES, errors.outcome.map(ERRORS).value_counts().to_dict())
         ids["K11_error_counts"] = sorted({int(r) for r in errors.rally_id})
     winners = dict(zip(rallies.rally_id, rallies.winner_team, strict=True))
     for team, block in out["teams"].items():
@@ -155,13 +159,15 @@ def rally_kpis(match, teams: dict[str, list[str]], cfg: Config, out: dict[str, A
         kinds = third.shot_type.where(third.shot_type.isin(THIRD_SHOT_TYPES), "other").where(
             third.shot_type != "unknown", "unknown"
         )
-        known = kinds[kinds != "unknown"]
-        counts = {k: int((kinds == k).sum()) for k in THIRD_SHOT_KEYS}
-        pct = {k: (counts[k] / len(known) if len(known) else None) for k in THIRD_SHOT_KNOWN}
         decided = third.rally_id.map(lambda r: isinstance(winners.get(r), str))  # a rally without a winner: not in it
         won = {k: rate(int(sum(winners.get(r) == team for r in third.rally_id[(kinds == k) & decided])),
                        int(((kinds == k) & decided).sum())) for k in THIRD_SHOT_KNOWN}  # fmt: skip
-        block["K5_third_shot_mix"] = {"counts": counts, "pct": pct, "win_rate": won}
+        ready = third.get("receivers_at_line", pd.Series(None, index=third.index, dtype=object)).astype("boolean")
+        by = {
+            key: mix(kinds[(ready == value).fillna(False).astype(bool)])
+            for key, value in (("true", True), ("false", False))
+        }
+        block["K5_third_shot_mix"] = {**mix(kinds), "win_rate": won, "by_receivers_at_line": by}
         ids["K5_third_shot_mix"] = sorted({int(r) for r in third.rally_id})
 
 

@@ -1,5 +1,6 @@
 """KPIs (SPEC §7). Movement (K15–K17) and the rally count since M0; M5 round 1 adds K1, K3, K4, K5, K11, K18, K19 and
-K20 (`kpis.py`); the rest stay null until their round."""
+K20 (`kpis.py`), round 2 the rest of the MVP eight (`shot_kpis.py`: K1 rates, K2, K6, K8, K10, K11 splits,
+K12); the rest stay null until their round."""
 
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ from ..config import Config, ensure_config
 from ..types import MatchData
 from .kpis import rally_kpis, team_kpis
 from .layout import empty_metrics, scalar
+from .shot_kpis import player_kpis
 
 __all__ = ["compute_metrics", "player_distance_m"]
 
@@ -92,4 +94,5 @@ def compute_metrics(match: MatchData, config: Config | None = None) -> dict[str,
         teams = _teams(match)
         rally_kpis(match, teams, cfg, out)
         team_kpis(match, teams, cfg, out)
+        player_kpis(match, teams, cfg, out)
     return out

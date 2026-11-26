@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 
 from ..config import Config
-from ..geometry import COURT_WIDTH_M, NET_Y_M, NVZ_DEPTH_M
+from ..geometry import COURT_WIDTH_M, NET_Y_M, NVZ_DEPTH_M, net_height_at
 from ..physics.ball3d import GRAVITY
 
 G = float(-GRAVITY[2])
@@ -70,7 +70,8 @@ def carried(fit, t: float) -> dict:
         a, b = path[end - 1], path[end]
         f = a[2] / (a[2] - b[2])
         land = (float(a[0] + f * (b[0] - a[0])), float(a[1] + f * (b[1] - a[1])))
-    return dict(vz0=vz, apex=float(path[:end, 2].max()), land=land)
+    over = path[:end][(path[:end, 1] >= NET_Y_M) != (path[0, 1] >= NET_Y_M)]  # past the net: over the opponent's side
+    return dict(vz0=vz, apex=float(path[:end, 2].max()), land=land, opp=float(over[:, 2].max()) if len(over) else None)
 
 
 def fast_in(fl: dict, bound: float | None, limit: float) -> bool | None:
@@ -207,3 +208,44 @@ def shot_types(shots: pd.DataFrame, players: pd.DataFrame, fl_by_frame: dict, cf
             prev.append(types[i])
             before, fl_before = shot, fl
     return types.where(shots.rally_id > 0, shots.shot_type.where(shots.rally_id <= 0))
+
+
+ATTACKS = ("speedup", "overhead", "drive")  # an answer that converts a pop-up
+ERRORS = ("error_net", "error_out", "error_double_bounce", "fault_two_bounce", "fault_nvz")
+
+
+def shot_columns(shots: pd.DataFrame, players: pd.DataFrame, fl_by_frame: dict, cfg: Config) -> pd.DataFrame:
+    """SPEC v2.13 §4.2 columns of the typed shots (null where they do not apply or cannot be told):
+    - attack_height: a speedup's contact above or below the net's height there;
+    - popup: a soft shot (speed_out < shots.popup_max_speed_mps) whose fitted flight stands at least shots.popup_height_m
+      high over the opponent's side, wherever it lands (null when not soft or without a fit);
+    - popup_converted: the opponent's next shot of a pop-up is a speedup / overhead / drive that won (its outcome) or drew
+      an error (the reply's outcome);
+    - receivers_at_line: on shot 3, both opponents' feet within kitchen.at_line_max_m of their NVZ line at the contact
+      (null unless two of them are seen at that frame)."""
+    s, line, names = (
+        cfg.shots,
+        cfg.kitchen.at_line_max_m,
+        ("attack_height", "popup", "popup_converted", "receivers_at_line"),
+    )
+    out = pd.DataFrame({c: pd.Series([None] * len(shots), index=shots.index, dtype=object) for c in names})
+    seen = players.set_index("frame")[["player_id", "team", "y"]]
+    for _, rally in shots[shots.rally_id > 0].sort_values(["rally_id", "idx", "t"]).groupby("rally_id", sort=False):
+        rows = list(rally.itertuples())
+        for k, shot in enumerate(rows):
+            i, fl = shot.Index, fl_by_frame.get(int(shot.frame), {})
+            if shot.shot_type == "speedup" and np.isfinite(shot.contact_z) and np.isfinite(shot.contact_x):
+                out.at[i, "attack_height"] = "above" if shot.contact_z > net_height_at(shot.contact_x) else "below"
+            if np.isfinite(shot.speed_out) and shot.speed_out < s.popup_max_speed_mps and fl.get("apex") is not None:
+                out.at[i, "popup"] = fl["opp"] is not None and fl["opp"] >= s.popup_height_m
+            if out.at[i, "popup"] is True:
+                nxt, reply = (rows[k + j] if k + j < len(rows) else None for j in (1, 2))
+                attack = nxt is not None and nxt.team not in (shot.team, None) and nxt.shot_type in ATTACKS
+                drew = reply is not None and reply.outcome in ERRORS
+                out.at[i, "popup_converted"] = bool(attack and (nxt.outcome == "winner" or drew))
+            third = shot.idx == 3 and isinstance(shot.team, str) and shot.frame in seen.index  # its receivers known
+            here = seen.loc[[shot.frame]] if third else seen.iloc[0:0]
+            ys = here[here.team.notna() & (here.team != shot.team)].drop_duplicates("player_id").y.to_numpy(float)
+            if len(ys) >= 2:
+                out.at[i, "receivers_at_line"] = bool((np.abs(np.abs(ys - NET_Y_M) - NVZ_DEPTH_M) <= line).all())
+    return out
