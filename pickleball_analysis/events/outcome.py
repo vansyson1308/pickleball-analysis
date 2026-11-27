@@ -22,7 +22,10 @@ match its score with the serve rotation and parity flags.
   the homography, z = 0); it is read as a decoded bounce would be (out, net on the hitter's own half, a serve's fault,
   or in) - except a far-half point read in after a near-side hit: a ball meeting the net shows just past it from a
   camera behind the near baseline, so that one could be a net ball (out and net lose for the hitter either way).
-  Otherwise no end, as before.
+  With neither, the ray bound (SPEC v2.15, M5 Answer 52; `ray_out`): the ball is above the floor and in front of the
+  camera, so it lies between the camera's foot and its ray's floor point. A far-half player's ball whose flight is last
+  seen (before any contact candidate) bounded on the near half and wholly outside the lines, beyond the floor point's
+  uncertainty, crossed the net and cannot land in: `out` for him. Only a bound: no landing, depth, speed or type.
 - Winner and score (ACCEPTANCE M4 round 2 B, Answer 34): `ScoreEngine` per game; a point needs a serve, and the next
   serve shows who won it (side out: the same server again is a point, the partner is server 2, the other team a side
   out; rally scoring: the winner serves). The first of the rally's ends the next serve does not contradict is taken
@@ -62,6 +65,7 @@ import pandas as pd
 from ..config import Config
 from ..geometry import CENTER_X_M, COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, NVZ_DEPTH_M
 from ..io.tables import conform
+from ..track.candidates import ground_covariances
 from .contacts import critical_value
 from .point import setups as point_setups
 from .score import TEAMS, ScoreEngine, other_team, parity_side
@@ -128,6 +132,40 @@ def next_floor(contacts: pd.DataFrame, after: float, until: float, half: int, cf
     return dict(row, candidate=True) if row["half"] >= 0 and not seen_over_net else None  # not a decoded event
 
 
+def _outside(a: np.ndarray, b: np.ndarray, m: float) -> bool:
+    """The segment a -> b misses the court grown by m on every side (Liang-Barsky clipping)."""
+    d, t0, t1 = b - a, 0.0, 1.0
+    for p, q in (
+        (-d[0], a[0] + m),
+        (d[0], COURT_WIDTH_M + m - a[0]),
+        (-d[1], a[1] + m),
+        (d[1], COURT_LENGTH_M + m - a[1]),
+    ):
+        if p == 0 and q < 0:  # parallel to this edge and beyond it
+            return True
+        t0, t1 = (max(t0, q / p), t1) if p < 0 else (t0, min(t1, q / p)) if p > 0 else (t0, t1)
+        if t0 > t1:
+            return True
+    return False
+
+
+def ray_out(ball: pd.DataFrame | None, camera, marks: np.ndarray, last: dict, until: float, cfg: Config) -> bool:
+    """The ray bound's `out` (module docstring) after a far-half hit `last`: its flight's last detection (linked within
+    `hits.link_gap_s`, before `until`, `rally.lost_ball_s` and the next contact candidate `marks`) bounded outside."""
+    cam = camera(int(last["frame"])) if camera is not None and ball is not None and last["half"] == 1 else None
+    stop = min(until, last["t"] + cfg.rally.lost_ball_s, marks[marks > last["t"]].min(initial=np.inf))
+    w = ball[(ball.t > last["t"]) & (ball.t < stop)] if cam else ball.iloc[:0] if ball is not None else None
+    linked = np.diff(np.r_[last["t"], w.t.to_numpy(float)]) <= cfg.hits.link_gap_s if w is not None else []
+    if w is None or not len(w) or not linked[0]:
+        return False
+    uv = w[["u", "v"]].to_numpy(float)[len(w) - 1 if linked.all() else int(np.argmin(linked)) - 1][None]
+    floor = cam.image_to_ground(uv)[0]  # NaN where the ray does not meet the floor ahead: no bound
+    cov = ground_covariances(cam, uv, cfg.hits.noise_diag * np.hypot(*cam.image_size), cfg.players.meas_sigma_min_m)
+    margin = critical_value(cfg) * float(np.sqrt(np.linalg.eigvalsh(cov[0]).max()))
+    near = np.isfinite(floor).all() and floor[1] < NET_Y_M  # the bound on the near half: the ball crossed the net
+    return bool(near and _outside(cam.center[:2], floor, margin))
+
+
 def _floors(contacts: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
     """Times and halves of the floor candidates (decoded or not)."""
     floor = contacts[contacts.kind == "floor"]
@@ -187,9 +225,11 @@ def _hit(e: dict, prev: dict | None, floors) -> dict:
     return dict(e, idx=k, volley=volley, outcome="unknown" if unsure else "in_play", after=[])
 
 
-def play(seq: pd.DataFrame, floors, feet: pd.DataFrame, fps: float, server_x: float, cfg: Config, floor=None):
+def play(seq: pd.DataFrame, floors, feet: pd.DataFrame, fps: float, server_x: float, cfg: Config, floor=None,
+         out: bool = False):  # fmt: skip
     """One rally's hits (index, volley flag, outcome) and its possible ends in order: (winner, reason, hit position);
-    `floor`: the ball's next floor point after the last hit (`next_floor`), its first bounce when none was decoded."""
+    `floor`: the ball's next floor point after the last hit (`next_floor`), its first bounce when none was decoded;
+    `out`: the ray bound's out after the last hit (`ray_out`), when nothing follows it."""
     hits: list[dict] = []
     for e in seq.to_dict("records"):
         if e["kind"] == "bounce":
@@ -221,6 +261,8 @@ def play(seq: pd.DataFrame, floors, feet: pd.DataFrame, fps: float, server_x: fl
             ends.append((other_team(last["team"]), "out" if first["out"] else "net", len(hits) - 1))
         else:
             ends.append((last["team"], "double_bounce" if again else "unknown", len(hits) - 1))
+    elif hits and hits[-1]["team"] in TEAMS and out:
+        ends.append((other_team(hits[-1]["team"]), "out", len(hits) - 1))
     return hits, ends
 
 
@@ -485,15 +527,20 @@ def _outcomes(hits: list, end) -> list[str]:
 
 
 def apply(shots: pd.DataFrame, rallies: pd.DataFrame, events, contacts, players, meta, cfg: Config, pose=None,
-          ground=None):  # fmt: skip
+          ground=None, ball=None, camera=None):  # fmt: skip
     """Shots and rallies with the outcome stage's columns, the metrics' score block and the review flags per rally.
-    `pose` (the pose table) and `ground(frame, uv) -> xy` give the hitter's ankles for the kitchen rule."""
+    `pose` (the pose table) and `ground(frame, uv) -> xy` give the hitter's ankles for the kitchen rule; `ball` (its
+    detections) and `camera(frame) -> Camera | None` the ray bound after a rally's last hit."""
     shots, rallies = shots.copy(), rallies.copy()
     empty = {"final": None, "games": [], "progression": [], "parity_violations": None}
     if rallies.empty or players.empty or not cfg.rally.points:  # drills (`--no-score`): no serves, no score
         return shots, rallies, empty, {}
     events_seen, floors, plays, uncertain = seen(events, players, cfg), _floors(contacts), [], []
     feet, span = ankles(pose, ground, cfg), players.drop_duplicates("frame").sort_values("frame")
+    det, marks = (
+        None if ball is None else ball[ball.source == "det"].sort_values("t"),
+        np.sort(contacts.t.to_numpy(float)),
+    )
     fps = float((span.frame.iloc[-1] - span.frame.iloc[0]) / max(span.t.iloc[-1] - span.t.iloc[0], 1e-9))
     for r, until in zip(rallies.itertuples(), np.r_[rallies.t_start.to_numpy()[1:], np.inf], strict=True):
         seq = events_seen[(events_seen.t >= r.t_start) & (events_seen.t < until)]
@@ -506,7 +553,8 @@ def apply(shots: pd.DataFrame, rallies: pd.DataFrame, events, contacts, players,
             if len(hit) and not bounced
             else None
         )
-        plays.append(play(seq, floors, feet, fps, x, cfg, floor))
+        out = bool(len(hit)) and not bounced and floor is None and ray_out(det, camera, marks, hit.iloc[0], until, cfg)
+        plays.append(play(seq, floors, feet, fps, x, cfg, floor, out))
         uncertain.append(bool(seq.uncertain.any()) or bool(floor is not None and floor["uncertain"]))
     rows, games, seen_serves, doubt = score(rallies, plays, players, meta, cfg)
     doubted = {int(r.rally_id): s[0] for r, s, d in zip(rallies.itertuples(), seen_serves, doubt, strict=True) if d}

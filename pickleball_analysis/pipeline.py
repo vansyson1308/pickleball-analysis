@@ -137,9 +137,13 @@ def analyze_detections(
         cam = timeline.at(frame)
         return cam.image_to_plane(uv, h) if isinstance(cam, Camera) else None
 
+    def camera(frame: int):  # the ray bound of an out end (SPEC v2.15) needs the camera's foot: a full camera only
+        cam = timeline.at(frame)
+        return cam if isinstance(cam, Camera) else None
+
     shots, rallies, score, score_flags = point_outcomes(
-        shots, rallies, contact_events, contacts, players, meta, cfg, pose=seen, ground=ground
-    )  # kitchen faults from the hitter's pose ankles (SPEC 5.7)
+        shots, rallies, contact_events, contacts, players, meta, cfg, pose=seen, ground=ground, ball=ball, camera=camera
+    )  # kitchen faults from the hitter's pose ankles (SPEC 5.7); out ends from the ray bound (B)
     extra_attrs: dict[int, dict] = {}  # a hit event's attrs from the shot's later stages
     if "nvz_seen_frac" in shots:  # Answer 38: a kitchen candidate's seen share of the momentum window, in its attrs
         seen_frac = shots.pop("nvz_seen_frac")

@@ -418,3 +418,74 @@ def test_a_floor_candidate_read_after_the_last_hit_ends_the_rally_but_is_not_its
         and np.isnan(out.landing_x.iloc[2])
         and not out.landing_from_bounce.iloc[2]
     )
+
+
+# ---------- M6 round 1 B: out ends from the ray bound (SPEC v2.15, M5 Answer 52) ----------
+def _camera(height=5.0, back=5.0, x=3.048):
+    """A camera `height` m high, `back` m behind the near baseline at court x `x`, looking at the court's centre."""
+    from pickleball_analysis.calib.camera import Camera
+
+    c, target, size = np.array([x, -back, height]), np.array([3.048, 6.7, 0.0]), (1920, 1080)
+    fwd = (target - c) / np.linalg.norm(target - c)
+    right = np.cross(fwd, [0.0, 0.0, 1.0])
+    right /= np.linalg.norm(right)
+    R = np.vstack([right, np.cross(fwd, right), fwd])
+    K = np.array([[1100.0, 0, size[0] / 2], [0, 1100.0, size[1] / 2], [0, 0, 1.0]])
+    return Camera(K=K, R=R, t=-R @ c, image_size=size)
+
+
+def _flight(cam, t0, a, b, seconds, upto=None) -> pd.DataFrame:
+    """The ball's detections every frame on a straight flight from a to b (x, y, z) over `seconds` after t0, those
+    with y above `upto` only (the ball lost from view there)."""
+    k = np.arange(1, int(seconds * FPS) + 1)
+    xyz = np.asarray(a, float) + (k / k[-1])[:, None] * (np.asarray(b, float) - np.asarray(a, float))
+    keep = np.ones(len(k), bool) if upto is None else xyz[:, 1] > upto
+    uv = cam.project(xyz[keep])
+    t = t0 + k[keep] / FPS
+    return pd.DataFrame(dict(frame=np.round(t * FPS).astype(int), t=t, u=uv[:, 0], v=uv[:, 1], source="det"))
+
+
+def _ended(seq, ball, cam, contacts=None):
+    events = _events(seq)
+    _, rallies, _, _ = O.apply(_shots(events), _rallies([10.0], [12.5]), events, _floors() if contacts is None else
+                               contacts, _players(14.0), MatchMeta(), load_config(), ball=ball, camera=cam)  # fmt: skip
+    return rallies.end_reason.tolist(), rallies.winner_team.tolist()
+
+
+def test_the_ray_bound_is_wholly_outside_only_beyond_the_lines_and_their_margin():
+    foot = np.array([3.048, -5.0])
+    assert O._outside(foot, np.array([3.0, -1.0]), 0.1)  # behind the near baseline
+    assert not O._outside(foot, np.array([3.0, -0.05]), 0.1)  # within the margin of the line
+    assert not O._outside(foot, np.array([-1.0, 3.0]), 0.1)  # wide, but the segment crosses the court's corner
+    assert O._outside(np.array([-3.0, -5.0]), np.array([-1.5, 3.0]), 0.1)  # wide all the way
+
+
+FAR_HIT = [(10.0, "hit", "A1", 1), (10.7, "bounce", (1.5, 11.0)), (11.2, "hit", "B1", 2)]
+
+
+def test_a_far_players_ball_last_seen_wholly_behind_the_near_baseline_ends_the_rally_out():
+    cam = _camera()
+    long = _flight(cam, 11.2, (1.5, 12.0, 1.2), (2.0, -2.0, 0.4), 1.2)  # across the court, past the near baseline
+    assert _ended(FAR_HIT, long, lambda f: cam) == (["out"], ["A"])
+    short = _flight(cam, 11.2, (1.5, 12.0, 1.2), (2.0, -2.0, 0.4), 1.2, upto=1.0)  # lost from view over the court
+    assert _ended(FAR_HIT, short, lambda f: cam)[0] != ["out"]
+    volley = pd.DataFrame(dict(t=[12.0], kind=["paddle"], evidence=[json.dumps({})]))  # a candidate before the baseline
+    assert _ended(FAR_HIT, long, lambda f: cam, volley)[0] != ["out"]
+    assert _ended(FAR_HIT, long, lambda f: None)[0] != ["out"]  # no full camera: no bound
+
+
+def test_only_a_far_players_ball_bounded_outside_on_the_near_half_is_out():
+    cam, cfg = _camera(), load_config()
+    low = _flight(cam, 11.2, (4.5, -1.5, 0.5), (4.5, -0.8, 0.6), 0.3)  # seen only behind the near baseline
+    hit = dict(t=11.2, frame=336, half=1)
+    assert O.ray_out(low, lambda f: cam, np.array([]), hit, 13.0, cfg)  # a far player's ball there: out
+    assert not O.ray_out(low, lambda f: cam, np.array([]), dict(hit, half=0), 13.0, cfg)  # his own: may still go in
+    wide = _flight(cam, 11.2, (-1.5, 12.0, 1.0), (-1.0, 10.5, 1.2), 0.15)  # crosscourt, lost beyond the far sideline
+    assert not O.ray_out(wide, lambda f: cam, np.array([]), hit, 13.0, cfg)  # the bound reaches the far half
+
+
+def test_a_decoded_bounce_after_the_last_hit_decides_before_the_ray_bound():
+    cam = _camera()
+    seq = [*FAR_HIT, (11.9, "bounce", (2.0, 2.0))]
+    behind = _flight(cam, 11.95, (2.0, 1.5, 0.6), (2.0, -2.5, 0.4), 0.8)
+    assert _ended(seq, behind, lambda f: cam) == (["unknown"], ["B"])  # in, then nothing: B wins, as before
