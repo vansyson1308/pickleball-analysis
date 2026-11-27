@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-27 (QC: **M6 round 1 accepted — A technique on D-SYN + K22 / K23, B out ends from the ray bound; the technique on real footage not yet usable (F-v2-65, 66) → M6 round 2 current (D29)**)
+Updated: 2026-11-27 (QC: **M6 round 2 accepted — every gate and guard holds, QC keyframe review 1/34 and 0/32 implausible; the remaining knee verdicts not honest yet (F-v2-67) → M6 round 3 current, M6's last (D30)**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -25,29 +25,32 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M5 round 2 (D26): AC-4.7 (A), the rest of the MVP eight (B) | **A, B ACCEPTED (QC 2026-11-26)** | fixtures 26/26; kitchen without ankles 9/9 PASS; AC-4.7: winner 39 of 42 paired, two-bounce 16/18, finals 1/3, parity 1/4 · 1/12; D-PUB events = round 1 |
 | M5 round 3 (D27, last): AC-4.7 (A), KPIs on real footage and the last KPIs (B) | **A, B ACCEPTED · M5 CLOSED (QC 2026-11-27, D28)** | fixtures 32/32, schema valid; AC-4.7 FAIL (winner 39 of 42 paired, two-bounce 16/18, finals 1/3, parity 4/4 · 2/12, rally count 42/43) → owner, carried; QC close sample: in-play hits .98 / .98, bounces 1.00 / 1.00, hitter 1.00 / .94 PASS; serve landings 47/54, 31/32 |
 | M6 round 1 (D28): technique on D-SYN + K22 / K23 (A), out ends from the ray bound (B) | **A, B ACCEPTED (QC 2026-11-27, D29)** | AC-6.2 all eight ≥ .90 (serve 9/10), AC-6.5 34/34, AC-6.4 24 / 37 / 22 %; winner 40 of 42 paired; D-PUB keyframes 20/20 on the hitter but every knee shown implausible |
-| **M6 round 2 (D29): technique on real footage (A)** | **current** | ACCEPTANCE M6 round 2; `test_m6.py` 38 passed, 2 failed (low camera) |
-| M6 round 3 (the carry) → M6 closes → M7 | not started | — |
+| M6 round 2 (D29): technique on real footage (A) | **ACCEPTED (QC 2026-11-27, D30)** | high ≥ .90, low ≥ .85 (early_prep 9/10, knee .889), confident wrong .016; D-PUB QC keyframes 1/34, 0/32 implausible; no serve FAULT; knee verdicts 2/9 wrong, bands too narrow |
+| **M6 round 3 (D30, last): honest technique (A), the carry (B)** | **current** | ACCEPTANCE M6 round 3 |
+| M6 closes → M7 (report, clips, review, trends) | not started | — |
 
-`qc/CURRENT_MILESTONE` = 6. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
+`qc/CURRENT_MILESTONE` = 6. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
-## QC verdict — M6 round 1 (`1f87426` A, `a167536` B): A, B ACCEPTED → M6 round 2 (D29)
-L reproduces the hand-back: hits and bounces = round 3 and W (conf within 1e-14), players byte-identical, only Orlando 890.52 `unknown` → `out`
-(checked on the frames: out); with the builder's technique pose, L's technique tables = W's (values within 1e-8), K22 / K23 equal. Acceptance on L
-159 passed, 5 failed (the carry); unit 591. Review `qc/audits/m6_round1_review.json`; answers 56–58 in ACCEPTANCE M6.
+## QC verdict — M6 round 2 (`3a595e8`): ACCEPTED → M6 round 3 (D30)
+L reproduces the hand-back (events and players = round 1 and W; with the builder's pose, technique tables, bands and K20 / K22 / K23 = W's);
+unit 599 passed (whole suite); acceptance in ACCEPTANCE M6. Review `qc/audits/m6_round2_review.json`; answers 59–61 in ACCEPTANCE M6.
 
-| M6 round 1 | Value | Gate | Reading |
+| M6 round 2 | Value | Gate | Reading |
 |---|---|---|---|
-| AC-6.2 on QC's scene (8 checks) · AC-6.5 K22 / K23 · AC-6.4 pose share | ≥ .90 each (serve 9/10) · 34/34 · 24 / 37 / 22 % | .90 · all · ≤ 50 % | **PASS** |
-| B: simulator ends changed · winner pairing · D-PUB | 10, all right · 40 of 42 · Orlando 890.52 out (QC: out) | AC-4.7 never worse | **PASS** |
-| D-PUB keyframes (builder's 10 per roster clip) | skeleton on the hitter 20/20; knees shown 0/5 plausible; reach 2/12 impossible | QC review | **not usable → round 2** |
-| QC's low-camera scene (new, D-PUB-like) | found-case agreement ≥ .85 on 6 of 8 (early_prep .70, knee_vs_waist .72) | .85 · confident wrong ≤ .05 | round 2 gate |
+| QC's scenes: high · low · confident wrong (low) | all ≥ .90 (early_prep 19/21) · all ≥ .85 (early_prep 9/10, ready 51/59) · .016 | .90 · .85 · ≤ .05 | **PASS** (thin margins) |
+| D-PUB, QC's 15 keyframes per roster clip | implausible shown values 1/34, 0/32 | ≤ .10 | **PASS** |
+| D-PUB serve FAULTs | none (serve legality unreadable from these cameras) | all confirmed | **PASS** |
+| D-PUB knee verdicts (all 9 on the roster clips) | 2 wrong; 4 more read 25–40° deep with ± 5–16° bands | round 3 | F-v2-67 |
 
 ## Open QC findings
-- **F-v2-65 the technique on real footage (M6 round 1 → round 2):** QC's review of the builder's 20 D-PUB keyframes: the skeleton is on the
+- **F-v2-67 the knee's band understates its error (M6 round 2 → round 3 A):** on D-PUB the three knee flags on straight legs are right; of six `ok`,
+  two are straight legs read ~130° (Orlando 151, Daytona 266) and four read 25–40° deeper than the frame with bands of ± 5–16°. Captions print
+  out-of-range values beside `chưa rõ`. contact_in_front `ok` values of 1.30 m and 1.35 m on balls ~0.5 m ahead (Answer 60).
+- **F-v2-65 (mostly closed in M6 round 2: per-player build, physical range; QC keyframes 1/34, 0/32 implausible; the knees go on as F-v2-67) the technique on real footage (M6 round 1 → round 2):** QC's review of the builder's 20 D-PUB keyframes: the skeleton is on the
   hitter 20/20, but every knee shown reads far deeper than the frames (Daytona 32°, 35°, 67°, 77°; 87° borderline) and two contact_in_front values
   lie beyond reach (Orlando #15 −2.66 m, Daytona #276 2.89 m). Low cameras, non-anatomical keypoints and the simulator's shoulder width
   (SHOULDER_HALF_M) — round 2: per-player body, the physical range (SPEC v2.16).
-- **F-v2-66 a serve FAULT on a non-serve (M6 round 1 → round 2):** women's shot 103 (869.37 s) is called FAULT; the frames show no service swing (a
+- **F-v2-66 (closed in M6 round 2: a FAULT needs the paddle seen at the contact; no FAULT left on D-PUB) a serve FAULT on a non-serve (M6 round 1 → round 2):** women's shot 103 (869.37 s) is called FAULT; the frames show no service swing (a
   ball tossed between points, the carried retention issue). Round 2: every D-PUB FAULT confirmed by QC on the frames.
 - **F-v2-62 (closed in M5 round 3: an inferred point needs a formation of either team; Orlando 344.83 and 849.32 gone) an inferred point in dead time (M5 round 2 A → round 3 A):** Orlando 344.83 s (rally 61, `inferred`, `score_mismatch`)
   between 341.66 and 349.23 with one formation only; the scoreboard holds. Round 3: an inferred point needs its own formation.
@@ -125,31 +128,8 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-### M6 round 2 (builder) — handed back 2026-11-27: A `3a595e8`; evidence [`M6_ROUND2_EVIDENCE.md`](M6_ROUND2_EVIDENCE.md)
-M6 round 1's log and questions 56–58: [`archive/CURRENT_m6_round1_2026-11-27.md`](archive/CURRENT_m6_round1_2026-11-27.md).
-- **Built:** (a) 7.C.2 a FAULT only beyond L · tan θ + clear (L 0.40 m); (b) the physical range (reach ±1.6 m, knee
-  80–190°, and foot speed ≤ `qc.max_player_speed_mps`), value kept; (c) each player's build: half-width (near half,
-  else far), leg ratio and length from his longest near-half legs, SHOULDER_HALF_M gone, `run.json › technique_builds`;
-  (d) five keys (13 / 13), the `band` column, value ± band in captions; (e) K20 from the set check's speed, `n_track`.
-- **Beyond the brief, put to QC (59–61):** a knee gets a verdict only when the leg's length bears the angle out
-  (LEG_FIT); a serve FAULT needs the paddle seen at the contact (F-v2-66).
-  - The reason for LEG_FIT, measured on D-PUB: near players are seen at tan θ · away ≈ 0.10–0.15. A 30° bend moves the
-    knee ratio by ≈ 0.01, while the model's two legs disagree by 0.05 (IQR) on one body.
-- **Low-camera scene:** all eight ≥ .85; confident wrong .024 → .016.
-  - early_prep .70 → .90: each sample in its own frame's trunk (a player near the camera grows).
-  - knee_vs_waist .72 → .889: the fit's ball where the shot's own contact height is empty.
-  - High scene all ≥ .90; early_prep .952 → .905 (a hold split by the hips dropping).
-  - `test_m6.py` all pass but AC-6.3 [OWN]; `test_metrics.py` 34/34.
-- **D-PUB:** serve FAULTs 0 (women's 103 UNCERTAIN); knee_vs_waist verdicts 4 / 5 / 1 (round 1: 12 / 23 / 1); QC's
-  round-1 implausible knees and reaches give no verdict, value kept.
-  - Of the ten knee verdicts, two are wrong (Daytona #266, Orlando #151); values run deep in lunges (#163).
-  - Keyframes for every near-side shot: 150 / 156 / 64, in `runs/m6r2/final/<clip>/keyframes`.
-- **Guards:** D-PUB events, contacts and players byte-identical; shots and rallies identical; metrics move only in K20 / K22
-  / K23. Daytona `pub_score` .878 / .879, 21/41; dev 173/216, 22/81, 13/52. Women stage 79.0 s (+ technique 7.6 s);
-  AC-6.4 24 / 37 / 22 %; technique 724 / 760 lines, 13 / 13 keys.
-- **Tests:** unit 598 passed, 1 failed (`band` missing from a SPEC column list; fixed, that file 13/13). Acceptance
-  `-n 6`: 329 passed, 5 failed (the carry, same values as round 1), 8 skipped.
-- **Review:** an independent review found 2 high and 3 medium items, fixed or in Questions 59–61.
+### M6 round 3 (builder) — pending
+M6 round 2's log and questions 59–61: [`archive/CURRENT_m6_round2_2026-11-27.md`](archive/CURRENT_m6_round2_2026-11-27.md).
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -193,32 +173,13 @@ M6 round 1's log and questions 56–58: [`archive/CURRENT_m6_round1_2026-11-27.m
 56–58. Answered 2026-11-27 in ACCEPTANCE M6 › "Answers (Questions 56–58)": (b) a paddle fault only beyond what a legal paddle can show
    (L · tan θ; QC's serve truth made camera-aware); split — five verdict thresholds to config (cap 13) and a `band` column, estimation
    internals stay named constants; (b) K20 reads the set check's foot speed (SPEC v2.16).
-59. **Knees from the public cameras: is "mostly uncertain" the intended outcome until a side camera?**
-    - Measured (evidence › (c)): near players are seen at tan θ · away ≈ 0.10–0.15. A 30° bend moves the knee height
-      ratio by ≈ 0.01, while the pose model's two legs disagree by 0.05 (interquartile) on one body in one frame. The
-      per-player build removes each player's offset, not that scatter.
-    - Built: a knee gets a verdict only when the leg's own hip-to-ankle length bears the angle out (LEG_FIT 6 % of the
-      leg); 4 / 5 / 1 knee_vs_waist verdicts remain per clip. Their verdicts are right but for Daytona #266 and Orlando #151; their
-      values run 20–40° deep in lunges.
-    - The build takes the longest posed legs as straight, unchecked. On Daytona's sampled frames they are straight
-      stances between points. A player never straight while posed would read straighter.
-    - Options:
-      - (a) accept for M6;
-      - (b) also pose stances between points for the build (round 3);
-      - (c) read the knee from the leg's length where it is the better-conditioned (deep knees), with its own band.
-    - My recommendation: (a) and (b).
-60. **contact_in_front's band.**
-    - The reading rests on the fitted contact height. From these cameras a height error δ moves it by δ / tan θ ≈ 7–10 δ
-      (0.1 m ≈ 0.7–1 m). The physical range catches only the extremes.
-    - Options: (a) as now; (b) a `band` from the fit's height error, with no verdict within it of the threshold.
-      My recommendation: (b), round 3.
-61. **Two readings of SPEC v2.16 to confirm:**
-    - a serve FAULT needs the server's paddle box seen at the contact, for 7.C.3 as for 7.C.2 (women's 103: a 7.C.3
-      FAULT with no paddle within 0.1 s, a non-serve on QC's frames);
-    - "a reading outside what a body can show" extended to foot speeds by the run check's own `qc.max_player_speed_mps`
-      (8 m/s; one reading each on Orlando).
+59–61. Answered 2026-11-27 in ACCEPTANCE M6 › "Answers (Questions 59–61)": (a) camera-honest "mostly uncertain" accepted, but a knee
+   verdict that remains must be right with an honest band, else `uncertain` (round 3); (b) stances between points allowed under AC-6.4;
+   (c) no; contact_in_front's band (b), round 3; both readings confirmed (SPEC v2.17).
 
 ## QC log / backlog
+2026-11-27 (3): M6 round 2 verdict — accepted; review `m6_round2_review` (L reproduction = W, QC's 30 keyframes, all 9 knee verdicts); SPEC v2.17;
+DECISIONS D30; ACCEPTANCE verdict, answers 59–61, round 3 (M6's last); BUILD_BRIEF.
 2026-11-27 (2): M6 round 1 verdict — A, B accepted; review `m6_round1_review` (L reproduction, technique tables = W, 20 keyframes, Orlando 890.52,
 two serves); `qc/sim` `technique_cases_low` (D-PUB-like camera), camera-aware serve truth and a legal level-paddle case; `test_m6.py` (serve on found
 serves, low-camera gates); SPEC v2.16; `keys.py` technique 760 / 13; DECISIONS D29; ACCEPTANCE verdict, AC-6.2 amended, answers 56–58, round 2;

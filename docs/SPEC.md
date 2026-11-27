@@ -442,6 +442,10 @@ Event semantics:
     ankles) where the technique has it, else from the tracker (a run without pose); the block gives `n_track` for the
     latter. The set check is that speed and the paddle up, so its `ok` count never exceeds K20's numerator and the
     difference is the paddle alone. The report names them "chân đứng yên" (K20) and "đứng yên, vợt sẵn sàng" (check).
+- **[v2.17, 2026-11-27] QC readings (M6 Answers 59–61, DECISIONS D30):** a serve FAULT needs the server's paddle seen at
+  the contact, for 7.C.3 as for 7.C.2; foot speeds beyond `qc.max_player_speed_mps` are outside the physical range; a
+  value's band must cover its real error (a band from keypoint confidence alone does not), and a verdict needs the value
+  clear of the threshold by its band; a caption shows "—" for a value outside the physical range (the table keeps it).
 - Keyframes: for each shot of the near-side players (far side best-effort): JPEG crop at contact with skeleton, joint angles, and a
   short caption in Vietnamese; saved under `keyframes/<shot_id>.jpg` and referenced from `technique`. **[v2]** Every keyframe links
   to its rally clip (§5.10).

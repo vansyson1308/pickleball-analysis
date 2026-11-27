@@ -956,6 +956,56 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
   - **Round 3 (D29):** the carry — F-v2-60 with the server's pose as evidence (under Answer 33's guards), what F-v2-63 leaves
     (the net end, the far lobs), the identity swaps where pose re-identifies, and the D-PUB carry; then M6 closes (QC's own
     full sample, windows included).
+  - **Verdict M6 round 2 (`3a595e8`, `028319b`; QC 2026-11-27, `qc/audits/m6_round2_review.json`): ACCEPTED — every gate and
+    guard holds; on real footage the knees' values and bands are not honest yet (F-v2-67) → M6 round 3.** QC paths untouched
+    (the schema's `rate_tracked` is additive); ruff clean; budgets in (technique 725 / 760 lines, 13 / 13 keys). L re-ran the
+    three clips: events and players identical to round 1 and to W; with the builder's pose staged from W, L's technique tables
+    equal W's (values within 1.4e-8, band within 3.3e-12) and K20 / K22 / K23 are equal; the set check's ok count never exceeds
+    K20's numerator (12 of 12 players: Answer 58 holds). Unit on L, whole suite: 599 passed. Acceptance on L (`test_m6` both scenes + `test_m4` + `test_score` + `test_metrics` + `test_m5` + AC-3.1b): 168 passed, 5 failed (the carried five, same values), 2 skipped (AC-6.3, AC-4 [OWN]).
+    QC's scenes (builder's table, reproduced by the acceptance run): high all ≥ .90 (early_prep 19/21 — one miss from the
+    gate), low all ≥ .85 (early_prep 9/10, ready 51/59 — one miss from the gate each), confident wrong .016 (≤ .05).
+    **D-PUB, QC's own keyframes (15 near-side per roster clip, seeds 20261141 / 42):** values shown with a verdict that QC
+    judges implausible: Orlando 1/34 = .029 (#253 contact_in_front 1.35 m, the ball ~0.5 m ahead), Daytona 0/32 → **PASS**
+    (≤ .10). Serve FAULTs on D-PUB: none → PASS (nothing to confirm; serve legality is unreadable from these cameras: 54/54,
+    31/32, 16/16 uncertain, camera-honest). **Every knee verdict on the roster clips (9), judged on the frames:** the three
+    flags on straight legs are right; of six `ok`, two are wrong (Orlando 151, Daytona 266: straight legs read ~130°) and the
+    other four read 25–40° deeper than the frame while their bands say ± 5–16° — the band understates the error (F-v2-67).
+    Captions also print out-of-range values beside `chưa rõ` (−3.84 m, 255°, 291°, 299°, 8.18 m).
+  - **Answers (Questions 59–61), 2026-11-27:**
+    - **59 → (a) with a condition, (b) allowed, (c) no.** "Mostly uncertain" is the camera-honest outcome SPEC §5.8 intends from
+      one low camera (a side camera lifts it). But a knee verdict that remains must be right and its number honest: round 3
+      either makes the D-PUB knee verdicts right (≤ 1 wrong per clip on QC's review of all of them) and the band cover the
+      error, or the knee verdicts on these cameras become `uncertain` too. (b) Posing stances between points for the build
+      is allowed if AC-6.4 holds and the "straight" assumption is checked on the image (thigh and shank in line). (c) A second
+      knee measurement without a truth to validate it on real footage: no, not in M6.
+    - **60 → (b), round 3.** QC's review confirms it: two `ok` contact_in_front values of 1.30 m and 1.35 m are on balls ~0.5 m
+      ahead. The band from the fitted contact height's error (δ / tan θ), and no verdict within the band of the threshold.
+    - **61 → both confirmed.** A serve FAULT needs the server's paddle seen at the contact, for 7.C.3 as for 7.C.2 (an
+      accusation needs the serve's own evidence; F-v2-66 closed). Foot speeds beyond `qc.max_player_speed_mps` (8 m/s) are
+      outside what a body shows on court: `uncertain`, the value kept.
+- **M6 round 3 (2026-11-27, DECISIONS D30) — M6's last round. Two parts, two commits, each measured on its own.**
+  - **A — honest technique on real footage.**
+    - (a1) Answer 60: contact_in_front's band from the fitted contact height's error; no verdict within the band of the
+      threshold; value ± band in the caption.
+    - (a2) Answer 59: the knee band covers the real error (the bias QC saw grows with the bend: 0° on straight legs, 25–40°
+      on lunges), or the knee verdicts on these cameras become `uncertain`.
+    - (a3) A caption shows "—" for a value outside the physical range (the table keeps it).
+    - (a4) Optional, Answer 59 (b): stances between points for the build, under AC-6.4.
+    - **Gates:** `test_m6.py` all pass but AC-6.3; `test_metrics.py` 34/34. D-PUB, judged by QC at the verdict: QC's own 15
+      near-side keyframes per roster clip, implausible shown values ≤ .10 per clip; **every** D-PUB knee verdict on QC's
+      review: wrong ≤ 1 per clip, and the frame's angle within value ± band for ≥ 80 % of them; every serve FAULT confirmed.
+  - **B — the carry, as far as it goes (each item under every guard, none required):** F-v2-60 with the server's pose as
+    scorer evidence (Answer 33's guards; the AC-4.7 rally count and winner pairing are the targets); F-v2-63's net end
+    (the ball falling back on the hitter's side) where the ball is seen; the identity swaps (F-v2-61, parity 53.00 / 249.43)
+    where pose re-identifies the partners; report what each item moved.
+  - **Guards:** AC-4.1 100 %; every test that passes now; AC-4.7 never worse (winner 40 of 42 paired, the rest at the carried
+    values); D-PUB: A moves only technique and K20 / K22 / K23; B may move events only through the decoder's own evidence,
+    paired first and then QC's difference audit (no net dead-time event); `pub_score` Daytona .878 / .879 / 21 of 41;
+    players byte-identical unless B's re-identification is the change, then QC's identity check on the frames; budgets
+    (`keys.py` as now); women stage ≤ 132 s idle; AC-6.4 ≤ 50 %.
+  - **M6 closes after round 3 (D30):** AC-6.1, AC-6.2 (both scenes), AC-6.4, AC-6.5 pass or the owner gets root causes; AC-6.3
+    [OWN] waits for D-OWN; AC-4.7 and the D-PUB carry are claimed or carried to M7's close; QC draws its own full sample
+    (60 + 20 per roster clip and the full window sample).
 
 ## M7 — Report, clips, review, trends
 - AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.
