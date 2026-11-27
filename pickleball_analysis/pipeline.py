@@ -171,12 +171,13 @@ def analyze_detections(
     tech_start = time.perf_counter()  # the technique checks (SPEC 5.8): the stream's keypoints of their targets
     bounces = contact_events[contact_events.type == "bounce"]
     if streamed:
-        want = technique_targets(shots, players, bounces, fps).merge(boxes, on=["frame", "player_id"])
+        want = technique_targets(shots, players, bounces, fps, cfg).merge(boxes, on=["frame", "player_id"])
         have = pd.MultiIndex.from_frame(pose[["frame", "player_id"]])
         want = want[~pd.MultiIndex.from_frame(want[["frame", "player_id"]]).isin(have)]
         pose = pd.concat([pose, stream_rows(frames, want, "stream" + TECH_SOURCE)], ignore_index=True)
+    tech_report: dict = {}  # each player's own body proportions (SPEC v2.16): what they read, from how many frames
     technique = technique_table(shots, players, pose, bounces, floor_points(contacts), timeline.at,
-                                {fd.frame: fd.paddles for fd in frames}, cfg, fps)  # fmt: skip
+                                {fd.frame: fd.paddles for fd in frames}, cfg, fps, ball=ball, report=tech_report)  # fmt: skip
     tech_seconds = time.perf_counter() - tech_start
     if corrections:
         apply_corrections(players, corrections, rallies=rallies, reports=correction_report, kinds={"rally", "score"})
@@ -215,6 +216,7 @@ def analyze_detections(
             "corrections": corrections or [],
             "ball_events_seconds": ball_seconds,
             "technique_seconds": tech_seconds,
+            "technique_builds": tech_report.get("builds", {}),
             "scorer_config_exempt": scorer.exemptions(cfg),  # Answer 36: drills run the match model
         },
     )
@@ -484,6 +486,7 @@ def analyze_video(
         "manual_camera": camera.to_dict() if camera is not None else None,
         "calibration_config": {"court": dict(cfg.court), "calib": dict(cfg.calib)},
         "scorer_config_exempt": match.info.get("scorer_config_exempt", {}),
+        "technique_builds": match.info.get("technique_builds", {}),  # SPEC v2.16: each player's own proportions
     }
     match.info["run"] = run_info
     write_json(run_info, out / "run.json")
@@ -537,6 +540,7 @@ def reanalyze_dir(
     run["reanalyze_seconds"] = elapsed
     run["ball_events_seconds"] = match.info.get("ball_events_seconds", 0.0)
     run["technique_seconds"] = match.info.get("technique_seconds", 0.0)  # AC-6.4: the stage with and without it
+    run["technique_builds"] = match.info.get("technique_builds", {})  # SPEC v2.16: each player's own proportions
     run["calibration_config"] = {"court": dict(cfg.court), "calib": dict(cfg.calib)}
     run["scorer_config_exempt"] = match.info.get("scorer_config_exempt", {})
     write_json(run, out / "run.json")

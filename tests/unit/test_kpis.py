@@ -82,7 +82,7 @@ def test_opponent_contacts_without_both_partners_are_not_counted():
     s = pd.DataFrame([shot(1, 1, "B1", 5), shot(1, 2, "B2", 20)])
     out = metrics(Match(p, s, rallies((1, 0.0, 3.0, "B", []))))
     assert out["teams"]["A"]["K19_split_rate"] == {"value": 1.0, "num": 1, "den": 1}  # |dY| 3.0 m > 2.5 m
-    assert out["players"]["A2"]["K20_set_at_contact_rate"] == {"value": 1.0, "num": 1, "den": 1}
+    assert out["players"]["A2"]["K20_set_at_contact_rate"] == {"value": 1.0, "num": 1, "den": 1, "n_track": 1}
     assert out["players"]["A1"]["K20_set_at_contact_rate"]["den"] == 2
 
 
@@ -156,3 +156,23 @@ def test_third_shots_split_by_receivers_at_line_and_an_unknown_split_is_in_neith
     assert by["true"]["counts"]["drop"] == 1 and sum(by["true"]["counts"].values()) == 1
     assert by["false"]["counts"]["drive"] == 1 and sum(by["false"]["counts"].values()) == 1
     assert by["true"]["pct"]["drop"] == 1.0 and by["false"]["pct"]["lob"] == 0.0
+
+
+def test_k20_reads_the_set_checks_foot_speed_else_the_tracker():
+    p = players(lambda pid, t: np.where(pid[0] == "A", 1.0, 12.0), speed=0.2)  # the tracker: everyone still
+    s = pd.DataFrame([dict(shot(1, 1, "B1", 5), shot_id=1), dict(shot(1, 2, "B2", 15), shot_id=2)])
+    match = Match(p, s, rallies((1, 0.0, 3.0, "B", [])))
+    match.technique = pd.DataFrame(dict(shot_id=[1, 2], player_id=["A1", "A1"], check=["set_at_opponent_contact"] * 2,
+                                        value=[2.0, np.nan]))  # fmt: skip  # SPEC v2.16: the measured foot first
+    out = metrics(match)
+    assert out["players"]["A1"]["K20_set_at_contact_rate"] == {"value": 0.5, "num": 1, "den": 2, "n_track": 1}
+    assert out["players"]["A2"]["K20_set_at_contact_rate"] == {"value": 1.0, "num": 2, "den": 2, "n_track": 2}
+
+
+def test_k20_leaves_a_speed_no_body_runs_to_the_tracker():
+    p = players(lambda pid, t: np.where(pid[0] == "A", 1.0, 12.0), speed=0.2)
+    s = pd.DataFrame([dict(shot(1, 1, "B1", 5), shot_id=1)])
+    match = Match(p, s, rallies((1, 0.0, 3.0, "B", [])))
+    match.technique = pd.DataFrame(dict(shot_id=[1], player_id=["A1"], check=["set_at_opponent_contact"], value=[9.5]))
+    k = metrics(match)["players"]["A1"]["K20_set_at_contact_rate"]  # above `qc.max_player_speed_mps`: a glitch
+    assert k == {"value": 1.0, "num": 1, "den": 1, "n_track": 1}

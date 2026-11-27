@@ -27,7 +27,7 @@ SPEC_COLUMNS = {
         "identity_conf review_flags clip_path"
     ),
     "pose": "frame player_id kp source",
-    "technique": "shot_id player_id check value unit verdict keyframe_path",
+    "technique": "shot_id player_id check value unit verdict keyframe_path band",  # SPEC v2.16: band
 }
 
 

@@ -94,7 +94,7 @@ def empty_player_block() -> dict[str, Any]:
         "K15_distance_m": scalar(),
         "K16_max_speed_mps": scalar(),
         "K17_avg_speed_in_rally_mps": scalar(),
-        "K20_set_at_contact_rate": rate(),
+        "K20_set_at_contact_rate": {**rate(), "n_track": None},  # SPEC v2.16: the items read from the tracker
         "K21_center_recovery_m": dist(spacing_mean=None),
         "K22_technique": {
             c: {"counts": {v: None for v in VERDICTS}, "pct": {v: None for v in VERDICTS}} for c in TECHNIQUE_CHECKS

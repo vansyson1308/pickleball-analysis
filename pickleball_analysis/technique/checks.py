@@ -1,23 +1,26 @@
 """The technique table (SPEC 5.8, ACCEPTANCE M6): one row per shot x check, verdict ok / flag / uncertain.
 
 Hitter checks at his contact: serve_legality (the serve; a drop serve - a floor candidate within his reach in the
-DROP_S before it - is exempt from 7.C: ok), stationary_at_contact, backpedal, contact_in_front (not on an overhead),
-knee_vs_waist_bend (a ball below `technique.low_ball_max_m`), early_prep (a groundstroke: a bounce on his half since the
-last shot, within PREP_S). Readiness at the opponent's contact, for each player of the other team (none when the
-hitter's team is unknown): ready_position (the knees in `technique.ready_knee_*_deg` and the higher wrist at or above the
-hips; not within `RECOVERY_S` of his own contact) and set_at_opponent_contact (the foot below
-`metrics.set_max_speed_mps`, K20's, and that wrist up). A verdict of two criteria fails when either fails and is uncertain
-when either is unseen. Camera-honest limits: the far side gets only ready_position, set_at_opponent_contact and
-backpedal (and stroke_side, not built yet); any other check of a far-side player is `uncertain`, with no value. A check
-that cannot be read (no pose, no camera, a keypoint below `pose.kp_conf`) is `uncertain`; a check that does not apply
-has no row. Keyframes are `keyframes.write_keyframes`' (`pba keyframes`): the analysis links none.
+`technique.drop_serve_s` before it - is exempt from 7.C: ok), stationary_at_contact, backpedal, contact_in_front (not on
+an overhead), knee_vs_waist_bend (a ball below `technique.low_ball_max_m`: the shot's fitted contact height, else the
+physics fit's ball at the contact frame), early_prep (a groundstroke: a bounce on his half since the last shot, within `technique.prep_s`). Readiness at
+the opponent's contact, for each player of the other team (none when the hitter's team is unknown): ready_position (the
+knees in `technique.ready_knee_*_deg` and the higher wrist at or above the hips; not within `technique.recovery_s` of his
+own contact) and set_at_opponent_contact (the foot below `metrics.set_max_speed_mps`, K20's, and that wrist up). A verdict
+of two criteria fails when either fails and is uncertain when either is unseen. Camera-honest limits: the far side gets
+only ready_position, set_at_opponent_contact and backpedal (and stroke_side, not built yet); any other check of a
+far-side player is `uncertain`, with no value; a far-side knee needs the player's legs read on the near half
+(`body.Build`), else it is `uncertain`. A check that cannot be read (no pose, no camera, a keypoint below `pose.kp_conf`,
+a knee or a facing test without the player's own `body.Build`) is `uncertain`; so is a value outside what a body can
+show (SPEC v2.16: REACH_M, KNEE_RANGE, a foot faster than `qc.max_player_speed_mps`), kept in `value`; a check that does
+not apply has no row. Keyframes are `keyframes.write_keyframes`' (`pba keyframes`): the analysis links none.
 
 Speeds: the least-squares slope over +- `WINDOW_S` of the measured foot point (the detection box's foot through the
 camera), averaged with that of the ankles' midpoint where pose has them (the tracker's smoothed track lags a quick step:
-on QC's technique scene a 2.4 m/s backpedal reads 1.6 m/s on it). Knee angles: `body.knee_frame`, the median over
-+- `KNEE_S` with a band from their spread (1 deg plus about 1.6 standard errors; within the band of a threshold is
-uncertain), unseen when the torso is side-on to the camera or the legs read past HYPER_DEG. Pose is read at `stride`
-frames (30 Hz).
+on QC's technique scene a 2.4 m/s backpedal reads 1.6 m/s on it). Knee angles: `body.leg` and `body.knee_deg` with
+the player's own build, borne out by the leg's length (LEG_FIT), the median over +- `KNEE_S` with a band from their spread (`technique.knee_band`: a floor plus standard errors
+of the median, the `band` column; within the band of a threshold is uncertain), unseen when the torso is side-on to the
+camera. Pose is read at `stride` frames (30 Hz).
 """
 
 from __future__ import annotations
@@ -38,16 +41,19 @@ FAR_SIDE = frozenset({"ready_position", "set_at_opponent_contact", "backpedal"})
 TEAMS = ("A", "B")
 WINDOW_S = 0.14  # a foot speed: +- this around its frame (+- 4 frames at 30 fps)
 KNEE_S = 0.25  # a knee angle: the median over +- this
-PREP_S = 1.5  # early_prep reads the hitter's wrist this long before the contact; a groundstroke's bounce is within it
 SWING_S = (0.4, 0.06)  # the backswing's hold is looked for between these times before the contact
-HOLD = 0.15  # the wrist holds its backswing within this many trunk lengths
+HOLD = 0.15  # the wrist holds its backswing within this many trunk lengths (each sample in its own frame's trunk)
 SEEN = 0.7  # early_prep needs this share of its samples with the core keypoints and the paddle wrist confident
-RECOVERY_S = 0.8  # a player is not judged ready this soon after his own contact
 PADDLE_S = 0.07  # the serve's paddle box: the box nearest the server's wrist within this time before the contact ...
 GRIP = 0.3  # ... that reaches within this many trunk lengths of the wrist (else it is not his paddle)
-HYPER_DEG = 190.0  # a knee read past this (10 deg hyperextended) does not fit the leg model in this view: unseen
 TURN = 0.75  # a knee is read with the torso within ~40 deg of facing the net (`body.facing_ratio`), scaled by it
-DROP_S = 0.8  # a drop serve: its bounce within this time before the contact (a ritual bounce comes earlier)
+LEG_FIT = 0.06  # ... and the leg's length within this share of the straight leg of what that knee angle leaves it:
+# the ankle's height (+-3 cm moves the plane +-0.3 m at the public cameras' 0.1 depression, +-3 %), the hip keypoint
+# (+-2 %) and the longest legs' own excess (+1-2 %)
+REACH_M = 1.6  # SPEC v2.16, physical range: the paddle wrist this far ahead of / behind the foot point at most
+DIRECTION_M = 0.5  # contact_in_front's direction: towards where the shot goes when that is this far away, else the net
+NEAR_S = 0.07  # the physics fit's ball at a contact: its row within this time (2 frames at 30 fps)
+KNEE_RANGE = (80.0, 190.0)  # SPEC v2.16: a knee deeper than 80 deg or past the model's 190 (10 deg hyperextended)
 TECH_SOURCE = "+technique"  # pose rows posed for the technique only: the event code never reads them
 VERDICT = {True: "ok", False: "flag", None: "uncertain"}
 
@@ -75,15 +81,15 @@ def grid(first: int, last: int, step: int) -> list[int]:
     return [g for g in range(first, last + 1) if g % step == 0]
 
 
-def incoming(shots: pd.DataFrame, bounces: pd.DataFrame, k: int, near: bool) -> float | None:
-    """The time of the last bounce on the hitter's half since the rally's previous shot and within PREP_S (a
-    groundstroke), if any and the shot is not a decoded volley."""
+def incoming(shots: pd.DataFrame, bounces: pd.DataFrame, k: int, near: bool, prep_s: float) -> float | None:
+    """The time of the last bounce on the hitter's half since the rally's previous shot and within `prep_s`
+    (`technique.prep_s`: a groundstroke), if any and the shot is not a decoded volley."""
     s = shots.iloc[k]
     if pd.notna(s.is_volley) and bool(s.is_volley):
         return None
     prev = shots.t.iloc[k - 1] if k and shots.rally_id.iloc[k - 1] == s.rally_id else -np.inf
     bt, by = bounces.t.to_numpy(float), bounces.y.to_numpy(float)
-    inc = np.flatnonzero((bt > max(prev, s.t - PREP_S)) & (bt < s.t) & ((by < NET_Y_M) == near))
+    inc = np.flatnonzero((bt > max(prev, s.t - prep_s)) & (bt < s.t) & ((by < NET_Y_M) == near))
     return float(bt[inc[-1]]) if len(inc) else None
 
 
@@ -108,14 +114,21 @@ class Seen:
     """What the camera saw of the players: keypoints, measured foot points, the camera at a frame."""
 
     def __init__(self, players: pd.DataFrame, pose: pd.DataFrame | None, camera_at, paddles: dict, cfg: Config,
-                 fps: float):  # fmt: skip
+                 fps: float, ball: pd.DataFrame | None = None):  # fmt: skip
         self.cfg, self.fps, self.camera_at, self.paddles = cfg, fps, camera_at, paddles
         self.conf, self.ankle_z, self.step = float(cfg.pose.kp_conf), float(cfg.pose.ankle_height_m), stride(fps)
+        self.fastest = float(cfg.qc.max_player_speed_mps)  # a foot faster than the run check's bound is no body's
         rows = () if pose is None else zip(pose.frame, pose.player_id, pose.kp, strict=True)
         self.kp = {(int(f), str(p)): np.asarray(k, float).reshape(17, 3) for f, p, k in rows}
         self.players = players.dropna(subset=["y"]).sort_values("frame").reset_index(drop=True)
         self.frames = self.players.frame.to_numpy()
         self.track = {pid: g for pid, g in self.players.groupby("player_id")}
+        own = {}
+        for (f, p), k in self.kp.items():
+            own.setdefault(p, []).append((self.camera_at(f), k))
+        self.builds = {p: body.build(v, self.ankle_z, self.conf, TURN) for p, v in sorted(own.items())}
+        ball = None if ball is None or "z" not in ball else ball.dropna(subset=["z"])  # the physics fit's rows
+        self.ball_z = {} if ball is None else dict(zip(ball.frame.astype(int), ball.z.astype(float), strict=True))
 
     def at(self, frame: int) -> pd.DataFrame:
         """The players rows of a frame."""
@@ -165,24 +178,48 @@ class Seen:
         return pose_near(self.kp, pid, frame, self.step)
 
     def knee(self, pid: str, frame: int, foot):
-        """(knee angle, band) in degrees around `frame`: the median over +- KNEE_S; None if unseen, if the torso is
-        turned more than ~40 deg from the net (TURN: the flexion is then partly across the image, not in depth; within
-        it the reading is scaled by the turn) or if the median reads past HYPER_DEG (the leg model does not fit)."""
-        cam, half, kp = self.camera_at(frame), round(KNEE_S * self.fps), self.pose(pid, frame)
-        if not hasattr(cam, "ray") or foot is None or kp is None:
+        """(knee angle, band) in degrees around `frame`: the median over +- KNEE_S, read with the player's own build;
+        None if unseen, without his build or if the torso is turned more than ~40 deg from the net (TURN: the flexion is
+        then partly across the image, not in depth; within it the reading is scaled by the turn). A median outside
+        KNEE_RANGE, or one the leg's length does not bear out (`body.leg_span` within LEG_FIT: a misplaced keypoint or
+        hips sat back break the leg model), is returned with an infinite band: no verdict, the value kept."""
+        cam, half, kp, own = (
+            self.camera_at(frame),
+            round(KNEE_S * self.fps),
+            self.pose(pid, frame),
+            self.builds.get(pid),
+        )
+        if not hasattr(cam, "ray") or foot is None or kp is None or own is None or not np.isfinite(own.leg_ratio):
             return None
-        turn = body.facing_ratio(cam, kp, foot, body.net_facing(foot[1]), self.conf)
+        turn = body.facing_ratio(cam, kp, foot, body.net_facing(foot[1]), self.conf, own.shoulder_half_m)
         if not turn >= TURN:  # side-on, turned or facing away: the flexion is not where the model reads it
             return None
-        kps = [self.kp[(g, pid)] for g in range(frame - half, frame + half + 1) if (g, pid) in self.kp]
-        vals = [body.knee_frame(cam, k, self.ankle_z, self.conf, signed=True, turn=min(turn, 1.0)) for k in kps]
-        vals = np.asarray(vals)
-        vals = vals[np.isfinite(vals)]
-        if len(vals) < 3 or not np.median(vals) <= HYPER_DEG:
+        legs = [body.leg(cam, self.kp[(g, pid)], self.ankle_z, self.conf)
+                for g in range(frame - half, frame + half + 1) if (g, pid) in self.kp]  # fmt: skip
+        legs = [g for g in legs if g is not None]
+        vals = np.array([body.knee_deg(rho, tan, body.view(cam, at, body.net_facing(at[1]))[1] * min(turn, 1.0), True,
+                                       own.leg_ratio) for rho, _, tan, at in legs])  # fmt: skip
+        ok = np.isfinite(vals)
+        if ok.sum() < 3:
             return None
+        vals, span = vals[ok], np.median([g[1] for g, o in zip(legs, ok, strict=True) if o]) / own.leg_length_m
+        fits = abs(span - body.leg_span(min(np.median(vals), 180.0), own.leg_ratio)) <= LEG_FIT
+        if not (KNEE_RANGE[0] <= np.median(vals) <= KNEE_RANGE[1] and fits):
+            return float(np.median(vals)), np.inf
         vals = np.minimum(vals, 180.0)
-        med = float(np.median(vals))
-        return med, 1.0 + 2.0 * 1.4826 * float(np.median(np.abs(vals - med))) / np.sqrt(len(vals))
+        med, (floor, n_se) = float(np.median(vals)), self.cfg.technique.knee_band
+        return med, float(floor) + float(n_se) * 1.4826 * float(np.median(np.abs(vals - med))) / np.sqrt(len(vals))
+
+    def half(self, pid: str) -> float:
+        """The player's own shoulder half-width (m; `body.Build`), NaN without one."""
+        own = self.builds.get(pid)
+        return np.nan if own is None else own.shoulder_half_m
+
+    def ball_height(self, frame: int) -> float:
+        """The physics fit's ball height (m) at the nearest frame within NEAR_S (the ball table's fitted rows): for a
+        shot whose own contact height the fit left empty (AGENTS.md: ball 3-D only from the physics fit)."""
+        near = [g for d in range(round(NEAR_S * self.fps) + 1) for g in (frame - d, frame + d) if g in self.ball_z]
+        return self.ball_z[near[0]] if near else np.nan
 
 
 def pose_near(kp: dict, pid: str, frame: int, step: int):
@@ -214,17 +251,18 @@ def wrist_up(seen: Seen, pid: str, frame: int, foot) -> bool | None:
     return bool(np.nanmax(z[2:]) >= np.nanmean(z[:2]))
 
 
-def readiness(seen: Seen, pid: str, frame: int, own_recent: bool) -> list[tuple[str, float, bool | None]]:
-    """set_at_opponent_contact and ready_position of player `pid` at the opponent's contact `frame`."""
+def readiness(seen: Seen, pid: str, frame: int, own_recent: bool) -> list[tuple]:
+    """set_at_opponent_contact and ready_position of player `pid` at the opponent's contact `frame`: (check, value,
+    verdict[, band])."""
     t, foot, v = seen.cfg.technique, seen.position(pid, frame), seen.velocity(pid, frame)
     speed = float(np.hypot(*v)) if v is not None else np.nan
-    still = None if v is None else speed < float(seen.cfg.metrics.set_max_speed_mps)
+    still = None if not speed <= seen.fastest else speed < float(seen.cfg.metrics.set_max_speed_mps)
     up = wrist_up(seen, pid, frame, foot)
     out = [("set_at_opponent_contact", speed, both(still, up))]  # SPEC 5.8: speed + paddle up
     if not own_recent:
-        knee = seen.knee(pid, frame, foot)
-        legs = None if knee is None else between(*knee, float(t.ready_knee_min_deg), float(t.ready_knee_max_deg))
-        out.append(("ready_position", np.nan if knee is None else knee[0], both(legs, up)))
+        knee = seen.knee(pid, frame, foot) or (np.nan, np.nan)
+        legs = None if np.isnan(knee[0]) else between(*knee, float(t.ready_knee_min_deg), float(t.ready_knee_max_deg))
+        out.append(("ready_position", knee[0], both(legs, up), knee[1]))
     return out
 
 
@@ -233,36 +271,38 @@ def early_prep(seen: Seen, shot, bounce_t: float) -> tuple[float, bool | None]:
     (the wrist that travels most, relative to the hips) arrives at the hold it keeps until the forward swing; ok when
     it is complete by the bounce. Only samples with the core keypoints and that wrist confident are read."""
     fps, pid, f = seen.fps, shot.player_id, int(shot.frame)
-    frames = grid(f - round(PREP_S * fps), f, seen.step)
+    frames = grid(f - round(float(seen.cfg.technique.prep_s) * fps), f, seen.step)
     core = [*body.HIP, *body.SHOULDER]
-    good = [g for g in frames if (g, pid) in seen.kp and seen.kp[(g, pid)][core, 2].min() >= seen.conf]
+    trunk = {g: float(np.linalg.norm(k[list(body.SHOULDER), :2].mean(axis=0) - k[list(body.HIP), :2].mean(axis=0)))
+             for g in frames if (k := seen.kp.get((g, pid))) is not None and k[core, 2].min() >= seen.conf}  # fmt: skip
+    good = [g for g in frames if trunk.get(g, 0.0) > 1.0]
     hands = [w for w in body.WRIST if sum(seen.kp[(g, pid)][w, 2] >= seen.conf for g in good) >= SEEN * len(frames)]
     if not hands:
         return np.nan, None
     paths = {}
-    for w in hands:
+    for w in hands:  # the wrist from the hips in trunk lengths of its own frame: a player nearing the camera grows
         used = [g for g in good if seen.kp[(g, pid)][w, 2] >= seen.conf]
         hips = np.array([seen.kp[(g, pid)][list(body.HIP), :2].mean(axis=0) for g in used])
-        paths[w] = (used, np.array([seen.kp[(g, pid)][w, :2] for g in used]) - hips, hips)
-    used, rel, hips = max(paths.values(), key=lambda p: float(np.linalg.norm(np.diff(p[1], axis=0), axis=1).sum()))
-    trunk = float(np.median([np.linalg.norm(seen.kp[(g, pid)][list(body.SHOULDER), :2].mean(axis=0) - h)
-                             for g, h in zip(used, hips, strict=True)]))  # fmt: skip
+        scale = np.array([trunk[g] for g in used])[:, None]
+        paths[w] = (used, (np.array([seen.kp[(g, pid)][w, :2] for g in used]) - hips) / scale)
+    used, rel = max(paths.values(), key=lambda p: float(np.linalg.norm(np.diff(p[1], axis=0), axis=1).sum()))
     rel = np.array([np.median(rel[max(0, i - 1) : i + 2], axis=0) for i in range(len(rel))])  # a 3-sample median
     speed = np.r_[np.inf, np.linalg.norm(np.diff(rel, axis=0), axis=1)]
     t = np.asarray(used) / fps
     look = np.flatnonzero((t >= f / fps - SWING_S[0]) & (t <= f / fps - SWING_S[1]))
-    if not len(look) or not trunk > 0:
+    if not len(look):
         return np.nan, None
     i = j = int(look[np.argmin(speed[look])])
-    while j > 0 and np.linalg.norm(rel[j - 1] - rel[i]) < HOLD * trunk:
+    while j > 0 and np.linalg.norm(rel[j - 1] - rel[i]) < HOLD:
         j -= 1
     lead = 1000.0 * (bounce_t - (shot.t - (f - used[j]) / fps))
     return lead, lead >= 0.0
 
 
 def dropped(floors: pd.DataFrame, shot, foot, cfg: Config) -> bool:
-    """A drop serve (USAP 7.D): a floor candidate within the server's reach in the DROP_S before his serve."""
-    near = (floors.t > shot.t - DROP_S) & (floors.t < shot.t)
+    """A drop serve (USAP 7.D): a floor candidate within the server's reach in the `technique.drop_serve_s` before his
+    serve."""
+    near = (floors.t > shot.t - float(cfg.technique.drop_serve_s)) & (floors.t < shot.t)
     reach = np.hypot(floors.x - foot[0], floors.y - foot[1]) <= float(cfg.hits.max_player_dist_m)
     return bool((near & reach).any())
 
@@ -271,13 +311,16 @@ def serve(seen: Seen, shot, kp, foot, cam, floors: pd.DataFrame) -> bool | None:
     """serve_legality's call on the server's keypoints, the paddle box nearest his paddle wrist (one that reaches
     within GRIP trunk lengths of it), and the contact seen at his depth: the lower of the fitted contact's height above
     his foot point and the ball's own image (the fit's depth on real footage is unverified, F-v2-36, so both must be
-    above the waist for a fault); "clearly" is `technique.serve_clear_m` at his depth. A drop serve is OK (7.D: 7.C
-    does not apply). True OK, False FAULT, None UNCERTAIN."""
+    above the waist for a fault); "clearly" is `technique.serve_clear_m` at his depth. 7.C.2's envelope (Answer 56,
+    SPEC v2.16): a legal paddle L = `technique.serve_paddle_len_m` long pointing at the net reads up to L tan(depression
+    of his wrist) above the wrist, so its fault starts that much higher. A drop serve is OK (7.D: 7.C does not apply).
+    True OK, False FAULT, None UNCERTAIN."""
     if kp is None or foot is None or not hasattr(cam, "project"):
         return None
     if dropped(floors, shot, foot, seen.cfg):
         return True
-    clear = cam.project(np.array([[*foot, 1.0], [*foot, 1.0 + float(seen.cfg.technique.serve_clear_m)]]))
+    tc = seen.cfg.technique
+    clear = cam.project(np.array([[*foot, 1.0], [*foot, 1.0 + float(tc.serve_clear_m)]]))
     uv = None
     if np.isfinite(shot.contact_z):
         at_foot, ball = cam.project(
@@ -288,10 +331,15 @@ def serve(seen: Seen, shot, kp, foot, cam, floors: pd.DataFrame) -> bool | None:
     trunk = float(np.linalg.norm(kp[list(body.SHOULDER), :2].mean(axis=0) - kp[list(body.HIP), :2].mean(axis=0)))
     f = int(shot.frame)
     boxes = [b for g in range(f - round(PADDLE_S * seen.fps), f + 1) for b in seen.paddles.get(g, ())]
-    gap = [(float(np.hypot(max(b.x1 - kp[w, 0], 0, kp[w, 0] - b.x2), max(b.y1 - kp[w, 1], 0, kp[w, 1] - b.y2))), i)
+    gap = [(float(np.hypot(max(b.x1 - kp[w, 0], 0, kp[w, 0] - b.x2), max(b.y1 - kp[w, 1], 0, kp[w, 1] - b.y2))), i, w)
            for i, b in enumerate(boxes) for w in wrists]  # fmt: skip  # the wrist's distance to the box
-    box = boxes[min(gap)[1]] if gap and min(gap)[0] <= GRIP * trunk else None
-    call = serve_legality(kp, box, uv, seen.conf, margin_px=float(clear[0, 1] - clear[1, 1]))
+    box, envelope = (boxes[min(gap)[1]], None) if gap and min(gap)[0] <= GRIP * trunk else (None, None)
+    if box is not None:  # the paddle's top over the wrist that holds it, in pixels at his depth
+        z = float(body.plane_heights(cam, kp[min(gap)[2], :2].reshape(1, 2), foot)[0])
+        rise = float(tc.serve_paddle_len_m) * (cam.center[2] - z) / float(np.linalg.norm(foot - cam.center[:2]))
+        ends = cam.project(np.array([[*foot, z], [*foot, z + max(rise, 0.0) + float(tc.serve_clear_m)]]))
+        envelope = float(ends[0, 1] - ends[1, 1]) if np.isfinite(z) else np.inf  # unknown envelope: never a fault
+    call = serve_legality(kp, box, uv, seen.conf, margin_px=float(clear[0, 1] - clear[1, 1]), paddle_px=envelope)
     return {"OK": True, "FAULT": False}.get(call)
 
 
@@ -307,18 +355,19 @@ def in_front(seen: Seen, shot, kp, foot, cam, to) -> float:
     ball = cam.project(contact.reshape(1, 3))[0]
     hand = min(wrists, key=lambda i: float(np.linalg.norm(kp[i, :2] - ball)))
     d = None if to is None else to - contact[:2]
-    d = d / np.linalg.norm(d) if d is not None and np.linalg.norm(d) > 0.5 else body.net_facing(foot[1])
+    d = d / np.linalg.norm(d) if d is not None and np.linalg.norm(d) > DIRECTION_M else body.net_facing(foot[1])
     return float((body.wrist_ground(cam, kp[hand, :2], shot.contact_z) - foot) @ d)
 
 
-def hitter(seen: Seen, shot, near: bool, bounce_t: float | None, to, floors) -> list[tuple[str, float, bool | None]]:
-    """The hitter's checks at his contact (the serve: its legality only); a far-side hitter's checks outside FAR_SIDE
-    are not read (no value, uncertain)."""
+def hitter(seen: Seen, shot, near: bool, bounce_t: float | None, to, floors) -> list[tuple]:
+    """The hitter's checks at his contact (the serve: its legality only), (check, value, verdict[, band]); a far-side
+    hitter's checks outside FAR_SIDE are not read (no value, uncertain)."""
     tc, f, pid = seen.cfg.technique, int(shot.frame), shot.player_id
     foot, cam, kp = seen.position(pid, f), seen.camera_at(f), seen.pose(pid, f)
     if shot.idx == 1:
         return [("serve_legality", np.nan, serve(seen, shot, kp, foot, cam, floors) if near else None)]
-    low = np.isfinite(shot.contact_z) and shot.contact_z < float(tc.low_ball_max_m)
+    z = shot.contact_z if np.isfinite(shot.contact_z) else seen.ball_height(f)  # the shot's fit, else the ball's
+    low = bool(z < float(tc.low_ball_max_m))
     if not near:
         out = [("stationary_at_contact", np.nan, None)]
         out += [("contact_in_front", np.nan, None)] if shot.shot_type != "overhead" else []
@@ -326,38 +375,41 @@ def hitter(seen: Seen, shot, near: bool, bounce_t: float | None, to, floors) -> 
         out += [("early_prep", np.nan, None)] if bounce_t is not None else []
     v = seen.velocity(pid, f)
     speed = float(np.hypot(*v)) if v is not None else np.nan
+    real = speed <= seen.fastest  # a foot faster than any body: the value kept, no verdict (False for NaN too)
     if near:
-        out = [("stationary_at_contact", speed, None if v is None else speed < float(tc.stationary_max_speed_mps))]
+        out = [("stationary_at_contact", speed, speed < float(tc.stationary_max_speed_mps) if real else None)]
     back = np.nan if v is None or foot is None else float(-(v @ body.net_facing(foot[1])))
-    if np.isfinite(back) and back > float(tc.backpedal_min_speed_mps):
+    if real and back > float(tc.backpedal_min_speed_mps):
         faces = (
             np.nan
             if kp is None or not hasattr(cam, "project")
-            else body.facing_sign(cam, kp, foot, body.net_facing(foot[1]), seen.conf)
+            else body.facing_sign(cam, kp, foot, body.net_facing(foot[1]), seen.conf, seen.half(pid))
         )
         out.append(("backpedal", back, None if not np.isfinite(faces) else bool(faces < 0)))  # turned away: none
     else:
-        out.append(("backpedal", back, None if not np.isfinite(back) else True))
+        out.append(("backpedal", back, True if real and np.isfinite(back) else None))
     if not near:
         return out
     if shot.shot_type != "overhead":
         ahead = in_front(seen, shot, kp, foot, cam, to)
-        ok = None if not np.isfinite(ahead) else ahead >= float(tc.contact_front_min_m)
+        ok = None if not abs(ahead) <= REACH_M else ahead >= float(tc.contact_front_min_m)  # beyond reach: no call
         out.append(("contact_in_front", ahead, ok))
     if low:
-        knee, limit = seen.knee(pid, f, foot), float(tc.low_ball_knee_max_deg)
-        ok = None if knee is None or abs(knee[0] - limit) < knee[1] else bool(knee[0] <= limit)
-        out.append(("knee_vs_waist_bend", np.nan if knee is None else knee[0], ok))
+        knee, limit = seen.knee(pid, f, foot) or (np.nan, np.nan), float(tc.low_ball_knee_max_deg)
+        ok = None if not abs(knee[0] - limit) >= knee[1] else bool(knee[0] <= limit)
+        out.append(("knee_vs_waist_bend", knee[0], ok, knee[1]))
     if bounce_t is not None:
         out.append(("early_prep", *early_prep(seen, shot, bounce_t)))
     return out
 
 
-def technique_targets(shots: pd.DataFrame, players: pd.DataFrame, bounces: pd.DataFrame, fps: float) -> pd.DataFrame:
+def technique_targets(shots: pd.DataFrame, players: pd.DataFrame, bounces: pd.DataFrame, fps: float,
+                      cfg: Config) -> pd.DataFrame:  # fmt: skip
     """(frame, player_id) pairs the checks read, every `stride` frames: the hitter and the other team's players within
-    +- KNEE_S of each contact, and the near-side hitter's PREP_S before a groundstroke. `pba pose --technique` poses
-    the ones still missing."""
-    w, p, st = round(KNEE_S * fps), round(PREP_S * fps), stride(fps)
+    +- KNEE_S of each contact, and the near-side hitter's `technique.prep_s` before a groundstroke. `pba pose
+    --technique` poses the ones still missing."""
+    prep = float(cfg.technique.prep_s)
+    w, p, st = round(KNEE_S * fps), round(prep * fps), stride(fps)
     ps = players.dropna(subset=["y"]).sort_values("frame")
     frames = ps.frame.to_numpy()
     shots = shots.sort_values("frame").reset_index(drop=True)
@@ -366,7 +418,7 @@ def technique_targets(shots: pd.DataFrame, players: pd.DataFrame, bounces: pd.Da
         here = ps.iloc[np.searchsorted(frames, s.frame) : np.searchsorted(frames, s.frame, "right")]
         mine = here[here.player_id == s.player_id]
         near = bool(len(mine)) and float(mine.y.iloc[0]) < NET_Y_M
-        start = s.frame - p if near and incoming(shots, bounces, k, near) is not None else s.frame - w
+        start = s.frame - p if near and incoming(shots, bounces, k, near, prep) is not None else s.frame - w
         wanted |= {(f, s.player_id) for f in [*grid(start, s.frame + w, st), s.frame]}  # and the contact itself
         for q in here.player_id[here.team != s.team] if s.team in TEAMS else ():
             wanted |= {(f, q) for f in grid(s.frame - w, s.frame + w, st)}
@@ -374,31 +426,46 @@ def technique_targets(shots: pd.DataFrame, players: pd.DataFrame, bounces: pd.Da
 
 
 def technique_table(shots: pd.DataFrame, players: pd.DataFrame, pose: pd.DataFrame | None, bounces: pd.DataFrame,
-                    floors: pd.DataFrame, camera_at, paddles: dict, cfg: Config, fps: float) -> pd.DataFrame:  # fmt: skip
+                    floors: pd.DataFrame, camera_at, paddles: dict, cfg: Config, fps: float,
+                    ball: pd.DataFrame | None = None, report: dict | None = None) -> pd.DataFrame:  # fmt: skip
     """The `technique` table of SPEC 4.2 from the final shots, the players, the pose table (event and technique rows),
-    the bounce events and the floor candidates (t, x, y), the camera of a frame and the paddle boxes per frame."""
+    the bounce events and the floor candidates (t, x, y), the camera of a frame, the paddle boxes per frame and the
+    ball table (its physics-fit `z`, for a low ball); `report["builds"]` gets each player's `body.Build` (SPEC
+    v2.16) as a dict."""
     if not len(shots) or not len(players):
         return conform(None, "technique")
-    seen = Seen(players, pose, camera_at, paddles, cfg, fps)
+    seen = Seen(players, pose, camera_at, paddles, cfg, fps, ball)
+    if report is not None:
+        report["builds"] = {p: {k: (round(v, 4) if v == v else None) if isinstance(v, float) else v
+                                for k, v in vars(b).items()} for p, b in seen.builds.items()}  # fmt: skip
     rows, shots = [], shots.sort_values("frame").reset_index(drop=True)
-    last = {}  # player -> the time of his last contact
+    last, prep, recovery = {}, float(cfg.technique.prep_s), float(cfg.technique.recovery_s)  # player -> last contact
     for k, s in enumerate(shots.itertuples()):
         here = seen.at(int(s.frame))
         mine = here[here.player_id == s.player_id]
         near = bool(len(mine)) and float(mine.y.iloc[0]) < NET_Y_M
         checks = (
-            hitter(seen, s, near, incoming(shots, bounces, k, near), way(shots, bounces, k), floors)
+            hitter(seen, s, near, incoming(shots, bounces, k, near, prep), way(shots, bounces, k), floors)
             if len(mine)
             else ()
         )
-        rows += [(s.shot_id, s.player_id, check, value, UNITS[check], VERDICT[ok], None) for check, value, ok in checks]
+        rows += [(s.shot_id, s.player_id, *row(c)) for c in checks]
         other = here[here.team != s.team] if s.team in TEAMS else here.iloc[:0]
         for q in other.player_id:  # both readiness checks are far-side checks too
-            for check, value, ok in readiness(seen, q, int(s.frame), s.t - last.get(q, -np.inf) < RECOVERY_S):
-                rows.append((s.shot_id, q, check, value, UNITS[check], VERDICT[ok], None))
+            rows += [
+                (s.shot_id, q, *row(c)) for c in readiness(seen, q, int(s.frame), s.t - last.get(q, -np.inf) < recovery)
+            ]
         last[s.player_id] = s.t
-    cols = ["shot_id", "player_id", "check", "value", "unit", "verdict", "keyframe_path"]
+    cols = ["shot_id", "player_id", "check", "value", "unit", "verdict", "keyframe_path", "band"]
     return conform(pd.DataFrame(rows, columns=cols), "technique")
+
+
+def row(check: tuple) -> tuple:
+    """A check's (name, value, unit, verdict, keyframe_path, band) from (name, value, ok[, band]); a band only where
+    finite (an out-of-range knee has none)."""
+    name, value, ok, *band = check
+    band = float(band[0]) if band and np.isfinite(band[0]) else np.nan
+    return name, value, UNITS[name], VERDICT[ok], None, band
 
 
 __all__ = ["TECH_SOURCE", "UNITS", "event_rows", "pose_near", "stride", "technique_table", "technique_targets"]

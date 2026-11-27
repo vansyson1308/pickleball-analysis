@@ -112,6 +112,7 @@ TABLE_SCHEMAS: dict[str, dict[str, str]] = {
         "unit": "str",
         "verdict": "str",
         "keyframe_path": "str",
+        "band": "float64",  # SPEC v2.16: the +- on value (same unit), null where the check gives none
     },
 }
 

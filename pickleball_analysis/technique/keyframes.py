@@ -27,11 +27,13 @@ HEIGHT_PX = 420  # every keyframe is scaled to this crop height
 
 
 def caption(shot_id: int, player_id: str, shot_type: str, rows: pd.DataFrame) -> list[str]:
-    """The keyframe's caption lines: the shot, then each of the hitter's checks with its value and verdict."""
+    """The keyframe's caption lines: the shot, then each of the hitter's checks with its value ± band and verdict."""
     lines = [f"Cú #{shot_id} · {player_id} · {SHOT_TYPES.get(shot_type, shot_type)}"]
     for r in rows.itertuples():
         digits = 0 if r.unit in ("deg", "ms") else 2
-        value = "" if pd.isna(r.value) or r.unit is None else f" {r.value:.{digits}f} {r.unit}".replace(".", ",")
+        band = getattr(r, "band", np.nan)
+        band = "" if pd.isna(band) else f" ± {band:.{digits}f}"
+        value = "" if pd.isna(r.value) or r.unit is None else f" {r.value:.{digits}f}{band} {r.unit}".replace(".", ",")
         lines.append(f"{NAMES.get(r.check, r.check)}:{value} — {VERDICTS.get(r.verdict, r.verdict)}")
     return lines
 

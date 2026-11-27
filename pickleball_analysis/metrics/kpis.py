@@ -4,7 +4,8 @@ Every rate carries its numerator and denominator (`layout.rate`); every rally-ba
 its block's `rally_ids` (KPI key -> rally ids, for clip links: AC-5.2). Rallies are the decoded ones: the score's
 inferred rows (`review_flags` "inferred") have no events and no players' frames of their own, so they are left out.
 "At the line" (SPEC §3): feet within `kitchen.at_line_max_m` behind the NVZ line, not inside the NVZ. Players' positions
-and speeds come from the players table at the contact's exact frame.
+and speeds come from the players table at the contact's exact frame (K20: the set check's foot speed where the
+technique table has one, SPEC v2.16).
 """
 
 from __future__ import annotations
@@ -172,7 +173,8 @@ def rally_kpis(match, teams: dict[str, list[str]], cfg: Config, out: dict[str, A
 
 
 def team_kpis(match, teams: dict[str, list[str]], cfg: Config, out: dict[str, Any]) -> None:
-    """Fill K18, K19, K20 (partners and opponent contacts) into `out`; contacts read the players' rows at their frame."""
+    """Fill K18, K19, K20 (partners and opponent contacts) into `out`; contacts read the players' rows at their frame,
+    K20 the set check's foot speed where the technique table has one (SPEC v2.16)."""
     rallies, shots, players = observed(match.rallies), match.shots, match.players
     shots = shots[shots.rally_id.isin(rallies.rally_id)] if len(shots) else shots
     pos = Positions(players)
@@ -202,16 +204,30 @@ def team_kpis(match, teams: dict[str, list[str]], cfg: Config, out: dict[str, An
         block["K19_split_rate"] = rate(split, seen)
         ids["K19_split_rate"] = sorted(rally_list)
     team_of = {p: t for t, ids in teams.items() for p in ids}
+    tech = getattr(match, "technique", None)
+    tech = tech if tech is not None and len(tech) else pd.DataFrame(columns=["shot_id", "player_id", "check", "value"])
+    sets = tech[tech.check == "set_at_opponent_contact"].dropna(subset=["value"])
+    sets = sets[sets.value <= float(cfg.qc.max_player_speed_mps)]  # no body's speed: the tracker answers
+    measured = dict(
+        zip(
+            zip(sets.shot_id.astype(int), sets.player_id.astype(str), strict=True),
+            sets.value.astype(float),
+            strict=True,
+        )
+    )
     for pid, block in out["players"].items():
         ids = block["rally_ids"]
         against = shots[shots.team.notna() & (shots.team != team_of.get(pid))]
-        still, seen, rally_list = 0, 0, set()
-        for s in against.itertuples():
-            row = pos.at(pid, int(s.frame))
-            if row is None or not np.isfinite(row.speed):
-                continue
+        still, seen, tracked, rally_list = 0, 0, 0, set()
+        for s in against.itertuples():  # SPEC v2.16 (Answer 58): the set check's foot speed, else the tracker's
+            speed = measured.get((int(getattr(s, "shot_id", -1)), pid))
+            if speed is None:
+                row = pos.at(pid, int(s.frame))
+                if row is None or not np.isfinite(row.speed):
+                    continue
+                speed, tracked = float(row.speed), tracked + 1
             seen += 1
-            still += int(row.speed < m.set_max_speed_mps)
+            still += int(speed < m.set_max_speed_mps)
             rally_list.add(int(s.rally_id))
-        block["K20_set_at_contact_rate"] = rate(still, seen)
+        block["K20_set_at_contact_rate"] = {**rate(still, seen), "n_track": tracked}
         ids["K20_set_at_contact_rate"] = sorted(rally_list)

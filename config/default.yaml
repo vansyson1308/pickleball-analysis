@@ -221,6 +221,12 @@ technique:
   contact_front_min_m: 0.1     # contact_in_front: the paddle wrist this far ahead of the foot point along the shot (AoP 29)
   low_ball_max_m: 0.7          # knee_vs_waist_bend: a ball met below this fitted height is a low ball (fit error ~0.1 m)
   low_ball_knee_max_deg: 150.0 # ... met with a knee straighter than this, the player bends at the waist (AoP 25, 47)
+  # M6 Answer 57 (SPEC v2.16): the verdict thresholds that were module constants in round 1
+  prep_s: 1.5                  # early_prep: a groundstroke's incoming bounce within this before the contact (and its pose)
+  recovery_s: 0.8              # ready_position: not judged this soon after the player's own contact
+  drop_serve_s: 0.8            # serve_legality: a drop serve's bounce within this before the contact (a ritual one is earlier)
+  knee_band: [1.0, 2.0]        # a knee reading's +- band: this floor (deg) + this many standard errors of its median
+  serve_paddle_len_m: 0.40     # serve_legality 7.C.2: the wrist to the paddle's top (a 15.5-16.5 in paddle held at its butt)
 
 metrics:
   serve_depth_good_m: 1.5

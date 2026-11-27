@@ -1,5 +1,5 @@
-"""Technique (SPEC 5.8, M6 round 1 A): body geometry from one camera, the serve's legality, the technique table,
-its pose targets, K22 / K23, keyframe captions."""
+"""Technique (SPEC 5.8, M6 rounds 1-2): body geometry from one camera, each player's own build, the serve's legality
+and its paddle envelope, the technique table and its physical range, its pose targets, K22 / K23, keyframe captions."""
 
 from __future__ import annotations
 
@@ -42,8 +42,9 @@ def camera(pos=(3.048, -5.0, 5.0), target=(3.048, 6.7, 0.0), focal=1100.0, size=
     return Camera(K=K, R=R, t=-R @ c, image_size=size)
 
 
-def figure(foot, knee_deg=155.0, facing=(0.0, 1.0), wrist_z=1.1, conf=0.9) -> np.ndarray:
-    """World (17, 3) keypoints of a test figure: hips over the ankles, equal bones, knees flexed forward."""
+def figure(foot, knee_deg=155.0, facing=(0.0, 1.0), wrist_z=1.1, conf=0.9, knee_up=0.0) -> np.ndarray:
+    """World (17, 3) keypoints of a test figure: hips over the ankles, equal bones, knees flexed forward; `knee_up`
+    lifts the knee keypoints (a pose model's own proportions)."""
     f = np.r_[np.asarray(facing, float) / np.linalg.norm(facing), 0.0]
     r = np.cross(f, [0.0, 0.0, 1.0])
     b = np.radians((180.0 - knee_deg) / 2)  # shin tilt; the thigh tilts back by as much
@@ -52,7 +53,7 @@ def figure(foot, knee_deg=155.0, facing=(0.0, 1.0), wrist_z=1.1, conf=0.9) -> np
         ankle = np.r_[foot, ANKLE_Z] + s * 0.2 * r
         knee = ankle + SHIN * (np.sin(b) * f + np.cos(b) * np.array([0, 0, 1.0]))
         hip = knee + THIGH * (-np.sin(b) * f + np.cos(b) * np.array([0, 0, 1.0]))
-        kp[body.ANKLE[side]], kp[body.KNEE[side]], kp[body.HIP[side]] = ankle, knee, hip
+        kp[body.ANKLE[side]], kp[body.KNEE[side]], kp[body.HIP[side]] = ankle, knee + [0, 0, knee_up], hip
         kp[body.SHOULDER[side]] = hip + np.array([0, 0, 0.5])
         kp[body.WRIST[side]] = np.r_[foot, wrist_z] + s * 0.2 * r + 0.3 * f
     kp[0] = kp[list(body.SHOULDER)].mean(axis=0) + np.array([0, 0, 0.2])
@@ -97,11 +98,30 @@ def test_knee_deg_is_straight_for_a_straight_or_side_view():
 def test_facing_sign_from_the_shoulders_order():
     cam, foot = camera(), np.array([3.0, 3.0])
     kp = pixels(cam, figure(foot))
-    assert body.facing_sign(cam, kp, foot, (0.0, 1.0), 0.3) == 1.0
+    assert body.facing_sign(cam, kp, foot, (0.0, 1.0), 0.3, 0.2) == 1.0
+    assert body.facing_ratio(cam, kp, foot, (0.0, 1.0), 0.3, 0.2) == pytest.approx(1.0, abs=0.02)
+    assert np.isnan(body.facing_ratio(cam, kp, foot, (0.0, 1.0), 0.3, np.nan))  # no width of his own: unseen
     turned = pixels(cam, figure(foot, facing=(0.0, -1.0)))
-    assert body.facing_sign(cam, turned, foot, (0.0, 1.0), 0.3) == -1.0
+    assert body.facing_sign(cam, turned, foot, (0.0, 1.0), 0.3, 0.2) == -1.0
     turned[list(body.SHOULDER), 2] = 0.1
-    assert np.isnan(body.facing_sign(cam, turned, foot, (0.0, 1.0), 0.3))
+    assert np.isnan(body.facing_sign(cam, turned, foot, (0.0, 1.0), 0.3, 0.2))
+
+
+def test_build_reads_a_players_own_proportions_and_the_knee_with_them():
+    cam, foot = camera(), np.array([2.5, 3.0])
+    frames = [(cam, pixels(cam, figure(foot + [0.01 * i, 0.0], 180.0 if i < 40 else 150.0, knee_up=0.03)))
+              for i in range(200)]  # fmt: skip  # straight between points, bent in play; his knees read 3 cm high
+    own = body.build(frames, ANKLE_Z, 0.3, 0.75)
+    assert own.shoulder_half_m == pytest.approx(0.2, abs=0.01) and own.shoulder_frames == 200
+    assert own.leg_ratio > 0.52 and own.leg_frames >= 10 and own.leg_length_m == pytest.approx(0.9, abs=0.02)
+    bent = pixels(cam, figure(foot, 150.0, knee_up=0.03))
+    assert body.knee_frame(cam, bent, ANKLE_Z, 0.3, rho0=own.leg_ratio) == pytest.approx(150.0, abs=2.0)
+    assert body.knee_frame(cam, bent, ANKLE_Z, 0.3) < 140.0  # the textbook ratio misreads his legs
+    assert body.leg_span(180.0, 0.5) == pytest.approx(1.0) and body.leg_span(120.0, 0.5) == pytest.approx(
+        0.866, abs=1e-3
+    )
+    few = body.build(frames[:5], ANKLE_Z, 0.3, 0.75)
+    assert np.isnan(few.leg_ratio) and few.leg_frames == 0  # too few frames: no build, his knees unseen
 
 
 def test_wrist_ground_at_a_known_height():
@@ -118,6 +138,17 @@ def serve_case(cam, contact_z=0.6, paddle_up=False, conf=0.9):
     tip = cam.project(np.array([[*figure(foot)[body.WRIST[1], :2], contact_z + (0.24 if paddle_up else -0.36)]]))[0]
     box = Box(min(wrist[0], tip[0]) - 10, min(wrist[1], tip[1]), max(wrist[0], tip[0]) + 10, max(wrist[1], tip[1]), 0.8)
     return kp, box, cam.project(np.array([[*foot, contact_z]]))[0]
+
+
+def test_serve_paddle_envelope_and_an_accusation_needs_the_paddle():
+    cam = camera()
+    up_kp, up_box, uv = serve_case(cam, paddle_up=True)
+    rise = up_kp[body.WRIST[1], 1] - up_box.y1  # the paddle's top over the wrist, px
+    assert serve_legality(up_kp, up_box, uv, margin_px=rise / 2, paddle_px=rise * 2) == "UNCERTAIN"  # in the envelope
+    assert serve_legality(up_kp, up_box, uv, margin_px=rise / 2, paddle_px=rise * 0.9) == "FAULT"  # beyond it
+    kp, box, _ = serve_case(cam)
+    high = cam.project(np.array([[4.3, -0.4, 1.35]]))[0]
+    assert serve_legality(kp, None, high) == "UNCERTAIN"  # above the waist, but no paddle seen at the contact
 
 
 def test_serve_legality_calls():
@@ -145,19 +176,20 @@ def test_between_band():
 
 # ---------- the table ----------
 def match(near_speed=0.0, far_y=11.0, contact_z=0.5, groundstroke=True, knee=120.0):
-    """A two-shot rally: B1 (far) serves, A1 (near) returns after a bounce on his half; A2 near, B2 far."""
+    """A two-shot rally: B1 (far) serves, A1 (near) returns after a bounce on his half; A2 near, B2 far. After it
+    (frames 120-239) everyone stands straight between points: the frames each player's build reads."""
     cam = camera()
-    frames = np.arange(0, 120)
+    frames = np.arange(0, 240)
     rows, pose = [], []
     spots = {"A1": (2.0, 2.0), "A2": (4.5, 3.5), "B1": (2.0, far_y), "B2": (4.5, 10.0)}
     for f in frames:
         for pid, (x, y) in spots.items():
-            x = x + (near_speed * f / FPS if pid == "A1" else 0.0)
+            x = x + (near_speed * min(f, 119) / FPS if pid == "A1" else 0.0)
             uv = cam.project(np.array([[x, y, 0.0]]))[0]
             rows.append(dict(frame=f, t=f / FPS, player_id=pid, team=pid[0], u=uv[0], v=uv[1], x=x, y=y, speed=0.0,
                              conf=0.9, interpolated=False))  # fmt: skip
             facing = (0.0, 1.0) if y < 6.7 else (0.0, -1.0)
-            kd = knee if pid == "A1" and f >= 70 else 160.0
+            kd = 180.0 if f >= 120 else knee if pid == "A1" and f >= 70 else 160.0
             kp = pixels(cam, figure(np.array([x, y]), kd, facing=facing))
             pose.append(dict(frame=f, player_id=pid, kp=kp.ravel().tolist(), source="stream"))
     players, pose = pd.DataFrame(rows), pd.DataFrame(pose)
@@ -186,7 +218,11 @@ def table(floors=NO_FLOORS, shots=None, **kw):
 
 
 def test_table_rows_units_and_camera_honest_limits():
-    t = table()
+    report = {}
+    made, players, pose, bounces, cam = match()
+    t = technique_table(made, players, pose, bounces, NO_FLOORS, lambda f: cam, {}, CFG, FPS, report=report)
+    assert report["builds"]["A1"]["leg_frames"] >= 10 and report["builds"]["B1"]["leg_frames"] == 0  # B: far only
+    assert "band" in t.columns and t[t.check == "knee_vs_waist_bend"].band.notna().all()
     assert set(t.verdict) <= {"ok", "flag", "uncertain"}
     a1 = t[(t.shot_id == 2) & (t.player_id == "A1")].set_index("check")
     assert {"stationary_at_contact", "backpedal", "contact_in_front", "knee_vs_waist_bend", "early_prep"} <= set(
@@ -215,6 +251,22 @@ def test_table_flags_and_checks_that_do_not_apply():
     assert "knee_vs_waist_bend" not in set(high.check)
     volley = table(groundstroke=False)
     assert "early_prep" not in set(volley.check)
+
+
+def test_a_far_player_gets_his_shoulder_width_but_no_legs():
+    shots, players, pose, bounces, cam = match()
+    seen = Seen(players, pose, lambda f: cam, {}, CFG, FPS)
+    b1 = seen.builds["B1"]
+    assert b1.shoulder_half_m == pytest.approx(0.2, abs=0.02) and np.isnan(b1.leg_ratio)  # the facing test, no knee
+    foot = seen.position("B1", 80)
+    assert body.facing_sign(cam, seen.pose("B1", 80), foot, body.net_facing(foot[1]), 0.3, seen.half("B1")) == 1.0
+
+
+def test_a_foot_faster_than_any_body_keeps_its_value_without_a_verdict():
+    t = table(near_speed=9.0).set_index(["shot_id", "player_id", "check"])  # beyond `qc.max_player_speed_mps`
+    row = t.loc[(2, "A1", "stationary_at_contact")]
+    assert row.value == pytest.approx(9.0, abs=0.2) and row.verdict == "uncertain"
+    assert t.loc[(2, "A1", "backpedal"), "verdict"] == "uncertain"
 
 
 def test_the_serve_near_side_and_a_drop_serve_is_exempt():
@@ -254,38 +306,74 @@ def test_an_unknown_hitters_team_judges_nobody_ready_and_far_values_are_not_read
     assert b2.loc["backpedal", "verdict"] == "ok"  # a far-side check
 
 
+def replaced(pose, pid, kp, before=120):
+    """The pose table with `pid`'s keypoints replaced by `kp` before frame `before` (his straight frames kept)."""
+    out = pose.copy()
+    out["kp"] = [kp.ravel().tolist() if p == pid and f < before else k
+                 for f, p, k in zip(out.frame, out.player_id, out.kp, strict=True)]  # fmt: skip
+    return out
+
+
 def test_a_side_on_torso_leaves_the_knee_unseen():
     cam = camera()
     shots, players, pose, bounces, _ = match()
     seen = Seen(players, pose, lambda f: cam, {}, CFG, FPS)
-    assert seen.knee("A1", 85, seen.position("A1", 85)) is not None
-    side = pose.copy()
-    side["kp"] = [pixels(cam, figure(np.array([2.0, 2.0]), 120.0, facing=(1.0, 0.0))).ravel().tolist()
-                  if p == "A1" else k for p, k in zip(side.player_id, side.kp, strict=True)]  # fmt: skip
+    assert seen.knee("A1", 85, seen.position("A1", 85))[0] == pytest.approx(120.0, abs=1.0)
+    assert seen.builds["A1"].leg_ratio == pytest.approx(0.5, abs=0.005)  # his straight frames
+    side = replaced(pose, "A1", pixels(cam, figure(np.array([2.0, 2.0]), 120.0, facing=(1.0, 0.0))))
     seen = Seen(players, side, lambda f: cam, {}, CFG, FPS)
     assert seen.knee("A1", 85, seen.position("A1", 85)) is None
     half = np.array([np.sin(np.radians(30)), np.cos(np.radians(30))])  # turned 30 deg: read, the turn scaled out
-    turned = pose.copy()
-    turned["kp"] = [pixels(cam, figure(np.array([2.0, 2.0]), 130.0, facing=half)).ravel().tolist()
-                    if p == "A1" else k for p, k in zip(turned.player_id, turned.kp, strict=True)]  # fmt: skip
+    turned = replaced(pose, "A1", pixels(cam, figure(np.array([2.0, 2.0]), 130.0, facing=half)))
     seen = Seen(players, turned, lambda f: cam, {}, CFG, FPS)
     assert seen.knee("A1", 85, seen.position("A1", 85))[0] == pytest.approx(130.0, abs=4.0)
 
 
+def test_a_knee_without_a_build_or_outside_the_body_is_uncertain_with_its_value():
+    cam = camera()
+    shots, players, pose, bounces, _ = match(knee=120.0)
+    alone = pose[(pose.player_id != "A1") | pose.frame.between(78, 86)]  # 9 frames of A1: too few for a build
+    t = technique_table(shots, players, alone, bounces, NO_FLOORS, lambda f: cam, {}, CFG, FPS).set_index(
+        ["shot_id", "player_id", "check"]
+    )
+    assert t.loc[(2, "A1", "knee_vs_waist_bend"), "verdict"] == "uncertain"
+    misplaced = pose.copy()  # his knees read at his hips: a deep "knee" his legs' length does not bear out
+    kp = pixels(cam, figure(np.array([2.0, 2.0]), 175.0, knee_up=0.35))
+    seen = Seen(players, replaced(misplaced, "A1", kp), lambda f: cam, {}, CFG, FPS)
+    value, band = seen.knee("A1", 85, seen.position("A1", 85))
+    assert value < 120.0 and np.isinf(band)  # kept, no verdict
+    far = table(shots=shots.assign(contact_z=[0.6, 0.0])).set_index(["shot_id", "player_id", "check"])  # wrist 1.1 m up
+    reach = far.loc[(2, "A1", "contact_in_front")]
+    assert reach.value > 1.6 and reach.verdict == "uncertain"  # beyond reach (SPEC v2.16): no call, value kept
+
+
+def test_a_low_ball_without_the_shots_fitted_height_reads_the_fits_ball():
+    shots, players, pose, bounces, cam = match()
+    unfit = shots.assign(contact_z=[0.6, np.nan])
+    ball = pd.DataFrame(dict(frame=[78, 79], u=[900.0, 905.0], v=[600.0, 602.0], z=[np.nan, 0.4]))  # fitted at 79
+    t = technique_table(unfit, players, pose, bounces, NO_FLOORS, lambda f: cam, {}, CFG, FPS, ball=ball)
+    assert "knee_vs_waist_bend" in set(t[t.shot_id == 2].check)
+    t = technique_table(
+        unfit, players, pose, bounces, NO_FLOORS, lambda f: cam, {}, CFG, FPS, ball=ball.assign(z=np.nan)
+    )
+    assert "knee_vs_waist_bend" not in set(t[t.shot_id == 2].check)  # no fitted height at all: no low ball
+
+
 def test_incoming_bounce_and_stride():
     shots, players, pose, bounces, cam = match()
-    assert incoming(shots, bounces, 1, True) == pytest.approx(70 / FPS)
-    assert incoming(shots, bounces, 1, False) is None  # the bounce is on the near half
+    prep = float(CFG.technique.prep_s)
+    assert incoming(shots, bounces, 1, True, prep) == pytest.approx(70 / FPS)
+    assert incoming(shots, bounces, 1, False, prep) is None  # the bounce is on the near half
     old = pd.DataFrame(dict(t=[80 / FPS - 2.0], x=[2.2], y=[3.0]))
-    assert incoming(shots.iloc[1:].reset_index(drop=True), old, 0, True) is None  # beyond PREP_S: not this shot's
+    assert incoming(shots.iloc[1:].reset_index(drop=True), old, 0, True, prep) is None  # beyond prep_s
     assert stride(29.97) == 1 and stride(59.94) == 2
 
 
 def test_targets_cover_the_checks_and_the_prep_window():
     shots, players, pose, bounces, cam = match()
-    want = technique_targets(shots, players, bounces, 60.0)
+    want = technique_targets(shots, players, bounces, 60.0, CFG)
     a1 = want[want.player_id == "A1"].frame
-    assert a1.min() == 80 - 90 and (a1 % 2 == 0).all()  # PREP_S before, on the 30 Hz grid
+    assert a1.min() == 80 - 90 and (a1 % 2 == 0).all()  # prep_s before, on the 30 Hz grid
     b2 = set(want[want.player_id == "B2"].frame)
     assert b2 == set(range(80 - 14, 80 + 16, 2))  # +- KNEE_S at A1's contact only (B1, his partner, served)
     assert set(want.player_id) == {"A1", "A2", "B1", "B2"}
@@ -324,10 +412,11 @@ def test_k22_k23_from_the_table():
 
 
 def test_keyframe_caption_and_render():
-    rows = pd.DataFrame(dict(check=["contact_in_front", "serve_legality"], value=[0.31, np.nan], unit=["m", None],
-                             verdict=["ok", "uncertain"]))  # fmt: skip
+    rows = pd.DataFrame(dict(check=["contact_in_front", "serve_legality", "knee_vs_waist_bend"], value=[0.31, np.nan, 131.4],
+                             unit=["m", None, "deg"], verdict=["ok", "uncertain", "ok"], band=[np.nan, np.nan, 6.2]))  # fmt: skip
     lines = caption(7, "A1", "drive", rows)
     assert lines[0] == "Cú #7 · A1 · đánh mạnh" and "0,31 m" in lines[1] and lines[2].endswith("chưa rõ")
+    assert "131 ± 6 deg" in lines[3]  # SPEC v2.16: value ± band
     cam = camera()
     kp = pixels(cam, figure(np.array([3.0, 3.0])))
     img = render(np.zeros((1080, 1920, 3), np.uint8), kp, lines, 0.3)

@@ -277,7 +277,7 @@ def _cmd_pose(args: argparse.Namespace) -> int:
         from .technique.checks import TECH_SOURCE, technique_targets
 
         old, events = read_table(out, "pose"), read_table(out, "events")
-        want = technique_targets(read_table(out, "shots"), players, events[events.type == "bounce"], fps)
+        want = technique_targets(read_table(out, "shots"), players, events[events.type == "bounce"], fps, cfg)
         want = want.merge(player_boxes(players, stream, cfg), on=["frame", "player_id"])
         have = pd.MultiIndex.from_frame(old[["frame", "player_id"]])
         want = want[~pd.MultiIndex.from_frame(want[["frame", "player_id"]]).isin(have)].reset_index(drop=True)

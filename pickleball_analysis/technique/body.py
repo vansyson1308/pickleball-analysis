@@ -4,16 +4,24 @@ One camera cannot see depth along its rays; what it can see, it sees here:
 - `plane_heights`: a keypoint's height where its ray crosses the vertical plane through the player's foot point that faces
   the camera. Exact for a point at the foot's depth; a point a metre further away reads tan(depression) metres higher.
 - `knee_deg`: the knee angle from those heights. Flexing the knee moves it forward, which the camera sees as height
-  (behind the player) or as depth lost (in front of him); with equal thigh and shin and the hip over the ankle,
-  rho = (z_knee - z_ankle) / (z_hip - z_ankle) = 1/2 + 1/2 tan(b) tan(depression) * away, and the knee = 180 - 2 b.
-  A trunk's lean towards the net is not observable from behind (its image length hardly changes between 0 and 2 x the
-  depression), so no check reads it.
+  (behind the player) or as depth lost (in front of him); with the hip over the ankle,
+  rho = (z_knee - z_ankle) / (z_hip - z_ankle) = rho0 + 1/2 tan(b) tan(depression) * away, and the knee = 180 - 2 b,
+  rho0 being the player's own straight-leg ratio (`Build`). A trunk's lean towards the net is not observable from behind
+  (its image length hardly changes between 0 and 2 x the depression), so no check reads it.
 - `wrist_ground`: a wrist's ground point at a given height (the ball's fitted height at contact: an assumption, the
   hand holds the paddle at the ball), as `pose.ankle_height_m` for ankles.
-- `facing_sign`: whether the torso faces the net, from the order of the shoulders in the image.
+- `facing_ratio` / `facing_sign`: how far, and whether, the torso faces the net, from the shoulders' image spread and
+  order against the player's own shoulder width.
+- `build`: a player's own proportions (SPEC v2.16, F-v2-65), read from his frames: the shoulders' half-width (the
+  upper quartile of his net-facing frames' spread, near half first: a turned torso reads narrower), the legs'
+  straight-height ratio and length (medians over his longest legs, BUILD_TOP of his near-half frames facing the net). Low cameras
+  see a knee's flexion as a few hundredths of this ratio, so a keypoint model's own leg proportions decide the reading;
+  the leg's hip-to-ankle length is the reading's check (`leg_span`: a knee angle shortens it by as much).
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -21,7 +29,23 @@ from ..geometry import NET_Y_M
 
 HIP, KNEE, ANKLE = (11, 12), (13, 14), (15, 16)  # COCO-17 (left, right)
 SHOULDER, WRIST = (5, 6), (9, 10)
-SHOULDER_Z_M, SHOULDER_HALF_M = 1.4, 0.2  # a standing player's shoulders for the facing test: height, half spread
+SHOULDER_Z_M = 1.4  # a standing player's shoulders for the facing test: their height (m)
+# `build`: the spread's quantile (a quarter of the facing frames turned more than a third of the way, M6 round 2 on
+# D-PUB: 0.20-0.23 m; on QC's scenes 0.199-0.204 m against its 0.2), the longest legs' share (QC's scenes: >= 0.79 of
+# them truly at 172-178 deg) and the frames each reading needs
+BUILD_HALF_Q, BUILD_TOP, BUILD_MIN = 0.75, 0.05, 10
+
+
+@dataclass(frozen=True)
+class Build:
+    """A player's proportions from his own frames: the shoulders' half-width (m), the legs' straight-height ratio and
+    hip-to-ankle length (m), with the number of frames each was read from (NaN / 0 when too few)."""
+
+    shoulder_half_m: float
+    shoulder_frames: int
+    leg_ratio: float
+    leg_frames: int
+    leg_length_m: float = float("nan")
 
 
 def net_facing(y: float) -> np.ndarray:
@@ -29,14 +53,20 @@ def net_facing(y: float) -> np.ndarray:
     return np.array([0.0, 1.0 if y < NET_Y_M else -1.0])
 
 
-def plane_heights(cam, uv: np.ndarray, foot_xy: np.ndarray) -> np.ndarray:
-    """Heights (m) of pixels `uv` (n, 2) on the vertical plane through `foot_xy` that faces the camera."""
+def plane_points(cam, uv: np.ndarray, foot_xy: np.ndarray) -> np.ndarray:
+    """(across, height) in metres of pixels `uv` (n, 2) on the vertical plane through `foot_xy` that faces the camera."""
     c, rays = cam.ray(np.asarray(uv, float).reshape(-1, 2))
     n = np.asarray(foot_xy, float) - c[:2]
     n = n / np.linalg.norm(n)
     with np.errstate(divide="ignore", invalid="ignore"):
         s = float(n @ (np.asarray(foot_xy, float) - c[:2])) / (rays[:, :2] @ n)
-    return np.where(s > 0, c[2] + s * rays[:, 2], np.nan)
+    s = np.where(s > 0, s, np.nan)
+    return np.c_[(c[:2] + s[:, None] * rays[:, :2] - foot_xy) @ np.array([-n[1], n[0]]), c[2] + s * rays[:, 2]]
+
+
+def plane_heights(cam, uv: np.ndarray, foot_xy: np.ndarray) -> np.ndarray:
+    """Heights (m) of pixels `uv` (n, 2) on the vertical plane through `foot_xy` that faces the camera."""
+    return plane_points(cam, uv, foot_xy)[:, 1]
 
 
 def view(cam, foot_xy: np.ndarray, facing: np.ndarray) -> tuple[float, float]:
@@ -48,37 +78,54 @@ def view(cam, foot_xy: np.ndarray, facing: np.ndarray) -> tuple[float, float]:
     return float(c[2]) / dist, float(np.asarray(facing, float) @ (h / dist))
 
 
-def knee_deg(rho: float, tan_dep: float, away: float, signed: bool = False) -> float:
-    """Knee angle (deg, 180 = straight) of a leg whose height ratio is `rho`, its knee seen at depression tan `tan_dep`;
-    `signed` keeps a reading past straight (> 180: hyperextended, which a knee hardly does) instead of 180."""
+def knee_deg(rho: float, tan_dep: float, away: float, signed: bool = False, rho0: float = 0.5) -> float:
+    """Knee angle (deg, 180 = straight) of a leg whose height ratio is `rho` (straight: `rho0`), its knee seen at
+    depression tan `tan_dep`; `signed` keeps a reading past straight (> 180: hyperextended) instead of 180."""
     k = tan_dep * away
     if not np.isfinite(rho) or abs(k) < 1e-6:
         return float("nan")
-    x = (2.0 * rho - 1.0) / k
+    x = 2.0 * (rho - rho0) / k
     return float(180.0 - 2.0 * np.degrees(np.arctan(x if signed else max(x, 0.0))))
 
 
-def knee_frame(cam, kp: np.ndarray, ankle_z: float, min_conf: float, signed: bool = False, turn: float = 1.0) -> float:
-    """One frame's knee angle (`knee_deg`): the hip, knee and ankle midpoints of the legs whose three keypoints are
-    confident (each hip sits inside its ankle; seen obliquely that inset turns into depth, which cancels between two
-    legs and stays in one), measured on the plane through the ankles' ground point (their ray met at `ankle_z`,
-    `pose.ankle_height_m`). It assumes the knee flexes towards the player's facing, the net, with the hip over the
-    ankle (hips sitting back read more flexion); `turn` (cos of the torso's yaw from the net, `facing_ratio`) scales the
-    share of that flexion the camera sees in depth."""
+def leg_span(knee: float, rho0: float) -> float:
+    """The hip-to-ankle distance of a leg bent to `knee` deg over that of the straight leg, its shin `rho0` of it."""
+    a, b = 1.0 - rho0, rho0
+    return float(np.sqrt(max(a * a + b * b - 2.0 * a * b * np.cos(np.radians(knee)), 0.0)))
+
+
+def leg(cam, kp: np.ndarray, ankle_z: float, min_conf: float):
+    """(height ratio, hip-to-ankle length in m, tan of the knee's depression, ankles' ground point) of the legs whose
+    three keypoints are confident, on the plane through the ankles' ground point (their ray met at `ankle_z`,
+    `pose.ankle_height_m`); None if unseen. The ratio is the legs' midpoints' (each hip sits inside its ankle; seen
+    obliquely that inset turns into depth, which cancels between two legs and stays in one); the length is each leg's
+    own, across and up the plane (a leg spread wide keeps it), their mean."""
     legs = [s for s in (0, 1) if (kp[[HIP[s], KNEE[s], ANKLE[s]], 2] >= min_conf).all()]
     if not legs:
-        return float("nan")
+        return None
     hip, knee, ankle = (kp[[j[s] for s in legs], :2].mean(axis=0) for j in (HIP, KNEE, ANKLE))
     foot = cam.image_to_plane(ankle.reshape(1, 2), ankle_z)[0]
     if not np.isfinite(foot).all():
-        return float("nan")
-    zh, zk = plane_heights(cam, np.array([hip, knee]), foot)
+        return None
+    p = plane_points(cam, np.array([hip, knee, *kp[[j[s] for s in legs for j in (HIP, ANKLE)], :2]]), foot)
+    zh, zk = p[0, 1], p[1, 1]
     if not zh - ankle_z > 0.2:
+        return None
+    tan_dep = (cam.center[2] - zk) / float(np.linalg.norm(foot - cam.center[:2]))
+    return (zk - ankle_z) / (zh - ankle_z), float(np.linalg.norm(p[2::2] - p[3::2], axis=1).mean()), tan_dep, foot
+
+
+def knee_frame(cam, kp: np.ndarray, ankle_z: float, min_conf: float, signed: bool = False, turn: float = 1.0,
+               rho0: float = 0.5) -> float:  # fmt: skip
+    """One frame's knee angle (`knee_deg`) from `leg`. It assumes the knee flexes towards the player's facing, the net,
+    with the hip over the ankle (hips sitting back read more flexion); `turn` (cos of the torso's yaw from the net,
+    `facing_ratio`) scales the share of that flexion the camera sees in depth; `rho0` is the player's straight leg."""
+    seen = leg(cam, kp, ankle_z, min_conf)
+    if seen is None:
         return float("nan")
-    c = cam.center
+    rho, _, tan_dep, foot = seen
     _, away = view(cam, foot, net_facing(foot[1]))
-    tan_dep = (c[2] - zk) / float(np.linalg.norm(foot - c[:2]))
-    return knee_deg((zk - ankle_z) / (zh - ankle_z), tan_dep, away * turn, signed)
+    return knee_deg(rho, tan_dep, away * turn, signed, rho0)
 
 
 def wrist_ground(cam, uv: np.ndarray, z: float) -> np.ndarray:
@@ -86,26 +133,48 @@ def wrist_ground(cam, uv: np.ndarray, z: float) -> np.ndarray:
     return cam.image_to_plane(np.asarray(uv, float).reshape(1, 2), float(z))[0]
 
 
-def facing_ratio(cam, kp: np.ndarray, foot_xy: np.ndarray, facing: np.ndarray, min_conf: float) -> float:
-    """The shoulders' image spread over that of a torso facing `facing` with shoulders SHOULDER_HALF_M apart each side:
-    about the cosine of the torso's yaw from `facing` (negative: reversed, the torso faces away); NaN when either
-    shoulder is unsure."""
-    if (kp[list(SHOULDER), 2] < min_conf).any():
+def facing_ratio(cam, kp: np.ndarray, foot_xy: np.ndarray, facing: np.ndarray, min_conf: float, half: float) -> float:
+    """The shoulders' image spread over that of a torso facing `facing` with shoulders `half` (m) apart each side: about
+    the cosine of the torso's yaw from `facing` (negative: reversed, the torso faces away); NaN when either shoulder is
+    unsure or the width unknown."""
+    if (kp[list(SHOULDER), 2] < min_conf).any() or not half > 0:
         return float("nan")
     f = np.asarray(facing, float)
     right = np.array([f[1], -f[0]])  # a player's right, facing f (z up)
-    ends = [np.r_[np.asarray(foot_xy, float) + s * SHOULDER_HALF_M * right, SHOULDER_Z_M] for s in (-1.0, 1.0)]
+    ends = [np.r_[np.asarray(foot_xy, float) + s * half * right, SHOULDER_Z_M] for s in (-1.0, 1.0)]
     expect = float(np.diff(cam.project(np.array(ends))[:, 0])[0])
     seen = float(kp[SHOULDER[1], 0] - kp[SHOULDER[0], 0])
     return seen / expect if np.isfinite(expect) and abs(expect) > 1e-6 else float("nan")
 
 
-def facing_sign(cam, kp: np.ndarray, foot_xy: np.ndarray, facing: np.ndarray, min_conf: float) -> float:
+def facing_sign(cam, kp: np.ndarray, foot_xy: np.ndarray, facing: np.ndarray, min_conf: float, half: float) -> float:
     """+1 when the shoulders' image order is that of a torso facing `facing`, -1 when reversed, NaN when either
     shoulder is unsure or the torso is side-on (shoulders less than a quarter of their expected spread apart)."""
-    ratio = facing_ratio(cam, kp, foot_xy, facing, min_conf)
+    ratio = facing_ratio(cam, kp, foot_xy, facing, min_conf, half)
     return float(np.sign(ratio)) if abs(ratio) >= 0.25 else float("nan")
 
 
-__all__ = ["facing_ratio", "facing_sign", "knee_deg", "knee_frame", "net_facing", "plane_heights", "view",
-           "wrist_ground"]  # fmt: skip
+def build(frames, ankle_z: float, min_conf: float, turn_min: float) -> Build:
+    """A player's `Build` from his posed frames [(camera, keypoints)]: the half-width first (the BUILD_HALF_Q quantile
+    of the spread of a 1 m half-width's share over his net-facing frames on the near half, else on the far half: the far
+    side's facing test needs it too; the far half reads narrower), then the legs over his near-half frames facing the net within `turn_min` (from the far side a knee's
+    flexion hardly shows): the median ratio and length of the longest BUILD_TOP. Each needs BUILD_MIN frames."""
+    got = []
+    for cam, kp in frames:
+        seen = leg(cam, kp, ankle_z, min_conf) if hasattr(cam, "ray") else None
+        if seen is not None:
+            r = facing_ratio(cam, kp, seen[3], net_facing(seen[3][1]), min_conf, 1.0)
+            got.append((r, *seen[:2], seen[3][1] < NET_Y_M))
+    r, rho, length, near = (np.array(v, float) for v in zip(*got, strict=True)) if got else (np.zeros(0),) * 4
+    facing = r[(r > 0) & (near > 0)]  # the near half's spread, where the knees are read; else the far half's
+    facing = facing if len(facing) >= BUILD_MIN else r[r > 0]
+    half = float(np.quantile(facing, BUILD_HALF_Q)) if len(facing) >= BUILD_MIN else float("nan")
+    fit = (r / half >= turn_min) & (near > 0) if np.isfinite(half) else np.zeros(len(r), bool)
+    top = fit & (length >= np.quantile(length[fit], 1.0 - BUILD_TOP)) if fit.any() else fit
+    n = int(top.sum()) if top.sum() >= BUILD_MIN else 0
+    straight = (float(np.median(rho[top])), float(np.median(length[top]))) if n else (np.nan, np.nan)
+    return Build(half, int(len(facing)) if np.isfinite(half) else 0, straight[0], n, straight[1])
+
+
+__all__ = ["Build", "build", "facing_ratio", "facing_sign", "knee_deg", "knee_frame", "leg", "leg_span", "net_facing",
+           "plane_heights", "plane_points", "view", "wrist_ground"]  # fmt: skip

@@ -110,6 +110,18 @@
       },
       "additionalProperties": false
     },
+    "rate_tracked": {
+      "description": "K20: a rate whose items were read from the set check's foot speed, or from the tracker for n_track of them (SPEC v2.16)",
+      "type": "object",
+      "required": ["value", "num", "den", "n_track"],
+      "properties": {
+        "value": {"oneOf": [{"type": "null"}, {"type": "number", "minimum": 0}]},
+        "num": {"type": "number", "minimum": 0},
+        "den": {"type": "number", "minimum": 0},
+        "n_track": {"$ref": "#/$defs/int_or_null"}
+      },
+      "additionalProperties": false
+    },
     "count": {
       "type": "object",
       "required": ["count"],
@@ -207,7 +219,7 @@
         "K15_distance_m": {"$ref": "#/$defs/scalar"},
         "K16_max_speed_mps": {"$ref": "#/$defs/scalar"},
         "K17_avg_speed_in_rally_mps": {"$ref": "#/$defs/scalar"},
-        "K20_set_at_contact_rate": {"$ref": "#/$defs/rate"},
+        "K20_set_at_contact_rate": {"$ref": "#/$defs/rate_tracked"},
         "K21_center_recovery_m": {"$ref": "#/$defs/distribution"},
         "K22_technique": {"type": "object", "additionalProperties": {"$ref": "#/$defs/mix"}},
         "K23_prep_lead_ms": {"$ref": "#/$defs/distribution"}
