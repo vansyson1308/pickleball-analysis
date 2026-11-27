@@ -16,7 +16,9 @@ One camera cannot see depth along its rays; what it can see, it sees here:
   upper quartile of his net-facing frames' spread, near half first: a turned torso reads narrower), the legs'
   straight-height ratio and length (medians over his longest legs, BUILD_TOP of his near-half frames facing the net). Low cameras
   see a knee's flexion as a few hundredths of this ratio, so a keypoint model's own leg proportions decide the reading;
-  the leg's hip-to-ankle length is the reading's check (`leg_span`: a knee angle shortens it by as much).
+  the leg's hip-to-ankle length is the reading's check (`leg_span`: a knee angle shortens it by as much), and the
+  scatter of his straight legs read as a knee is read bounds its error (`ratio_band`, M6 round 3, SPEC v2.17; not the
+  hips sitting back in a lunge, Question 64).
 """
 
 from __future__ import annotations
@@ -39,13 +41,15 @@ BUILD_HALF_Q, BUILD_TOP, BUILD_MIN = 0.75, 0.05, 10
 @dataclass(frozen=True)
 class Build:
     """A player's proportions from his own frames: the shoulders' half-width (m), the legs' straight-height ratio and
-    hip-to-ankle length (m), with the number of frames each was read from (NaN / 0 when too few)."""
+    hip-to-ankle length (m), with the number of frames each was read from (NaN / 0 when too few), and the spread of
+    that ratio read over windows as a knee is read (`leg_ratio_sd`)."""
 
     shoulder_half_m: float
     shoulder_frames: int
     leg_ratio: float
     leg_frames: int
     leg_length_m: float = float("nan")
+    leg_ratio_sd: float = float("nan")
 
 
 def net_facing(y: float) -> np.ndarray:
@@ -88,6 +92,15 @@ def knee_deg(rho: float, tan_dep: float, away: float, signed: bool = False, rho0
     return float(180.0 - 2.0 * np.degrees(np.arctan(x if signed else max(x, 0.0))))
 
 
+def ratio_band(knee: float, depth: float, d_rho: float) -> float:
+    """The most a height-ratio error of +- `d_rho` moves a knee reading of `knee` deg (<= 180) seen at depth factor
+    `depth` (tan of the depression x away x turn, as `knee_deg`; negative from in front); infinite for an unknown one."""
+    if not (np.isfinite(d_rho) and abs(depth) > 0):
+        return float("inf")
+    x, dx = np.tan(np.radians(180.0 - knee) / 2.0), 2.0 * d_rho / abs(depth)
+    return float(max(abs(180.0 - 2.0 * np.degrees(np.arctan(max(e, 0.0))) - knee) for e in (x - dx, x + dx)))
+
+
 def leg_span(knee: float, rho0: float) -> float:
     """The hip-to-ankle distance of a leg bent to `knee` deg over that of the straight leg, its shin `rho0` of it."""
     a, b = 1.0 - rho0, rho0
@@ -113,19 +126,6 @@ def leg(cam, kp: np.ndarray, ankle_z: float, min_conf: float):
         return None
     tan_dep = (cam.center[2] - zk) / float(np.linalg.norm(foot - cam.center[:2]))
     return (zk - ankle_z) / (zh - ankle_z), float(np.linalg.norm(p[2::2] - p[3::2], axis=1).mean()), tan_dep, foot
-
-
-def knee_frame(cam, kp: np.ndarray, ankle_z: float, min_conf: float, signed: bool = False, turn: float = 1.0,
-               rho0: float = 0.5) -> float:  # fmt: skip
-    """One frame's knee angle (`knee_deg`) from `leg`. It assumes the knee flexes towards the player's facing, the net,
-    with the hip over the ankle (hips sitting back read more flexion); `turn` (cos of the torso's yaw from the net,
-    `facing_ratio`) scales the share of that flexion the camera sees in depth; `rho0` is the player's straight leg."""
-    seen = leg(cam, kp, ankle_z, min_conf)
-    if seen is None:
-        return float("nan")
-    rho, _, tan_dep, foot = seen
-    _, away = view(cam, foot, net_facing(foot[1]))
-    return knee_deg(rho, tan_dep, away * turn, signed, rho0)
 
 
 def wrist_ground(cam, uv: np.ndarray, z: float) -> np.ndarray:
@@ -154,18 +154,27 @@ def facing_sign(cam, kp: np.ndarray, foot_xy: np.ndarray, facing: np.ndarray, mi
     return float(np.sign(ratio)) if abs(ratio) >= 0.25 else float("nan")
 
 
-def build(frames, ankle_z: float, min_conf: float, turn_min: float) -> Build:
-    """A player's `Build` from his posed frames [(camera, keypoints)]: the half-width first (the BUILD_HALF_Q quantile
-    of the spread of a 1 m half-width's share over his net-facing frames on the near half, else on the far half: the far
-    side's facing test needs it too; the far half reads narrower), then the legs over his near-half frames facing the net within `turn_min` (from the far side a knee's
-    flexion hardly shows): the median ratio and length of the longest BUILD_TOP. Each needs BUILD_MIN frames."""
+def spread(x: np.ndarray) -> float:
+    """A robust standard deviation (1.4826 x the median absolute deviation); NaN when empty."""
+    return 1.4826 * float(np.median(np.abs(x - np.median(x)))) if len(x) else float("nan")
+
+
+def build(frames, ankle_z: float, min_conf: float, turn_min: float, window: int = 0) -> Build:
+    """A player's `Build` from his posed frames [(camera, keypoints[, frame])]: the half-width first (the BUILD_HALF_Q
+    quantile of the spread of a 1 m half-width's share over his net-facing frames on the near half, else on the far
+    half: the far side's facing test needs it too; the far half reads narrower), then the legs over his near-half frames
+    facing the net within `turn_min` (from the far side a knee's flexion hardly shows): the median ratio and length of
+    the longest BUILD_TOP; then his straight legs read as a knee is read: medians over windows of 2 `window` + 1 frames
+    that do not overlap (>= 3 frames each), the ratio's spread over the longest BUILD_TOP of those (fewer than BUILD_MIN
+    of them: the longest frames' own). On QC's scenes 0.004-0.007 (a knee's error there, 2-7 deg); on D-PUB
+    0.007-0.021. Each needs BUILD_MIN frames."""
     got = []
-    for cam, kp in frames:
+    for cam, kp, *at in frames:
         seen = leg(cam, kp, ankle_z, min_conf) if hasattr(cam, "ray") else None
         if seen is not None:
             r = facing_ratio(cam, kp, seen[3], net_facing(seen[3][1]), min_conf, 1.0)
-            got.append((r, *seen[:2], seen[3][1] < NET_Y_M))
-    r, rho, length, near = (np.array(v, float) for v in zip(*got, strict=True)) if got else (np.zeros(0),) * 4
+            got.append((r, *seen[:2], seen[3][1] < NET_Y_M, at[0] if at else np.nan))
+    r, rho, length, near, at = (np.array(v, float) for v in zip(*got, strict=True)) if got else (np.zeros(0),) * 5
     facing = r[(r > 0) & (near > 0)]  # the near half's spread, where the knees are read; else the far half's
     facing = facing if len(facing) >= BUILD_MIN else r[r > 0]
     half = float(np.quantile(facing, BUILD_HALF_Q)) if len(facing) >= BUILD_MIN else float("nan")
@@ -173,8 +182,16 @@ def build(frames, ankle_z: float, min_conf: float, turn_min: float) -> Build:
     top = fit & (length >= np.quantile(length[fit], 1.0 - BUILD_TOP)) if fit.any() else fit
     n = int(top.sum()) if top.sum() >= BUILD_MIN else 0
     straight = (float(np.median(rho[top])), float(np.median(length[top]))) if n else (np.nan, np.nan)
-    return Build(half, int(len(facing)) if np.isfinite(half) else 0, straight[0], n, straight[1])
+    keep = fit & np.isfinite(at)  # windows of a knee reading's size that do not overlap: each one sample of its error
+    o = np.argsort(at[keep], kind="stable")
+    f, wr, wl = at[keep][o] // (2 * window + 1), rho[keep][o], length[keep][o]
+    _, first, cnt = np.unique(f, return_index=True, return_counts=True)
+    w = [(np.median(wr[a : a + c]), np.median(wl[a : a + c])) for a, c in zip(first, cnt, strict=True) if c >= 3]
+    wr, wl = (np.array(v, float) for v in zip(*w, strict=True)) if w else (np.zeros(0),) * 2
+    top_w = wl >= np.quantile(wl, 1.0 - BUILD_TOP) if len(wl) else np.zeros(0, bool)
+    sd = spread(wr[top_w]) if top_w.sum() >= BUILD_MIN else spread(rho[top])
+    return Build(half, int(len(facing)) if np.isfinite(half) else 0, straight[0], n, straight[1], sd if n else np.nan)
 
 
-__all__ = ["Build", "build", "facing_ratio", "facing_sign", "knee_deg", "knee_frame", "leg", "leg_span", "net_facing",
+__all__ = ["Build", "build", "facing_ratio", "facing_sign", "knee_deg", "leg", "leg_span", "net_facing",
            "plane_heights", "plane_points", "view", "wrist_ground"]  # fmt: skip

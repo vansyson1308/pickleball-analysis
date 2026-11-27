@@ -13,7 +13,7 @@ import pandas as pd
 from ..config import Config
 from ..geometry import NET_Y_M
 from . import COCO_KP
-from .checks import pose_near, stride
+from .checks import physical, pose_near, stride
 
 EDGES = ((5, 7), (7, 9), (6, 8), (8, 10), (5, 6), (5, 11), (6, 12), (11, 12), (11, 13), (13, 15), (12, 14), (14, 16))
 NAMES = {"ready_position": "tư thế sẵn sàng", "set_at_opponent_contact": "đứng vững khi đối thủ đánh",
@@ -26,14 +26,16 @@ VERDICTS = {"ok": "đạt", "flag": "cần sửa", "uncertain": "chưa rõ"}
 HEIGHT_PX = 420  # every keyframe is scaled to this crop height
 
 
-def caption(shot_id: int, player_id: str, shot_type: str, rows: pd.DataFrame) -> list[str]:
-    """The keyframe's caption lines: the shot, then each of the hitter's checks with its value ± band and verdict."""
+def caption(shot_id: int, player_id: str, shot_type: str, rows: pd.DataFrame, fastest: float = np.inf) -> list[str]:
+    """The keyframe's caption lines: the shot, then each of the hitter's checks with its value ± band and verdict; "—"
+    for a value outside what a body can show (`checks.physical`, feet up to `fastest` m/s; SPEC v2.17)."""
     lines = [f"Cú #{shot_id} · {player_id} · {SHOT_TYPES.get(shot_type, shot_type)}"]
     for r in rows.itertuples():
         digits = 0 if r.unit in ("deg", "ms") else 2
         band = getattr(r, "band", np.nan)
         band = "" if pd.isna(band) else f" ± {band:.{digits}f}"
         value = "" if pd.isna(r.value) or r.unit is None else f" {r.value:.{digits}f}{band} {r.unit}".replace(".", ",")
+        value = value if pd.isna(r.value) or physical(r.check, r.value, fastest) else " —"
         lines.append(f"{NAMES.get(r.check, r.check)}:{value} — {VERDICTS.get(r.verdict, r.verdict)}")
     return lines
 
@@ -81,7 +83,7 @@ def render(image: np.ndarray, kp: np.ndarray, lines: list[str], min_conf: float)
     return np.asarray(canvas)[:, :, ::-1]
 
 
-def jobs(tables: dict[str, pd.DataFrame], fps: float) -> dict[int, list]:
+def jobs(tables: dict[str, pd.DataFrame], fps: float, fastest: float = np.inf) -> dict[int, list]:
     """Per video frame, the keyframes to cut there: (path, shot_id, keypoints, caption lines)."""
     tech, shots, pose, players = (tables[n] for n in ("technique", "shots", "pose", "players"))
     side = players.dropna(subset=["y"]).set_index(["frame", "player_id"]).y
@@ -94,7 +96,7 @@ def jobs(tables: dict[str, pd.DataFrame], fps: float) -> dict[int, list]:
         if kp is None or not side.get((f, pid), np.inf) < NET_Y_M:
             continue
         rows = tech[(tech.shot_id == s.shot_id) & (tech.player_id == pid)]
-        lines = caption(int(s.shot_id), pid, str(s.shot_type), rows)
+        lines = caption(int(s.shot_id), pid, str(s.shot_type), rows, fastest)
         out.setdefault(f, []).append((f"keyframes/{int(s.shot_id)}.jpg", int(s.shot_id), kp, lines))
     return out
 
@@ -108,7 +110,7 @@ def write_keyframes(video: str, tables: dict[str, pd.DataFrame], out: Path, size
     from ..detect.pose import frames_of, open_video
 
     started = time.perf_counter()
-    todo = jobs(tables, fps)
+    todo = jobs(tables, fps, float(cfg.qc.max_player_speed_mps))
     (out / "keyframes").mkdir(parents=True, exist_ok=True)
     capture, _ = open_video(video, size)
     written = {}

@@ -1,7 +1,9 @@
-"""Technique (SPEC 5.8, M6 rounds 1-2): body geometry from one camera, each player's own build, the serve's legality
+"""Technique (SPEC 5.8, M6 rounds 1-3): body geometry from one camera, each player's own build, the serve's legality
 and its paddle envelope, the technique table and its physical range, its pose targets, K22 / K23, keyframe captions."""
 
 from __future__ import annotations
+
+from dataclasses import replace
 
 import numpy as np
 import pandas as pd
@@ -64,6 +66,16 @@ def pixels(cam: Camera, world: np.ndarray, conf: float = 0.9) -> np.ndarray:
     return np.c_[cam.project(world), np.full(len(world), conf)]
 
 
+def knee_frame(cam, kp, ankle_z, min_conf, rho0=0.5):
+    """One frame's knee angle from `body.leg` and `body.knee_deg` (as `checks.Seen.knee` reads each frame, without
+    its readings past straight and its turn)."""
+    seen = body.leg(cam, kp, ankle_z, min_conf)
+    if seen is None:
+        return float("nan")
+    rho, _, tan_dep, foot = seen
+    return body.knee_deg(rho, tan_dep, body.view(cam, foot, body.net_facing(foot[1]))[1], False, rho0)
+
+
 # ---------- body geometry ----------
 def test_plane_heights_are_exact_on_the_plane():
     cam, foot = camera(), np.array([2.0, 3.0])
@@ -77,16 +89,16 @@ def test_plane_heights_are_exact_on_the_plane():
 def test_knee_frame_recovers_the_knee_angle_from_behind(deg):
     cam = camera()
     kp = pixels(cam, figure(np.array([2.5, 3.5]), deg))
-    assert body.knee_frame(cam, kp, ANKLE_Z, 0.3) == pytest.approx(deg, abs=0.6)
+    assert knee_frame(cam, kp, ANKLE_Z, 0.3) == pytest.approx(deg, abs=0.6)
 
 
 def test_knee_frame_from_the_front_and_low_confidence():
     cam = camera()
     far = pixels(cam, figure(np.array([3.0, 11.0]), 150.0, facing=(0.0, -1.0)))
-    assert body.knee_frame(cam, far, ANKLE_Z, 0.3) == pytest.approx(150.0, abs=1.0)
+    assert knee_frame(cam, far, ANKLE_Z, 0.3) == pytest.approx(150.0, abs=1.0)
     weak = far.copy()
     weak[list(body.KNEE), 2] = 0.1
-    assert np.isnan(body.knee_frame(cam, weak, ANKLE_Z, 0.3))
+    assert np.isnan(knee_frame(cam, weak, ANKLE_Z, 0.3))
 
 
 def test_knee_deg_is_straight_for_a_straight_or_side_view():
@@ -115,13 +127,66 @@ def test_build_reads_a_players_own_proportions_and_the_knee_with_them():
     assert own.shoulder_half_m == pytest.approx(0.2, abs=0.01) and own.shoulder_frames == 200
     assert own.leg_ratio > 0.52 and own.leg_frames >= 10 and own.leg_length_m == pytest.approx(0.9, abs=0.02)
     bent = pixels(cam, figure(foot, 150.0, knee_up=0.03))
-    assert body.knee_frame(cam, bent, ANKLE_Z, 0.3, rho0=own.leg_ratio) == pytest.approx(150.0, abs=2.0)
-    assert body.knee_frame(cam, bent, ANKLE_Z, 0.3) < 140.0  # the textbook ratio misreads his legs
+    assert knee_frame(cam, bent, ANKLE_Z, 0.3, rho0=own.leg_ratio) == pytest.approx(150.0, abs=2.0)
+    assert knee_frame(cam, bent, ANKLE_Z, 0.3) < 140.0  # the textbook ratio misreads his legs
     assert body.leg_span(180.0, 0.5) == pytest.approx(1.0) and body.leg_span(120.0, 0.5) == pytest.approx(
         0.866, abs=1e-3
     )
     few = body.build(frames[:5], ANKLE_Z, 0.3, 0.75)
     assert np.isnan(few.leg_ratio) and few.leg_frames == 0  # too few frames: no build, his knees unseen
+
+
+def test_the_straight_legs_scatter_read_over_windows_and_its_knee_band():
+    cam, rng = camera(), np.random.default_rng(3)
+    shaky = [(cam, pixels(cam, figure(np.array([2.5, 3.0]), 180.0, knee_up=rng.normal(0.0, 0.01))), i)
+             for i in range(200)]  # fmt: skip  # every frame's knee keypoint off by its own 1 cm
+    white = body.build(shaky, ANKLE_Z, 0.3, 0.75, window=7)  # a window's median averages it
+    single = body.build([(c, k) for c, k, _ in shaky], ANKLE_Z, 0.3, 0.75)  # no frame numbers: the frames' own spread
+    assert white.leg_ratio_sd < 0.5 * single.leg_ratio_sd
+    assert body.ratio_band(150.0, 0.5, 0.0) == pytest.approx(0.0)
+    assert body.ratio_band(150.0, 0.1, 0.01) > 3 * body.ratio_band(150.0, 0.5, 0.01)  # a lower camera: a wider band
+    assert body.ratio_band(180.0, 0.1, 0.01) == pytest.approx(180.0 - body.knee_deg(0.51, 0.1, 1.0, rho0=0.5))
+    assert np.isinf(body.ratio_band(150.0, 0.5, np.nan)) and np.isinf(body.ratio_band(150.0, 0.0, 0.01))
+
+
+def test_the_straight_legs_scatter_takes_one_sample_per_window_of_the_longest_stances(monkeypatch):
+    """Stances of a window's size, each with its own ratio error (1 cm in 0.5 m, kept by a window's median) and its
+    own leg length: the build picks the longest stances, one sample each, so the spread is the stances' error."""
+    cam, rng, per = camera(), np.random.default_rng(5), 15
+    err, length = rng.normal(0.0, 0.01, 300), 0.9 + rng.normal(0.0, 0.02, 300)
+    noise = rng.normal(0.0, [0.004, 0.005], (300 * per, 2))
+    rows = {}
+    monkeypatch.setattr(body, "leg", lambda cam, kp, *_: (*rows[int(kp[0, 0])], 0.1, np.array([2.0, 3.0])))
+    monkeypatch.setattr(body, "facing_ratio", lambda *_: 1.0)
+    frames = [(cam, np.full((17, 3), float(i)), i) for i in range(300 * per)]
+    for scale in (1.0, 0.0):
+        rows.update({i: (0.5 + scale * err[i // per] + n[0], length[i // per] + n[1]) for i, n in enumerate(noise)})
+        got = body.build(frames[::-1], ANKLE_Z, 0.3, 0.75, window=7).leg_ratio_sd  # out of time order: it sorts them
+        if scale:  # the stances' error, though one window's frames scatter by 0.004
+            assert 0.6 * 0.01 < got < 1.6 * 0.01
+        else:  # no stance error: a window's median leaves the frames' noise over sqrt(15)
+            assert got < 0.3 * 0.01
+
+
+def test_a_few_stances_do_not_shrink_the_straight_legs_scatter(monkeypatch):
+    """30 stances of 17 frames apart from each other: the longest 5 % of overlapping windows came from two or three
+    stances and read the scatter 2-5x too small; the build's spread is that of a knee window's median (median over
+    seeds)."""
+    rows, ratios = {}, []
+    monkeypatch.setattr(body, "leg", lambda cam, kp, *_: (*rows[int(kp[0, 0])], 0.1, np.array([2.0, 3.0])))
+    monkeypatch.setattr(body, "facing_ratio", lambda *_: 1.0)
+    for seed in range(8):
+        rng, frames = np.random.default_rng(seed), []
+        for s in range(30):
+            err, length = rng.normal(0.0, 0.01), 0.9 + rng.normal(0.0, 0.02)
+            for i in range(17):
+                rows[len(frames)] = (0.5 + err + rng.normal(0.0, 0.004), length + rng.normal(0.0, 0.01))
+                frames.append((camera(), np.full((17, 3), float(len(frames))), 57 * s + i))
+        f, rho = np.array([x[2] for x in frames], float), np.array([rows[i][0] for i in range(len(frames))])
+        lo, hi = np.searchsorted(f, f - 8), np.searchsorted(f, f + 8, side="right")
+        true = body.spread(np.array([np.median(rho[a:b]) for a, b in zip(lo, hi, strict=True)]))
+        ratios.append(body.build(frames, ANKLE_Z, 0.3, 0.75, window=8).leg_ratio_sd / true)
+    assert 0.6 < np.median(ratios) < 1.6
 
 
 def test_wrist_ground_at_a_known_height():
@@ -340,11 +405,28 @@ def test_a_knee_without_a_build_or_outside_the_body_is_uncertain_with_its_value(
     misplaced = pose.copy()  # his knees read at his hips: a deep "knee" his legs' length does not bear out
     kp = pixels(cam, figure(np.array([2.0, 2.0]), 175.0, knee_up=0.35))
     seen = Seen(players, replaced(misplaced, "A1", kp), lambda f: cam, {}, CFG, FPS)
-    value, band = seen.knee("A1", 85, seen.position("A1", 85))
-    assert value < 120.0 and np.isinf(band)  # kept, no verdict
+    value, noise, band = seen.knee("A1", 85, seen.position("A1", 85))
+    assert value < 120.0 and np.isinf(noise) and np.isinf(band)  # kept, no verdict
     far = table(shots=shots.assign(contact_z=[0.6, 0.0])).set_index(["shot_id", "player_id", "check"])  # wrist 1.1 m up
     reach = far.loc[(2, "A1", "contact_in_front")]
     assert reach.value > 1.6 and reach.verdict == "uncertain"  # beyond reach (SPEC v2.16): no call, value kept
+
+
+def test_knee_vs_waist_decides_by_the_straight_legs_scatter_and_ready_by_the_noise(monkeypatch):
+    shots, players, pose, bounces, cam = match(knee=140.0)
+    run = lambda: technique_table(shots, players, pose, bounces, NO_FLOORS, lambda f: cam, {}, CFG, FPS)  # noqa: E731
+    steady = run().set_index(["shot_id", "player_id", "check"])
+    built = body.build
+    monkeypatch.setattr(body, "build", lambda *a, **k: replace(built(*a, **k), leg_ratio_sd=0.03))  # D-PUB-like scatter
+    shaky = run().set_index(["shot_id", "player_id", "check"])
+    knee, ready = (2, "A1", "knee_vs_waist_bend"), (1, "A1", "ready_position")
+    assert steady.loc[knee, "verdict"] == "ok" and shaky.loc[knee, "verdict"] == "uncertain"  # 140 deg within its band
+    assert (
+        shaky.loc[knee, "band"] > 10.0 * steady.loc[knee, "band"]
+        and shaky.loc[knee, "value"] == steady.loc[knee, "value"]
+    )
+    assert shaky.loc[ready, "band"] == steady.loc[ready, "band"]  # ready_position: the window's noise (Question 62)
+    assert np.isnan(shaky.loc[(2, "A1", "contact_in_front"), "band"])  # no band (Question 63)
 
 
 def test_a_low_ball_without_the_shots_fitted_height_reads_the_fits_ball():
@@ -417,6 +499,11 @@ def test_keyframe_caption_and_render():
     lines = caption(7, "A1", "drive", rows)
     assert lines[0] == "Cú #7 · A1 · đánh mạnh" and "0,31 m" in lines[1] and lines[2].endswith("chưa rõ")
     assert "131 ± 6 deg" in lines[3]  # SPEC v2.16: value ± band
+    wild = rows.assign(value=[-3.84, np.nan, 255.0], verdict="uncertain")  # outside what a body shows (SPEC v2.17)
+    shown = caption(7, "A1", "drive", wild, fastest=8.0)
+    assert shown[1].endswith(": — — chưa rõ") and shown[3].endswith(": — — chưa rõ") and "3,84" not in "".join(shown)
+    fast = pd.DataFrame(dict(check=["stationary_at_contact"], value=[8.18], unit=["m/s"], verdict=["uncertain"]))
+    assert ": —" in caption(7, "A1", "drive", fast, fastest=8.0)[1] and "8,18" in caption(7, "A1", "drive", fast)[1]
     cam = camera()
     kp = pixels(cam, figure(np.array([3.0, 3.0])))
     img = render(np.zeros((1080, 1920, 3), np.uint8), kp, lines, 0.3)

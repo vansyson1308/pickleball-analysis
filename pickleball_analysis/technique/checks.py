@@ -18,9 +18,11 @@ not apply has no row. Keyframes are `keyframes.write_keyframes`' (`pba keyframes
 Speeds: the least-squares slope over +- `WINDOW_S` of the measured foot point (the detection box's foot through the
 camera), averaged with that of the ankles' midpoint where pose has them (the tracker's smoothed track lags a quick step:
 on QC's technique scene a 2.4 m/s backpedal reads 1.6 m/s on it). Knee angles: `body.leg` and `body.knee_deg` with
-the player's own build, borne out by the leg's length (LEG_FIT), the median over +- `KNEE_S` with a band from their spread (`technique.knee_band`: a floor plus standard errors
-of the median, the `band` column; within the band of a threshold is uncertain), unseen when the torso is side-on to the
-camera. Pose is read at `stride` frames (30 Hz).
+the player's own build, borne out by the leg's length (LEG_FIT), the median over +- `KNEE_S` (`Seen.knee`'s bands, the
+`band` column; within the band of a threshold is uncertain; SPEC v2.17: knee_vs_waist_bend's band covers his straight
+legs' scatter, ready_position keeps the window's noise, Question 62), unseen when the torso is side-on to the camera.
+contact_in_front has no band: the fit's height error understates its error on D-PUB (Question 63). Pose is read at
+`stride` frames (30 Hz).
 """
 
 from __future__ import annotations
@@ -124,9 +126,10 @@ class Seen:
         self.frames = self.players.frame.to_numpy()
         self.track = {pid: g for pid, g in self.players.groupby("player_id")}
         own = {}
-        for (f, p), k in self.kp.items():
-            own.setdefault(p, []).append((self.camera_at(f), k))
-        self.builds = {p: body.build(v, self.ankle_z, self.conf, TURN) for p, v in sorted(own.items())}
+        for (f, p), k in sorted(self.kp.items()):
+            own.setdefault(p, []).append((self.camera_at(f), k, f))
+        half = round(KNEE_S * fps)  # a knee's window: his straight legs' spread is read over windows of its size
+        self.builds = {p: body.build(v, self.ankle_z, self.conf, TURN, half) for p, v in sorted(own.items())}
         ball = None if ball is None or "z" not in ball else ball.dropna(subset=["z"])  # the physics fit's rows
         self.ball_z = {} if ball is None else dict(zip(ball.frame.astype(int), ball.z.astype(float), strict=True))
 
@@ -178,11 +181,11 @@ class Seen:
         return pose_near(self.kp, pid, frame, self.step)
 
     def knee(self, pid: str, frame: int, foot):
-        """(knee angle, band) in degrees around `frame`: the median over +- KNEE_S, read with the player's own build;
-        None if unseen, without his build or if the torso is turned more than ~40 deg from the net (TURN: the flexion is
-        then partly across the image, not in depth; within it the reading is scaled by the turn). A median outside
-        KNEE_RANGE, or one the leg's length does not bear out (`body.leg_span` within LEG_FIT: a misplaced keypoint or
-        hips sat back break the leg model), is returned with an infinite band: no verdict, the value kept."""
+        """(knee angle, noise band, error band) in deg: the median over +- KNEE_S with his own build; the bands are
+        `technique.knee_band`'s floor plus standard errors of the window's noise, and of the larger of that and his
+        straight legs' scatter (`body.ratio_band`). None if unseen, without his build or turned more than ~40 deg from
+        the net (TURN; within it the reading is scaled by the turn). A median outside KNEE_RANGE, or one the leg's length
+        does not bear out (`body.leg_span` within LEG_FIT), has infinite bands: no verdict, the value kept."""
         cam, half, kp, own = (
             self.camera_at(frame),
             round(KNEE_S * self.fps),
@@ -197,18 +200,20 @@ class Seen:
         legs = [body.leg(cam, self.kp[(g, pid)], self.ankle_z, self.conf)
                 for g in range(frame - half, frame + half + 1) if (g, pid) in self.kp]  # fmt: skip
         legs = [g for g in legs if g is not None]
-        vals = np.array([body.knee_deg(rho, tan, body.view(cam, at, body.net_facing(at[1]))[1] * min(turn, 1.0), True,
-                                       own.leg_ratio) for rho, _, tan, at in legs])  # fmt: skip
+        depth = np.array([t * body.view(cam, a, body.net_facing(a[1]))[1] for _, _, t, a in legs]) * min(turn, 1.0)
+        vals = np.array([body.knee_deg(g[0], k, 1.0, True, own.leg_ratio) for g, k in zip(legs, depth, strict=True)])
         ok = np.isfinite(vals)
         if ok.sum() < 3:
             return None
         vals, span = vals[ok], np.median([g[1] for g, o in zip(legs, ok, strict=True) if o]) / own.leg_length_m
         fits = abs(span - body.leg_span(min(np.median(vals), 180.0), own.leg_ratio)) <= LEG_FIT
         if not (KNEE_RANGE[0] <= np.median(vals) <= KNEE_RANGE[1] and fits):
-            return float(np.median(vals)), np.inf
+            return float(np.median(vals)), np.inf, np.inf
         vals = np.minimum(vals, 180.0)
         med, (floor, n_se) = float(np.median(vals)), self.cfg.technique.knee_band
-        return med, float(floor) + float(n_se) * 1.4826 * float(np.median(np.abs(vals - med))) / np.sqrt(len(vals))
+        noise = float(n_se) * body.spread(vals) / np.sqrt(len(vals))
+        kept = body.ratio_band(med, float(np.median(depth[ok])), float(n_se) * own.leg_ratio_sd)
+        return med, float(floor) + noise, float(floor) + max(noise, kept)
 
     def half(self, pid: str) -> float:
         """The player's own shoulder half-width (m; `body.Build`), NaN without one."""
@@ -259,9 +264,9 @@ def readiness(seen: Seen, pid: str, frame: int, own_recent: bool) -> list[tuple]
     still = None if not speed <= seen.fastest else speed < float(seen.cfg.metrics.set_max_speed_mps)
     up = wrist_up(seen, pid, frame, foot)
     out = [("set_at_opponent_contact", speed, both(still, up))]  # SPEC 5.8: speed + paddle up
-    if not own_recent:
-        knee = seen.knee(pid, frame, foot) or (np.nan, np.nan)
-        legs = None if np.isnan(knee[0]) else between(*knee, float(t.ready_knee_min_deg), float(t.ready_knee_max_deg))
+    if not own_recent:  # the window's noise band (round 2's): its error band fails QC's low scene, Question 62
+        knee, low, high = seen.knee(pid, frame, foot) or (np.nan,) * 3, t.ready_knee_min_deg, t.ready_knee_max_deg
+        legs = None if np.isnan(knee[0]) else between(*knee[:2], float(low), float(high))
         out.append(("ready_position", knee[0], both(legs, up), knee[1]))
     return out
 
@@ -394,10 +399,10 @@ def hitter(seen: Seen, shot, near: bool, bounce_t: float | None, to, floors) -> 
         ahead = in_front(seen, shot, kp, foot, cam, to)
         ok = None if not abs(ahead) <= REACH_M else ahead >= float(tc.contact_front_min_m)  # beyond reach: no call
         out.append(("contact_in_front", ahead, ok))
-    if low:
-        knee, limit = seen.knee(pid, f, foot) or (np.nan, np.nan), float(tc.low_ball_knee_max_deg)
-        ok = None if not abs(knee[0] - limit) >= knee[1] else bool(knee[0] <= limit)
-        out.append(("knee_vs_waist_bend", knee[0], ok, knee[1]))
+    if low:  # clear of the limit by the reading's error band (SPEC v2.17)
+        knee, limit = seen.knee(pid, f, foot) or (np.nan,) * 3, float(tc.low_ball_knee_max_deg)
+        ok = None if not abs(knee[0] - limit) >= knee[2] else bool(knee[0] <= limit)
+        out.append(("knee_vs_waist_bend", knee[0], ok, knee[2]))
     if bounce_t is not None:
         out.append(("early_prep", *early_prep(seen, shot, bounce_t)))
     return out
@@ -460,6 +465,14 @@ def technique_table(shots: pd.DataFrame, players: pd.DataFrame, pose: pd.DataFra
     return conform(pd.DataFrame(rows, columns=cols), "technique")
 
 
+def physical(check: str, value: float, fastest: float) -> bool:
+    """Inside what a body can show (SPEC v2.16-v2.17: REACH_M, KNEE_RANGE, a foot up to `fastest` m/s); a caption shows
+    "—" for a value outside, the table keeps it."""
+    unit, knee = UNITS.get(check), KNEE_RANGE[0] <= value <= KNEE_RANGE[1]
+    reach = abs(value) <= (REACH_M if check == "contact_in_front" else fastest if unit == "m/s" else np.inf)
+    return bool(reach and (knee or unit != "deg"))
+
+
 def row(check: tuple) -> tuple:
     """A check's (name, value, unit, verdict, keyframe_path, band) from (name, value, ok[, band]); a band only where
     finite (an out-of-range knee has none)."""
@@ -468,4 +481,5 @@ def row(check: tuple) -> tuple:
     return name, value, UNITS[name], VERDICT[ok], None, band
 
 
-__all__ = ["TECH_SOURCE", "UNITS", "event_rows", "pose_near", "stride", "technique_table", "technique_targets"]
+__all__ = ["TECH_SOURCE", "UNITS", "event_rows", "physical", "pose_near", "stride", "technique_table",
+           "technique_targets"]  # fmt: skip
