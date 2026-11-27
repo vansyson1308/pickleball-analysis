@@ -785,11 +785,109 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     full sample on the final build; the carry (AC-4.4 Daytona overlay winner ≥ .85, AC-4.5, AC-4.6) is claimed or carried
     to the next milestone's close at the same values. AC-5.4 [OWN] waits for D-OWN.
 
+  - **Verdict M5 round 3 (`eb379b9` A, `56d9cae` B, `89596dd`; QC 2026-11-27, `qc/audits/m5_close_events_audit.json`): A and B
+    ACCEPTED; AC-5.1 (K1–K21, K24: `test_metrics.py` 32/32), AC-5.2 and AC-5.3 PASS; AC-4.7 FAIL with every miss traced →
+    reported to the owner; M5 CLOSED (DECISIONS D28).** QC paths untouched; ruff clean; budgets in (outcome 515 / 520, `rules:`
+    4 / 5, decoder 557 / 560, ball + event 1,750 / 1,750). L re-ran the three clips with the committed LOCO models: **identical
+    to the hand-back** — hits and bounces identical to round 2 (frame, type, hitter, conf) on all three clips, players
+    byte-identical; rallies 60 / 52 / 35 (Orlando's inferred 344.83 and 849.32 gone, 827.98 loses its winner); inferred 0 / 1 / 0;
+    parity violations 24 / 26 / 25; finals unchanged; dev set 173/216, 22/81, 13/52; crossings PASS on all three; Daytona
+    `pub_score` .878 / .879 / .05 PASS, winner 21/41, server 15/22; women (rally scoring) winner 17/36. The three `metrics.json`
+    validate against the schema; every rate has num / den; K1–K24 keys present (K22 / K23 null: M6). Acceptance on L
+    (`test_m4.py` + `test_score.py` + `test_metrics.py` + `test_m5.py` + AC-3.1b): 126 passed, 5 failed — exactly the
+    hand-back's five (AC-4.7's four and `test_ac_4_2_rally_count_exact`, Answer 55); unit **562 passed on pandas 3.0.5**
+    (F-v2-64 closed). The pandas-3 pattern flagged in `events/point.py` (`team is not None`) does not bite: a hit's team comes
+    from a players row (no null team on any clip) and a bounce passes `None` explicitly.
+    **AC-4.7 (simulator):** winner 39 of 42 paired (43 needed), two-bounce 16/18, finals 1/3, parity injected **4/4** · false
+    2/12, rally count 42/43 — FAIL; kitchen without ankles 9/9, shot idx 1.000, shot types .940, every other M4 test held.
+    Root causes (the builder's trace, QC agrees; none is in the outcome rules): ten one-shot serve faults the scorer rates
+    out of play (P(play) ~.56, F-v2-60) — the rally count, the winner pairing and the side-outs of the finals; out balls the
+    picture does not show landing (F-v2-63, nine wrong winners); the candidate layer (six cases); unseen serves (two); two
+    identity swaps (parity 53.00, 249.43, already reported).
+    **B on real footage (targets, not gates):** serves with a landing point 47/54, 31/32, 10/16 (target 50 % met on the roster
+    clips); typed shots after the return .34 / .31 / .26 (target .50 not met: F-v2-58 stays open); `typed_2d` with the fits
+    withheld on the simulator .874 / .850 / .811 (bar .75).
+  - **QC's own full sample at M5's close (QC_PROTOCOL 3d; seeds 20261127–29, windows 20261131–32):** 60 hits + 20 bounces per
+    roster clip, women 30 + 10, conf tertiles, ≥ 15 frames from every QC audit event; 78 items judged on context strips.
+
+    | | Orlando | Daytona | Gate | Reading |
+    |---|---|---|---|---|
+    | In-play hit precision (AC-4.6) | 51/52 = .981 [.899, .997] | 53/54 = .981 [.902, .997] | .85 | **PASS, claimed** |
+    | In-play bounce precision (AC-4.6) | 16/16 = 1.000 [.806, 1] | 17/17 = 1.000 [.816, 1] | .90 | **PASS, claimed** (Daytona's M4 shortfall closed) |
+    | Hitter (AC-4.6) | 51/51 = 1.000 [.930, 1] | 46/49 = .939 [.835, .979] | .90 | **PASS, claimed** (Daytona was .882) |
+    | Hits, dead time false (AC-4.5) | 51/59 = .864 [.755, .930] | 53/59 = .898 [.795, .953] | .85 | **PASS, claimed** |
+    | Bounces, dead time false (AC-4.5) | 16/19 = .842 [.624, .945] | 17/19 = .895 [.686, .971] | .90 | short → carried |
+    | Dead-time contacts among the audited (AC-4.5) | 10 | 7 | ≤ 5 | short → carried |
+    | Recall, inside windows (AC-4.6; half sample) | 31/36 = .861 [.713, .939] | 34/39 = .872 [.733, .944] | .85 | not claimed (a half sample cannot pass; QC's full-frame strobes may hide contacts) → carried at .775 / .681 |
+    | Retention · dev dead-time contacts | 173/216 · 22/81 | | .95 · ≤ 5 | short → carried |
+    | Winner per point, Daytona overlay (AC-4.4) | | 21/41 = .512 | .85 | short → carried |
+
+    women (reported): hits in play 20/26 = .769, bounces 7/8, hitter 19/19; 10 outside windows hold no in-play contact. Never
+    worse (paired first): the roster clips' hits and bounces are round 1's, event for event, so a difference between this
+    sample and round 1's is the sample's, not the build's — Orlando's hits with dead time false read .864 against round 1's
+    .933 (upper .930: lower by the sample rule) on the same events, no breach; every other reading is at or above round 1's.
+    The dead-time events are mostly the rally's edges (F-v2-41) and feeds and dribbles between points.
+  - **Answers (Questions 51–55), 2026-11-27:**
+    - **51 → (a): the constant stays recorded, not used; no new rule.** Fitted and in use it pairs 2 of the 10 serve faults and
+      opens one-shot rallies inside live Daytona points (one per point .879 → .848, winner 21 → 19/41): the cost is not what
+      binds, the scorer's P(play) ~.56 for those serves is (F-v2-60). A guard against a one-shot rally inside a live point
+      (b) is a new decoder rule with failure modes of its own, at a milestone's last round: no. F-v2-60 goes to the owner's
+      report and to M6, where the server's pose at the serve (AC-6.2's serve legality must find it) is new evidence.
+    - **52 → (b), as a bound (SPEC v2.15), shipped in M6 round 1 B.** The ball is above the floor and in front of the camera,
+      so its ground position lies between the camera's foot and its ray's floor point; a bound wholly outside the lines
+      after the last hit (and no contact candidate in between) is out whatever the depth. That is geometry, not the
+      forbidden projection (a position); AGENTS.md's rule stands for every position. 10 of 10 right on the simulator; QC
+      checks the D-PUB ends it changes on the frames (Orlando 39.71, 890.52). (c), the physics fit carried to the floor,
+      waits for F-v2-36.
+    - **53 → (a).** The condition's purpose was that typing never gets worse and no fitted shot's own evidence is read
+      differently: the macro rose .912 → .940, the one changed fitted shot on the simulator is the truth, and QC checked the
+      four D-PUB ones on the frames (3 hard flat balls, consistent with `drive`; 1 unclear). SPEC v2.15 records it.
+    - **54 → (a), either team (SPEC v2.15).** The engine's server number can drift (Daytona 858.1–869.7), so the team cannot be
+      required; all six false simulator points and both Orlando dead-time points go, the true ones stay. The risk (receivers
+      waiting deep and still) is QC's watch item, read on every new inferred point.
+    - **55 → (a), no breach.** QC verified it on L: end_change_match has 43 true rallies and 42 rows, all paired; the one
+      unpaired true rally is 250.50 (a one-shot serve out), and no true rally lies between 423.39 and 428.87 s, so round 2's
+      inferred 426.12 was false. A test that passed only through two cancelling errors, shown by pairing, is not a guard
+      breach when the change removes the false one; the gate keeps failing for its true cause and joins AC-4.7's carry.
+  - **M5 CLOSED 2026-11-27 (DECISIONS D28).** AC-5.1 (K1–K21, K24), AC-5.2, AC-5.3 PASS; AC-5.4 [OWN] waits for D-OWN; K22 / K23
+    → M6 (QC's fixtures added, below). AC-4.7 FAIL → the owner's report (root causes above) and **carried to M6's close at its
+    values, never worse**: winner 39 of 42 paired, two-bounce 16/18, finals 1/3, parity 4/4 · 2/12, rally count 42/43,
+    kitchen without ankles 9/9. D-PUB: AC-4.6 in-play hits, in-play bounces and hitter claimed on both roster clips; AC-4.5
+    hits claimed; carried to M6's close at the same values: AC-4.4 (21/41), AC-4.5 bounces and dead-time contacts, recall
+    (.775 / .681; QC's full window sample at M6's close), retention 173/216, dev dead 22/81.
+
 ## M6 — Pose & technique
 - AC-6.1 Angle/geometry functions unit-tested (QC fixtures).
 - AC-6.2 D-SYN with pose: every check of SPEC §5.8 returns the correct verdict on QC scenarios ≥ 90 %; serve legality outputs only FAULT / UNCERTAIN / OK and returns UNCERTAIN when keypoint confidence is low; far-side checks outside the §5.8 v2 list return `uncertain`.
 - AC-6.3 [OWN] keyframes exist for ≥ 90 % of near-side shots; QC review of 20 keyframes: skeleton on the correct player ≥ 90 %, caption correct, stroke_side correct ≥ 90 % given handedness.
 - AC-6.4 W: pose adds ≤ 50 % to total processing time (pose only in windows).
+- **AC-6.5 K22 / K23 (moved from AC-5.1 by DECISIONS D27):** QC's fixtures `test_metrics.py::test_K22_technique_mix` and
+  `test_K23_prep_lead` (added 2026-11-27, failing by design until the technique table feeds them).
+- **Carried to M6's close (DECISIONS D28), never worse, each re-measured every M6 round:** AC-4.7 at M5's close values (winner
+  39 of 42 paired, two-bounce 16/18, finals 1/3, parity 4/4 · 2/12, `test_ac_4_2_rally_count_exact` 42/43, kitchen without
+  ankles 9/9); D-PUB AC-4.4 (Daytona overlay winner 21/41, gate .85), AC-4.5 bounces with dead time false (.842 / .895, gate
+  .90) and dead-time contacts among the audited (10 / 7, ≤ 5), recall (.775 / .681, gate .85; QC's full window sample at M6's
+  close), retention 173/216, dev dead 22/81. The claimed D-PUB readings (in-play hits, in-play bounces, hitter, hits with dead
+  time false) are guards.
+- **Baseline on L (2026-11-27, `qc/CURRENT_MILESTONE` = 6):** `test_m6.py` 17 passed (AC-6.1 angle and knee fixtures), 15
+  skipped (serve legality a stub; technique table empty; AC-6.3 [OWN]).
+- **M6 round 1 (2026-11-27, DECISIONS D28) — two parts, two commits, each measured on its own.**
+  - **A — technique on D-SYN and K22 / K23 (AC-6.2, AC-6.5; AC-6.4 reported).** `technique.serve_legality` and the eight checks
+    of SPEC 5.8 into the `technique` table (one row per shot × check, verdict ok / flag / uncertain, value and unit), with the
+    camera-honest limits (far side: only ready_position, set_at_opponent_contact, backpedal, stroke_side; everything else
+    `uncertain`); pose reused from `pose.parquet` (D21), pose run only where it is not there yet. Gates: `test_m6.py` all
+    pass but AC-6.3 [OWN]; `test_metrics.py` 34/34. D-PUB (reported): verdict counts per check and clip, the share
+    `uncertain`, and 10 keyframes per roster clip listed by shot id for QC's review (AC-6.3's shape on public footage, not
+    its gate). AC-6.4: the stage times on W with and without technique.
+  - **B — out ends from the ray bound (Answer 52, SPEC v2.15).** Measured on every `test_m4.py` gate with the trace of each
+    changed end; on D-PUB every changed end listed with its time (QC checks them on the frames).
+  - **Guards (a breach returns the part):** AC-4.1 100 %; every acceptance and unit test that passes now; AC-4.7 never worse
+    at its carried values; D-PUB hits, bounces, rallies and players identical (A adds a table; B changes end reasons and
+    winners only); `pub_score` Daytona end matched ≥ .878, one per point ≥ .879, winner per point ≥ 21/41; budgets
+    (`keys.py`: technique ≤ 700 lines and `technique:` ≤ 8 keys, outcome ≤ 560, pose keys ≤ 6); women stage ≤ 132 s idle.
+  - **Round budget (D28):** M6 has three rounds. Round 2: technique on real footage (QC reviews keyframes) and what round 1
+    leaves; F-v2-60 may use the server's pose as scorer evidence there, under Answer 33's guards. Round 3: the carry, then
+    M6 closes (QC's own full sample, windows included).
 
 ## M7 — Report, clips, review, trends
 - AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.

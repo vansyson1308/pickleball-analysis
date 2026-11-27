@@ -487,6 +487,20 @@ K24 (points on serve / return, progression) is cheap context and comes with M4. 
   after the contact and before the next contact (a floor point through the homography), flagged `landing_from_bounce`.
 - `start_from_flight` (the unseen serve's start) follows the ball's linked detections back to the formation; a ball held
   before the serve may be inside that span (M5 Answer 49): rally windows may open up to `rally.lost_ball_s` early.
+**[v2.15, 2026-11-27] QC readings (M5 Answers 52–54, DECISIONS D28):**
+- **The ray bound (Answer 52).** An airborne ball's image ray meets the floor plane at one point; since the ball is above the
+  floor and in front of the camera, its ground position lies on the segment from the camera's foot to that point. This is a
+  **bound, never a position**: it may decide one thing only, an `out` end after a rally's last hit, when the bound of the ball
+  after that hit lies wholly outside the lines beyond the margin of the floor point's σ (the ball cannot land in) and no
+  contact candidate lies between the hit and that detection (a missed volley keeps the ball in play). It never
+  gives a landing point, a depth, a speed or a shot type, and it never adds or removes an event. AGENTS.md's rule "never
+  project an airborne ball through the ground homography" stands for every position; this bound is its one exception.
+- **Context rules read earlier shots' `typed_2d` types (Answer 53).** A rule that reads the shots before a shot (the speed-up
+  rule) may read their types whether fitted or `typed_2d`; a fitted shot's own evidence (its flight, speed, apex) is read as
+  before, and the next shot's energy bound reads fitted evidence only.
+- **An inferred point's formation (Answer 54).** "A point needs a serve" (M4 Answer 34) is read as: a formation of either team
+  after the rally's end and before the next serve's own formation (one team's setups less than `rally.min_dead_s` apart are
+  one); the engine's server number can drift, so the team is not required to be the one it names.
 Redefined **[v2]**: K12 unforced = error on a ball whose incoming shot was a dink / drop / non-attacking return (no speed condition);
 K14 = a 3-band categorical (too low / good / pop-up) instead of a distribution; K21 = distance of the **pair midpoint** from the centre
 of their half at opponent contact plus the pair's spacing (per-player centre distance penalises correct shadowing, AoP p.126);

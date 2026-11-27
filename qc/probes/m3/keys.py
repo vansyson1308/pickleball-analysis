@@ -36,10 +36,15 @@ SCORER_LINES, SCORER_KEYS = (
     4,
 )  # round 10 (DECISIONS D23): events/scorer*.py, `scorer:` keys; the model JSON is data, not code
 OUTCOME_LINES, RULES_KEYS = (
-    520,
+    560,
     5,
 )  # M4 round 2: events/outcome*.py (the point's end, winner, score inference), `rules:` keys; 450 / 4 until 2026-11-26
-# (M5 round 3, DECISIONS D27: the out / net end from ground evidence and the inferred point's own formation)
+# (M5 round 3, DECISIONS D27: the out / net end from ground evidence and the inferred point's own formation); 520 until
+# 2026-11-27 (M6 round 1, DECISIONS D28: Answer 52's ray bound for out ends)
+TECHNIQUE_LINES, TECHNIQUE_KEYS = (
+    700,
+    8,
+)  # M6 (DECISIONS D28): technique/*.py, `technique:` keys (5 at M5's close)
 
 
 def count_keys(d) -> int:
@@ -85,8 +90,15 @@ def main() -> int:
     n_out = sum(code_lines(p) for p in sorted((pkg / "events").glob("outcome*.py")))
     k_rules = count_keys(cfg.get("rules", {}))
     print(f"outcome lines (events/outcome*.py) = {n_out} (cap {OUTCOME_LINES}); rules keys {k_rules} (<= {RULES_KEYS})")
+    n_tech = sum(code_lines(p) for p in sorted((pkg / "technique").glob("*.py")))
+    k_tech = count_keys(cfg.get("technique", {}))
+    print(
+        f"technique lines (technique/*.py) = {n_tech} (cap {TECHNIQUE_LINES}); technique keys {k_tech} (<= {TECHNIQUE_KEYS})"
+    )
     ok = (
-        n_dec <= DECODER_LINES
+        n_tech <= TECHNIQUE_LINES
+        and k_tech <= TECHNIQUE_KEYS
+        and n_dec <= DECODER_LINES
         and n_out <= OUTCOME_LINES
         and k_rules <= RULES_KEYS
         and n_sc <= SCORER_LINES

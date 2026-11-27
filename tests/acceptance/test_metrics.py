@@ -241,6 +241,25 @@ def _rallies():
     )
 
 
+def _technique():
+    """M6 (QC 2026-11-27, SPEC 5.8 / §7 K22, K23): technique rows on the fixture's shots; only K22 / K23 read them."""
+    rows = [
+        (0, "A1", "serve_legality", None, None, "ok"),
+        (4, "A1", "ready_position", None, None, "ok"),
+        (4, "A1", "knee_vs_waist_bend", None, None, "flag"),
+        (7, "A1", "ready_position", None, None, "flag"),
+        (7, "A1", "early_prep", 420.0, "ms", "ok"),
+        (7, "A1", "contact_in_front", None, None, "uncertain"),
+        (2, "A2", "ready_position", None, None, "ok"),
+        (9, "A2", "ready_position", None, None, "uncertain"),
+        (9, "A2", "early_prep", 180.0, "ms", "flag"),
+    ]
+    cols = ["shot_id", "player_id", "check", "value", "unit", "verdict"]
+    t = pd.DataFrame(rows, columns=cols)
+    t["keyframe_path"] = None
+    return t
+
+
 def make_matchdata():
     types = require("pickleball_analysis.types", "MatchData", "MatchMeta")
     shots = _shots()
@@ -251,7 +270,7 @@ def make_matchdata():
         shots=shots,
         rallies=_rallies(),
         pose=pd.DataFrame(columns=["frame", "player_id", "kp", "source"]),
-        technique=pd.DataFrame(columns=["shot_id", "player_id", "check", "value", "unit", "verdict", "keyframe_path"]),
+        technique=_technique(),
         camera=None,
         metrics={},
         meta=types.MatchMeta(mode="doubles", first_server_team="A", scoring="sideout", game_to=11),
@@ -601,7 +620,7 @@ def test_K5_by_receivers_at_line(M):
 
 
 # ---------- M5 round 3 (QC 2026-11-26): the non-technique KPIs left, SPEC v2.14 §7 ------------------
-# K22 / K23 (technique, pose) belong to M6 and are not fixtured here.
+# K22 / K23 (technique, pose) belong to M6: their fixtures are at the end of this file.
 def test_K7_dinks_per_rally(M):
     # Dinks: rally 0 B2 (idx 4) and A1 (idx 5) -> 2; rally 1 none -> match mean 1.0 over 2 rallies; each team 0.5.
     m = M["match"]["K7_dinks_per_rally"]
@@ -666,3 +685,33 @@ def test_K24_serve_and_return(M):
         a["K24_side_outs"],
         b["K24_side_outs"],
     )
+
+
+# ---------- M6 (QC 2026-11-27, DECISIONS D28): K22 / K23 from the technique table, SPEC 5.8 / §7 ----------------
+def test_K22_technique_mix(M):
+    # Per player and check: counts of ok / flag / uncertain and their shares of that check's rows (uncertain included).
+    want = {
+        "A1": {"ready_position": (1, 1, 0), "knee_vs_waist_bend": (0, 1, 0), "serve_legality": (1, 0, 0),
+               "early_prep": (1, 0, 0), "contact_in_front": (0, 0, 1)},
+        "A2": {"ready_position": (1, 0, 1), "early_prep": (0, 1, 0)},
+    }  # fmt: skip
+    for p in ("A1", "A2", "B1", "B2"):
+        k = M["players"][p]["K22_technique"]
+        for check, (ok, flag, unc) in want.get(p, {}).items():
+            c, n = k[check]["counts"], ok + flag + unc
+            assert (c["ok"], c["flag"], c["uncertain"]) == (ok, flag, unc), (p, check, k[check])
+            for v, x in (("ok", ok), ("flag", flag), ("uncertain", unc)):
+                assert pct_ok(k[check]["pct"][v], x / n), (p, check, v, k[check])
+        for check, mix in k.items():  # every other check of the player has no row: counts 0, shares null
+            if check not in want.get(p, {}):
+                assert all(not x for x in mix["counts"].values()), (p, check, mix)
+                assert all(x is None for x in mix["pct"].values()), (p, check, mix)
+
+
+def test_K23_prep_lead(M):
+    # early_prep's value (ms) whatever its verdict: A1 420 (ok), A2 180 (flag); B has none.
+    for p, v in (("A1", 420.0), ("A2", 180.0)):
+        k = M["players"][p]["K23_prep_lead_ms"]
+        assert k["n"] == 1 and close(k["median"], v) and close(k["mean"], v), (p, k)
+    for p in ("B1", "B2"):
+        assert M["players"][p]["K23_prep_lead_ms"]["n"] == 0, (p, M["players"][p]["K23_prep_lead_ms"])
