@@ -8,6 +8,12 @@ QC readings:
   (IDF1-mapped) player and a shot whose frame is within +-3 frames of the GT frame; a missing row counts
   as wrong. GT cases exist only where the situation is far from any plausible threshold
   (qc/sim/technique_gt.py). Readiness checks are evaluated at the opponent's contact.
+- M6 Answer 56 (QC 2026-11-27): serve_legality's 7.C.2 truth is camera-aware (`technique_gt._paddle_up_truth`); a
+  paddle-up serve the camera cannot tell from a legal level paddle is UNCERTAIN. serve_legality is scored on the serves
+  the product found (a hitter's shot within +-3 frames): an unfound serve is AC-4.7's carried F-v2-60, not counted twice.
+- M6 round 2 (QC 2026-11-27, DECISIONS D29): `technique_cases_low`, a D-PUB-like camera (1.9 m high, 2.7 m behind,
+  2.2 m aside). Per check, on the cases whose shot / opponent contact the product found: agreement >= .85; pooled over
+  the checks, confident wrong verdicts (ok <-> flag, OK <-> FAULT) <= .05.
 """
 
 from __future__ import annotations
@@ -81,25 +87,64 @@ def tech_run():
     return sc, md
 
 
-@pytest.mark.parametrize("check", CHECKS)
-def test_ac_6_2_checks_on_sim(tech_run, check):
-    sc, md = tech_run
+def _score(sc, md, check, found_only=False):
+    """[(truth, read)] per GT case; read None = no row. found_only keeps cases whose shot (the hitter's for hitter
+    checks and the serve, any shot at that frame for readiness checks) the product found."""
     gt = sc.gt.technique
     gt = gt[gt["check"] == check]
-    assert len(gt) >= 5, f"QC scenario has too few {check} cases"
     inv = {g: p for p, g in id_mapping(md, sc)["mapping"].items()}
     tech = md.technique.merge(md.shots[["shot_id", "frame"]], on="shot_id", how="left")
     tech = tech[tech["check"] == check]
-    ok = []
+    out = []
     for _, r in gt.iterrows():
         pid = inv.get(r["player_id"])
+        if found_only:
+            near = md.shots[(md.shots["frame"] - r["frame"]).abs() <= 3]
+            if check not in ("ready_position", "set_at_opponent_contact"):
+                near = near[near["player_id"] == pid]
+            if len(near) == 0:
+                continue
         cand = tech[(tech["player_id"] == pid) & ((tech["frame"] - r["frame"]).abs() <= 3)]
-        if len(cand) == 0:
-            ok.append(False)
-            continue
-        v = NORM.get(str(cand.iloc[0]["verdict"]).lower(), "?")
-        ok.append(v == NORM[str(r["verdict"]).lower()])
+        read = None if len(cand) == 0 else NORM.get(str(cand.iloc[0]["verdict"]).lower(), "?")
+        out.append((NORM[str(r["verdict"]).lower()], read))
+    return out
+
+
+@pytest.mark.parametrize("check", CHECKS)
+def test_ac_6_2_checks_on_sim(tech_run, check):
+    sc, md = tech_run
+    n_gt = int((sc.gt.technique["check"] == check).sum())
+    assert n_gt >= 5, f"QC scenario has too few {check} cases"
+    pairs = _score(sc, md, check, found_only=check == "serve_legality")
+    assert len(pairs) >= 5, (check, "too few found cases", len(pairs))
+    ok = [t == r for t, r in pairs]
     assert np.mean(ok) >= 0.90, (check, float(np.mean(ok)), len(ok))
+
+
+@pytest.fixture(scope="module")
+def tech_run_low():
+    require("pickleball_analysis", "analyze_detections")
+    sc = S.technique_cases_low()
+    md = analyzed(sc)
+    if md.technique is None or len(md.technique) == 0:
+        pytest.skip("technique table empty (M6 not built yet)")
+    return sc, md
+
+
+@pytest.mark.parametrize("check", CHECKS)
+def test_m6r2_low_camera_checks(tech_run_low, check):
+    sc, md = tech_run_low
+    pairs = _score(sc, md, check, found_only=True)
+    assert len(pairs) >= 5, (check, "too few found cases", len(pairs))
+    ok = [t == r for t, r in pairs]
+    assert np.mean(ok) >= 0.85, (check, float(np.mean(ok)), len(ok))
+
+
+def test_m6r2_low_camera_confident_wrong(tech_run_low):
+    sc, md = tech_run_low
+    pairs = [p for c in CHECKS for p in _score(sc, md, c, found_only=True)]
+    wrong = sum(t in ("ok", "flag") and r in ("ok", "flag") and t != r for t, r in pairs)
+    assert wrong / max(len(pairs), 1) <= 0.05, (wrong, len(pairs))
 
 
 def test_ac_6_2_serve_verdicts_vocabulary(tech_run):

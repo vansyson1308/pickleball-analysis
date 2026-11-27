@@ -41,8 +41,9 @@ background on sub-steps. Read `AGENTS.md` first.
    from ankles (B) → **M4 round 3 (accepted; M4 CLOSED, D25)** shot types (A), the kitchen rule with ankles (B); five
    D-SYN shortfalls carried as AC-4.7 → **M5 round 1 (accepted)** far serves, the first KPIs → **M5 round 2 (accepted)**
    AC-4.7 in part, the MVP eight → **M5 round 3 (accepted; M5 CLOSED, D28)** AC-4.7 (A, traced, carried), KPIs on real
-   footage and the last KPIs (B) → **M6 round 1 (current, D28)** technique on the simulator with K22 / K23 (A), out ends
-   from the ray bound (B); M6 has three rounds and carries AC-4.7 and the D-PUB shortfalls to its close →
+   footage and the last KPIs (B) → **M6 round 1 (accepted, D29)** technique on the simulator with K22 / K23 (A), out ends
+   from the ray bound (B) → **M6 round 2 (current, D29)** the technique on real footage (per-player body, physical range,
+   the paddle envelope, QC's low-camera scene and keyframe review) → M6 round 3 the carry, then M6 closes →
    `scripts/train_ball.py` only if the ledger says so (F-v2-25, women's green court). Frames that do not show the court
    (inserts) are handled in M4.
 5. **M4 rallies/shots/rules/score + M7-lite** — rallies, shot types v2, rules v2, score reconciliation, `clips/` **with overlay

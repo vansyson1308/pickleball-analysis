@@ -150,7 +150,7 @@ The run is **deterministic**: the same stream, config, roster and corrections gi
   parity_ok (bool|None), **[v2]** identity_conf (json: {player_id: conf}), review_flags (json list: `low_identity_conf`,
   `uncertain_line_call`, `score_mismatch`, `manual_correction`), clip_path
 `pose` — frame, player_id, kp (17×3 flattened), source
-`technique` — shot_id, player_id, check, value, unit, verdict (`ok`/`flag`/`uncertain`), keyframe_path
+`technique` — shot_id, player_id, check, value, unit, verdict (`ok`/`flag`/`uncertain`), keyframe_path; **[v2.16]** `band` (± on `value`, same unit, null where the check gives none)
 `metrics.json` — schema in §7, validated by `schemas/metrics.schema.json`.
 
 Event semantics:
@@ -418,6 +418,30 @@ Event semantics:
   tall at 1080p) get all checks; far-side players (14–18 m, ~120–160 px) get only ready_position, set_at_contact, backpedal and
   stroke_side; every other far-side check returns `uncertain`. Knee/waist angles are reported with a ± band from keypoint confidence.
   A side camera at the net post (CAMERA_SETUP, optional second camera) lifts these limits; until then the report says so.
+- **[v2.16, 2026-11-27] QC readings (M6 Answers 56–58, DECISIONS D29):**
+  - **7.C.2 from one camera (Answer 56).** A point moved a distance d away from the camera at a fixed height reads d · tan θ
+    higher on the vertical plane through the server's foot point (θ: the depression of the ray to the server's wrist). A
+    legal paddle (head no higher than the wrist) pointing at the net therefore rises up to L · tan θ there (L: the wrist to
+    the paddle's top, `technique.serve_paddle_len_m`). The paddle criterion is a FAULT only when the paddle's top rises above
+    the wrist by more than L · tan θ plus the "clearly" margin; within that envelope the criterion is unseen: UNCERTAIN unless
+    7.C.3 decides. From a steep camera (tan θ ≳ 1) 7.C.2 is never decidable; from the low public cameras it is.
+  - **Physical range (QC's keyframe review, F-v2-65).** A reading outside what a body can show is `uncertain`, never `ok` or
+    `flag`: contact_in_front beyond ± 1.6 m of the foot point (arm, paddle and lean); a knee below 80° or past the model's
+    190°. Values outside the range are kept in `value` for the review.
+  - **Per-player body (F-v2-65).** Body proportions the geometry needs (the shoulders' half-width in `facing_ratio`, the legs'
+    keypoint ratios) come from the player's own frames where the legs are straight and the torso faces the net, not from a
+    constant; a player without such frames gets `uncertain` knees.
+  - **Config and code (Answer 57).** Thresholds that decide a verdict a coach reads are config (`technique:`, cap 13 keys: the eight of M6 round 1 and these five):
+    the look-back for the incoming bounce, the recovery after the player's own contact, the drop-serve window, the knee band's
+    two terms, and L. Estimation internals (smoothing windows, sample shares, model-validity bounds, the physical range) stay
+    named module constants with their unit and source, as `detect/pose.py`'s MATCH_IOU.
+  - **The band (Answer 57).** `technique.band` carries the ± of a knee reading (and of any value with one); the keyframe
+    caption shows value ± band.
+  - **K20 and the set check (Answer 58).** One quantity, one measurement: K20 is the share of opponent contacts with the
+    player's foot speed below `metrics.set_max_speed_mps`, read from the set check's `value` (the measured foot point and
+    ankles) where the technique has it, else from the tracker (a run without pose); the block gives `n_track` for the
+    latter. The set check is that speed and the paddle up, so its `ok` count never exceeds K20's numerator and the
+    difference is the paddle alone. The report names them "chân đứng yên" (K20) and "đứng yên, vợt sẵn sàng" (check).
 - Keyframes: for each shot of the near-side players (far side best-effort): JPEG crop at contact with skeleton, joint angles, and a
   short caption in Vietnamese; saved under `keyframes/<shot_id>.jpg` and referenced from `technique`. **[v2]** Every keyframe links
   to its rally clip (§5.10).

@@ -858,7 +858,7 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
 
 ## M6 — Pose & technique
 - AC-6.1 Angle/geometry functions unit-tested (QC fixtures).
-- AC-6.2 D-SYN with pose: every check of SPEC §5.8 returns the correct verdict on QC scenarios ≥ 90 %; serve legality outputs only FAULT / UNCERTAIN / OK and returns UNCERTAIN when keypoint confidence is low; far-side checks outside the §5.8 v2 list return `uncertain`.
+- AC-6.2 D-SYN with pose: every check of SPEC §5.8 returns the correct verdict on QC scenarios ≥ 90 % (serve_legality on found serves, camera-aware truth, and the low-camera scene's own gates: M6 round 1 verdict, "AC-6.2 amended"); serve legality outputs only FAULT / UNCERTAIN / OK and returns UNCERTAIN when keypoint confidence is low; far-side checks outside the §5.8 v2 list return `uncertain`.
 - AC-6.3 [OWN] keyframes exist for ≥ 90 % of near-side shots; QC review of 20 keyframes: skeleton on the correct player ≥ 90 %, caption correct, stroke_side correct ≥ 90 % given handedness.
 - AC-6.4 W: pose adds ≤ 50 % to total processing time (pose only in windows).
 - **AC-6.5 K22 / K23 (moved from AC-5.1 by DECISIONS D27):** QC's fixtures `test_metrics.py::test_K22_technique_mix` and
@@ -888,6 +888,74 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
   - **Round budget (D28):** M6 has three rounds. Round 2: technique on real footage (QC reviews keyframes) and what round 1
     leaves; F-v2-60 may use the server's pose as scorer evidence there, under Answer 33's guards. Round 3: the carry, then
     M6 closes (QC's own full sample, windows included).
+  - **Verdict M6 round 1 (`1f87426` A, `a167536` B, `dcc57b0`; QC 2026-11-27, `qc/audits/m6_round1_review.json`): A and B
+    ACCEPTED; AC-6.2 and AC-6.5 PASS on QC's scene; AC-6.4 PASS (pose 24 % / 37 % / 22 % of the total on W); the technique
+    on real footage is NOT yet usable (F-v2-65) → M6 round 2.** QC paths untouched; ruff clean; budgets in (technique
+    604 / 700 lines, 8 / 8 keys; outcome 559 / 560). L re-ran the three clips (`pba reanalyze`, LOCO): hits and bounces equal
+    round 3 and the builder's final runs (conf within 1e-14), players byte-identical, rallies 60 / 52 / 35; the one change is
+    Orlando 890.52 `unknown` → `out`, winner A as before. With the builder's technique pose staged from W, L's technique
+    tables equal W's row for row (values within 1e-8) and K22 / K23 are equal. Acceptance on L (`test_m6` + `test_m4` +
+    `test_score` + `test_metrics` + `test_m5` + AC-3.1b): 159 passed, 5 failed (the carried five; winner pairing now 40 of 42),
+    AC-6.3 / AC-4 [OWN] skipped (winner pairing 40 of 42, the builder's trace, better than the carried 39); unit 591 passed. No sim truth is read by the technique code.
+    **B on the frames:** Orlando 890.52 is out (B1's ball crosses the net, passes A2 descending and is last seen beyond the
+    near baseline, no bounce, no contact).
+    **QC's review on real footage (the builder's seeded 10 keyframes per roster clip):** the skeleton is on the hitter 20/20 and
+    speeds read plausibly; but **every knee value shown is implausible** (Daytona 32°, 35°, 67°, 77°, and 87° borderline, on
+    stances the frames show at ~110–150°) and 2 of 12 contact_in_front values lie beyond any reach (−2.66 m, 2.89 m). The two
+    serves the builder named: Daytona 68's drop serve is unverifiable (the server at the picture's edge); women's 103 FAULT is
+    **not confirmed** — no service swing on the frames (F-v2-66: an accusation on a doubtful event).
+    **QC's low-camera scene (new, `technique_cases_low`: 1.9 m high, 2.7 m behind, 2.2 m aside, as D-PUB's cameras):** on the
+    current build the misses are mostly rows the event layer never makes (shots / opponent contacts not found on a low
+    camera); on found cases the technique is honest (mostly `uncertain`, 6 confident wrong of 245) except early_prep .70 and
+    knee_vs_waist_bend .72. The simulator's keypoints are anatomical joints, so it does not reproduce the real knee failure;
+    that is judged on the frames.
+  - **AC-6.2 amended (QC 2026-11-27, Answer 56; no gate value lowered):** the serve truth is camera-aware
+    (`qc/sim/technique_gt._paddle_up_truth`: a paddle-up serve the camera cannot tell from a legal level paddle is UNCERTAIN,
+    the ambiguous band unscored; a legal level-paddle case added on its own random stream, every other case unchanged);
+    serve_legality is scored on the serves the product found (an unfound serve is the carried F-v2-60, not counted twice;
+    ≥ 5 found). New gates on `technique_cases_low` (AC-6.2-low, M6 round 2): per check, agreement ≥ .85 on the cases whose
+    shot / opponent contact was found; confident wrong verdicts (ok ↔ flag, OK ↔ FAULT) ≤ .05 pooled.
+  - **Answers (Questions 56–58), 2026-11-27:**
+    - **56 → (b), the envelope (SPEC v2.16).** From behind and above, a legal paddle pointing at the net rises up to
+      L · tan θ in plane heights, as much as an illegal one: a FAULT from inside that envelope accuses a legal serve. The
+      paddle criterion is a FAULT only beyond L · tan θ plus the clear margin; inside it, unseen. This is (c) where the camera
+      is steep (tan θ ≳ 1) and a working check where it is low (D-PUB, tan θ ≈ .3): the low scene's two paddle-up FAULTs are
+      visible and must be called. QC's scene truth is amended to match (above), so AC-6.2 does not fall to 5/10.
+    - **57 → split (SPEC v2.16).** Config holds the thresholds that decide a verdict a coach reads: the incoming bounce's
+      look-back (PREP_S), the recovery after one's own contact (RECOVERY_S), the drop-serve window (DROP_S), the knee band's
+      two terms, and L (`serve_paddle_len_m`): `technique:` cap 8 → 13 keys. Estimation internals (WINDOW_S, KNEE_S,
+      SWING_S, PADDLE_S, HOLD, GRIP, SEEN, TURN, HYPER_DEG, the 0.5 m direction, SHOULDER_Z_M, CLEARLY, the physical range)
+      stay named constants with unit and source, as MATCH_IOU. SHOULDER_HALF_M is the simulator's body: it becomes a
+      per-player value (round 2). Add the `band` column (SPEC §4.2 v2.16); the caption shows value ± band.
+    - **58 → (b), one measurement (SPEC v2.16).** The foot speed is one quantity: K20 reads the set check's `value` (the
+      measured foot point and ankles, shown on the simulator not to lag a quick step as the tracker does) where the technique
+      has it, else the tracker, with `n_track` in the block. The set check is that speed plus the paddle, so its ok count is
+      at most K20's numerator and the difference is the paddle alone. QC's K20 fixture (no set rows) keeps the tracker path.
+- **M6 round 2 (2026-11-27, DECISIONS D29) — technique on real footage. One part (A), one commit, measured before / after on
+  both technique scenes and on D-PUB.**
+  - (a) Answer 56: the paddle criterion beyond the envelope L · tan θ only (`technique.serve_paddle_len_m`).
+  - (b) The physical range (SPEC v2.16): contact_in_front beyond ± 1.6 m, a knee below 80° or past 190° → `uncertain`, the
+    value kept.
+  - (c) Per-player body (F-v2-65): the shoulders' half-width and the legs' keypoint ratios from each player's own frames
+    (legs straight, torso facing the net; the stances and walks between points give many); `uncertain` knees without them.
+    SHOULDER_HALF_M goes. Report per player what the calibration read and from how many frames.
+  - (d) Answer 57: the five thresholds to `technique:` (cap 13), the `band` column, value ± band in the caption.
+  - (e) Answer 58: K20 from the set check's foot speed where present, `n_track` in the block.
+  - (f) The low-camera scene: early_prep (.70) and knee_vs_waist_bend (.72) to the AC-6.2-low gates, with the trace of each
+    remaining miss.
+  - **Gates:** `test_m6.py` all pass but AC-6.3 [OWN] (QC's baseline today: 38 passed, 2 failed — low camera early_prep
+    and knee_vs_waist_bend); `test_metrics.py` 34/34. **D-PUB, judged by QC at the verdict:** QC draws its own 15 near-side
+    keyframes per roster clip (QC's seed); the values shown that QC judges implausible ≤ .10 per clip (`uncertain` is never
+    implausible); every serve FAULT on D-PUB confirmed by QC on the frames (an accusation needs the evidence, F-v2-66).
+    Reported: per check and clip the verdict counts and the share `uncertain`, before / after; keyframes for every near-side
+    shot (as now).
+  - **Guards (a breach returns the part):** AC-4.1 100 %; every test that passes now; AC-4.7 never worse (winner 40 of 42
+    paired, the rest at the carried values); D-PUB hits, bounces, rallies, players and end reasons identical (technique,
+    K20 and K22 / K23 may move); `pub_score` Daytona .878 / .879 / 21 of 41; budgets (`keys.py`: technique ≤ 760 lines and
+    ≤ 13 keys, outcome ≤ 560, pose keys ≤ 6); women stage ≤ 132 s idle; AC-6.4 pose ≤ 50 %.
+  - **Round 3 (D29):** the carry — F-v2-60 with the server's pose as evidence (under Answer 33's guards), what F-v2-63 leaves
+    (the net end, the far lobs), the identity swaps where pose re-identifies, and the D-PUB carry; then M6 closes (QC's own
+    full sample, windows included).
 
 ## M7 — Report, clips, review, trends
 - AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.
