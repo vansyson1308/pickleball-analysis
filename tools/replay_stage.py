@@ -137,6 +137,7 @@ def replay(
     clip: str, out: Path, probes: bool, use_cache: bool, pose_dir: str | None = None, decoder: bool = True
 ) -> None:
     from pickleball_analysis.io.writers import write_table
+    from pickleball_analysis.technique.checks import event_rows
 
     out.mkdir(parents=True, exist_ok=True)
     for name in LINKED:
@@ -144,6 +145,7 @@ def replay(
             os.link(PUB / clip / "run" / name, out / name)
     pose_file = Path(pose_dir) / clip / "pose.parquet" if pose_dir else None
     pose = pd.read_parquet(pose_file) if pose_file is not None and pose_file.exists() else None
+    pose = event_rows(pose)  # the event code never reads the technique's own rows (M6 round 1)
     tables, info = run_stage(load_inputs(clip, use_cache), pose, decoder)
     for name, table in tables.items():
         write_table(table, name, out)

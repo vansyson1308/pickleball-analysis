@@ -1,6 +1,7 @@
 """KPIs (SPEC §7). Movement (K15–K17) and the rally count since M0; M5 round 1 adds K1, K3, K4, K5, K11, K18, K19 and
 K20 (`kpis.py`), round 2 the rest of the MVP eight (`shot_kpis.py`: K1 rates, K2, K6, K8, K10, K11 splits,
-K12), round 3 K7, K9, K13, K14, K21 and K24 (`last_kpis.py`); K22 / K23 (technique) belong to M6 and stay null."""
+K12), round 3 K7, K9, K13, K14, K21 and K24 (`last_kpis.py`); M6 round 1 K22 / K23 from the technique table
+(`technique_kpis.py`), null where no technique table was made."""
 
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ import pandas as pd
 
 from ..config import Config, ensure_config
 from ..types import MatchData
-from . import last_kpis
+from . import last_kpis, technique_kpis
 from .kpis import rally_kpis, team_kpis
 from .layout import empty_metrics, scalar
 from .shot_kpis import player_kpis
@@ -97,4 +98,5 @@ def compute_metrics(match: MatchData, config: Config | None = None) -> dict[str,
         team_kpis(match, teams, cfg, out)
         player_kpis(match, teams, cfg, out)
         last_kpis.fill(match, teams, cfg, out)
+    technique_kpis.fill(match.technique, out)
     return out

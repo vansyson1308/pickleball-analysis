@@ -1,6 +1,8 @@
 """Top-down COCO-17 pose on player crops around the ball: a frozen input, `pose.parquet` (SPEC 5.6 v2.10, 5.8).
 
-Runs once per clip (`pba pose RUN --video VIDEO`). The frames are every frame where the ball path (the run's ball rows)
+Runs once per clip (`pba pose RUN --video VIDEO`); `--technique` then adds only the frames the technique checks read
+that are still missing (`technique.checks.technique_targets`), tagged so the event code never reads them (M6 round 1).
+The event code's frames are every frame where the ball path (the run's ball rows)
 is within a player's reach in the image, ± `pose.window_s` (at least ± 8 frames): not keyed to the event code's candidates,
 so a change of the typing never needs the pose again. (Adding every raw ball detection posed 48 % more crops on Orlando
 for 0.5 % of the candidates.) A player is posed where a detection box carries his tracked foot point (one box, one player).
@@ -63,12 +65,18 @@ def pose_targets(points: pd.DataFrame, boxes: pd.DataFrame, fps: float, cfg: Con
     return keep.merge(boxes, on=["frame", "player_id"]).sort_values(["frame", "player_id"]).reset_index(drop=True)
 
 
-def stream_pose(stream: list[FrameDetections], players: pd.DataFrame, ball: pd.DataFrame, fps: float, cfg: Config):
+def stream_pose(stream: list[FrameDetections], players: pd.DataFrame, ball: pd.DataFrame, fps: float, cfg: Config,
+                boxes: pd.DataFrame | None = None):  # fmt: skip
     """The `pose` table from the stream's own keypoints (SPEC 4.1: `FrameDetections.pose`, person index -> COCO-17),
     chosen as `pba pose` chooses its targets (the player's detection box, the ball in his reach), from the ball rows
     given - in the analysis the 2-D track before the contacts, where `pba pose` reads the run's final ball."""
-    boxes = player_boxes(players, stream, cfg)
+    boxes = player_boxes(players, stream, cfg) if boxes is None else boxes
     targets = pose_targets(ball.dropna(subset=["u", "v"]), boxes, fps, cfg) if len(boxes) else boxes
+    return stream_rows(stream, targets, "stream")
+
+
+def stream_rows(stream: list[FrameDetections], targets: pd.DataFrame, source: str) -> pd.DataFrame:
+    """Pose rows of the targets (frame, player_id, box) from the stream's keypoints of the target's box."""
     by_frame = {fd.frame: fd for fd in stream if fd.pose}
     rows = []
     for r in targets.itertuples():
@@ -78,7 +86,7 @@ def stream_pose(stream: list[FrameDetections], players: pd.DataFrame, ball: pd.D
         k = next((i for i, b in enumerate(fd.persons) if (b.x1, b.y1, b.x2, b.y2) == (r.x1, r.y1, r.x2, r.y2)), None)
         if k is not None and fd.pose.get(k) is not None:
             rows.append(dict(frame=int(r.frame), player_id=r.player_id, kp=np.asarray(fd.pose[k], float).ravel(),
-                             source="stream"))  # fmt: skip
+                             source=source))  # fmt: skip
     return pd.DataFrame(rows, columns=["frame", "player_id", "kp", "source"])
 
 
@@ -192,9 +200,11 @@ def predict(net, crops: list[np.ndarray], targets: list[np.ndarray], device: str
     return result
 
 
-def run_pose(video: str, ball, players, stream, fps: float, size, cfg: Config, device: str, hw: bool = False):
+def run_pose(video: str, ball, players, stream, fps: float, size, cfg: Config, device: str, hw: bool = False,
+             targets: pd.DataFrame | None = None, tag: str = ""):  # fmt: skip
     """Pose of the target (frame, player) pairs; returns the `pose` table, the seconds it took, the video back-end and
-    the number of targets. Decoding runs in a reader thread beside the GPU; batches keep frame order."""
+    the number of targets. Decoding runs in a reader thread beside the GPU; batches keep frame order. `targets` (frame,
+    player_id, box) replace the ball's (`pba pose --technique`); `tag` is appended to the rows' source."""
     import torch
 
     started = time.perf_counter()
@@ -203,7 +213,8 @@ def run_pose(video: str, ball, players, stream, fps: float, size, cfg: Config, d
     weights = ensure_pretrained(str(pc.weights), str(pp.cache_dir), str(pp.download_url), pc.sha256, pp.allow_download)
     model = load_yolo(weights)
     net = model.model.fuse().to(device).eval()  # what the predictor runs: Conv and BatchNorm fused
-    targets = pose_targets(ball.dropna(subset=["u", "v"]), player_boxes(players, stream, cfg), fps, cfg)
+    if targets is None:
+        targets = pose_targets(ball.dropna(subset=["u", "v"]), player_boxes(players, stream, cfg), fps, cfg)
     by_frame = {f: g for f, g in targets.groupby("frame")}
     batches: queue.Queue = queue.Queue(maxsize=8)
     capture, backend = open_video(video, size, hw)
@@ -212,7 +223,7 @@ def run_pose(video: str, ball, players, stream, fps: float, size, cfg: Config, d
     reader = threading.Thread(target=crops_of, args=(capture, by_frame, int(pc.imgsz), BATCH, batches, failed, stop))
     reader.start()
     try:
-        rows = pose_rows(batches, net, int(pc.imgsz), str(pc.weights), device)
+        rows = pose_rows(batches, net, int(pc.imgsz), str(pc.weights) + tag, device)
     except BaseException:
         stop.set()  # let the reader finish its pending put and end, then re-raise
         while batches.get() is not None:

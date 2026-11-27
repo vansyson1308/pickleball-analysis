@@ -217,7 +217,10 @@ technique:
   ready_knee_max_deg: 170.0
   stationary_max_speed_mps: 1.0
   backpedal_min_speed_mps: 1.5
-  head_still_window_ms: 100
+  serve_clear_m: 0.25          # serve_legality: "clearly" (USAP 7.C) beyond the waist / wrist by this, at the server's depth
+  contact_front_min_m: 0.1     # contact_in_front: the paddle wrist this far ahead of the foot point along the shot (AoP 29)
+  low_ball_max_m: 0.7          # knee_vs_waist_bend: a ball met below this fitted height is a low ball (fit error ~0.1 m)
+  low_ball_knee_max_deg: 150.0 # ... met with a knee straighter than this, the player bends at the waist (AoP 25, 47)
 
 metrics:
   serve_depth_good_m: 1.5

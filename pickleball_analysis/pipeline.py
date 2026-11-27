@@ -19,7 +19,7 @@ import pandas as pd
 from .calib.camera import Camera
 from .calib.timeline import build_timeline
 from .config import Config, ensure_config
-from .detect.pose import stream_pose
+from .detect.pose import player_boxes, stream_pose, stream_rows
 from .events import scorer
 from .events.hits import track_contacts
 from .events.identity_activity import identity_activity
@@ -33,6 +33,7 @@ from .io.tables import conform, empty_table
 from .metrics import compute_metrics
 from .physics.flights import reconstruct
 from .report.identity import annotate_identity
+from .technique.checks import TECH_SOURCE, event_rows, floor_points, technique_table, technique_targets
 from .track.ball import track_ball_2d
 from .track.candidates import candidate_frames, make_candidates
 from .track.players import invariant_counts, track_players
@@ -111,13 +112,18 @@ def analyze_detections(
     initial_ball = track_ball_2d(
         [fd.frame for fd in frames], [fd.t for fd in frames], [fd.balls for fd in frames], image_size, cfg
     )
-    if pose is None and any(fd.pose for fd in frames):  # the stream's own keypoints, where no frozen pose is given
-        pose = stream_pose(frames, players, initial_ball, fps, cfg)
+    streamed = pose is None and any(
+        fd.pose for fd in frames
+    )  # the stream's own keypoints, where no frozen pose is given
+    boxes = player_boxes(players, frames, cfg) if streamed else None
+    if streamed:
+        pose = stream_pose(frames, players, initial_ball, fps, cfg, boxes)
+    seen = event_rows(pose)  # the event code never reads the technique's own pose rows
     ball, candidates, ball_info = track_contacts(
-        frames, players, timeline, image_size, cfg, baseline=initial_ball, pose=pose
+        frames, players, timeline, image_size, cfg, baseline=initial_ball, pose=seen
     )
     ball, contacts, contact_events, shots, fit_info = reconstruct(
-        ball, candidates, players, frames, timeline, cfg, pose=pose, keep_arcs=True
+        ball, candidates, players, frames, timeline, cfg, pose=seen, keep_arcs=True
     )
     arcs = fit_info.pop("arcs")  # reconstruct's own fits: the shot types reuse them (Answer 41)
     contact_events, shots, rallies = decoded(
@@ -132,7 +138,7 @@ def analyze_detections(
         return cam.image_to_plane(uv, h) if isinstance(cam, Camera) else None
 
     shots, rallies, score, score_flags = point_outcomes(
-        shots, rallies, contact_events, contacts, players, meta, cfg, pose=pose, ground=ground
+        shots, rallies, contact_events, contacts, players, meta, cfg, pose=seen, ground=ground
     )  # kitchen faults from the hitter's pose ankles (SPEC 5.7)
     extra_attrs: dict[int, dict] = {}  # a hit event's attrs from the shot's later stages
     if "nvz_seen_frac" in shots:  # Answer 38: a kitchen candidate's seen share of the momentum window, in its attrs
@@ -158,6 +164,16 @@ def analyze_detections(
     ball_info.update(fit_info)
     ball_info["rows_removed_not_ours"] += fit_info.get("rows_removed_outside", 0)
     ball_seconds = time.perf_counter() - ball_start
+    tech_start = time.perf_counter()  # the technique checks (SPEC 5.8): the stream's keypoints of their targets
+    bounces = contact_events[contact_events.type == "bounce"]
+    if streamed:
+        want = technique_targets(shots, players, bounces, fps).merge(boxes, on=["frame", "player_id"])
+        have = pd.MultiIndex.from_frame(pose[["frame", "player_id"]])
+        want = want[~pd.MultiIndex.from_frame(want[["frame", "player_id"]]).isin(have)]
+        pose = pd.concat([pose, stream_rows(frames, want, "stream" + TECH_SOURCE)], ignore_index=True)
+    technique = technique_table(shots, players, pose, bounces, floor_points(contacts), timeline.at,
+                                {fd.frame: fd.paddles for fd in frames}, cfg, fps)  # fmt: skip
+    tech_seconds = time.perf_counter() - tech_start
     if corrections:
         apply_corrections(players, corrections, rallies=rallies, reports=correction_report, kinds={"rally", "score"})
     events = (
@@ -181,7 +197,7 @@ def analyze_detections(
         shots=shots,
         rallies=rallies,
         pose=pose if pose is not None else empty_table("pose"),
-        technique=empty_table("technique"),
+        technique=technique,
         camera=timeline.main_camera(),
         meta=meta,
         calib_timeline=timeline,
@@ -194,6 +210,7 @@ def analyze_detections(
             "calibration_detail": timeline.detail(),
             "corrections": corrections or [],
             "ball_events_seconds": ball_seconds,
+            "technique_seconds": tech_seconds,
             "scorer_config_exempt": scorer.exemptions(cfg),  # Answer 36: drills run the match model
         },
     )
@@ -515,6 +532,7 @@ def reanalyze_dir(
     run.update(match_meta=meta_dict(meta), corrections=ops, manual_camera=manual.to_dict() if manual else None)
     run["reanalyze_seconds"] = elapsed
     run["ball_events_seconds"] = match.info.get("ball_events_seconds", 0.0)
+    run["technique_seconds"] = match.info.get("technique_seconds", 0.0)  # AC-6.4: the stage with and without it
     run["calibration_config"] = {"court": dict(cfg.court), "calib": dict(cfg.calib)}
     run["scorer_config_exempt"] = match.info.get("scorer_config_exempt", {})
     write_json(run, out / "run.json")

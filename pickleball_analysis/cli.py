@@ -75,6 +75,20 @@ def _build_parser() -> argparse.ArgumentParser:
         "--hw-decode", action="store_true", help="Media Foundation hardware decoding (Windows; other pixels)"
     )
     po.add_argument("--config")
+    po.add_argument(
+        "--technique",
+        action="store_true",
+        help="add the technique checks' frames still missing (SPEC 5.8), from the run's shots, players and bounces",
+    )
+
+    kf = sub.add_parser(
+        "keyframes",
+        help="technique keyframes: DIR/keyframes/<shot_id>.jpg with skeleton and caption, linked from the technique "
+        "table (run it after `pba reanalyze`, which links none)",
+    )
+    kf.add_argument("dir", help="analysis directory with technique, shots and pose tables")
+    kf.add_argument("--video", required=True, help="the video the run was analysed from")
+    kf.add_argument("--config")
 
     lab = sub.add_parser("label", help="keyboard-driven ground-truth labelling tool")
     lab.add_argument("video", help="the video; in --mode verify, QC's SAMPLE.json (it names the video)")
@@ -243,6 +257,8 @@ def _cmd_label(args: argparse.Namespace) -> int:
 
 
 def _cmd_pose(args: argparse.Namespace) -> int:
+    import pandas as pd
+
     from .config import load_config
     from .detect.device import resolve_device
     from .detect.pose import run_pose
@@ -255,16 +271,54 @@ def _cmd_pose(args: argparse.Namespace) -> int:
     cfg, device = load_config(args.config), resolve_device(args.device)
     size = tuple(int(v) for v in run["image_size"])
     ball, players = read_table(out, "ball"), read_table(out, "players")
-    pose, seconds, backend, targets = run_pose(
-        args.video, ball, players, stream, float(run["fps_source"]), size, cfg, device, hw=args.hw_decode
-    )
+    fps = float(run["fps_source"])
+    if args.technique:  # SPEC 5.8: only the technique's frames not posed yet, tagged so the event code never reads them
+        from .detect.pose import player_boxes
+        from .technique.checks import TECH_SOURCE, technique_targets
+
+        old, events = read_table(out, "pose"), read_table(out, "events")
+        want = technique_targets(read_table(out, "shots"), players, events[events.type == "bounce"], fps)
+        want = want.merge(player_boxes(players, stream, cfg), on=["frame", "player_id"])
+        have = pd.MultiIndex.from_frame(old[["frame", "player_id"]])
+        want = want[~pd.MultiIndex.from_frame(want[["frame", "player_id"]]).isin(have)].reset_index(drop=True)
+        new, seconds, backend, targets = run_pose(
+            args.video, ball, players, stream, fps, size, cfg, device, hw=args.hw_decode, targets=want, tag=TECH_SOURCE
+        )
+        pose = pd.concat([old, new], ignore_index=True)
+        run.update(pose_technique_seconds=round(seconds, 1), pose_technique_rows=len(new),
+                   pose_technique_targets=targets, pose_technique_video_backend=backend)  # fmt: skip
+    else:
+        pose, seconds, backend, targets = run_pose(args.video, ball, players, stream, fps, size, cfg, device,
+                                                   hw=args.hw_decode)  # fmt: skip
+        run.update(pose_seconds=round(seconds, 1), pose_rows=len(pose), pose_targets=targets, pose_device=device)
+        run["pose_video_backend"] = backend
+        if (out / "pose.parquet").exists():  # the technique's own rows stay (`--technique` added them)
+            from .technique.checks import TECH_SOURCE
+
+            old = read_table(out, "pose")
+            old = old[old.source.astype(str).str.endswith(TECH_SOURCE)]
+            fresh = pd.MultiIndex.from_frame(pose[["frame", "player_id"]])
+            pose = pd.concat([pose, old[~pd.MultiIndex.from_frame(old[["frame", "player_id"]]).isin(fresh)]],
+                             ignore_index=True)  # fmt: skip
     write_table(pose, "pose", out)
-    run.update(pose_seconds=round(seconds, 1), pose_rows=len(pose), pose_targets=targets, pose_device=device)
-    run["pose_video_backend"] = backend
     write_json(run, out / "run.json")
-    print(
-        f"pose: {len(pose)} of {targets} player-frames in {seconds:.0f} s on {device} ({backend}) -> {out / 'pose.parquet'}"
-    )
+    print(f"pose: {len(pose)} rows; posed {targets} player-frames in {seconds:.0f} s on {device} ({backend})"
+          f" -> {out / 'pose.parquet'}")  # fmt: skip
+    return 0
+
+
+def _cmd_keyframes(args: argparse.Namespace) -> int:
+    from .config import load_config
+    from .io.writers import read_table, write_table
+    from .technique.keyframes import write_keyframes
+
+    out = Path(args.dir)
+    run = json.loads((out / "run.json").read_text(encoding="utf-8"))
+    tables = {name: read_table(out, name) for name in ("technique", "shots", "pose", "players")}
+    size, fps = tuple(int(v) for v in run["image_size"]), float(run["fps_source"])
+    technique, n, seconds = write_keyframes(args.video, tables, out, size, fps, load_config(args.config))
+    write_table(technique, "technique", out)  # keyframe_path of the shots whose keyframe was written
+    print(f"keyframes: {n} in {seconds:.0f} s -> {out / 'keyframes'}")
     return 0
 
 
@@ -323,6 +377,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_label(args)
     if args.command == "pose":
         return _cmd_pose(args)
+    if args.command == "keyframes":
+        return _cmd_keyframes(args)
     if args.command == "eval-events":
         return _cmd_eval_events(args)
     return _cmd_not_implemented(args.command)
