@@ -237,6 +237,24 @@ metrics:
   set_max_speed_mps: 0.5
   reset_followup_shots: 2
 
+report:  # SPEC 5.10 v2.19 "3 điều cần sửa": d = (target - v) / scale (higher better) or (v - target) / scale; the three largest
+  min_n: 10       # a player KPI is a candidate only with at least this many measurements (`den`, else `n`): a rate from 5 has a standard error up to 0.22, from 10 up to 0.16
+  max_clips: 5    # an item links the clips of the first this many of its sorted rally ids
+  # The builder's starting targets (project choices: the books give the behaviour, not these numbers; COACHING_DIGEST
+  # header). QC reviews them; the coach owns them (AC-7.5). `scale` is one step of deviation that a coach would act on.
+  # Order = SPEC 7's MVP order (ties go to the earlier KPI). A coach's own `report.targets` replaces this whole list.
+  targets:
+    K3_kitchen_arrival_s: {target: 2.0, better: lower, scale: 1.0}            # reach the NVZ line right after the return / third shot: AoP p.69-71, 93 (digest 2)
+    K20_set_at_contact_rate: {target: 0.8, better: higher, scale: 0.2}        # set, not moving, when the opponent hits ("stopping isn't enough"): AoP p.62, 94 (digest 2-3)
+    K12_unforced_error_rate: {target: 0.10, better: lower, scale: 0.05}       # "limiting your errors is the most important strategy": AoP p.95-96 (digest 2)
+    K10_popup_rate: {target: 0.15, better: lower, scale: 0.10}                # the pop-up is "the main thing to avoid", a too-high dink gets smashed: AoP p.57, 87; MP p.17 (digest 1)
+    K8_speedup_win_rate: {target: 0.5, better: higher, scale: 0.25}           # speed up only balls above the net, win % matters: AoP p.46, 89-90 (digest 1-2)
+    K1_serve_in_rate: {target: 0.95, better: higher, scale: 0.05}             # the serve's priority is to get it in: AoP p.31, 86 (digest 1)
+    K1_serve_depth_m: {target: 1.5, better: lower, scale: 0.75}               # serve deep, near the baseline: AoP p.31-37, 86 (digest 1; 1.5 m = metrics.serve_depth_good_m)
+    K1_server_back_at_return_rate: {target: 0.9, better: higher, scale: 0.1}  # the server stays behind the baseline until the return: AoP p.70, 86, 93 (digest 2)
+    K2_return_depth_m: {target: 1.5, better: lower, scale: 0.75}              # return deep, then advance: AoP p.87-88 (digest 1)
+    K6_transition_dwell_s: {target: 1.0, better: lower, scale: 0.5}           # minimise time in the transition zone: AoP p.56, 62, 94 (digest 2)
+
 label:
   interval_s: 5.0       # sparse identity samples inside rallies
   step_s: 1.0           # coarse frame-step for other label modes

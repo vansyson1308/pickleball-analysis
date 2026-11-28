@@ -1,0 +1,285 @@
+"""The report (SPEC 5.10 v2.19, AC-7.1, API_CONTRACT write_report) on small hand-made runs: the "3 điều cần sửa" rule's
+edges (QC's own reference and fixture are tests/acceptance/test_m7.py), the config, the clip links, the score's label,
+the technique keyframes and the CLI."""
+
+from __future__ import annotations
+
+import json
+import re
+
+import numpy as np
+import pandas as pd
+
+from pickleball_analysis.config import load_config
+from pickleball_analysis.io.writers import write_json, write_table
+from pickleball_analysis.report import html as H
+from pickleball_analysis.report import render_report, write_report
+from pickleball_analysis.report.sections import fixes
+
+SECTION_IDS = ["can-sua", "tom-tat", "cau-thu", "doi-hinh", "cu-danh", "giao-tra", "loi", "bong-bong-tang-toc",
+               "ban-do-nhiet", "pha-bong", "ky-thuat", "chat-luong"]  # fmt: skip
+TARGETS = {
+    "K20_set_at_contact_rate": {"target": 0.8, "better": "higher", "scale": 0.2},
+    "K10_popup_rate": {"target": 0.1, "better": "lower", "scale": 0.1},
+}
+
+
+def rate(value, den):
+    return {"value": value, "num": None if value is None else round(value * den), "den": den}
+
+
+def metrics(players: dict) -> dict:
+    return {"meta": {"video": "C:/somewhere/match.mp4", "duration_s": 75.0, "mode": "doubles"}, "players": players,
+            "teams": {}, "match": {"n_rallies": {"count": 2}}, "score": {"final": [1, 0], "games": [], "progression": []}}  # fmt: skip
+
+
+def rallies() -> list[dict]:
+    return [
+        dict(rally_id=1, t_start=1.0, t_end=4.0, server_id="A1", receiver_id="B1", n_shots=3, winner_team="A",
+             end_reason="net", score_before="0-0-2", score_after="1-0-2", parity_ok=True,
+             identity_conf=json.dumps({"A1": 0.9, "B1": 0.4}), review_flags='["low_identity_conf"]', clip_path=None),
+        dict(rally_id=2, t_start=6.0, t_end=9.0, server_id=None, receiver_id=None, n_shots=None, winner_team=None,
+             end_reason="unknown", score_before="1-0-2", score_after=None, parity_ok=None, identity_conf="{}",
+             review_flags="[]", clip_path=None),
+    ]  # fmt: skip
+
+
+def test_the_rule_ranks_by_deviation_then_config_order_then_player_and_needs_min_n():
+    players = {
+        "B1": {"K20_set_at_contact_rate": rate(0.4, 10), "K10_popup_rate": rate(0.3, 10)},  # d 2.0 and 2.0
+        "A1": {"K20_set_at_contact_rate": rate(0.4, 10), "K10_popup_rate": rate(0.9, 3)},  # d 2.0; n 3 < min_n
+        "A2": {"K20_set_at_contact_rate": rate(None, 0), "K10_popup_rate": rate(0.05, 20)},  # no value; d < 0
+    }
+    got = [(p, k) for _, p, k, _, _ in fixes(players, TARGETS, 5)]
+    assert got == [("A1", "K20_set_at_contact_rate"), ("B1", "K20_set_at_contact_rate"), ("B1", "K10_popup_rate")]
+    assert fixes(players, TARGETS, 11) == []
+    dist = {"A1": {"K3_kitchen_arrival_s": {"mean": 3.0, "median": 2.0, "n": 6}}}  # a distribution: mean and n
+    assert fixes(dist, {"K3_kitchen_arrival_s": {"target": 2.0, "better": "lower", "scale": 1.0}}, 5)[0][0] == 1.0
+
+
+def test_fewer_than_three_items_say_why_and_link_their_clips():
+    players = {"A1": {"K20_set_at_contact_rate": rate(0.4, 10), "rally_ids": {"K20_set_at_contact_rate": [2, 1]}}}
+    clips = {1: {"t_start": 1.0, "t_end": 4.0, "file": "clips/1.mp4", "overlay": None}}
+    page = render_report(metrics(players), rallies(), clips, config={"report": {"targets": TARGETS, "min_n": 5}})
+    can = page.split('<section id="can-sua">')[1].split("</section>")[0]
+    assert can.count('class="fix"') == 1 and 'data-value="0.4"' in can and 'data-n="10"' in can
+    assert 'href="clips/1.mp4"' in can and "pha 2" in can and 'href="clips/2.mp4"' not in can  # no clip: no link
+    assert "Chỉ 1 chỉ số" in can
+    none = render_report(metrics(players), rallies(), clips, config={"report": {"targets": {}}})
+    assert "Chưa có mục tiêu" in none and 'class="fix"' not in none
+
+
+def test_a_coachs_targets_replace_the_shipped_list_and_the_rest_is_kept(tmp_path):
+    cfg = H.report_config({"report": {"targets": TARGETS}, "metrics": {"set_max_speed_mps": 0.4}})
+    assert list(cfg.report.targets) == list(TARGETS)  # replaced, not merged with the defaults
+    shipped = load_config().report
+    assert cfg.report.min_n == shipped.min_n and cfg.report.max_clips == shipped.max_clips == 5
+    assert cfg.metrics.set_max_speed_mps == 0.4 and cfg.zones == load_config().zones
+    assert set(shipped) == {"min_n", "max_clips", "targets"} and len(shipped.targets) >= 3  # keys.py: 3 keys
+    coach = tmp_path / "coach.yaml"  # the CLI's path: a YAML file through load_config, a Config handed on as it is
+    coach.write_text("report:\n  targets:\n    K10_popup_rate: {target: 0.1, better: lower, scale: 0.1}\n", "utf-8")
+    assert list(H.report_config(load_config(coach)).report.targets) == ["K10_popup_rate"]
+
+
+def test_an_empty_targets_entry_is_no_target_and_a_list_fails(tmp_path):
+    blank = tmp_path / "blank.yaml"
+    blank.write_text("report:\n  targets:\n", encoding="utf-8")  # YAML null: the coach cleared the shipped list
+    assert dict(H.report_config(load_config(blank)).report.targets) == {}
+    assert "Chưa có mục tiêu" in render_report(metrics({}), rallies(), config=load_config(blank))
+    listed = tmp_path / "list.yaml"
+    listed.write_text("report:\n  targets: [K10_popup_rate]\n", encoding="utf-8")
+    try:
+        H.report_config(load_config(listed))
+    except ValueError as exc:
+        assert "report.targets must map" in str(exc)
+    else:
+        raise AssertionError("a list of targets was accepted")
+
+
+def test_pba_clips_checks_its_config_first_and_the_report_keeps_it(tmp_path, monkeypatch):
+    from pickleball_analysis import report
+    from pickleball_analysis.cli import main
+
+    cut = []
+
+    def fake_clips(out, video, overlay=True):  # the stage's own work is test_clips'; here only what the CLI hands on
+        cut.append(out)
+        write_json({"clips_seconds": {"clips": 0, "total": 0.0}}, out / "run.json")
+        return out / "clips" / "index.json"
+
+    monkeypatch.setattr(report, "write_clips", fake_clips)
+    write_json(metrics({"A1": {"K20_set_at_contact_rate": rate(0.2, 30)}}), tmp_path / "metrics.json")
+    write_table(pd.DataFrame(rallies()), "rallies", tmp_path)
+    (tmp_path / "v.mp4").write_bytes(b"")
+    good, bad = tmp_path / "good.yaml", tmp_path / "bad.yaml"
+    good.write_text("report:\n  targets:\n    K20_set_at_contact_rate: {target: 0.9, better: higher, scale: 0.1}\n",
+                    encoding="utf-8")  # fmt: skip
+    bad.write_text("report:\n  targets:\n    K20_set_at_contact_rate: {target: 0.9, better: high, scale: 0.1}\n",
+                   encoding="utf-8")  # fmt: skip
+    assert main(["clips", str(tmp_path), "--video", str(tmp_path / "v.mp4"), "--config", str(bad)]) != 0
+    assert cut == []  # refused (with its message) before any clip is cut
+    assert main(["clips", str(tmp_path), "--video", str(tmp_path / "v.mp4"), "--config", str(good)]) == 0
+    assert cut and 'data-target="0.9"' in (tmp_path / "report.html").read_text(encoding="utf-8")
+
+
+def test_keyframes_show_the_flagged_shots_first_then_by_shot_id_among_many():
+    ids = list(range(1, 31))
+    flagged = {5, 20, 29}
+    tech = pd.DataFrame(dict(shot_id=ids, player_id="A1", check="stationary_at_contact", value=0.2, unit="m/s",
+                             verdict=["flag" if i in flagged else "ok" for i in ids], band=np.nan,
+                             keyframe_path=[f"keyframes/{i}.jpg" for i in ids]))  # fmt: skip
+    shots = pd.DataFrame(dict(shot_id=ids, rally_id=1, idx=2, player_id="A1", team="A", frame=[10 * i for i in ids],
+                              t=[i / 3 for i in ids], shot_type="drive", outcome="in_play"))  # fmt: skip
+    page = render_report(metrics({}), rallies(), tables={"technique": tech, "shots": shots})
+    shown = [int(i) for i in re.findall(r'src="keyframes/(\d+)\.jpg"', page)]
+    assert shown == [5, 20, 29, *[i for i in ids if i not in flagged][:21]]  # MAX_FRAMES 24
+
+
+def test_a_mistyped_target_fails_with_its_name():
+    for row in ({"target": 0.8, "better": "high", "scale": 0.2}, {"target": 0.8, "better": "higher", "scale": 0},
+                {"target": "0.8", "better": "higher", "scale": 0.2}, {"target": 0.8}):  # fmt: skip
+        try:
+            H.report_config({"report": {"targets": {"K20_set_at_contact_rate": row}}})
+        except ValueError as exc:
+            assert "report.targets.K20_set_at_contact_rate" in str(exc), row
+        else:
+            raise AssertionError(f"accepted {row}")
+
+
+def test_a_target_that_is_no_player_kpi_or_a_bad_count_fails_early():
+    row = {"target": 0.8, "better": "higher", "scale": 0.2}
+    for bad, word in (({"targets": {"K10_popup": row}}, "K10_popup"), ({"targets": {"K4_line_first_rate": row}},
+                      "K4_line_first_rate"), ({"min_n": None}, "min_n"), ({"max_clips": -1}, "max_clips")):  # fmt: skip
+        try:
+            H.report_config({"report": bad})
+        except ValueError as exc:
+            assert f"report.{'targets.' if 'targets' in bad else ''}{word}" in str(exc), bad
+        else:
+            raise AssertionError(f"accepted {bad}")
+
+
+def test_every_review_flag_the_analysis_writes_reads_in_vietnamese():
+    """SPEC 4.2's flags and those the analysis adds (outcome.py, pipeline.py, rally_decode.py, report/identity.py)."""
+    from pickleball_analysis.report.sections_maps import FLAGS
+
+    written = {"low_identity_conf", "uncertain_line_call", "score_mismatch", "manual_correction", "inferred",
+               "server_from_position", "identity_doubt", "start_from_flight", "calibration_unlocked"}  # fmt: skip
+    assert written <= set(FLAGS)
+    flagged = [{**rallies()[0], "review_flags": json.dumps(sorted(written))}]
+    part = render_report(metrics({}), flagged).split('<section id="chat-luong">')[1]
+    assert not any(f in part for f in written)  # no raw code reaches the page
+
+
+def test_the_error_map_counts_each_players_errors_by_zone_and_type():
+    from pickleball_analysis.geometry import NET_Y_M
+    from pickleball_analysis.metrics.shot_kpis import zone
+
+    y = [NET_Y_M - 1.0, 0.3, NET_Y_M - 4.0, NET_Y_M + 1.0, NET_Y_M + 1.5]  # line, baseline, transition, line, line
+    shots = pd.DataFrame(dict(shot_id=[1, 2, 3, 4, 5], rally_id=[1, 1, 2, 2, 2], idx=[1, 2, 1, 2, 3],
+                              frame=[40, 70, 190, 220, 250], player_id=["A1", "A1", "A1", "B1", "B1"],
+                              team=["A", "A", "A", "B", "B"], contact_x=[2.0] * 5, contact_y=y,
+                              outcome=["error_net", "error_out", "fault_nvz", "error_net", "fault_two_bounce"]))  # fmt: skip
+    assert zone(shots.contact_y, load_config()) == ["line", "baseline", "transition", "line", "line"]
+    page = render_report(metrics({"A1": {}, "B1": {}}), rallies(), tables={"shots": shots})
+    part = page.split('<section id="loi">')[1].split("</section>")[0]
+    assert "<th>Vùng</th><th>lưới</th><th>ra ngoài</th><th>hai lần nảy</th><th>vùng bếp</th>" in part
+    cells = r"<tr><td>(A1|B1)</td><td>([^<]+)</td>" + r"<td>(\d+)</td>" * 4 + "</tr>"
+    got = {(p, z): tuple(int(c) for c in n) for p, z, *n in re.findall(cells, part)}
+    assert got == {("A1", "vạch bếp"): (1, 0, 0, 0), ("A1", "vùng chuyển tiếp"): (0, 0, 0, 1),
+                   ("A1", "cuối sân"): (0, 1, 0, 0), ("B1", "vạch bếp"): (1, 0, 1, 0),
+                   ("B1", "vùng chuyển tiếp"): (0, 0, 0, 0), ("B1", "cuối sân"): (0, 0, 0, 0)}  # fmt: skip
+
+
+def test_the_player_card_reads_k23_by_its_median():
+    """SPEC 7: K23 prep_lead_ms is a median (the card and the technique section show it, not the mean)."""
+    page = render_report(metrics({"A1": {"K23_prep_lead_ms": {"mean": 300.0, "median": 120.0, "n": 12}}}), rallies())
+    for sid in ("cau-thu", "ky-thuat"):
+        part = page.split(f'<section id="{sid}">')[1].split("</section>")[0]
+        assert "120 ms" in part and "300 ms" not in part, sid
+
+
+def test_a_run_with_no_rally_renders_every_section():
+    """The product's empty metrics (a failed calibration, a drill): null counts everywhere, players A1-B2."""
+    from pickleball_analysis.metrics.layout import empty_metrics
+
+    empty = empty_metrics({"video": "/data/match.mp4"}, {"A": ["A1", "A2"], "B": ["B1", "B2"]})
+    page = render_report(empty, [])
+    assert re.findall(r'<section id="([^"]+)">', page) == SECTION_IDS and "None" not in page
+    assert "Lỗi: —" in page and "match.mp4" in page and "/data" not in page
+
+
+def test_every_section_in_order_offline_and_one_row_per_rally_even_with_no_tables():
+    page = render_report(metrics({}), rallies())
+    assert re.findall(r'<section id="([^"]+)">', page) == SECTION_IDS and '<html lang="vi">' in page
+    assert not re.search(r"""(?:src|href)\s*=\s*["']\s*(?:https?:|//)|url\(|@import|<script""", page, re.I)
+    for sid in ("pha-bong", "chat-luong"):
+        part = page.split(f'<section id="{sid}">')[1].split("</section>")[0]
+        assert re.findall(r'data-rally-id="(\d+)"', part) == ["1", "2"], sid
+    assert "match.mp4" in page and "C:/somewhere" not in page  # the video's name, not the owner's folders
+    back = render_report({**metrics({}), "meta": {"video": "C:\\Users\\owner\\match.mp4"}}, rallies())
+    assert "match.mp4" in back and "owner" not in back  # a Windows path read on any system
+
+
+def test_the_score_is_labelled_an_estimate_and_an_owners_score_reads_corrected():
+    page = render_report(metrics({}), rallies(), corrections=({"op": "score", "rally_id": 1, "score_after": [2, 0]},))
+    note = re.search(r'<p id="score-note"[^>]*>(.*?)</p>', page, re.S).group(1)
+    assert "ước tính" in note and "1 pha" in note
+    assert "Tỉ số (ước tính) sau pha 2: —;" in page  # the course as text too (every 10th rally and the last)
+    rally_list = page.split('<section id="pha-bong">')[1]
+    assert "1-0-2 (đã sửa)" in rally_list and "— (ước tính)" in rally_list
+
+
+def test_the_rally_list_links_both_clips_only_for_its_own_index_entries():
+    clips = {1: {"t_start": 1.0, "t_end": 4.0, "file": "clips/1.mp4", "overlay": "clips/1_ov.mp4"},
+             2: {"t_start": 5.0, "t_end": 9.0, "file": "clips/2.mp4", "overlay": "clips/2_ov.mp4"}}  # fmt: skip
+    part = render_report(metrics({}), rallies(), clips).split('<section id="pha-bong">')[1].split("</section>")[0]
+    assert 'href="clips/1.mp4"' in part and 'href="clips/1_ov.mp4"' in part
+    assert "clips/2" not in part  # rally 2 starts at 6.0 now: an earlier analysis's clip
+
+
+def test_technique_keyframes_show_flags_first_with_a_dash_out_of_range_and_link_the_rally():
+    tech = pd.DataFrame(dict(shot_id=[7, 7, 8], player_id=["A1", "A1", "A1"],
+                             check=["knee_vs_waist_bend", "contact_in_front", "stationary_at_contact"],
+                             value=[60.0, 0.3, 0.2], unit=["deg", "m", "m/s"], verdict=["uncertain", "flag", "ok"],
+                             keyframe_path=["keyframes/7.jpg", "keyframes/7.jpg", "keyframes/8.jpg"],
+                             band=[5.0, np.nan, np.nan]))  # fmt: skip
+    shots = pd.DataFrame(dict(shot_id=[7, 8], rally_id=[1, 2], idx=[2, 3], player_id=["A1", "A1"], team=["A", "A"],
+                              frame=[60, 200], t=[2.0, 6.7], shot_type=["return", "drive"],
+                              outcome=["in_play", "in_play"]))  # fmt: skip
+    clips = {1: {"t_start": 1.0, "t_end": 4.0, "file": "clips/1.mp4", "overlay": None}}
+    page = render_report(metrics({}), rallies(), clips, tables={"technique": tech, "shots": shots})
+    part = page.split('<section id="ky-thuat">')[1].split("</section>")[0]
+    assert part.index('src="keyframes/7.jpg"') < part.index('src="keyframes/8.jpg"')  # the flagged shot first
+    assert '<a href="clips/1.mp4"><img src="keyframes/7.jpg"' in part
+    assert "khuỵu gối, không gập lưng: —" in part  # 60 deg is outside what a knee shows (SPEC v2.17)
+
+
+def test_pba_report_reads_the_tables_and_its_config(tmp_path):
+    from pickleball_analysis.cli import main
+
+    write_json(metrics({"A1": {"K20_set_at_contact_rate": rate(0.2, 30)}}), tmp_path / "metrics.json")
+    write_table(pd.DataFrame(rallies()), "rallies", tmp_path)
+    (tmp_path / "cfg.yaml").write_text("report:\n  targets:\n    K20_set_at_contact_rate: {target: 0.9, better: higher, "
+                                       "scale: 0.1}\n", encoding="utf-8")  # fmt: skip
+    assert main(["report", str(tmp_path), "--config", str(tmp_path / "cfg.yaml")]) == 0
+    page = (tmp_path / "report.html").read_text(encoding="utf-8")
+    assert 'data-kpi="K20_set_at_contact_rate"' in page and 'data-target="0.9"' in page
+    assert write_report(tmp_path) == tmp_path / "report.html"  # no config: the shipped targets (K20's 0.8)
+    assert 'data-target="0.8"' in (tmp_path / "report.html").read_text(encoding="utf-8")
+
+
+def test_an_index_under_a_fresh_analysis_links_nothing(tmp_path):
+    """A clips/index.json from before: linked only where run.json's `clips_tables` is the tables' digest, or where
+    there is no run.json at all; a run.json without it (a fresh analysis) links nothing."""
+    from pickleball_analysis.report.clips import tables_digest
+
+    write_json(metrics({}), tmp_path / "metrics.json")
+    write_table(pd.DataFrame(rallies()), "rallies", tmp_path)
+    entry = {"rally_id": 1, "t_start": 1.0, "t_end": 4.0, "file": "clips/1.mp4", "overlay": "clips/1_ov.mp4"}
+    write_json({"clips": [entry]}, tmp_path / "clips" / "index.json")
+    for run, linked in ((None, True), ({}, False), ({"clips_tables": "old"}, False),
+                        ({"clips_tables": tables_digest(tmp_path)}, True)):  # fmt: skip
+        (tmp_path / "run.json").unlink(missing_ok=True)
+        if run is not None:
+            write_json(run, tmp_path / "run.json")
+        assert ('href="clips/1.mp4"' in write_report(tmp_path).read_text(encoding="utf-8")) is linked, run

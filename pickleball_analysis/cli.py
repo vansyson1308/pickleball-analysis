@@ -59,10 +59,12 @@ def _build_parser() -> argparse.ArgumentParser:
     cl = sub.add_parser("clips", help="cut DIR/clips/<rally_id>.mp4, their overlay variants and clips/index.json")
     cl.add_argument("dir")
     cl.add_argument("--video", help="the video the run was analysed from (default: run.json's)")
-    cl.add_argument("--no-overlay", action="store_true", help="the plain clips only (no re-encoding)")
+    cl.add_argument("--no-overlay", action="store_true", help="the plain clips only (no overlay variants)")
+    cl.add_argument("--config", default=None, help="a config YAML for the report it rewrites (its report: targets)")
 
     r = sub.add_parser("report", help="(re)build report.html from DIR tables")
     r.add_argument("dir")
+    r.add_argument("--config", default=None, help="a config YAML (its report: targets, min_n, max_clips)")
 
     t = sub.add_parser("trends", help="aggregate metrics across matches (M7)")
     t.add_argument("dirs", nargs="+")
@@ -119,10 +121,11 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
     from .io.roster import load_corrections, load_roster
     from .pipeline import analyze_video
     from .report import write_report
+    from .report.html import report_config
     from .types import MatchMeta
 
     overrides = {"video": {"frame_stride": int(args.stride)}} if args.stride else {}
-    cfg = load_config(args.config, overrides=overrides | _no_score(args))
+    cfg = report_config(load_config(args.config, overrides=overrides | _no_score(args)))  # its targets checked first
     meta = MatchMeta(
         mode="singles" if args.singles else "doubles", scoring=cfg.score.scoring, game_to=int(cfg.score.game_to)
     )
@@ -147,7 +150,7 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
     if not args.no_video and match.info.get("calibration", {}).get("status") != "failed":
         _clips(args.out, args.video)
     if not args.no_report:
-        write_report(args.out)
+        write_report(args.out, cfg)
     if _needs_calibration(match, args.out):
         return 3
     run = match.info.get("run", {})
@@ -203,6 +206,7 @@ def _cmd_reanalyze(args: argparse.Namespace) -> int:
     from .io.roster import load_corrections, load_roster, parse_meta
     from .pipeline import reanalyze_dir, with_config_format
     from .report import write_report
+    from .report.html import report_config
 
     run = json.loads((Path(args.dir) / "run.json").read_text(encoding="utf-8"))
     meta = parse_meta(run.get("match_meta", {}))
@@ -210,7 +214,7 @@ def _cmd_reanalyze(args: argparse.Namespace) -> int:
         meta.mode = "singles"
     if args.roster:
         meta.roster = load_roster(args.roster)
-    cfg = load_config(args.config, overrides=_no_score(args))
+    cfg = report_config(load_config(args.config, overrides=_no_score(args)))  # its targets checked first
     meta = with_config_format(meta, cfg)  # the match format comes from the config, as for `analyze`
     camera = camera_for_replay(args.points, args.calib, tuple(run["image_size"]), cfg)
     match = reanalyze_dir(
@@ -220,7 +224,7 @@ def _cmd_reanalyze(args: argparse.Namespace) -> int:
         corrections=load_corrections(args.corrections) if args.corrections else None,
         camera=camera,
     )
-    write_report(args.dir)
+    write_report(args.dir, cfg)
     if _needs_calibration(match, args.dir):
         return 3
     for report in match.metrics["tracking"].get("corrections", []):
@@ -246,10 +250,12 @@ def _clips(directory: str, video: str) -> None:
 
 
 def _cmd_clips(args: argparse.Namespace) -> int:
+    from .config import load_config
     from .report import write_clips, write_report
     from .report.clips import ClipsError
+    from .report.html import report_config
 
-    out = Path(args.dir)
+    out, cfg = Path(args.dir), report_config(load_config(args.config) if args.config else None)  # checked first
     video = args.video or json.loads((out / "run.json").read_text(encoding="utf-8")).get("video")
     if not video or not Path(video).is_file():
         raise FileNotFoundError(f"video not found: {video} (give --video)")
@@ -258,16 +264,18 @@ def _cmd_clips(args: argparse.Namespace) -> int:
     except ClipsError as exc:
         print(f"pba clips: {exc}", file=sys.stderr)
         return 1
-    write_report(out)  # its rally list links the clips
+    write_report(out, cfg)  # its rally list links the clips
     took = json.loads((out / "run.json").read_text(encoding="utf-8"))["clips_seconds"]
     print(f"clips: {took['clips']} rallies in {took['total']:.0f} s -> {index}")
     return 0
 
 
 def _cmd_report(args: argparse.Namespace) -> int:
+    from .config import load_config
     from .report import write_report
+    from .report.html import report_config
 
-    print(write_report(args.dir))
+    print(write_report(args.dir, report_config(load_config(args.config) if args.config else None)))
     return 0
 
 
