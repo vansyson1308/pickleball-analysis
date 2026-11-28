@@ -463,7 +463,7 @@ Event semantics:
 
 ### 5.9 Metrics (KPIs) — see §7.
 ### 5.10 Report, clips, review & trends
-- **[v2] Clips first.** `clips/<rally_id>.mp4` (ffmpeg stream copy, ±1 s padding) for every rally, plus `clips/index.json`
+- **[v2] Clips first.** `clips/<rally_id>.mp4` (re-encoded H.264, ±1 s padding; v2.20) for every rally, plus `clips/index.json`
   (rally_id, t_start, t_end, server, winner, shots, flags). Every number in the report that comes from rallies links to the clips
   behind it (e.g. "A1 third-shot errors: 4" → the 4 clips). Coaches coach with video (DECISIONS D6).
 - `report.html`: self-contained (inline CSS/JS/images as base64 or relative `keyframes/`, `clips/`), works offline, Vietnamese labels.
@@ -506,6 +506,46 @@ Event semantics:
   measured (a check that needs it is `uncertain`); a ready_position knee reading deeper than `ready_knee_min_deg` is unseen
   below `depth_tan_min` like an `ok` one (hips back read as a bend; a too-straight reading stands); contact_in_front's
   tan θ is read on the wrist's own ray at the fitted contact height (the slope that turns a height error into depth).
+- **[v2.20, 2026-11-28] Evidence, lines and layout (M7 round 2 verdict, DECISIONS D33, Answers 70–75; QC's round-3 tests in
+  `tests/acceptance/test_m7.py`).**
+  - **Clips (Answer 72).** The plain clip is re-encoded (H.264, yuv420p, +faststart, audio AAC), never stream-copied: the
+    frames round((t_start − 1) · fps) and the round((t_end − t_start + 2) · fps) frames from it, clamped to the video.
+  - **Evidence (Answer 74).** Each player block of metrics.json gets `evidence`: KPI key → a list of moments
+    `{"rally_id", "t", "value"}` (t the video time in seconds; `value` for the distributions, else omitted). For the ten
+    default-target KPIs: rates list the failing measurements in time order — K1_serve_in_rate his serves not in play (t the
+    serve), K1_server_back_at_return_rate the returns at which he was not back (t the return), K8_speedup_win_rate his
+    speedups that lost (t the speedup), K10_popup_rate his pop-ups (t the shot), K12_unforced_error_rate his unforced errors
+    (t the shot), K20_set_at_contact_rate the opponents' contacts at which he was not set (t that contact);
+    distributions list every measurement worst first (larger is worse) — K1_serve_depth_m (t the serve),
+    K2_return_depth_m (t the return), K3_kitchen_arrival_s (never-arrived first, value null; t the contact K3 times from),
+    K6_transition_dwell_s (one per rally; t the start of his longest stretch in transition, else the rally's start).
+    Every moment's rally is in `rally_ids[kpi]`. Other KPIs may leave `evidence` out.
+  - **"3 điều cần sửa" links the evidence.** An item links its KPI's first `report.max_clips` (5) evidence moments, in
+    order, each as `clips/<rally_id>.mp4#t=<s>` (s = t − the clip's start, the index's t_start − padding_s, ≥ 0, one
+    decimal) and names the moment (rally and time). The candidates and their order are unchanged (v2.19).
+  - **A line reading within its error is not decided (Answer 70).** `popup` is True at or over `shots.popup_height_m` +
+    `shots.popup_margin_m` (0.2 m) over the opponent's side, False under `popup_height_m` − `popup_margin_m` or never over
+    his side, null between (`popup_converted` null with it); K10 counts the decided ones. The server is back at the return
+    unless his feet stand more than `metrics.server_back_margin_m` (0.5 m) inside his baseline (QC saw Orlando B2 on his
+    baseline, read 0.00–0.15 m inside, counted not back on 4 of 12 serves).
+  - **K20's tracker fallback (Answer 73).** The tracker's speed is read only for a contact with no set row (a run without
+    pose, a contact outside the technique's targets); a set row with no value, or one over `qc.max_player_speed_mps`,
+    leaves the contact unseen, outside K20.
+  - **The cut band (Answer 71).** `technique.edge_cut_frac` (0.013 of the height) replaces the constant BOTTOM_CUT; the
+    side edges are not cut edges (a side-clipped box keeps its feet in frame, QC's low scene); the knee's window and the
+    build read every frame whose ankles pass `pose.kp_conf`, as built.
+  - **Trends (AC-7.3) and the rolling mean.** `write_trends(match_dirs, out_dir, config=None) -> Path` (`pba trends DIR ...
+    --out DIR`) writes `trends.csv` — one row per match × player × `report.targets` KPI, matches in the order given,
+    columns `match` (the dir's name), `player` (the roster name: the dir's `roster.json`, else `roster_proposal.json`;
+    else the player id), `player_id`, `kpi`, `value` (`value`, else `mean`), `n` (`den`, else `n`) — and `trends.html`
+    (offline, `lang="vi"`, each player's KPIs across the matches). `write_report(out_dir, config=None, history=None)`
+    (`pba report DIR --history DIR ...`): for a player with a roster name and a target KPI that ≥ 3 of the history's dirs
+    give under the same name with n ≥ `min_n`, the mean of those values replaces the target in v2.19's rule
+    (`data-target` the mean, `data-basis="trend"`); otherwise the config's target. Ids without names are positions, not
+    people: no history for them. In v2.19's rule d is rounded to 6 decimals before the d > 0 test.
+  - **Layout.** No value is hidden in an inner horizontal scroll or clipped: at 1440 px in any section; at 390 px in
+    `can-sua` and the player cards (each KPI's value, target and n visible without scrolling sideways; other tables may
+    scroll inside at 390 px).
 - `annotated.mp4`: original video with boxes, IDs, ball trail, court overlay, minimap, current score (after clips; lowest priority).
 - `pba trends <match_dirs…>`: aggregates metrics across matches per player into `trends.html` + `trends.csv`.
 

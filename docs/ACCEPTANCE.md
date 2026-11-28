@@ -1124,6 +1124,68 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     technique ≤ 800 / 14); women stage ≤ 132 s idle; AC-7.4 reported.
   - **Round 3 (D32):** AC-7.3 `pba trends` (with the rolling-mean path of "3 điều cần sửa"), AC-7.2 `annotated.mp4` if time;
     then M7 closes (QC's own sample on the final build only if events move).
+  - **Verdict M7 round 2 (`11b3587` A0, `9615f3c` A, `67046fc`, `b0277c0`; QC 2026-11-28, `qc/audits/m7_round2_review.json`):
+    A0 ACCEPTED; A's contract ACCEPTED (QC's `test_m7.py` 8 / 8 on L, the two layout tests with Playwright); two D-PUB gates
+    FAIL — the screenshot review (the builder's layout) and the "3 điều cần sửa" eye check (QC's own rule, SPEC v2.19) — and
+    go to round 3 A0 (F-v2-70, F-v2-71).** QC paths untouched; ruff clean; budgets in (technique 786 / 800, 14 / 14; clips
+    420 / 500; report 602 / 700, 3 / 3 keys). L re-ran the three clips with W's pose: events, contacts, players, rallies,
+    shots identical to L's round 1; technique verdicts equal to W's (values within 1e-8), metrics equal to W's. On L: unit 646 passed; round 2's `test_m7` 8 / 8, `test_metrics` 34 / 34, `test_m6` passed
+    but AC-6.3 [OWN] (82 passed, 1 skipped).
+    **A0 (a):** `pba clips` on L (ffmpeg 6.1): 147 / 147 plain clips H.264 / yuv420p / faststart, decoded frame count
+    within ±1 of (t_end − t_start + 2) · fps; on 15 seeded rallies (5 per clip, seed 20261170) the first and last decoded
+    frames matched against the source numbered by its own timestamps (independent of the clip code): first frames 15 / 15
+    exact, last frames 14 / 15 exact (Daytona 52, an inferred zero-length rally at the video's last jump cut, a flat match
+    curve two frames off). **(b)** the overlay's panel reads "Tỉ số (ước tính) 3-2" (women 8, QC frame). **(c)** as reported;
+    L = W. → **PASS.**
+    **A, by test and by measure:** offline (Playwright: no request leaves `file:`), twelve sections, page `scrollWidth` =
+    width at 390 and 1440 px on the three D-PUB reports → PASS. Default targets reviewed: accepted as starting values,
+    honestly labelled project choices with book citations; the coach owns them (AC-7.5).
+    **Screenshot review (QC, 1440 / 390 px, three reports) → FAIL (F-v2-71, builder):** the player cards (`cau-thu`) show
+    the KPI names only — each card's 5-column table (~600 px) sits in a ~337 px card's inner scroll, so every value, target
+    and n is hidden at both widths; at 1440 px `doi-hinh`, `cu-danh`, `bong-bong-tang-toc` and `ky-thuat` hide columns
+    the same way (all three reports). QC's new `test_ac_7_1_values_not_hidden` catches it on the fixture.
+    **"3 điều cần sửa" by eye → FAIL (F-v2-70, QC's rule):** an item links its KPI's denominator rallies (SPEC v2.19), not
+    the faults. Orlando: (1) B2 K1_server_back .50 (6 of 12 not back) — 4 of the 6 stand on the baseline, read 0.00–0.15 m
+    inside (QC frame, rally 9: feet on the line), a reading within the foot point's error, not a fault; 2 read 1.2 and 1.6 m
+    inside (rallies 36, 51; 51 by eye: moving in); (2) B1 K10 links one pop-up in four; (3) A2 K6 links rallies 1–5. Daytona: A1, B2 K10
+    (3 of 8 links show a pop-up), B2 K6. Women: A1, B2 K20 — the moments QC viewed (A1 at shots 4, 8, 18) do show her
+    moving at the opponent's contact; A2 K6. At most 1 of 3 items per clip on Orlando and Daytona.
+  - **Answers (Questions 70–75), 2026-11-28:**
+    - **70 → (b):** a line reading within its error is not decided: `popup` null within `shots.popup_margin_m` (0.2 m) of
+      `popup_height_m`; K10 over the decided ones (SPEC v2.20). The same holds for K1's server-back line (QC's finding
+      above): back unless more than `metrics.server_back_margin_m` (0.5 m) inside his baseline. K10 stays a target.
+    - **71 → (c) + (a):** `technique.edge_cut_frac` (0.013), technique ≤ 15 keys; the side edges are not cut edges (a
+      side-clipped box keeps its feet in frame; your low-scene evidence); the knee's window and the build as built (they
+      read only ankles over `pose.kp_conf`; D-PUB knees 0 wrong).
+    - **72 → yes:** SPEC v2.20 records the re-encode and the span (never a copy).
+    - **73 → (b):** the tracker only for a contact with no set row; a set row without a usable value leaves it unseen
+      (SPEC v2.16's words; a worse sensor does not re-read what the better one could not see).
+    - **74 → (b):** each item links the faults: `evidence` per KPI in metrics.json (SPEC v2.20), links
+      `clips/<id>.mp4#t=<s>` at the moment; `rally_ids` stay the denominator's.
+    - **75 → (a):** QC runs the Playwright tests on L at every verdict; nothing is downloaded on W (the owner's disk). A
+      skip on W is not a failure there.
+- **M7 round 3 (2026-11-28, DECISIONS D33) — the report says only what it can show, then trends; M7 closes on it. Two parts,
+  two commits, each measured on its own.**
+  - **A0 — round 2's gates (SPEC v2.20):** (a) `evidence` in metrics.json and the fix links at the moment; (b) the popup and
+    server-back margins; (c) Answer 73's K20; (d) `technique.edge_cut_frac`; (e) the layout: no value hidden in an inner
+    scroll (cards at 390 / 1440 px; every section at 1440 px).
+  - **A — AC-7.3:** `write_trends` / `pba trends` (trends.csv + trends.html by roster name) and `write_report(..., history)`
+    / `pba report --history` (the rolling mean replaces the target, SPEC v2.20).
+  - **Gates:** QC's `test_m7.py` 17 / 17 passed on L, none skipped (QC's baseline on `b0277c0`: 7 passed, 9 failed, 1
+    skipped); every other acceptance and unit test that passes now. D-PUB, by QC at the verdict: screenshots at 1440 / 390
+    px (cards show value, target, n); each clip's "3 điều cần sửa" by eye at the linked moments: an item passes when ≥ 3
+    of its first 5 moments show the fault; ≥ 2 of 3 items per clip. **Exit rule (so M7 does not loop):** a KPI whose
+    items fail on D-PUB for its own measurement (the moment is linked right and shows no fault) leaves the default
+    `report.targets` until D-OWN measures it — it stays in the tables, labelled — and M7 closes; a link or layout failure
+    returns.
+  - **Report the moves:** K10 / K1 server-back / K20 per player before → after; the fixes per clip before → after; the
+    popup rows that become null.
+  - **Guards:** AC-4.1 100 %; AC-4.7 and the D-PUB carry never worse; D-PUB events, contacts, players, rallies
+    byte-identical; shots identical but `popup` / `popup_converted`; `pub_score` Daytona .878 / .879, 21 of 41; budgets
+    (`keys.py`: technique ≤ 800 / 15, clips ≤ 500, report ≤ 700 lines / 3 `report:` keys; trends in `report/trends*.py`
+    ≤ 300 lines, counted with the report's keys); women stage ≤ 132 s idle; AC-7.4 reported.
+  - AC-7.2 `annotated.mp4` is deferred past M7 (lowest priority, D15 overlays cover the coach's need); AC-7.5 (the coach's
+    form on a D-OWN match) opens when the owner records one.
 - AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.
 - AC-7.1 `pba report` produces a single offline-viewable `report.html` (no external network requests), Vietnamese labels, all sections of SPEC §5.10 v2 in that order, "3 điều cần sửa" with evidence clips; QC screenshot review at 1440 px and 390 px widths shows no broken layout.
 - AC-7.2 `annotated.mp4` plays, overlays correct IDs/score (QC frame review) — lowest priority, after AC-7.1.

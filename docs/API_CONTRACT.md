@@ -63,6 +63,13 @@ eng.expected_side(team: str, player: "starting"|"partner") -> "right"|"left"   #
 # metrics
 from pickleball_analysis.metrics import compute_metrics
 compute_metrics(match: MatchData, config=None) -> dict   # SPEC §7 layout
+#   each player block: "evidence": {kpi: [{"rally_id": int, "t": float, "value": float|None}]}   (SPEC v2.20, M7 round 3)
+
+# shot columns (M7 round 3, added 2026-11-28, SPEC v2.13 / v2.20; the function the build already has)
+from pickleball_analysis.events.shot_types import shot_columns
+shot_columns(shots: DataFrame, players: DataFrame, fl_by_frame: dict, config) -> DataFrame
+#   columns attack_height, popup, popup_converted, receivers_at_line (object: True / False / None / str), shots' index;
+#   fl_by_frame: contact frame -> {"apex": float|None, "opp": float|None (the flight's height over the opponent's side)}
 
 # technique (M6)
 from pickleball_analysis.technique import angle_deg, knee_angle_deg, serve_legality
@@ -72,7 +79,10 @@ serve_legality(kp17, paddle_box: Box | None, contact_uv) -> "FAULT"|"UNCERTAIN"|
 
 # report (M7 round 2, added 2026-11-28, SPEC §5.10 v2.19, AC-7.1)
 from pickleball_analysis.report import write_report
-write_report(out_dir, config: dict | None = None) -> Path   # out_dir/report.html from the run's tables, metrics.json and clips/index.json
+write_report(out_dir, config: dict | None = None, history: list | None = None) -> Path   # out_dir/report.html from the run's tables, metrics.json and clips/index.json
+#   history (M7 round 3, SPEC v2.20): earlier match dirs; their players' means replace the targets of "3 điều cần sửa"
+from pickleball_analysis.report import write_trends   # M7 round 3, AC-7.3, SPEC v2.20
+write_trends(match_dirs: list, out_dir, config: dict | None = None) -> Path   # out_dir/trends.html (+ trends.csv)
 
 # clips (M7 round 1, added 2026-11-28, SPEC §5.10, AC-7.0)
 from pickleball_analysis.report import write_clips

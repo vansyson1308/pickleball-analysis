@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-28 (QC: **M7 round 1 accepted — depth bound closes AC-6.2, clips + overlays pass; plain clips start early (AV1) and the shown score disagrees with the broadcast (F-v2-68, 69) → M7 round 2 current: the report (QC's test_m7.py)**)
+Updated: 2026-11-28 (QC: **M7 round 2 — clips exact (A0) and the report's contract accepted; player cards hide their values (F-v2-71) and "3 điều cần sửa" links rallies, not faults, with two lines read inside their error (F-v2-70, QC's rule) → M7 round 3 current: evidence + layout + trends; M7 closes on it by an exit rule (D33)**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -28,28 +28,34 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M6 round 2 (D29): technique on real footage (A) | **ACCEPTED (QC 2026-11-27, D30)** | high ≥ .90, low ≥ .85 (early_prep 9/10, knee .889), confident wrong .016; D-PUB QC keyframes 1/34, 0/32 implausible; no serve FAULT; knee verdicts 2/9 wrong, bands too narrow |
 | M6 round 3 (D30, last): honest technique (A), the carry (B) | **A ACCEPTED, B traced · M6 CLOSED (QC 2026-11-28, D31)** | D-PUB knee verdicts 0 wrong, 1 of 3 covered → SPEC v2.18; QC scenes as round 2; carry unchanged |
 | M7 round 1 (D31): SPEC v2.18 depth bound (A0), clips + overlay + index (A) | **A0, A ACCEPTED (QC 2026-11-28, D32)** | AC-6.2 both scenes PASS; D-PUB knees 0 wrong, 1/1 covered; 147 clips, index L = W, overlays frame-exact, eye review 10/10; plain clips up to 6.5 s early; score vs broadcast 7/10 disagree |
-| **M7 round 2 (D32): clips / score label / Answers 66, 68 (A0), the report AC-7.1 (A)** | **current** | ACCEPTANCE M7 round 2; `test_m7.py` 8 errors (baseline) |
-| M7 round 3 (trends AC-7.3) → M7 closes | not started | — |
+| M7 round 2 (D32): exact H.264 clips, score label, Answers 66 / 68 (A0); the report AC-7.1 (A) | **A0 ACCEPTED; A contract ACCEPTED, 2 D-PUB gates FAIL (QC 2026-11-28, D33)** | `test_m7` 8 / 8 on L; clips 147 H.264, sampled first frames 15 / 15 = the cut; cards hide values (F-v2-71); fixes link rallies not faults (F-v2-70) |
+| **M7 round 3 (D33): evidence, line margins, K20, cut band, layout (A0); trends AC-7.3 (A) → M7 closes (exit rule)** | **current** | ACCEPTANCE M7 round 3; `test_m7.py` 7 passed, 9 failed, 1 skipped (baseline) |
 
-`qc/CURRENT_MILESTONE` = 7. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
+`qc/CURRENT_MILESTONE` = 7. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
-## QC verdict — M7 round 1 (`a8a3946`, `4e6e918`): ACCEPTED → M7 round 2 (D32)
-L reproduces the hand-back (events, players, rallies = M6 round 3; `pba clips` on L: index = W on all three clips, overlays frame-exact); review
-`qc/audits/m7_round1_review.json`; answers 65–69 and round 2 in ACCEPTANCE M7.
+## QC verdict — M7 round 2 (`11b3587`, `9615f3c`, `67046fc`, `b0277c0`): A0 ACCEPTED, A's contract ACCEPTED, 2 D-PUB gates FAIL → round 3 (D33)
+L reproduces the hand-back with W's pose (tables = L's round 1; technique and metrics = W's); review `qc/audits/m7_round2_review.json`;
+answers 70–75 and round 3 in ACCEPTANCE M7.
 
-| M7 round 1 | Value | Gate | Reading |
+| M7 round 2 | Value | Gate | Reading |
 |---|---|---|---|
-| AC-6.2 low scene (A0) · D-PUB knee verdicts | ready .983, contact .909, knee .889 · 0 wrong, 1/1 covered | .85 · ≤ 1 wrong, ≥ 80 % | **PASS** (M6 carry closed) |
-| AC-7.0 clips: one plain + one overlay per rally · index · overlay frames | 60 / 52 / 35 · L = W · exact | all | **PASS** |
-| QC's eye review of 10 overlays | trail, ids, landing, panel = table: 10/10 | all | **PASS** |
-| Plain clips start at the cut | 4–388 frames early (up to 6.5 s), AV1 | exact, playable | round 2 A0 (F-v2-69) |
-| Shown score vs the broadcast scoreboard | disagrees 7 of 10 | labelled estimate | round 2 A0 (F-v2-68) |
+| A0 plain clips (L) | 147 H.264 / yuv420p / faststart, count within ±1; sampled first frames 15 / 15 = the cut, last 14 / 15 | exact, playable | **PASS** |
+| A0 score label · Answers 66, 68 | "Tỉ số (ước tính)" · L = W | — | **PASS** |
+| `test_m7.py` (L, Playwright) · offline · page width 390 / 1440 | 8 / 8 · no request · = width | all | **PASS** |
+| QC screenshots, three reports | player cards hide value / target / n at both widths; 4 sections hide columns at 1440 | no broken layout | **FAIL** (F-v2-71) |
+| "3 điều cần sửa" by eye | ≤ 1 of 3 items per clip on Orlando and Daytona | ≥ 2 of 3 | **FAIL** (F-v2-70, QC's rule) |
 
 ## Open QC findings
-- **F-v2-68 the decoded score shown as fact (M7 round 1 → round 2 A0):** the overlay's panel shows the table's score, which disagrees with the
+- **F-v2-70 "3 điều cần sửa" shows rallies, not faults, and reads two lines inside their error (M7 round 2 → round 3 A0; QC's own rule,
+  SPEC v2.19):** items link the KPI's denominator rallies (K6 always rallies 1–5; K10 3 of 12 links show a pop-up); Orlando's top item
+  (B2 server back at the return .50) counts 4 serves where he stands on the baseline, read 0.00–0.15 m inside; half the pop-ups sit
+  within 0.2 m of the 1.1 m line. SPEC v2.20: `evidence` moments, links at the moment, line margins.
+- **F-v2-71 the player cards hide their values (M7 round 2 → round 3 A0):** each card's table (~600 px) scrolls inside a ~337 px card, at
+  1440 and at 390 px, so a coach sees KPI names only; four more sections hide columns at 1440 px.
+- **F-v2-68 (labelled in M7 round 2: "ước tính" on the overlay and the report; the score itself stays AC-4.4) the decoded score shown as fact (M7 round 1 → round 2 A0):** the overlay's panel shows the table's score, which disagrees with the
   broadcast scoreboard on 7 of 10 QC-sampled rallies; `score_mismatch` flags most rallies, so it cannot mark the trusted ones. Label it an
   estimate wherever shown (SPEC v2.19); the score itself is the carried AC-4.4.
-- **F-v2-69 plain clips start early and are AV1 (M7 round 1 → round 2 A0):** stream copy from AV1 sources with sparse keyframes, trimmed by an edit
+- **F-v2-69 (closed in M7 round 2: H.264, first / last frames = the cut on L) plain clips start early and are AV1 (M7 round 1 → round 2 A0):** stream copy from AV1 sources with sparse keyframes, trimmed by an edit
   list ffmpeg 6.1 does not apply: 4–388 frames before the cut (up to 6.5 s); AV1 does not play on many iPads. Frame-exact H.264 (SPEC v2.19).
 - **F-v2-67 (closed in M6 round 3 / SPEC v2.18: 0 wrong; the coverage cause is geometric — depth from height unseen below tan θ 0.4 — M7 round 1 A0) the knee's band understates its error (M6 round 2 → round 3 A):** on D-PUB the three knee flags on straight legs are right; of six `ok`,
   two are straight legs read ~130° (Orlando 151, Daytona 266) and four read 25–40° deeper than the frame with bands of ± 5–16°. Captions print
@@ -136,30 +142,8 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-### M7 round 2 (builder) — A0 `11b3587`, A `9615f3c`, docstrings `67046fc`; [`M7_ROUND2_EVIDENCE.md`](M7_ROUND2_EVIDENCE.md)
-- **A0 (a) clips:** re-encoded H.264 yuv420p +faststart, never copied; round((t_start − 1)·fps) and the
-  round((t_end − t_start + 2)·fps) frames from it. D-PUB 147 / 147 h264 / yuv420p / faststart; decoded − (t_end − t_start
-  + 2)·fps = +0.12 / +0.12 / +0.06; first / last frame = source k0 / k1 on 30 / 30 sampled. AC-7.4, seconds per clip
-  (Orlando / Daytona / women): plain cut .09 → 2.42 / 2.94 / 1.55; stage 6.63 / 8.48 / 3.25 → 9.81 / 12.05 / 4.90.
-- **A0 (b):** the overlay reads "Tỉ số (ước tính)", "(đã sửa)" at the end of a rally the owner corrected.
-- **A0 (c):** Answer 66 as a bottom band, `BOTTOM_CUT` 0.013 of the height, a constant for QC to rule on (Question 71);
-  Answer 68 as answered. Technique rows changed 93 / 70 / 9 (66: 78 / 39 / 8; 68: 15 / 31 / 1); ready flags 65 → 44,
-  59 → 26, 12 → 11; Orlando #187 flag → uncertain. K20 Orlando A1 .500 → .508, Daytona A2 .434 → .421, B2 .500 → .494,
-  the rest unchanged (its tracker fallback reads 27 cut feet back, Question 73); K23 unchanged. Simulator high and low:
-  every score identical to round 1.
-- **A (AC-7.1):** `write_report`, used by `pba report` and `pba clips`; twelve sections in order, `lang="vi"`, offline;
-  one `<tr data-rally-id>` per rally in both lists (60 / 52 / 35). Fixes by SPEC v2.19 (QC's `expected_fixes` picks the
-  same): Orlando B2 K1 .50, B1 K10 .47, A2 K6 2.48 s; Daytona A1 K10 .70, B2 K10 .58, B2 K6 2.76 s; women A1 K20 .26,
-  B2 K20 .35, A2 K6 2.00 s. No horizontal scroll at 390 / 1440 px (`layout.log`). Reports only in `runs/m7r2/final/`.
-- **Guards:** events, contacts, players, rallies, shots, ball byte-identical; probe logs identical; `pub_score` Daytona
-  .878 / .879, 21 of 41; AC-4.1 passes; `test_m4.py`'s five carried failures with round 1's values; women ball stage
-  79.5 s; technique 786 / 800, 14 / 14; clips 420 / 500; report 602 / 700, 3 / 3.
-- **Tests (on `67046fc`):** ruff clean; unit 646 passed; acceptance 335 passed, 5 carried, 10 skipped (2,246 s);
-  **test_m7 6 passed, 2 skipped: Playwright is not installed, so 8 / 8 is not met here** (Question 75; the layout
-  measure passes by hand). Mutants: A0 13 / 14 (the survivor a test gap), A 15 / 15. diff-reviewer: A0 1, A 3, docs 1.
-- **Questions 70–75** below: K10's line; the band, a constant, and the side edges; SPEC wording; K20's fallback; the
-  fixes' clips; Playwright.
-M7 round 1's log and questions 65–69: [`archive/CURRENT_m7_round1_2026-11-28.md`](archive/CURRENT_m7_round1_2026-11-28.md).
+### M7 round 3 (builder) — pending
+M7 round 2's log and questions 70–75: [`archive/CURRENT_m7_round2_2026-11-28.md`](archive/CURRENT_m7_round2_2026-11-28.md).
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -210,73 +194,16 @@ M7 round 1's log and questions 65–69: [`archive/CURRENT_m7_round1_2026-11-28.m
    where tan θ ≥ 0.4 at the point (SPEC v2.18; QC's scene truth follows it); a straight leg's flag stands at any θ.
 65–69. Answered 2026-11-28 in ACCEPTANCE M7 › "Answers (Questions 65–69)": clips ≤ 500 lines, report ≤ 700 / 3 keys; (a) edge-cut feet not
    measured (round 2 A0); (a) the wrist's ray, as built; (b) a too-deep ready knee unseen below the bound; (a) `clip_path` null, the index links.
-70. **K10's pop-up line sits inside the fit's height error, and K10 is an item of "3 điều cần sửa" (M7 round 2 A).** `popup` is a soft
-    shot whose fitted flight stands ≥ `shots.popup_height_m` (1.1 m) over the opponent's side (SPEC v2.13–2.14). On D-PUB
-    (`runs/m7r2/popup_heights.py`) the pop-ups' highest point there has a median of 1.28 / 1.29 / 1.53 m; 8 of 16, 19 of 38
-    and 1 of 7 lie within 0.2 m of the line, about the fit's height error on D-PUB (F-v2-36), and most are of unknown type;
-    the shots below the line have a median of 0.88 / 0.93 / 0.57 m. Under the default targets (K10 ≤ 0.15, one step 0.10)
-    K10 is one of Orlando's three items (B1 .47 of 17) and two of Daytona's (A1 .70 of 20, B2 .58 of 19), none of the
-    women's: a coach watching those clips may see ordinary dinks. Options: (a) keep as is (the SPEC's line; the
-    clips are the denominator's rallies, SPEC v2.13); (b) `popup` null (unseen) within the fit's height error of the line,
-    so K10 counts only clear pop-ups; (c) K10 out of `report.targets` until D-OWN measures it. I built (a).
-71. **Answer 66's bottom edge is a band, and `BOTTOM_CUT` is a threshold in code (A0).** The detector ends the box of a
-    body cut by the bottom edge short of it: D-PUB's person boxes pile up in the last 15 of 1080 rows (box bottoms
-    ≥ 1066: 11,904 / 8,565 / 4,043 on Orlando / Daytona / women, ~790 / 570 / 270 per row, against 66.5 / 89.2 / 27.3
-    per row at 1000–1059), and the tracker's own cut (within `players.meas_sigma_px` = 4 px of the last row) takes only
-    .43 / .58 / .68 of them (`runs/m7r2/edge_rows.py` → `edge_rows.log`). On the tracked rows with pose whose foot is in
-    the band both ankles are seen on .54 / .88 / .37 (.99 / .98 / .97 below 1060). Orlando #187 (round 1's last
-    contact_in_front `flag`, A2's feet below the frame) was missed by the 4 px rule and is caught by the band.
-    **Built, for QC to rule on:** `technique.checks.BOTTOM_CUT` = 0.013 of the frame height. It is a threshold, so the
-    hard rule wants it in config, and the technique keys are at 14 / 14: a named constant is an exception only QC can
-    grant (option c). Its cost is the band's rows whose feet do show (Daytona's .88), read `uncertain`.
-    **The side edges are not built:** I built them from the players' detection boxes (`detect.pose.player_boxes`;
-    D-PUB's side-cut boxes end within 2 px of the edge) and QC's low technique scene failed (gate .85): stationary
-    .824, backpedal .829, knee .833, serve .800 in my run of that build, whose log I did not keep. What is saved
-    (`runs/m7r2/sim_cut_diag.py` → `sim_cut_diag.log`): that scene's camera stands beside the court, and 1,048 rows of
-    its near players (A1 507, A2 541) have a box clipped at a side; 306 of them are posed, with both ankles seen on
-    all 306 and the foot at v ≈ 831 (mid-frame). The bottom band alone touches 6 rows of the scene and none of its
-    scores. A side cut is not harmless either (the diff-reviewer's point): contact_in_front projects the foot on the
-    shot's direction, which has a sideways part, and a body leaving the frame sideways shrinks its box and fakes a foot
-    speed. Two more places still read a cut frame: the tracker's foot points in the band stand in `players.x / y` and
-    in what reads them (K20's fallback, Question 73); and the knee's window and the player's build read a cut frame's
-    ankles (only the foot point and the foot speed drop them).
-    Options: (a) as built (bottom band, a constant; sides, knee window and build read); (b) sides too, with the scene's
-    truth following Answer 66 there; (c) the band as a 15th `technique:` key; (d) the knee's window and the build drop
-    cut frames too (not measured).
-72. **SPEC wording after A0 (QC's paths).** SPEC §5.10's first bullet still reads "`clips/<rally_id>.mp4` (ffmpeg stream copy,
-    ±1 s padding)": the plain clip is now re-encoded to H.264 everywhere (ACCEPTANCE's A0 (a)
-    allows a copy only for an H.264 source cut on a keyframe; I never copy: a phone's keyframe falls on a cut about once a GOP, and a copy keeps the source's pixel format).
-    The span is round((t_start − 1) · fps) and the round((t_end − t_start + 2) · fps) frames from it (round 1: to
-    round((t_end + 1) · fps), one frame more, 1.12 frames over QC's count at 59.94 fps). §5.10's v2.19 technique bullet ("a
-    person box cut by the frame's edge") is built for the bottom edge, as a band (Question 71).
-73. **K20's tracker fallback reads the cut feet A0 drops (Answer 66, SPEC v2.16).** K20 reads the set check's foot speed,
-    "else the tracker (a run without pose)"; the code falls back whenever the set check has no value, so a contact whose
-    foot A0 left unmeasured goes back into K20 with the tracker's speed, read from the pseudo foot point of the same cut box
-    (`track/candidates.py` `cut_box_point`). `n_track` after A0 (round 1): Orlando A1 13 (0), A2 6 (1); Daytona A1 4 (3),
-    A2 6 (1), B1 2 (1), B2 5 (3); women A2 2 (0); 27 of these 38 contacts have the tracker's box in the band (round 1: 0;
-    `runs/m7r2/k20_fallback.py`). Options: (a) as built (K20 Orlando A1 .508, A2 .400; Daytona A2 .421, B2 .494);
-    (b) the fallback only for a contact with no set row (SPEC v2.16's words): K20 Orlando A1 .478 (55/115), A2 .387
-    (46/119), B1 .493, B2 .455; Daytona A1 .429, A2 .410, B1 .477, B2 .497; women A1 .263, A2 .500 (19/38), B2 .333
-    (moves round 1's few fallbacks too); (c) no fallback for a contact whose tracker box is in the band. A metrics change,
-    outside A0's "technique only"; I built (a).
-74. **"3 điều cần sửa" links the KPI's first rallies, which need not show the fault (SPEC v2.19, AC-7.1's eye check).**
-    An item links the first `report.max_clips` of the KPI's `rally_ids` (SPEC v2.19), and those are the denominator's
-    rallies (SPEC v2.13): K6's are every rally the player played, so each K6 item (one on every D-PUB clip) links
-    rallies 1–5; K10's are the rallies with a soft shot of his, so 3 of the 12 K10 tiles show a pop-up of that player
-    (`runs/m7r2/fixcheck.py`, the contact sheets in `runs/m7r2/final/`); K20's and K1's land on the moment more often
-    (their rallies hold the contact counted). QC's eye check ("the clips show what the item says") may fail on K6 and
-    K10 for this alone. Options: (a) as built (SPEC's rule); (b) an item links the rallies where the fault happens (K10
-    his pop-ups, K20 a contact not set, K6 his longest transition dwells, K1 the returns he was not back for, K12 his
-    unforced errors), the denominator's ids staying in metrics.json; (c) (b) only for the report, from the tables.
-75. **test_m7's two layout tests skip on the builder's PC, so its 8 / 8 is not met here (M7 round 2 gates).**
-    `test_ac_7_1_layout` needs `playwright` and its Chromium; neither is in `.venv` nor in pyproject's dev extras, and I
-    do not download software without the owner's OK. Its measure taken by hand in the desktop app's Chromium 156
-    (`runs/m7r2/m7_fixture.py` writes QC's `run_dir` page; `runs/m7r2/layout.log`): scrollWidth 390 at 390 × 900 and
-    1,425 at 1440 × 900 (the test allows width + 1); the three D-PUB reports the same. Options: (a) QC runs the two on
-    L at the verdict; (b) the owner OKs `pip install playwright` and `playwright install chromium` in `.venv` and I
-    re-run them; (c) playwright joins the dev extras.
+70–75. Answered 2026-11-28 in ACCEPTANCE M7 › "Answers (Questions 70–75)": (b) popup margin 0.2 m and a server-back margin 0.5 m;
+   (c) + (a) `technique.edge_cut_frac`, sides not cut, knee window / build as built; SPEC v2.20 records the re-encode; (b) K20's
+   tracker only without a set row; (b) evidence moments; (a) QC runs Playwright on L.
 
 ## QC log / backlog
+2026-11-28 (3): M7 round 2 verdict — A0 accepted, A's contract accepted, screenshots and the fixes' eye check fail; review `m7_round2_review`
+(L re-run with W's pose, `pba clips` on L with a frame-number check against the source's own timestamps, Playwright screenshots and a
+hidden-column count, frames of Orlando B2 at the returns and women A1 at opponent contacts); `test_m7.py` +9 tests (evidence, layout,
+popup margin, trends, rolling mean); SPEC v2.20; API_CONTRACT; `keys.py` technique 15 keys, trends 300 lines; DECISIONS D33;
+ACCEPTANCE verdict, answers 70–75, round 3; BUILD_BRIEF.
 2026-11-28 (2): M7 round 1 verdict — accepted; review `m7_round1_review` (L reproduction and `pba clips` on L, 10 overlays by eye, plain-clip
 pre-roll measured); `tests/acceptance/test_m7.py` (AC-7.1, validated 8/8 on a compliant mock) and conftest gating; SPEC v2.19; API_CONTRACT
 `write_report`; `keys.py` clips / report caps; DECISIONS D32; ACCEPTANCE verdict, answers 65–69, round 2; BUILD_BRIEF.

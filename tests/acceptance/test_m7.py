@@ -1,9 +1,15 @@
-"""M7 acceptance (QC-owned, written 2026-11-28 for M7 round 2; DECISIONS D32, SPEC §5.10 v2.19).
+"""M7 acceptance (QC-owned, written 2026-11-28 for M7 round 2, DECISIONS D32, SPEC §5.10 v2.19; round 3 additions D33,
+SPEC v2.20).
 
 AC-7.1 on QC's KPI fixture match (`test_metrics.make_matchdata`): `pba report` writes one offline `report.html`, Vietnamese,
 the §5.10 sections in order with fixed ids and titles, "3 điều cần sửa" chosen by SPEC v2.19's rule (QC's reference
-implementation below), evidence clips linked from `clips/index.json`, a rally list and a data-quality section with one row
-per rally, the score labelled an estimate, and no horizontal scroll at 390 px or 1440 px.
+implementation below), a rally list and a data-quality section with one row per rally, the score labelled an estimate,
+and no horizontal scroll at 390 px or 1440 px.
+Round 3 (SPEC v2.20): each fix links the moments of its KPI's `evidence` (metrics.json, the faults themselves, not the
+denominator's rallies) as `clips/<id>.mp4#t=<s>`; the evidence of the ten default-target KPIs on the fixture; no value
+hidden in an inner scroll (player cards at 390 px, every section at 1440 px); `popup` undecided within
+`shots.popup_margin_m` of the line; the server back unless more than `metrics.server_back_margin_m` inside his baseline; AC-7.3 `write_trends`
+(trends.csv / trends.html by the players' roster names) and the rolling-mean path of "3 điều cần sửa" (`history`).
 """
 
 from __future__ import annotations
@@ -13,6 +19,7 @@ import re
 from html.parser import HTMLParser
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from qc.acc import require
@@ -73,6 +80,8 @@ class _Doc(HTMLParser):
     def handle_endtag(self, tag):
         if tag == "h2":
             self._in_h2 = False
+        if tag == "li":
+            self.tags.append(("/li", {}, self._cur_section))
 
     def handle_data(self, data):
         if self._in_h2:
@@ -93,7 +102,7 @@ def _block_value(block):
 
 def expected_fixes(metrics: dict, cfg: dict) -> list[tuple[str, str]]:
     """SPEC v2.19's rule, QC's reference: for each player block and each target KPI (config order) with a value and
-    n >= min_n, d = (target - v) / scale if better is higher else (v - target) / scale; candidates d > 0; the three
+    n >= min_n, d = (target - v) / scale if better is higher else (v - target) / scale, rounded to 6 decimals; candidates d > 0; the three
     largest d; ties by the KPI's config order, then the player id."""
     rep = cfg["report"]
     order = list(rep["targets"])
@@ -105,6 +114,7 @@ def expected_fixes(metrics: dict, cfg: dict) -> list[tuple[str, str]]:
             if v is None or n < rep["min_n"]:
                 continue
             d = (t["target"] - v) / t["scale"] if t["better"] == "higher" else (v - t["target"]) / t["scale"]
+            d = round(d, 6)  # SPEC v2.20: d rounded to 6 decimals before d > 0 (a mean equal to the value is no gap)
             if d > 0:
                 cands.append((-round(d, 9), order.index(k), pid, k))
     return [(pid, k) for _, _, pid, k in sorted(cands)[:3]]
@@ -188,14 +198,41 @@ def test_ac_7_1_three_fixes_rule(run_dir, doc):
             assert abs(float(a["data-target"]) - CONFIG["report"]["targets"][a["data-kpi"]]["target"]) < 1e-9
 
 
+def _fix_links(doc) -> list[tuple[dict, list[str]]]:
+    """Each `li.fix` of `can-sua` with the hrefs of the links inside it, in order."""
+    out, cur = [], None
+    for t, a, s in doc.tags:
+        if s != "can-sua":
+            continue
+        if t == "li" and "fix" in a.get("class", "").split():
+            cur = (a, [])
+            out.append(cur)
+        elif t == "/li":
+            cur = None
+        elif t == "a" and cur is not None and a.get("href"):
+            cur[1].append(a["href"])
+    return out
+
+
 def test_ac_7_1_fix_evidence_clips(run_dir, doc):
-    _, _, md = run_dir
-    fixes = [a for t, a, s in doc.tags if s == "can-sua" and "fix" in a.get("class", "").split()]
-    links = [a.get("href") for t, a, s in doc.tags if s == "can-sua" and t == "a"]
-    for f in fixes:
-        ids = sorted(md.metrics["players"][f["data-player"]]["rally_ids"].get(f["data-kpi"], []))[:5]
-        for rid in ids:
-            assert f"clips/{rid}.mp4" in links, (f["data-player"], f["data-kpi"], rid, links)
+    """SPEC v2.20: a fix links its KPI's first `report.max_clips` (5) evidence moments, in the evidence's order, as
+    clips/<id>.mp4#t=<s>, s = the moment's time from the clip's start (the index's t_start - padding_s, >= 0)."""
+    out, _, md = run_dir
+    index = json.loads((out / "clips" / "index.json").read_text(encoding="utf-8"))
+    t0 = {c["rally_id"]: max(0.0, c["t_start"] - index["padding_s"]) for c in index["clips"]}
+    fixes = _fix_links(doc)
+    assert fixes, "no fix items"
+    for a, hrefs in fixes:
+        ev = md.metrics["players"][a["data-player"]]["evidence"][a["data-kpi"]][:5]
+        assert ev, (a, "a fix has at least one evidence moment")
+        got = []
+        for h in hrefs:
+            m = re.fullmatch(r"clips/(\d+)\.mp4#t=(\d+(?:\.\d+)?)", h)
+            if m:
+                got.append((int(m.group(1)), float(m.group(2))))
+        want = [(int(e["rally_id"]), max(0.0, float(e["t"]) - t0[int(e["rally_id"])])) for e in ev]
+        assert [g[0] for g in got] == [w[0] for w in want], (a["data-player"], a["data-kpi"], got, want)
+        assert all(abs(g[1] - w[1]) <= 0.051 for g, w in zip(got, want, strict=True)), (got, want)
 
 
 def test_ac_7_1_rally_list_links(run_dir, doc):
@@ -229,3 +266,245 @@ def test_ac_7_1_layout(run_dir, width):
         sw = page.evaluate("document.documentElement.scrollWidth")
         b.close()
     assert sw <= width + 1, (width, sw)
+
+
+@pytest.mark.parametrize("width", [390, 1440])
+def test_ac_7_1_values_not_hidden(run_dir, width):
+    """SPEC v2.20: nothing is hidden in an inner horizontal scroll (or clipped): at 1440 px in any section, at 390 px in
+    `can-sua` and the player cards (`cau-thu`), whose values and targets a coach must see without scrolling sideways."""
+    pw = pytest.importorskip("playwright.sync_api")
+    _, path, _ = run_dir
+    js = """(ids) => { const out = [];
+      for (const el of document.querySelectorAll('section *')) {
+        const sec = el.closest('section'); if (!sec || (ids && !ids.includes(sec.id))) continue;
+        const ox = getComputedStyle(el).overflowX;
+        if (['auto', 'scroll', 'hidden', 'clip'].includes(ox) && el.scrollWidth > el.clientWidth + 1)
+          out.push(sec.id + ' ' + el.tagName + '.' + el.className + ' ' + el.scrollWidth + '>' + el.clientWidth);
+      } return out; }"""
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch()
+        page = b.new_page(viewport={"width": width, "height": 900})
+        page.goto(path.resolve().as_uri())
+        hidden = page.evaluate(js, None if width == 1440 else ["can-sua", "cau-thu"])
+        b.close()
+    assert not hidden, (width, hidden[:8])
+
+
+# ---------- SPEC v2.20 evidence (metrics.json) on QC's fixture ----------------------------------------------------
+EVIDENCE_KPIS = (
+    "K3_kitchen_arrival_s",
+    "K20_set_at_contact_rate",
+    "K12_unforced_error_rate",
+    "K10_popup_rate",
+    "K8_speedup_win_rate",
+    "K1_serve_in_rate",
+    "K1_serve_depth_m",
+    "K1_server_back_at_return_rate",
+    "K2_return_depth_m",
+    "K6_transition_dwell_s",
+)
+DISTRIBUTIONS = ("K3_kitchen_arrival_s", "K1_serve_depth_m", "K2_return_depth_m", "K6_transition_dwell_s")
+
+
+@pytest.fixture(scope="module")
+def ev_metrics():
+    """The fixture match with the servers moved at their returns (SPEC v2.20 server_back margin 0.5 m): A1 0.3 m inside
+    his baseline at the return (t 2.0, back), A2 1.2 m inside (t 11.0, not back)."""
+    mod = require("pickleball_analysis.metrics", "compute_metrics")
+    from test_metrics import make_matchdata
+
+    md = make_matchdata()
+    pl = md.players
+    pl.loc[(pl.player_id == "A1") & ((pl.t - 2.0).abs() <= 0.1), "y"] = 0.3
+    pl.loc[(pl.player_id == "A2") & ((pl.t - 11.0).abs() <= 0.1), "y"] = 1.2
+    return mod.compute_metrics(md, None)
+
+
+def _ev(m, pid, k):
+    block = m["players"][pid]
+    assert "evidence" in block and k in block["evidence"], (pid, k, sorted(block.get("evidence", {})))
+    return [(int(e["rally_id"]), round(float(e["t"]), 3)) for e in block["evidence"][k]]
+
+
+def test_ac_7_1_evidence_layout(ev_metrics):
+    for pid, block in ev_metrics["players"].items():
+        for k in EVIDENCE_KPIS:
+            for e in block["evidence"][k]:
+                assert int(e["rally_id"]) in block["rally_ids"].get(k, []), (pid, k, e)
+
+
+def test_ac_7_1_evidence_rates(ev_metrics):
+    """Rates: the failing measurements in time order, t = the contact the KPI reads."""
+    m = ev_metrics
+    assert _ev(m, "A1", "K12_unforced_error_rate") == [(0, 5.0)]  # A1's dink into the net
+    assert _ev(m, "A2", "K12_unforced_error_rate") == []  # A2's error_out is forced (after a drive)
+    assert _ev(m, "A2", "K10_popup_rate") == [(0, 3.0)] and _ev(m, "A1", "K10_popup_rate") == []
+    for p in ("A1", "A2"):
+        assert _ev(m, p, "K1_serve_in_rate") == [] and _ev(m, p, "K8_speedup_win_rate") == []
+        assert _ev(m, p, "K20_set_at_contact_rate") == [(0, 4.0), (1, 13.0)]  # moving at B2's dink, B1's volley
+    assert _ev(m, "A1", "K1_server_back_at_return_rate") == []  # 0.3 m inside: back
+    assert _ev(m, "A2", "K1_server_back_at_return_rate") == [(1, 11.0)]  # 1.2 m inside at B2's return
+    k = m["players"]["A2"]["K1_server_back_at_return_rate"]
+    assert (k["num"], k["den"]) == (0, 1) and (m["players"]["A1"]["K1_server_back_at_return_rate"]["num"]) == 1
+
+
+def test_ac_7_1_evidence_distributions(ev_metrics):
+    """Distributions: every measurement, worst first (larger is worse for these four), with its value."""
+    m = ev_metrics
+    assert _ev(m, "A1", "K1_serve_depth_m") == [(0, 1.0)] and _ev(m, "A2", "K1_serve_depth_m") == [(1, 10.0)]
+    assert _ev(m, "B1", "K2_return_depth_m") == [(0, 2.0)] and _ev(m, "B2", "K2_return_depth_m") == [(1, 11.0)]
+    for pid, block in m["players"].items():
+        for k in DISTRIBUTIONS:
+            ev, kpi = block["evidence"][k], block.get(k) or {}
+            vals = [e.get("value") for e in ev]
+            n = int(kpi.get("n") or 0) + (int(kpi.get("n_never") or 0) if k == "K3_kitchen_arrival_s" else 0)
+            assert len(ev) == n, (pid, k, ev, kpi)
+            known = [v for v in vals if v is not None]
+            assert vals[: len(vals) - len(known)] == [None] * (len(vals) - len(known)), (pid, k, vals)  # never first
+            assert known == sorted(known, reverse=True), (pid, k, vals)
+            if known and kpi.get("mean") is not None:
+                assert abs(sum(known) / len(known) - kpi["mean"]) < 1e-6, (pid, k, vals, kpi)
+
+
+# ---------- SPEC v2.20 popup margin (shot_columns, API_CONTRACT) ---------------------------------------------------
+def test_ac_7_1_popup_margin():
+    """popup True at or over popup_height_m + popup_margin_m over the opponent's side, False under popup_height_m -
+    popup_margin_m (or never over his side), null between: a line reading within the fit's error is not decided."""
+    st = require("pickleball_analysis.events.shot_types", "shot_columns")
+    from pickleball_analysis.config import load_config
+
+    cfg = load_config()
+    h, mg = float(cfg.shots.popup_height_m), float(cfg.shots.popup_margin_m)
+    opp = {3: h + mg + 0.05, 4: h + mg - 0.05, 5: h - mg + 0.05, 6: h - mg - 0.05, 7: None}
+    rows = [
+        dict(
+            rally_id=1,
+            idx=i,
+            t=float(i),
+            frame=30 * i,
+            team="A" if i % 2 else "B",
+            shot_type="dink",
+            contact_x=3.0,
+            contact_z=0.4,
+            speed_out=5.0,
+            outcome="in_play",
+        )
+        for i in range(1, 9)
+    ]
+    shots = pd.DataFrame(rows)
+    players = pd.DataFrame(columns=["frame", "player_id", "team", "y"]).astype({"frame": int, "y": float})
+    fl = {30 * i: {"apex": 2.0, "opp": o} for i, o in opp.items()}
+    out = st.shot_columns(shots, players, fl, cfg)
+    got = {i: out.popup.iloc[i - 1] for i in opp}
+    assert got == {3: True, 4: None, 5: None, 6: False, 7: False}, got
+    assert out.popup_converted.iloc[3] is None and out.popup_converted.iloc[4] is None, out.popup_converted.tolist()
+
+
+# ---------- AC-7.3 trends and the rolling-mean path (SPEC v2.20) ---------------------------------------------------
+NAMES = {"A1": "Minh", "A2": "Lan", "B1": "Hùng", "B2": "Thu"}
+K12 = "K12_unforced_error_rate"
+HISTORY_K12 = (
+    0.1,
+    0.2,
+    0.3,
+)  # Minh's K12 in three earlier matches (n 10 each); the current match's is the fixture's 0.5
+
+
+def _match_dir(root: Path, name: str, k12: float | None, names: bool = True) -> Path:
+    mod = require("pickleball_analysis.metrics", "compute_metrics")
+    from test_metrics import make_matchdata
+
+    from pickleball_analysis.io.writers import write_match
+
+    md = make_matchdata()
+    md.metrics = mod.compute_metrics(md, None)
+    if k12 is not None:
+        md.metrics["players"]["A1"][K12] = {"value": k12, "num": round(10 * k12), "den": 10}
+    d = root / name
+    d.mkdir()
+    write_match(md, d)
+    if k12 is not None:  # write_match may have written metrics.json from md.metrics; make sure the history's is ours
+        (d / "metrics.json").write_text(json.dumps(md.metrics), encoding="utf-8")
+    if names:
+        entries = [{"player_id": p, "frame": 0, "box": [0, 0, 1, 1], "name": n} for p, n in NAMES.items()]
+        (d / "roster.json").write_text(json.dumps({"schema_version": "1.0", "entries": entries}), encoding="utf-8")
+    (d / "clips").mkdir()
+    clips = [
+        {
+            "rally_id": int(r.rally_id),
+            "t_start": float(r.t_start),
+            "t_end": float(r.t_end),
+            "file": f"clips/{int(r.rally_id)}.mp4",
+        }
+        for r in md.rallies.itertuples()
+    ]
+    (d / "clips" / "index.json").write_text(
+        json.dumps({"fps": 30.0, "padding_s": 1.0, "clips": clips}), encoding="utf-8"
+    )
+    return d
+
+
+@pytest.fixture(scope="module")
+def season(tmp_path_factory):
+    root = tmp_path_factory.mktemp("m7_trends")
+    earlier = [_match_dir(root, f"m{i + 1}", v) for i, v in enumerate(HISTORY_K12)]
+    return root, earlier, _match_dir(root, "m4", None)
+
+
+def test_ac_7_3_trends_files(season):
+    """`write_trends(match_dirs, out_dir, config=None) -> Path` writes trends.html and trends.csv: one row per match x player
+    x target KPI, matches in the order given, the player by his roster name (else his id), columns match, player,
+    player_id, kpi, value, n."""
+    tr = require("pickleball_analysis.report", "write_trends")
+    root, earlier, cur = season
+    out = root / "trends"
+    path = Path(tr.write_trends([*earlier, cur], out, CONFIG))
+    assert path.name == "trends.html" and path.exists() and (out / "trends.csv").exists()
+    df = pd.read_csv(out / "trends.csv")
+    assert {"match", "player", "player_id", "kpi", "value", "n"} <= set(df.columns), df.columns
+    minh = df[(df.player == "Minh") & (df.kpi == K12)]
+    assert list(minh.match) == ["m1", "m2", "m3", "m4"], minh
+    assert [round(v, 6) for v in minh.value] == [*HISTORY_K12, 0.5], minh
+    assert set(df.player) == set(NAMES.values()) and set(df.kpi) <= set(CONFIG["report"]["targets"]), set(df.kpi)
+    html = path.read_text(encoding="utf-8")
+    d = _Doc()
+    d.feed(html)
+    assert d.lang == "vi" and all(n in html for n in NAMES.values())
+    assert not re.findall(r"""(?:src|href|data)\s*=\s*["']\s*(?:https?:|//)""", html, re.I), "offline"
+
+
+def test_ac_7_3_rolling_mean_fixes(season):
+    """With `history` (>= 3 earlier match dirs where the same roster name has the KPI with n >= min_n), the player's mean
+    over them replaces the KPI's target in SPEC v2.19's rule (data-target the mean, data-basis="trend"); a KPI without
+    such a history keeps the config's target. Minh's K12: 0.5 against his mean 0.2 -> d 3.0, the only candidate (every
+    other KPI equals its history: d 0)."""
+    rep = require("pickleball_analysis.report", "write_report")
+    _, earlier, cur = season
+    path = Path(rep.write_report(cur, CONFIG, history=earlier))
+    d = _Doc()
+    d.feed(path.read_text(encoding="utf-8"))
+    fixes = [a for t, a, s in d.tags if s == "can-sua" and "fix" in a.get("class", "").split()]
+    assert [(a["data-player"], a["data-kpi"]) for a in fixes] == [("A1", K12)], fixes
+    a = fixes[0]
+    assert abs(float(a["data-target"]) - 0.2) < 1e-6 and a.get("data-basis") == "trend", a
+    assert abs(float(a["data-d"]) - 3.0) < 1e-6, a
+
+
+def test_ac_7_3_no_names_no_history(tmp_path, season):
+    """Without roster names the ids are positions, not people: no history is used and SPEC v2.19's targets stand."""
+    rep = require("pickleball_analysis.report", "write_report")
+    from test_metrics import make_matchdata
+
+    _, earlier, _ = season
+    cur = _match_dir(tmp_path, "anon", None, names=False)
+    path = Path(rep.write_report(cur, CONFIG, history=earlier))
+    d = _Doc()
+    d.feed(path.read_text(encoding="utf-8"))
+    got = [
+        (a["data-player"], a["data-kpi"])
+        for t, a, s in d.tags
+        if s == "can-sua" and "fix" in a.get("class", "").split()
+    ]
+    md = make_matchdata()
+    md.metrics = require("pickleball_analysis.metrics", "compute_metrics").compute_metrics(md, None)
+    assert got == expected_fixes(md.metrics, CONFIG), got

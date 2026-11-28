@@ -43,9 +43,9 @@ background on sub-steps. Read `AGENTS.md` first.
    AC-4.7 in part, the MVP eight → **M5 round 3 (accepted; M5 CLOSED, D28)** AC-4.7 (A, traced, carried), KPIs on real
    footage and the last KPIs (B) → **M6 round 1 (accepted, D29)** technique on the simulator with K22 / K23 (A), out ends
    from the ray bound (B) → **M6 round 2 (accepted, D30)** the technique on real footage → **M6 round 3 (accepted; M6
-   CLOSED, D31)** → **M7 round 1 (accepted, D32)** SPEC v2.18's depth bound (A0) and clips with overlays (A) → **M7 round 2
-   (current, D32)** exact H.264 plain clips, the score labelled an estimate (A0), the report on QC's `test_m7.py` (A) →
-   round 3 trends, then M7 closes →
+   CLOSED, D31)** → **M7 round 1 (accepted, D32)** SPEC v2.18's depth bound (A0) and clips with overlays (A) → M7 round 2
+   (D32; A0 and the report's contract accepted, D33) → **M7 round 3 (current, D33)** the fixes link their faults at the moment,
+   line margins, the layout (A0), trends and the rolling mean (A); M7 closes on it (exit rule) →
    `scripts/train_ball.py` only if the ledger says so (F-v2-25, women's green court). Frames that do not show the court
    (inserts) are handled in M4.
 5. **M4 rallies/shots/rules/score + M7-lite** — rallies, shot types v2, rules v2, score reconciliation, `clips/` **with overlay
