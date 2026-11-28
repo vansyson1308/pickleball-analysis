@@ -201,6 +201,7 @@ shots:
   speedup_prev_dinks: 2
   popup_max_speed_mps: 10.0   # a soft shot (pop-up candidate, K10): speed_out below this (SPEC 5.7 v2)
   popup_height_m: 1.1         # a pop-up stands at least this high over the opponent's side (SPEC 5.7 v2)
+  popup_margin_m: 0.2         # SPEC v2.20 (Answer 70): within this of popup_height_m the fitted height cannot tell: popup null
   typed_2d_contact_z_m: 1.0   # typed_2d: the contact height a shot without a fitted flight is assumed hit at (waist)
   withhold_fits: false        # test-only (M5 round 3 b2): type every shot after the return from ground evidence
 
@@ -228,6 +229,7 @@ technique:
   knee_band: [1.0, 2.0]        # a knee reading's +- band: this floor (deg) + this many standard errors of its median (and, knee_vs_waist_bend, of his straight legs' scatter)
   serve_paddle_len_m: 0.40     # serve_legality 7.C.2: the wrist to the paddle's top (a 15.5-16.5 in paddle held at its butt)
   depth_tan_min: 0.4           # SPEC v2.18: depth read from height is decided only where the camera looks down at the point at this tan or more
+  edge_cut_frac: 0.013         # SPEC v2.20 (Answers 66, 71): a person box ending within this share of the height of the bottom edge is cut there (D-PUB's boxes pile up over their last 14 of 1080 rows)
 
 metrics:
   serve_depth_good_m: 1.5
@@ -236,10 +238,11 @@ metrics:
   split_dy_m: 2.5
   set_max_speed_mps: 0.5
   reset_followup_shots: 2
+  server_back_margin_m: 0.5    # SPEC v2.20 (Answer 70): K1's server is back at the return unless his feet stand more than this inside his baseline (the foot point's error)
 
 report:  # SPEC 5.10 v2.19 "3 điều cần sửa": d = (target - v) / scale (higher better) or (v - target) / scale; the three largest
   min_n: 10       # a player KPI is a candidate only with at least this many measurements (`den`, else `n`): a rate from 5 has a standard error up to 0.22, from 10 up to 0.16
-  max_clips: 5    # an item links the clips of the first this many of its sorted rally ids
+  max_clips: 5    # a number links the clips of its first this many sorted rally ids; a fix, its first this many evidence moments (SPEC v2.20)
   # The builder's starting targets (project choices: the books give the behaviour, not these numbers; COACHING_DIGEST
   # header). QC reviews them; the coach owns them (AC-7.5). `scale` is one step of deviation that a coach would act on.
   # Order = SPEC 7's MVP order (ties go to the earlier KPI). A coach's own `report.targets` replaces this whole list.

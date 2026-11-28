@@ -8,7 +8,7 @@ import json
 import pandas as pd
 
 from ..technique.keyframes import SHOT_TYPES
-from .html import Run, clip_link, esc, evidence, missing, num, pct, section, table, team_of, tr
+from .html import Run, esc, evidence, missing, moment_link, num, pct, section, table, team_of, tr
 
 KPI = {  # a player KPI's Vietnamese name and how its value reads
     "K3_kitchen_arrival_s": ("thời gian lên vạch bếp", "s"),
@@ -58,10 +58,21 @@ def block_value(block) -> tuple:
     return None, 0
 
 
+SHOWN = {  # SPEC v2.20: what an item's linked moments show (its KPI's `evidence`, metrics.json)
+    "K1_serve_in_rate": "các cú giao hỏng", "K8_speedup_win_rate": "các cú tăng tốc mà đội thua pha",
+    "K1_server_back_at_return_rate": "lúc đối thủ trả giao mà người giao đã vào trong vạch cuối",
+    "K10_popup_rate": "các bóng bổng", "K12_unforced_error_rate": "các lỗi tự mắc",
+    "K20_set_at_contact_rate": "lúc đối thủ chạm bóng mà chân còn di chuyển",
+    "K1_serve_depth_m": "các cú giao, nông nhất trước", "K2_return_depth_m": "các cú trả giao, nông nhất trước",
+    "K3_kitchen_arrival_s": "các lần lên vạch bếp, không lên rồi chậm nhất trước",
+    "K6_transition_dwell_s": "các pha ở vùng chuyển tiếp lâu nhất, từ lúc bắt đầu đoạn dài nhất",
+}  # fmt: skip
+
+
 def fixes(players: dict, targets: dict, min_n: int) -> list[tuple]:
     """SPEC v2.19's rule: per player block and target KPI (config order) with a value and n >= min_n, the deviation
-    d = (target - v) / scale (higher is better) or (v - target) / scale; the three largest d > 0, ties by the KPI's
-    config order, then the player id. (d, player, KPI, value, n) each."""
+    d = (target - v) / scale (higher is better) or (v - target) / scale, rounded to 6 decimals (v2.20); the three
+    largest d > 0, ties by the KPI's config order, then the player id. (d, player, KPI, value, n) each."""
     order, found = list(targets), []
     for pid in sorted(players):
         for key, t in targets.items():
@@ -69,26 +80,45 @@ def fixes(players: dict, targets: dict, min_n: int) -> list[tuple]:
             if missing(v) or n < min_n:
                 continue
             v = float(v)
-            d = (t["target"] - v) / t["scale"] if t["better"] == "higher" else (v - t["target"]) / t["scale"]
+            d = round((t["target"] - v) / t["scale"] if t["better"] == "higher" else (v - t["target"]) / t["scale"], 6)
             if d > 0:
-                found.append((-round(d, 9), order.index(key), pid, key, v, n, d))
-    return [(d, pid, key, v, n) for _, _, pid, key, v, n, d in sorted(found)[:3]]
+                found.append((-d, order.index(key), pid, key, v, n))
+    return [(-nd, pid, key, v, n) for nd, _, pid, key, v, n in sorted(found)[:3]]
+
+
+def moments(run: Run, pid: str, key: str) -> str:
+    """The item's first `report.max_clips` evidence moments, linked at the moment, and how many there are; a KPI
+    without `evidence` (a coach's target outside SPEC v2.20's ten, an older metrics.json) links its rallies instead."""
+    block = run.metrics["players"][pid]
+    if key not in (block.get("evidence") or {}):
+        video = evidence(block.get("rally_ids", {}).get(key), run.clips, run.k)
+        return f" Video: {video}." if video else ""
+    ev = block["evidence"][key]
+    shown = [moment_link(m, run.clips, measured(key, m)) for m in ev[: run.k]]
+    return f" Xem {SHOWN.get(key, 'các lần đo')} ({len(ev)} lần): {', '.join(shown)}." if shown else ""
+
+
+def measured(key: str, m: dict) -> str:
+    """A distribution's moment shows its value (K3's never-arrived: its word); a rate's shows none."""
+    if "value" not in m:
+        return ""
+    if m["value"] is None:
+        return "không lên vạch" if key == "K3_kitchen_arrival_s" else "—"
+    return fmt(key, m["value"])
 
 
 def can_sua(run: Run) -> str:
     rep, players = run.rep, run.metrics.get("players", {})
-    targets, min_n, k = dict(rep.targets), int(rep.min_n), run.k
+    targets, min_n = dict(rep.targets), int(rep.min_n)
     items = []
     for d, pid, key, v, n in fixes(players, targets, min_n):
         t = targets[key]
-        ids = sorted(int(i) for i in players[pid].get("rally_ids", {}).get(key, []))[:k]
-        video = ", ".join(clip_link(i, run.clips, text=f"pha {i}") for i in ids)
         sign = "≥" if t["better"] == "higher" else "≤"
         items.append(
             f'<li class="fix" data-player="{esc(pid)}" data-kpi="{esc(key)}" data-value="{v!r}" '
-            f'data-target="{float(t["target"])!r}" data-n="{n}" data-d="{round(d, 6)!r}"><strong>{esc(pid)}: '
+            f'data-target="{float(t["target"])!r}" data-n="{n}" data-d="{d!r}"><strong>{esc(pid)}: '
             f"{esc(name(key))}</strong> {fmt(key, v)} — mục tiêu {sign} {fmt(key, t['target'])} (n = {n}, lệch "
-            f"{num(d, 1)} bậc).{' Video: ' + video if video else ''}</li>"
+            f"{num(d, 1)} bậc).{moments(run, pid, key)}</li>"
         )
     why = ""
     if not targets:
@@ -100,7 +130,9 @@ def can_sua(run: Run) -> str:
     body += f'<p class="muted">{why}</p>' if why else ""
     body += ('<p class="note">Ba chỉ số lệch xa mục tiêu nhất (độ lệch tính theo bậc của từng chỉ số). Mục tiêu là mốc '
              "khởi đầu của dự án, theo hướng của sách huấn luyện; huấn luyện viên đặt lại trong "
-             "<code>report.targets</code>. Mỗi mục dẫn tới các pha bóng làm bằng chứng.</p>")  # fmt: skip
+             "<code>report.targets</code>. Mỗi mục mở video đúng lúc của lần đo: các lần hỏng, hoặc các lần kém nhất "
+             "trước. Một số đo sát vạch trong sai số của nó không bị tính là lỗi: bóng bổng sát mốc chiều cao là chưa "
+             "rõ và không tính; người giao đứng sát vạch cuối được tính là còn sau vạch.</p>")  # fmt: skip
     return section("can-sua", "3 điều cần sửa", body)
 
 
@@ -164,13 +196,14 @@ def cau_thu(run: Run) -> str:
             v = (b.get(key) or {}).get("median") if key in MEDIAN else v
             t = targets.get(key)
             goal = "" if t is None else f"{'≥' if t['better'] == 'higher' else '≤'} {fmt(key, t['target'])}"
-            rows.append(tr([esc(name(key)), fmt(key, v), str(n), goal,
-                            evidence(b.get("rally_ids", {}).get(key), run.clips, k)]))  # fmt: skip
+            video = evidence(b.get("rally_ids", {}).get(key), run.clips, k)
+            rows.append(tr([esc(name(key)) + (f"<small>{video}</small>" if video else ""), fmt(key, v), str(n), goal]))
         known = [v for v in ((b.get("K11_error_counts") or {}).get("counts") or {}).values() if v is not None]
         errors = num(sum(known) if known else None)  # null counts: no rally was decoded
+        cols = '<col><col class="v"><col class="n"><col class="t">'  # SPEC v2.20: value, n and target always seen
         cards.append(f'<div class="card"><h3>{esc(pid)}</h3><p class="muted">Lỗi: {errors} · Điểm thắng trực tiếp: '
                      f'{num((b.get("K13_winners") or {}).get("count"))}</p>'
-                     + table(["Chỉ số", "Giá trị", "n", "Mục tiêu", "Video"], rows) + "</div>")  # fmt: skip
+                     + table(["Chỉ số (video)", "Giá trị", "n", "Mục tiêu"], rows, cols) + "</div>")  # fmt: skip
     return section("cau-thu", "Thẻ cầu thủ", f'<div class="grid">{"".join(cards)}</div>')
 
 

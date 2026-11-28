@@ -78,12 +78,26 @@ def test_serve_in_rate_counts_known_outcomes_and_the_return_depth_only_returns_i
 
 
 def test_the_server_inside_his_baseline_or_unseen_at_the_return_is_counted_so_or_not_at_all():
-    p = players(lambda pid, t: np.where(pid == "A1", 0.4, 12.0))
+    p = players(lambda pid, t: np.where(pid == "A1", 0.6, 12.0))  # 0.6 m inside: past the 0.5 m margin
     p = p[~((p.player_id == "A1") & (p.frame == 40))]  # not seen at the second return
     s = pd.DataFrame([shot(1, 1, "A1", 1, "serve"), shot(1, 2, "B1", 10, "return"), shot(2, 1, "A1", 30, "serve"),
                       shot(2, 2, "B1", 40, "return")])  # fmt: skip
     out = metrics(Match(p, s, rallies((1, 0.0, 1.5, "A", []), (2, 2.9, 4.5, "A", []))))
     assert out["A1"]["K1_server_back_at_return_rate"] == {"value": 0.0, "num": 0, "den": 1}
+    assert out["A1"]["evidence"]["K1_server_back_at_return_rate"] == [{"rally_id": 1, "t": 1.0}]  # at the return
+
+
+def test_the_server_within_the_margin_of_his_baseline_is_back_on_either_half():
+    """SPEC v2.20 (Answer 70): back unless more than `metrics.server_back_margin_m` (0.5 m) inside his baseline."""
+    m = CFG.metrics.server_back_margin_m
+    assert P.back_at(-0.2, m) and P.back_at(0.0, m) and P.back_at(0.5, m) and not P.back_at(0.51, m)
+    far = COURT_LENGTH_M
+    assert P.back_at(far + 0.2, m) and P.back_at(far - 0.5, m) and not P.back_at(far - 0.51, m)
+    p = players(lambda pid, t: np.where(pid == "A1", 0.4, 12.0))  # on his baseline, read 0.4 m inside
+    s = pd.DataFrame([shot(1, 1, "A1", 1, "serve"), shot(1, 2, "B1", 10, "return")])
+    out = metrics(Match(p, s, rallies((1, 0.0, 1.5, "A", []))))
+    assert out["A1"]["K1_server_back_at_return_rate"] == {"value": 1.0, "num": 1, "den": 1}
+    assert out["A1"]["evidence"]["K1_server_back_at_return_rate"] == []
 
 
 def test_transition_dwell_is_per_rally_seen_zeros_included_and_at_contact_reads_the_feet():
@@ -133,5 +147,43 @@ def test_without_rallies_or_shots_every_new_kpi_has_zero_denominators():
 def test_k1_reads_the_rules_call_not_the_landing_geometry():
     s = pd.DataFrame([shot(1, 1, "A1", 1, "serve", land=(5.5, COURT_LENGTH_M + 0.03)),  # called in by the rules
                       shot(2, 1, "A1", 20, "serve", "error_out", land=(2.0, 12.0))])  # fmt: skip
-    depths, ids = K.serve_depth(s, K.Positions(players(back)))
-    assert ids == [1] and abs(depths[0] - 0.03) < 1e-9
+    [(rally, t, depth)] = K.serve_depth(s, K.Positions(players(back)))
+    assert (rally, t) == (1, 0.1) and abs(depth - 0.03) < 1e-9
+
+
+def test_rates_evidence_lists_the_failing_measurements_in_time_order():
+    """SPEC v2.20: the serves not in, the speedups that lost, the pop-ups and the unforced errors, each at its shot."""
+    s = pd.DataFrame([
+        shot(1, 1, "A1", 1, "serve", "error_net"), shot(2, 1, "A1", 20, "serve"),
+        shot(2, 2, "B1", 25, "return"), shot(2, 3, "A1", 30, "dink", "error_net", popup=False),
+        shot(3, 3, "A1", 45, "speedup", popup=True), shot(3, 4, "B1", 50, "dink", popup=None),
+        shot(4, 3, "A1", 55, "speedup"),
+    ])  # fmt: skip
+    r = rallies((1, 0.0, 1.0, "B", []), (2, 1.5, 3.2, "B", []), (3, 4.0, 5.2, "B", []), (4, 5.3, 6.0, "A", []))
+    a1 = metrics(Match(players(back), s, r))["A1"]
+    assert a1["evidence"]["K1_serve_in_rate"] == [{"rally_id": 1, "t": 0.1}]
+    assert a1["evidence"]["K12_unforced_error_rate"] == [{"rally_id": 2, "t": 3.0}]  # after B1's return
+    assert a1["evidence"]["K10_popup_rate"] == [{"rally_id": 3, "t": 4.5}] and a1["K10_popup_rate"]["den"] == 2
+    assert a1["evidence"]["K8_speedup_win_rate"] == [{"rally_id": 3, "t": 4.5}]  # rally 4's was won
+    assert a1["K8_speedup_win_rate"] == {"value": 0.5, "num": 1, "den": 2}
+
+
+def test_k6_of_a_track_with_one_frame_is_zero_not_a_gap_in_its_evidence():
+    """A track whose rows share one frame has no frame period: its dwell is 0 s, counted (n = evidence's length)."""
+    one = players(lambda pid, t: np.full(len(t), NET_Y_M - 4.0), n=1)
+    one = pd.concat([one, one], ignore_index=True)  # two rows of frame 0
+    a1 = metrics(Match(one, pd.DataFrame([shot(1, 2, "B1", 0)]), rallies((1, 0.0, 1.0, "B", []))))["A1"]
+    assert a1["K6_transition_dwell_s"]["n"] == 1 and a1["evidence"]["K6_transition_dwell_s"][0]["value"] == 0.0
+
+
+def test_k6_evidence_is_every_rally_worst_first_at_the_start_of_the_longest_stretch():
+    def y_of(pid, t):  # A1 in transition 0.2-0.4 s and 0.6-1.1 s of rally 1 (the second the longer), never in rally 2
+        inside = ((t >= 0.2) & (t < 0.4)) | ((t >= 0.6) & (t < 1.1))
+        return np.where(
+            pid == "A1", np.where(inside, NET_Y_M - 4.0, NET_Y_M - 1.0), np.where(pid[0] == "A", -0.5, 12.0)
+        )
+
+    r = rallies((1, 0.0, 2.0, "B", []), (2, 3.0, 4.0, "B", []))
+    a1 = metrics(Match(players(y_of), pd.DataFrame([shot(1, 2, "B1", 5)]), r))["A1"]
+    ev = [(e["rally_id"], round(e["t"], 6), round(e["value"], 6)) for e in a1["evidence"]["K6_transition_dwell_s"]]
+    assert ev == [(1, 0.6, 0.7), (2, 3.0, 0.0)]  # 7 frames at 0.1 s; rally 2: zero, at its start

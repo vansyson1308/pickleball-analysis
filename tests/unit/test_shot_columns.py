@@ -61,8 +61,21 @@ def test_a_soft_shot_high_over_the_opponents_side_is_a_popup_wherever_it_lands()
     assert columns([shot(4, "A1", 30)], {30: dict(apex=None)}).popup[0] is None  # no fitted flight: cannot tell
 
 
+def test_a_height_within_the_margin_of_the_line_is_not_decided():
+    """SPEC v2.20 (Answer 70): True at or over popup_height_m + popup_margin_m, False under popup_height_m - margin or
+    never over his side, null between; the bounds are 1.3 m and 0.9 m as written, not their binary sums."""
+    heights = [1.3, 1.29, 1.1, 0.9, 0.89, None]
+    rows = [shot(3 + i, "A1" if i % 2 == 0 else "B1", 30 * (i + 1)) for i in range(len(heights))]
+    flown = {30 * (i + 1): dict(apex=2.0, opp=o) for i, o in enumerate(heights)}
+    out = columns(rows, flown)
+    assert out.popup.tolist() == [True, None, None, None, False, False]
+    assert out.popup_converted.tolist()[1:4] == [None, None, None]  # null with an undecided pop-up
+    sharp = load_config(None, {"shots": {"popup_margin_m": 0.0}})  # no margin: round 2's line
+    assert T.shot_columns(pd.DataFrame(rows), players(), flown, sharp).popup.tolist() == [True] * 3 + [False] * 3
+
+
 def test_a_popup_answered_by_a_dink_or_by_its_own_team_is_not_converted():
-    flown = {30: dict(apex=1.6, opp=1.3)}
+    flown = {30: dict(apex=1.6, opp=1.4)}
     assert columns([shot(4, "A1", 30), shot(5, "B1", 60, kind="dink"), shot(6, "A2", 75, outcome="error_out")],
                    flown).popup_converted[0] is False  # fmt: skip
     assert (

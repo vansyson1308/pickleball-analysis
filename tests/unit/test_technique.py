@@ -538,7 +538,8 @@ def test_a_foot_point_from_a_box_cut_by_the_frames_bottom_edge_is_not_measured()
 
 
 def test_the_bottom_edges_band_is_a_share_of_the_frames_height():
-    """BOTTOM_CUT: of 1080 rows a foot at 1066 is cut and one at 1065 is not; of 720 rows, 710.7 and 710."""
+    """`technique.edge_cut_frac` 0.013: of 1080 rows a foot at 1066 is cut and one at 1065 is not; of 720 rows, 710.7
+    and 710."""
     shots, players, pose, bounces, cam = match()
     a1 = players.player_id == "A1"
     for size, v, cut in (((1920, 1080), 1065.0, False), ((1920, 1080), 1066.0, True), ((1280, 720), 710.0, False),
@@ -546,6 +547,11 @@ def test_the_bottom_edges_band_is_a_share_of_the_frames_height():
         seen = Seen(players.assign(v=players.v.where(~a1, v)), pose, lambda f: cam, {}, CFG, FPS, image_size=size)
         assert ((0, "A1") in seen.edge) is cut, (size, v)
         assert seen.edge == ({(f, "A1") for f in range(240)} if cut else set()), (size, v)
+    wider = load_config(None, overrides={"technique": {"edge_cut_frac": 0.02}})  # SPEC v2.20: the band is config
+    seen = Seen(
+        players.assign(v=players.v.where(~a1, 1059.0)), pose, lambda f: cam, {}, wider, FPS, image_size=(1920, 1080)
+    )
+    assert (0, "A1") in seen.edge  # 1059 >= 1080 x 0.98 = 1058.4
 
 
 def test_a_low_ball_without_the_shots_fitted_height_reads_the_fits_ball():

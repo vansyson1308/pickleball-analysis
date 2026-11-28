@@ -223,17 +223,16 @@ def shot_columns(shots: pd.DataFrame, players: pd.DataFrame, fl_by_frame: dict, 
     """SPEC v2.13 §4.2 columns of the typed shots (null where they do not apply or cannot be told; v2.14 readings):
     - attack_height: a speedup's contact above or below the net's height there;
     - popup: a soft shot (speed_out < shots.popup_max_speed_mps) from the third shot on whose fitted flight stands at
-      least shots.popup_height_m high over the opponent's side, wherever it lands (null when not soft, the serve or the
-      return, or without a fit);
+      least shots.popup_height_m + shots.popup_margin_m high over the opponent's side, wherever it lands; False under
+      popup_height_m - popup_margin_m or never over his side; null between (SPEC v2.20, Answer 70: within the fit's
+      error of the line), and when not soft, the serve or the return, or without a fit;
     - popup_converted: the opponent's next shot of a pop-up is a speedup / overhead / drive that won (its outcome) or drew
       an error (the reply's outcome); an answer of no known team is no opponent's;
     - receivers_at_line: on shot 3, both opponents' feet in §3's line zone at the contact: within kitchen.at_line_max_m
       behind their NVZ line, the NVZ included (null unless two of them are seen at that frame)."""
-    s, line, names = (
-        cfg.shots,
-        cfg.kitchen.at_line_max_m,
-        ("attack_height", "popup", "popup_converted", "receivers_at_line"),
-    )
+    s, line, h, mg = cfg.shots, cfg.kitchen.at_line_max_m, cfg.shots.popup_height_m, cfg.shots.popup_margin_m
+    lo, hi = round(h - mg, 9), round(h + mg, 9)  # the bounds as written (0.9, 1.3 m), not their binary sums
+    names = ("attack_height", "popup", "popup_converted", "receivers_at_line")
     out = pd.DataFrame({c: pd.Series([None] * len(shots), index=shots.index, dtype=object) for c in names})
     seen = players.set_index("frame")[["player_id", "team", "y"]]
     for _, rally in shots[shots.rally_id > 0].sort_values(["rally_id", "idx", "t"]).groupby("rally_id", sort=False):
@@ -243,8 +242,9 @@ def shot_columns(shots: pd.DataFrame, players: pd.DataFrame, fl_by_frame: dict, 
             if shot.shot_type == "speedup" and np.isfinite(shot.contact_z) and np.isfinite(shot.contact_x):
                 out.at[i, "attack_height"] = "above" if shot.contact_z > net_height_at(shot.contact_x) else "below"
             soft = np.isfinite(shot.speed_out) and shot.speed_out < s.popup_max_speed_mps and shot.idx >= 3
-            if soft and fl.get("apex") is not None:
-                out.at[i, "popup"] = fl["opp"] is not None and fl["opp"] >= s.popup_height_m
+            if soft and fl.get("apex") is not None:  # o: the flight's height over the opponent's side
+                o = fl["opp"]
+                out.at[i, "popup"] = False if o is None or o < lo else True if o >= hi else None
             if out.at[i, "popup"] is True:
                 nxt, reply = (rows[k + j] if k + j < len(rows) else None for j in (1, 2))
                 theirs = nxt is not None and isinstance(nxt.team, str) and nxt.team != shot.team  # F-v2-64: NaN

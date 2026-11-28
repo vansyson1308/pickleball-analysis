@@ -3,7 +3,8 @@ sections in SPEC's order (`sections.FIRST`, `sections_maps.LATER`), each a `<sec
 shown is read from the run's tables, `metrics.json` and `clips/index.json` (never recomputed as a KPI; the heatmaps,
 the maps and the error map's zones are the tables' own points): inline CSS and SVG, no script, no external URL;
 keyframes and clips are relative links beside it. A number from rallies links its clips (DECISIONS D6), the first
-`report.max_clips` of its sorted rally ids."""
+`report.max_clips` of its sorted rally ids; an item of "3 điều cần sửa" links its KPI's first `report.max_clips`
+evidence moments, each at its moment of the clip (SPEC v2.20)."""
 
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ import pandas as pd
 from ..config import Config, ensure_config
 from ..io.tables import conform
 from ..io.writers import read_table
+from .clips import PADDING_S, tables_digest
 
 CSS = """
 :root{--bg:#fff;--fg:#1d2433;--muted:#5b6475;--line:#d9dee7;--card:#f6f8fb;--accent:#1f7a4d;--warn:#b5471b;
@@ -32,7 +34,9 @@ border-bottom:1px solid var(--line);padding-bottom:.2rem}h3{font-size:1rem;margi
 .muted{color:var(--muted)}.note{border-left:3px solid var(--accent);padding:4px 10px;background:var(--card)}
 .warn{border-left-color:var(--warn)}.scroll{overflow-x:auto;max-width:100%}
 table{border-collapse:collapse;min-width:100%}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);
-white-space:nowrap;vertical-align:top}
+vertical-align:top}@media (max-width:760px){th,td{white-space:nowrap}}
+table.kpi{table-layout:fixed;width:100%;min-width:0}.kpi th,.kpi td{white-space:normal;padding:4px 5px}
+.kpi col.v{width:22%}.kpi col.n{width:11%}.kpi col.t{width:24%}.kpi small{display:block;color:var(--muted)}
 .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0}
 ol.fixes{padding-left:1.4rem}li.fix{margin:.5rem 0}a{color:var(--accent)}svg{display:block;width:100%;height:auto}
@@ -60,7 +64,7 @@ class Run:
 
     @property
     def k(self) -> int:
-        """How many of an item's sorted rally ids are linked (`report.max_clips`)."""
+        """How many of a number's sorted rally ids, or of a fix's evidence moments, are linked (`report.max_clips`)."""
         return int(self.cfg.report.max_clips)
 
 
@@ -98,12 +102,19 @@ def section(sid: str, title: str, body: str) -> str:
     return f'<section id="{sid}"><h2>{esc(title)}</h2>\n{body}\n</section>\n'
 
 
-def table(head: list[str], rows: list[str]) -> str:
-    """A table inside a scroller (no page-wide horizontal scroll on a phone); `rows` are whole `<tr>` strings."""
+def table(head: list[str], rows: list[str], cols: str = "") -> str:
+    """A table; `rows` are whole `<tr>` strings. Its cells wrap, so it fits the page at a desktop's width; on a phone
+    a wide one scrolls inside its scroller (never the page). With `cols` (`<col>` elements) it is a fixed-width `kpi`
+    table instead, with no scroller: it fits its box at any width (SPEC v2.20, the player cards)."""
     if not rows:
         return '<p class="muted">Không có dữ liệu.</p>'
     th = "".join(f"<th>{esc(h)}</th>" for h in head)
-    return f'<div class="scroll"><table><thead><tr>{th}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+    inner = f"<thead><tr>{th}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
+    return (
+        f'<table class="kpi"><colgroup>{cols}</colgroup>{inner}'
+        if cols
+        else f'<div class="scroll"><table>{inner}</div>'
+    )
 
 
 def tr(cells: list[str], attrs: str = "") -> str:
@@ -125,6 +136,18 @@ def evidence(ids: Any, clips: dict, k: int) -> str:
         return ""
     more = f" +{len(ids) - k}" if len(ids) > k else ""
     return "pha " + ", ".join(clip_link(i, clips) for i in ids[:k]) + more
+
+
+def moment_link(m: dict, clips: dict, value: str = "") -> str:
+    """An evidence moment (SPEC v2.20) named by its rally and video time, linked to its rally's clip at the moment
+    (`clips/<id>.mp4#t=<s>`, s from the clip's start: the index's t_start - padding_s, >= 0, one decimal)."""
+    rid, t = int(m["rally_id"]), float(m["t"])
+    label = f"pha {rid} · {clock(t)}{f' ({value})' if value else ''}"
+    c = clips.get(rid)
+    if c is None or not c.get("file"):
+        return label
+    s = max(0.0, t - c.get("clip_start", max(0.0, float(c["t_start"]) - PADDING_S)))
+    return f'<a href="{esc(c["file"])}#t={s:.1f}">{label}</a>'
 
 
 def report_config(config: Any) -> Config:
@@ -156,14 +179,14 @@ def current_clips(out: Path) -> dict[int, dict]:
     """`pba clips`' index entries by rally (SPEC 5.10), only while the tables they were drawn from are the run's
     (run.json `clips_tables`: a run.json without it, as a fresh analysis writes, links nothing; a folder without any
     run.json takes the index as it is) and only for an entry with its rally's own start and end."""
-    from .clips import tables_digest
-
     index, run_file = out / "clips" / "index.json", out / "run.json"
     if not index.exists():
         return {}
     if run_file.exists() and json.loads(run_file.read_text(encoding="utf-8")).get("clips_tables") != tables_digest(out):
         return {}
-    return {int(c["rally_id"]): c for c in json.loads(index.read_text(encoding="utf-8"))["clips"]}
+    doc = json.loads(index.read_text(encoding="utf-8"))
+    pad = float(doc.get("padding_s", PADDING_S))  # each entry with its clip's start (a moment's link)
+    return {int(c["rally_id"]): {**c, "clip_start": max(0.0, float(c["t_start"]) - pad)} for c in doc["clips"]}
 
 
 def own_clips(rallies: pd.DataFrame, clips: dict) -> dict[int, dict]:

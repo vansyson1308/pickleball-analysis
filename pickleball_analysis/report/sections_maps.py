@@ -74,8 +74,9 @@ def giao_tra(run: Run) -> str:
                         f"{fmt('K2_return_depth_m', ret.get('mean'))} (n = {num(ret.get('n'))})",
                         evidence(b.get("rally_ids", {}).get("K1_serve_depth_m"), run.clips, k)]))  # fmt: skip
     body = (f'<div class="grid">{maps}</div><p class="muted">Màu: <span class="a">đội A</span>, <span class="b">đội B'
-            "</span>. Độ sâu = khoảng cách từ điểm rơi tới vạch cuối sân bên nhận (càng nhỏ càng sâu)."
-            "</p>")  # fmt: skip
+            "</span>. Độ sâu = khoảng cách từ điểm rơi tới vạch cuối sân bên nhận (càng nhỏ càng sâu). Người giao "
+            f"«còn sau vạch cuối» khi chân không vào quá {num(float(run.cfg.metrics.server_back_margin_m), 1, 'm')} "
+            "trong vạch (sai số của vị trí chân).</p>")  # fmt: skip
     body += table(["Người chơi", "Độ sâu giao bóng", "Trong 1,5 m", "Giao vào sân", "Còn sau vạch cuối khi trả giao",
                    "Độ sâu trả giao", "Video (giao bóng)"], rows)  # fmt: skip
     return section("giao-tra", "Giao bóng và trả giao bóng", body)
@@ -122,8 +123,11 @@ def bong_bong(run: Run) -> str:
     body = table(["Người chơi", "Bóng bổng / cú nhẹ", "Bị tấn công thành điểm", "Video (bóng bổng)", "Tăng tốc",
                   "Trên / dưới mép lưới", "Thắng khi tăng tốc", "Video (tăng tốc)", "Qua lưới (cú nhẹ)"],
                  rows)  # fmt: skip
-    body += ('<p class="muted">Bóng bổng: bóng tới đối thủ đủ cao để tấn công, kể cả cú dink nảy cao (AoP tr. 57, 87). '
-             "Chỉ tăng tốc bóng cao hơn mép lưới (AoP tr. 46, 89).</p>")  # fmt: skip
+    h, mg = float(run.cfg.shots.popup_height_m), float(run.cfg.shots.popup_margin_m)
+    body += ('<p class="muted">Bóng bổng: bóng tới đối thủ đủ cao để tấn công, kể cả cú dink nảy cao (AoP tr. 57, 87): '
+             f"cao từ {num(h + mg, 1, 'm')} trên phần sân đối thủ; dưới {num(h - mg, 1, 'm')} là không bổng; ở giữa "
+             "là chưa rõ (trong sai số của đường bay) và không tính. Chỉ tăng tốc bóng cao hơn mép lưới (AoP tr. 46, "
+             "89).</p>")  # fmt: skip
     return section("bong-bong-tang-toc", "Bóng bổng và tăng tốc", body)
 
 

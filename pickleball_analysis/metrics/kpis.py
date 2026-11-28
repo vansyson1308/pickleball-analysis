@@ -5,7 +5,9 @@ its block's `rally_ids` (KPI key -> rally ids, for clip links: AC-5.2). Rallies 
 inferred rows (`review_flags` "inferred") have no events and no players' frames of their own, so they are left out.
 "At the line" (SPEC §3): feet within `kitchen.at_line_max_m` behind the NVZ line, not inside the NVZ. Players' positions
 and speeds come from the players table at the contact's exact frame (K20: the set check's foot speed where the
-technique table has one, SPEC v2.16).
+technique table has its row, the contact unseen when that row has no usable value; the tracker's speed only for a
+contact without a row, SPEC v2.20). Each player block's `evidence` lists the moments behind its KPIs (`layout.moments`,
+SPEC v2.20): here K1's serve depths, K3's arrivals (never first) and K20's contacts at which he was not set.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ import pandas as pd
 
 from ..config import Config
 from ..geometry import COURT_LENGTH_M, NET_Y_M
-from .layout import ERROR_TYPES, THIRD_SHOT_KNOWN, THIRD_SHOT_TYPES, counts, dist, mix, rate
+from .layout import ERROR_TYPES, THIRD_SHOT_KNOWN, THIRD_SHOT_TYPES, counts, dist, mix, moments, rate
 
 ERRORS = {"error_net": "net", "error_out": "out", "fault_two_bounce": "two_bounce", "fault_nvz": "nvz"}
 FAULTS = {"error_net", "error_out", "error_double_bounce", "fault_two_bounce", "fault_nvz"}
@@ -70,10 +72,10 @@ def landing_depth(shot, pos: Positions) -> float | None:
     return abs(y) if end >= NET_Y_M else abs(COURT_LENGTH_M - y)
 
 
-def serve_depth(serves: pd.DataFrame, pos: Positions) -> tuple[list[float], list[int]]:
-    """K1's depths and their rallies."""
-    found = [(int(s.rally_id), landing_depth(s, pos)) for s in serves.itertuples()]
-    return [d for _, d in found if d is not None], [r for r, d in found if d is not None]
+def serve_depth(serves: pd.DataFrame, pos: Positions) -> list[tuple[int, float, float]]:
+    """K1's depths: (rally, the serve's time, depth) of each serve that has one."""
+    found = [(int(s.rally_id), float(s.t), landing_depth(s, pos)) for s in serves.itertuples()]
+    return [(r, t, d) for r, t, d in found if d is not None]
 
 
 def arrival(pos: Positions, pid: str, t0: float, t_end: float, cfg: Config) -> float | None:
@@ -112,7 +114,7 @@ def rally_kpis(match, teams: dict[str, list[str]], cfg: Config, out: dict[str, A
     shots = shots[shots.rally_id.isin(rallies.rally_id)] if len(shots) else shots
     pos = Positions(match.players)
     team_of = {p: t for t, ids in teams.items() for p in ids}
-    k3: dict[str, list[tuple[int, float]]] = {p: [] for p in team_of}
+    k3: dict[str, list[tuple[int, float, float]]] = {p: [] for p in team_of}  # (rally, the contact's t, seconds)
     line_first = {t: [0, 0, []] for t in teams}
     thirds = []  # the serving team's third shots (K5)
     for r in rallies.itertuples():
@@ -126,7 +128,7 @@ def rally_kpis(match, teams: dict[str, list[str]], cfg: Config, out: dict[str, A
         for p, t0 in cases:
             value = arrival(pos, p, t0, float(r.t_end), cfg) if p in k3 else None
             if value is not None:  # not tracked in the rally: not counted
-                k3[p].append((int(r.rally_id), value))
+                k3[p].append((int(r.rally_id), t0, value))
         first = {t: both_at_line(pos, ids, float(r.t_start), float(r.t_end), cfg) for t, ids in teams.items()}
         if any(v is None for v in first.values()):
             continue  # a team's pair is not tracked in this rally: line first cannot be told
@@ -136,16 +138,21 @@ def rally_kpis(match, teams: dict[str, list[str]], cfg: Config, out: dict[str, A
             others = [v for u, v in first.items() if u != t]
             line_first[t][0] += int(np.isfinite(first[t]) and all(first[t] < v for v in others))
     for pid, block in out["players"].items():
-        ids = block["rally_ids"]
-        depths, served = serve_depth(shots[(shots.idx == 1) & (shots.player_id == pid)], pos)
+        ids, evidence = block["rally_ids"], block["evidence"]
+        served = serve_depth(shots[(shots.idx == 1) & (shots.player_id == pid)], pos)
+        depths = [d for _, _, d in served]
         good = float(np.mean(np.asarray(depths) <= cfg.metrics.serve_depth_good_m)) if depths else None
         block["K1_serve_depth_m"] = dist(depths, pct_within_1_5m=good)
-        ids["K1_serve_depth_m"] = served
+        ids["K1_serve_depth_m"] = [r for r, _, _ in served]
+        evidence["K1_serve_depth_m"] = moments(served, worst_first=True)
         values = k3.get(pid, [])
-        never = [r for r, v in values if not np.isfinite(v)]
-        block["K3_kitchen_arrival_s"] = dist([v for _, v in values], n_never=len(never))  # never at the line: not in n
-        ids["K3_kitchen_arrival_s"] = [r for r, v in values if np.isfinite(v)]
+        never = [r for r, _, v in values if not np.isfinite(v)]
+        block["K3_kitchen_arrival_s"] = dist(
+            [v for _, _, v in values], n_never=len(never)
+        )  # never at the line: not in n
+        ids["K3_kitchen_arrival_s"] = sorted({r for r, _, _ in values})  # SPEC v2.20: every moment's rally, never too
         ids["K3_kitchen_arrival_s_never"] = never
+        evidence["K3_kitchen_arrival_s"] = moments(values, worst_first=True)  # SPEC v2.20: never-arrived first
         own = shots[shots.player_id == pid]
         errors = own[own.outcome.isin(list(ERRORS))]
         block["K11_error_counts"] = counts(ERROR_TYPES, errors.outcome.map(ERRORS).value_counts().to_dict())
@@ -174,7 +181,7 @@ def rally_kpis(match, teams: dict[str, list[str]], cfg: Config, out: dict[str, A
 
 def team_kpis(match, teams: dict[str, list[str]], cfg: Config, out: dict[str, Any]) -> None:
     """Fill K18, K19, K20 (partners and opponent contacts) into `out`; contacts read the players' rows at their frame,
-    K20 the set check's foot speed where the technique table has one (SPEC v2.16)."""
+    K20 the set check's foot speed where the technique table has its row (SPEC v2.16, v2.20)."""
     rallies, shots, players = observed(match.rallies), match.shots, match.players
     shots = shots[shots.rally_id.isin(rallies.rally_id)] if len(shots) else shots
     pos = Positions(players)
@@ -206,28 +213,27 @@ def team_kpis(match, teams: dict[str, list[str]], cfg: Config, out: dict[str, An
     team_of = {p: t for t, ids in teams.items() for p in ids}
     tech = getattr(match, "technique", None)
     tech = tech if tech is not None and len(tech) else pd.DataFrame(columns=["shot_id", "player_id", "check", "value"])
-    sets = tech[tech.check == "set_at_opponent_contact"].dropna(subset=["value"])
-    sets = sets[sets.value <= float(cfg.qc.max_player_speed_mps)]  # no body's speed: the tracker answers
-    measured = dict(
-        zip(
-            zip(sets.shot_id.astype(int), sets.player_id.astype(str), strict=True),
-            sets.value.astype(float),
-            strict=True,
-        )
-    )
+    sets = tech[tech.check == "set_at_opponent_contact"]
+    keys = list(zip(sets.shot_id.astype(int), sets.player_id.astype(str), strict=True))
+    usable = sets.value.astype(float).where(sets.value.astype(float) <= float(cfg.qc.max_player_speed_mps))
+    measured = dict(zip(keys, usable, strict=True))  # SPEC v2.20 (Answer 73): NaN = a set row with no usable value
     for pid, block in out["players"].items():
         ids = block["rally_ids"]
         against = shots[shots.team.notna() & (shots.team != team_of.get(pid))]
-        still, seen, tracked, rally_list = 0, 0, 0, set()
-        for s in against.itertuples():  # SPEC v2.16 (Answer 58): the set check's foot speed, else the tracker's
+        still, seen, tracked, rally_list, moving = 0, 0, 0, set(), []
+        for s in against.itertuples():  # SPEC v2.16 / v2.20: the set check's foot speed; the tracker's without a row
             speed = measured.get((int(getattr(s, "shot_id", -1)), pid))
             if speed is None:
                 row = pos.at(pid, int(s.frame))
                 if row is None or not np.isfinite(row.speed):
                     continue
                 speed, tracked = float(row.speed), tracked + 1
+            if not np.isfinite(speed):  # a set row the better sensor could not read: unseen, not re-read
+                continue
             seen += 1
             still += int(speed < m.set_max_speed_mps)
             rally_list.add(int(s.rally_id))
+            moving += [] if speed < m.set_max_speed_mps else [(int(s.rally_id), float(s.t))]
         block["K20_set_at_contact_rate"] = {**rate(still, seen), "n_track": tracked}
         ids["K20_set_at_contact_rate"] = sorted(rally_list)
+        block["evidence"]["K20_set_at_contact_rate"] = moments(moving)  # the contacts at which he was not set

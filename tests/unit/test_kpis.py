@@ -62,7 +62,31 @@ def test_inferred_rallies_have_no_frames_of_their_own_and_are_left_out():
     assert out["teams"]["A"]["K4_line_first_rate"] == {"value": 0.0, "num": 0, "den": 1}  # nobody reaches the line
     assert out["teams"]["A"]["rally_ids"]["K4_line_first_rate"] == [1]
     k3 = out["players"]["B1"]["K3_kitchen_arrival_s"]  # the returner never reaches the line: NaN, not counted
-    assert k3["n"] == 0 and out["players"]["B1"]["rally_ids"]["K3_kitchen_arrival_s"] == []
+    assert (
+        k3["n"] == 0 and k3["n_never"] == 1 and out["players"]["B1"]["rally_ids"]["K3_kitchen_arrival_s_never"] == [1]
+    )
+    # SPEC v2.20: the never-arrived moment is K3's evidence (first, value null), so its rally is among K3's rallies
+    assert out["players"]["B1"]["evidence"]["K3_kitchen_arrival_s"] == [{"rally_id": 1, "t": 1.0, "value": None}]
+    assert out["players"]["B1"]["rally_ids"]["K3_kitchen_arrival_s"] == [1]
+
+
+def test_k3_evidence_lists_never_arrived_first_then_the_slowest_and_k1_the_shortest_serve_first():
+    def y_of(pid, t):  # B1 (the returner) at the line 0.7 s after rally 1's return, 0.4 s after rally 2's, never in 3
+        line = ((t >= 1.2) & (t < 1.4)) | ((t >= 2.0) & (t < 2.4))
+        return np.where(pid == "B1", np.where(line, 9.0, 12.0), np.where(pid[0] == "A", 1.0, 12.0))
+
+    s = pd.DataFrame([shot(1, 2, "B1", 5), shot(2, 2, "B1", 16), shot(3, 2, "B1", 26)])
+    s = pd.concat([s, pd.DataFrame([dict(shot(r, 1, "A1", f, "serve"), landing_x=2.0, landing_y=y)
+                                    for r, f, y in ((1, 1, 12.0), (2, 15, 9.0), (3, 25, 13.0))])])  # fmt: skip
+    r = rallies((1, 0.0, 1.4, "A", []), (2, 1.5, 2.4, "A", []), (3, 2.5, 3.0, "A", []))
+    out = metrics(Match(players(y_of), s, r))
+    ev = out["players"]["B1"]["evidence"]["K3_kitchen_arrival_s"]
+    assert [(e["rally_id"], None if e["value"] is None else round(e["value"], 6)) for e in ev] == [
+        (3, None), (1, 0.7), (2, 0.4)]  # fmt: skip  # never first, then the slowest
+    assert ev[0]["t"] == 2.6  # t: the contact K3 times from (the return)
+    depths = [(e["rally_id"], round(e["value"], 6)) for e in out["players"]["A1"]["evidence"]["K1_serve_depth_m"]]
+    assert depths == [(2, round(K.COURT_LENGTH_M - 9.0, 6)), (1, round(K.COURT_LENGTH_M - 12.0, 6)),
+                      (3, round(K.COURT_LENGTH_M - 13.0, 6))]  # fmt: skip  # larger (shorter) first
 
 
 def test_an_unknown_third_shot_is_counted_but_not_in_the_mix():
@@ -158,21 +182,25 @@ def test_third_shots_split_by_receivers_at_line_and_an_unknown_split_is_in_neith
     assert by["true"]["pct"]["drop"] == 1.0 and by["false"]["pct"]["lob"] == 0.0
 
 
-def test_k20_reads_the_set_checks_foot_speed_else_the_tracker():
+def test_k20_reads_the_set_checks_foot_speed_the_tracker_only_without_a_row():
     p = players(lambda pid, t: np.where(pid[0] == "A", 1.0, 12.0), speed=0.2)  # the tracker: everyone still
-    s = pd.DataFrame([dict(shot(1, 1, "B1", 5), shot_id=1), dict(shot(1, 2, "B2", 15), shot_id=2)])
+    s = pd.DataFrame([dict(shot(1, 1, "B1", 5), shot_id=1), dict(shot(1, 2, "B2", 15), shot_id=2),
+                      dict(shot(1, 3, "B1", 25), shot_id=3)])  # fmt: skip
     match = Match(p, s, rallies((1, 0.0, 3.0, "B", [])))
     match.technique = pd.DataFrame(dict(shot_id=[1, 2], player_id=["A1", "A1"], check=["set_at_opponent_contact"] * 2,
                                         value=[2.0, np.nan]))  # fmt: skip  # SPEC v2.16: the measured foot first
     out = metrics(match)
+    # SPEC v2.20 (Answer 73): shot 2's row has no value, so the contact is unseen; shot 3 has no row: the tracker's
     assert out["players"]["A1"]["K20_set_at_contact_rate"] == {"value": 0.5, "num": 1, "den": 2, "n_track": 1}
-    assert out["players"]["A2"]["K20_set_at_contact_rate"] == {"value": 1.0, "num": 2, "den": 2, "n_track": 2}
+    assert out["players"]["A1"]["evidence"]["K20_set_at_contact_rate"] == [{"rally_id": 1, "t": 0.5}]  # moving at 1
+    assert out["players"]["A2"]["K20_set_at_contact_rate"] == {"value": 1.0, "num": 3, "den": 3, "n_track": 3}
+    assert out["players"]["A2"]["evidence"]["K20_set_at_contact_rate"] == []
 
 
-def test_k20_leaves_a_speed_no_body_runs_to_the_tracker():
+def test_k20_leaves_a_contact_whose_set_row_no_body_runs_unseen():
     p = players(lambda pid, t: np.where(pid[0] == "A", 1.0, 12.0), speed=0.2)
     s = pd.DataFrame([dict(shot(1, 1, "B1", 5), shot_id=1)])
     match = Match(p, s, rallies((1, 0.0, 3.0, "B", [])))
     match.technique = pd.DataFrame(dict(shot_id=[1], player_id=["A1"], check=["set_at_opponent_contact"], value=[9.5]))
     k = metrics(match)["players"]["A1"]["K20_set_at_contact_rate"]  # above `qc.max_player_speed_mps`: a glitch
-    assert k == {"value": 1.0, "num": 1, "den": 1, "n_track": 1}
+    assert k == {"value": None, "num": 0, "den": 0, "n_track": 0}  # not re-read from the tracker (SPEC v2.20)

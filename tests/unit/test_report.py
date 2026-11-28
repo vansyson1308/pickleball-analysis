@@ -55,18 +55,49 @@ def test_the_rule_ranks_by_deviation_then_config_order_then_player_and_needs_min
     assert fixes(players, TARGETS, 11) == []
     dist = {"A1": {"K3_kitchen_arrival_s": {"mean": 3.0, "median": 2.0, "n": 6}}}  # a distribution: mean and n
     assert fixes(dist, {"K3_kitchen_arrival_s": {"target": 2.0, "better": "lower", "scale": 1.0}}, 5)[0][0] == 1.0
+    # SPEC v2.20: d rounded to 6 decimals before d > 0, so a value equal to its target in decimal is no gap
+    level = {"A1": {"K10_popup_rate": {"value": 0.1 + 0.2, "num": 3, "den": 10}}}  # 0.30000000000000004
+    assert fixes(level, {"K10_popup_rate": {"target": 0.3, "better": "lower", "scale": 0.1}}, 5) == []
 
 
-def test_fewer_than_three_items_say_why_and_link_their_clips():
-    players = {"A1": {"K20_set_at_contact_rate": rate(0.4, 10), "rally_ids": {"K20_set_at_contact_rate": [2, 1]}}}
+def test_fewer_than_three_items_say_why_and_link_their_moments():
+    """SPEC v2.20: an item links its KPI's evidence moments in their order, each at the moment of its rally's clip."""
+    moments = [{"rally_id": 2, "t": 7.25}, {"rally_id": 1, "t": 2.5}]  # the evidence's order, not the rallies'
+    players = {"A1": {"K20_set_at_contact_rate": rate(0.4, 10), "rally_ids": {"K20_set_at_contact_rate": [1, 2]},
+                      "evidence": {"K20_set_at_contact_rate": moments}}}  # fmt: skip
     clips = {1: {"t_start": 1.0, "t_end": 4.0, "file": "clips/1.mp4", "overlay": None}}
     page = render_report(metrics(players), rallies(), clips, config={"report": {"targets": TARGETS, "min_n": 5}})
     can = page.split('<section id="can-sua">')[1].split("</section>")[0]
     assert can.count('class="fix"') == 1 and 'data-value="0.4"' in can and 'data-n="10"' in can
-    assert 'href="clips/1.mp4"' in can and "pha 2" in can and 'href="clips/2.mp4"' not in can  # no clip: no link
+    assert can.index("pha 2 · 0:07") < can.index('<a href="clips/1.mp4#t=2.5">pha 1 · 0:02</a>')  # clip from 0.0
+    assert 'href="clips/2.mp4' not in can and "(2 lần)" in can  # no clip: named, not linked
     assert "Chỉ 1 chỉ số" in can
     none = render_report(metrics(players), rallies(), clips, config={"report": {"targets": {}}})
     assert "Chưa có mục tiêu" in none and 'class="fix"' not in none
+
+
+def test_an_item_whose_kpi_has_no_evidence_links_its_rallies():
+    """A coach's target outside SPEC v2.20's ten, or a metrics.json from before it: the KPI's sorted rally ids."""
+    players = {"A1": {"K20_set_at_contact_rate": rate(0.4, 10), "rally_ids": {"K20_set_at_contact_rate": [2, 1]}}}
+    clips = {1: {"t_start": 1.0, "t_end": 4.0, "file": "clips/1.mp4", "overlay": None}}
+    page = render_report(metrics(players), rallies(), clips, config={"report": {"targets": TARGETS, "min_n": 5}})
+    can = page.split('<section id="can-sua">')[1].split("</section>")[0]
+    assert 'Video: pha <a href="clips/1.mp4">1</a>, 2.' in can and "#t=" not in can
+
+
+def test_a_moment_links_from_its_clips_own_start_and_a_distribution_shows_its_value(tmp_path):
+    entry = {"rally_id": 1, "t_start": 1.0, "t_end": 4.0, "file": "clips/1.mp4", "overlay": "clips/1_ov.mp4"}
+    write_json({"padding_s": 0.5, "clips": [entry]}, tmp_path / "clips" / "index.json")  # the index's own padding
+    write_table(pd.DataFrame(rallies()), "rallies", tmp_path)
+    k3 = {"mean": 3.0, "median": 3.0, "n": 12, "n_never": 1}
+    ev = [{"rally_id": 1, "t": 1.2, "value": None}, {"rally_id": 1, "t": 3.0, "value": 4.25}]
+    write_json(metrics({"A1": {"K3_kitchen_arrival_s": k3, "evidence": {"K3_kitchen_arrival_s": ev}}}),
+               tmp_path / "metrics.json")  # fmt: skip
+    targets = {"K3_kitchen_arrival_s": {"target": 2.0, "better": "lower", "scale": 1.0}}
+    page = write_report(tmp_path, {"report": {"targets": targets}}).read_text(encoding="utf-8")
+    can = page.split('<section id="can-sua">')[1].split("</section>")[0]
+    assert '<a href="clips/1.mp4#t=0.7">pha 1 · 0:01 (không lên vạch)</a>' in can  # 1.2 - (1.0 - 0.5)
+    assert '<a href="clips/1.mp4#t=2.5">pha 1 · 0:03 (4,2 s)</a>' in can
 
 
 def test_a_coachs_targets_replace_the_shipped_list_and_the_rest_is_kept(tmp_path):
@@ -188,6 +219,16 @@ def test_the_error_map_counts_each_players_errors_by_zone_and_type():
     assert got == {("A1", "vạch bếp"): (1, 0, 0, 0), ("A1", "vùng chuyển tiếp"): (0, 0, 0, 1),
                    ("A1", "cuối sân"): (0, 1, 0, 0), ("B1", "vạch bếp"): (1, 0, 1, 0),
                    ("B1", "vùng chuyển tiếp"): (0, 0, 0, 0), ("B1", "cuối sân"): (0, 0, 0, 0)}  # fmt: skip
+
+
+def test_the_player_cards_fit_their_box_and_other_tables_wrap_at_a_desktops_width():
+    """SPEC v2.20 (F-v2-71): a card's value, n and target never sit in an inner scroll; other tables wrap their cells
+    on a wide screen and scroll inside their own box only on a phone."""
+    page = render_report(metrics({"A1": {"K20_set_at_contact_rate": rate(0.4, 10)}}), rallies())
+    part = page.split('<section id="cau-thu">')[1].split("</section>")[0]
+    assert 'class="scroll"' not in part and part.count('<table class="kpi">') == 1 and "<colgroup>" in part
+    wide, phone = H.CSS.split("@media (max-width:760px)")
+    assert "nowrap" not in wide and "nowrap" in phone.split("}")[0] and ".kpi th,.kpi td{white-space:normal" in phone
 
 
 def test_the_player_card_reads_k23_by_its_median():
