@@ -1,7 +1,7 @@
 """Rally clips (SPEC 5.10, AC-7.0; API_CONTRACT `write_clips`): `clips/<rally_id>.mp4` for every rally, the video's
 frames from PADDING_S before the rally to PADDING_S after it re-encoded to H.264 (yuv420p, +faststart; ACCEPTANCE M7
-round 2 A0, F-v2-69: a stream copy starts at the keyframe before the cut and leaves the trim to an edit list that not every
-decoder applies, and many players cannot decode the public videos' AV1; a copy is never used), its overlay variant
+round 2 A0, F-v2-69: a stream copy starts at the keyframe before the cut and leaves the trim to an edit list that not
+every decoder applies, and many players cannot decode the public videos' AV1; a copy is never used), its overlay variant
 `clips/<rally_id>_ov.mp4` (`overlay.render`, DECISIONS D15) and `clips/index.json`, one entry per rally of
 rallies.parquet in its order. A clip's span is on the frame grid (frames numbered from the video stream's first, as the
 analysis numbers them): round((t_start - PADDING_S) * fps) and the round((t_end - t_start + 2 PADDING_S) * fps)

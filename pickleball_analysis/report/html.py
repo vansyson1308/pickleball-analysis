@@ -1,8 +1,9 @@
 """The match report (SPEC 5.10 v2.19, AC-7.1, API_CONTRACT `write_report`): one offline `report.html`, Vietnamese, its
-sections in SPEC's order (`sections.FIRST`, `sections_maps.LATER`), each a `<section id>` with one `<h2>`. Everything shown is read from the run's
-tables, `metrics.json` and `clips/index.json` (never recomputed as a KPI; the heatmaps and the maps are the tables'
-own points): inline CSS and SVG, no script, no external URL; keyframes and clips are relative links beside it. A
-number from rallies links its clips (DECISIONS D6), the first `report.max_clips` of its sorted rally ids."""
+sections in SPEC's order (`sections.FIRST`, `sections_maps.LATER`), each a `<section id>` with one `<h2>`. Everything
+shown is read from the run's tables, `metrics.json` and `clips/index.json` (never recomputed as a KPI; the heatmaps,
+the maps and the error map's zones are the tables' own points): inline CSS and SVG, no script, no external URL;
+keyframes and clips are relative links beside it. A number from rallies links its clips (DECISIONS D6), the first
+`report.max_clips` of its sorted rally ids."""
 
 from __future__ import annotations
 
