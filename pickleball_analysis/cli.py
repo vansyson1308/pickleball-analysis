@@ -27,7 +27,7 @@ def _build_parser() -> argparse.ArgumentParser:
     a.add_argument("--start", type=float, default=None, help="start time (s)")
     a.add_argument("--end", type=float, default=None, help="end time (s)")
     a.add_argument("--stride", type=int, default=None, help="process every N-th frame (overrides video.frame_stride)")
-    a.add_argument("--no-video", action="store_true", help="do not write annotated.mp4 (not produced before M7)")
+    a.add_argument("--no-video", action="store_true", help="do not cut the rally clips (clips/, SPEC 5.10)")
     a.add_argument("--no-report", action="store_true", help="do not write report.html")
     a.add_argument("--calib", default=None, help="calib.json from `pba calibrate` (static camera, court model skipped)")
     a.add_argument("--roster", help="confirmed roster.json")
@@ -55,6 +55,11 @@ def _build_parser() -> argparse.ArgumentParser:
     review = sub.add_parser("review", help="build and open the offline Vietnamese review page")
     review.add_argument("dir")
     review.add_argument("--no-open", action="store_true", help="write the page without opening a browser")
+
+    cl = sub.add_parser("clips", help="cut DIR/clips/<rally_id>.mp4, their overlay variants and clips/index.json")
+    cl.add_argument("dir")
+    cl.add_argument("--video", help="the video the run was analysed from (default: run.json's)")
+    cl.add_argument("--no-overlay", action="store_true", help="the plain clips only (no re-encoding)")
 
     r = sub.add_parser("report", help="(re)build report.html from DIR tables")
     r.add_argument("dir")
@@ -139,6 +144,8 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
         camera=camera,
         corrections=load_corrections(args.corrections) if args.corrections else None,
     )
+    if not args.no_video and match.info.get("calibration", {}).get("status") != "failed":
+        _clips(args.out, args.video)
     if not args.no_report:
         write_report(args.out)
     if _needs_calibration(match, args.out):
@@ -223,6 +230,37 @@ def _cmd_reanalyze(args: argparse.Namespace) -> int:
         warning = f"; WARNING: {report['warning']}" if "warning" in report else ""
         print(f"op {report['index'] + 1} {report['op']}{target}: rows {counts}{detail}{warning}")
     print(f"re-analysed {match.info.get('n_frames')} frames -> {args.dir}")
+    return 0
+
+
+def _clips(directory: str, video: str) -> None:
+    """`analyze`'s clips (SPEC 8: unless --no-video). Without ffmpeg, or when it fails, the analysis and its report
+    stand and the log says why (`write_clips` leaves no index, so the report links no clip)."""
+    from .report import write_clips
+    from .report.clips import ClipsError
+
+    try:
+        write_clips(directory, video)
+    except (OSError, ClipsError) as exc:
+        logging.getLogger(__name__).warning("no clips: %s (then `pba clips %s`)", exc, directory)
+
+
+def _cmd_clips(args: argparse.Namespace) -> int:
+    from .report import write_clips, write_report
+    from .report.clips import ClipsError
+
+    out = Path(args.dir)
+    video = args.video or json.loads((out / "run.json").read_text(encoding="utf-8")).get("video")
+    if not video or not Path(video).is_file():
+        raise FileNotFoundError(f"video not found: {video} (give --video)")
+    try:
+        index = write_clips(out, video, overlay=not args.no_overlay)
+    except ClipsError as exc:
+        print(f"pba clips: {exc}", file=sys.stderr)
+        return 1
+    write_report(out)  # its rally list links the clips
+    took = json.loads((out / "run.json").read_text(encoding="utf-8"))["clips_seconds"]
+    print(f"clips: {took['clips']} rallies in {took['total']:.0f} s -> {index}")
     return 0
 
 
@@ -365,6 +403,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_calibrate(args)
     if args.command == "report":
         return _cmd_report(args)
+    if args.command == "clips":
+        return _cmd_clips(args)
     if args.command == "reanalyze":
         return _cmd_reanalyze(args)
     if args.command == "qc":
