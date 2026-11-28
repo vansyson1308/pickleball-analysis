@@ -240,10 +240,12 @@ def test_between_band():
 
 
 # ---------- the table ----------
-def match(near_speed=0.0, far_y=11.0, contact_z=0.5, groundstroke=True, knee=120.0):
+def match(near_speed=0.0, far_y=11.0, contact_z=0.5, groundstroke=True, knee=120.0, cam=None, ready_knee=160.0,
+          wrist_z=1.1):  # fmt: skip
     """A two-shot rally: B1 (far) serves, A1 (near) returns after a bounce on his half; A2 near, B2 far. After it
-    (frames 120-239) everyone stands straight between points: the frames each player's build reads."""
-    cam = camera()
+    (frames 120-239) everyone stands straight between points: the frames each player's build reads. Before frame 70
+    everyone's knees are at `ready_knee`; every wrist is `wrist_z` up."""
+    cam = camera() if cam is None else cam
     frames = np.arange(0, 240)
     rows, pose = [], []
     spots = {"A1": (2.0, 2.0), "A2": (4.5, 3.5), "B1": (2.0, far_y), "B2": (4.5, 10.0)}
@@ -254,8 +256,8 @@ def match(near_speed=0.0, far_y=11.0, contact_z=0.5, groundstroke=True, knee=120
             rows.append(dict(frame=f, t=f / FPS, player_id=pid, team=pid[0], u=uv[0], v=uv[1], x=x, y=y, speed=0.0,
                              conf=0.9, interpolated=False))  # fmt: skip
             facing = (0.0, 1.0) if y < 6.7 else (0.0, -1.0)
-            kd = 180.0 if f >= 120 else knee if pid == "A1" and f >= 70 else 160.0
-            kp = pixels(cam, figure(np.array([x, y]), kd, facing=facing))
+            kd = 180.0 if f >= 120 else knee if pid == "A1" and f >= 70 else ready_knee if f < 70 else 160.0
+            kp = pixels(cam, figure(np.array([x, y]), kd, facing=facing, wrist_z=wrist_z))
             pose.append(dict(frame=f, player_id=pid, kp=kp.ravel().tolist(), source="stream"))
     players, pose = pd.DataFrame(rows), pd.DataFrame(pose)
     shots = pd.DataFrame(
@@ -427,6 +429,62 @@ def test_knee_vs_waist_decides_by_the_straight_legs_scatter_and_ready_by_the_noi
     )
     assert shaky.loc[ready, "band"] == steady.loc[ready, "band"]  # ready_position: the window's noise (Question 62)
     assert np.isnan(shaky.loc[(2, "A1", "contact_in_front"), "band"])  # no band (Question 63)
+
+
+LOW_CAMERA = dict(pos=(3.048, -3.0, 2.0), target=(3.048, 6.7, 0.5))  # tan 0.29 at A1's knee (D-PUB's #27 / #107)
+
+
+def test_depth_read_from_height_is_decided_only_where_the_camera_looks_down_enough():
+    """SPEC v2.18: below `technique.depth_tan_min` at the point, knee_vs_waist_bend's ok, ready_position's knee part
+    and contact_in_front (both ways) are uncertain with their values kept; a straight leg's flag stands."""
+    low = camera(**LOW_CAMERA)
+    run = lambda **kw: technique_table(*match(**kw)[:4], NO_FLOORS, lambda f: kw["cam"], {}, CFG, FPS).set_index(  # noqa: E731
+        ["shot_id", "player_id", "check"]
+    )
+    high, under = run(cam=camera()), run(cam=low)
+    knee, front, ready = (2, "A1", "knee_vs_waist_bend"), (2, "A1", "contact_in_front"), (1, "A1", "ready_position")
+    assert high.loc[knee, "verdict"] == "ok" and under.loc[knee, "verdict"] == "uncertain"
+    assert under.loc[knee, "value"] == pytest.approx(120.0, abs=3.0) and np.isfinite(under.loc[knee, "band"])
+    assert high.loc[ready, "verdict"] == "ok" and under.loc[ready, "verdict"] == "uncertain"
+    assert under.loc[ready, "value"] == pytest.approx(160.0, abs=3.0)
+    stationary = (2, "A1", "stationary_at_contact")
+    assert under.loc[stationary, "verdict"] == high.loc[stationary, "verdict"] == "ok"  # no depth in a foot speed
+    straight = run(cam=low, knee=175.0)
+    assert straight.loc[knee, "verdict"] == "flag"  # a straight leg is not ambiguous at any depression
+    high_front = run(cam=camera(), contact_z=1.1).loc[front]  # the ball at the wrist's own height: 0.3 m ahead
+    low_front = run(cam=low, contact_z=1.1).loc[front]
+    assert high_front.verdict == "ok" and low_front.verdict == "uncertain"
+    assert low_front.value == pytest.approx(high_front.value, abs=0.05) == pytest.approx(0.3, abs=0.05)  # kept
+
+
+def test_below_the_bound_a_flag_read_from_depth_goes_and_the_others_stand():
+    """contact_in_front's flag is read from depth too ("both ways"); ready_position's flags from a knee outside the
+    ready range or a dropped wrist are not read from depth and stand."""
+    low = camera(**LOW_CAMERA)
+
+    def run(cam, shots=None, **kw):
+        made, players, pose, bounces, _ = match(cam=cam, **kw)
+        table = technique_table(made if shots is None else shots, players, pose, bounces, NO_FLOORS, lambda f: cam, {},
+                                CFG, FPS)  # fmt: skip
+        return table.set_index(["shot_id", "player_id", "check"])
+
+    back = match(contact_z=1.1)[0].assign(landing_y=[np.nan, -5.0])  # the shot goes back past him: the wrist behind
+    front, ready = (2, "A1", "contact_in_front"), (1, "A1", "ready_position")
+    assert run(camera(), back, contact_z=1.1).loc[front, "verdict"] == "flag"
+    assert run(low, back, contact_z=1.1).loc[front, "verdict"] == "uncertain"
+    for kw in (dict(ready_knee=176.0), dict(wrist_z=0.6)):  # a straight knee; the paddle dropped below the hips
+        assert run(camera(), **kw).loc[ready, "verdict"] == "flag"
+        assert run(low, **kw).loc[ready, "verdict"] == "flag", kw
+
+
+@pytest.mark.parametrize(("step", "verdict"), [(-1e-9, "ok"), (1e-9, "uncertain")])
+def test_the_depth_bound_is_the_config_key(step, verdict):
+    cam = camera()
+    tan = body.depression(cam, np.array([2.0, 2.0]), 0.5)  # 0.64 at A1's knee: the camera 4.5 m above it
+    cfg = load_config(overrides={"technique": {"depth_tan_min": tan + step}})
+    shots, players, pose, bounces, _ = match(cam=cam)
+    t = technique_table(shots, players, pose, bounces, NO_FLOORS, lambda f: cam, {}, cfg, FPS)
+    assert t.set_index(["shot_id", "player_id", "check"]).loc[(2, "A1", "knee_vs_waist_bend"), "verdict"] == verdict
 
 
 def test_a_low_ball_without_the_shots_fitted_height_reads_the_fits_ball():

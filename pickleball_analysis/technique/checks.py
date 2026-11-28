@@ -21,8 +21,11 @@ on QC's technique scene a 2.4 m/s backpedal reads 1.6 m/s on it). Knee angles: `
 the player's own build, borne out by the leg's length (LEG_FIT), the median over +- `KNEE_S` (`Seen.knee`'s bands, the
 `band` column; within the band of a threshold is uncertain; SPEC v2.17: knee_vs_waist_bend's band covers his straight
 legs' scatter, ready_position keeps the window's noise, Question 62), unseen when the torso is side-on to the camera.
-contact_in_front has no band: the fit's height error understates its error on D-PUB (Question 63). Pose is read at
-`stride` frames (30 Hz).
+contact_in_front has no band: the fit's height error understates its error on D-PUB (Question 63). Depth read from
+height (SPEC v2.18) is decided only where the camera looks down at the point at `technique.depth_tan_min` or more (the
+knee at KNEE_Z_M for knee_vs_waist_bend's ok and ready_position's knee part, the wrist at the fitted contact height for
+contact_in_front both ways), else uncertain with the value kept; a straight leg's flag stands at any depression. Pose
+is read at `stride` frames (30 Hz).
 """
 
 from __future__ import annotations
@@ -56,6 +59,7 @@ REACH_M = 1.6  # SPEC v2.16, physical range: the paddle wrist this far ahead of 
 DIRECTION_M = 0.5  # contact_in_front's direction: towards where the shot goes when that is this far away, else the net
 NEAR_S = 0.07  # the physics fit's ball at a contact: its row within this time (2 frames at 30 fps)
 KNEE_RANGE = (80.0, 190.0)  # SPEC v2.16: a knee deeper than 80 deg or past the model's 190 (10 deg hyperextended)
+KNEE_Z_M = 0.5  # SPEC v2.18: the knee's height where the camera's depression is read
 TECH_SOURCE = "+technique"  # pose rows posed for the technique only: the event code never reads them
 VERDICT = {True: "ok", False: "flag", None: "uncertain"}
 
@@ -244,6 +248,14 @@ def both(a: bool | None, b: bool | None) -> bool | None:
     return False if False in (a, b) else (None if None in (a, b) else True)
 
 
+def deep(seen: Seen, cam, xy, z: float) -> bool:
+    """SPEC v2.18: the camera sees depth read from height at the point (xy, z): it looks down at it at
+    `technique.depth_tan_min` or more."""
+    if xy is None or not hasattr(cam, "center") or not np.isfinite(z):
+        return False
+    return body.depression(cam, xy, z) >= float(seen.cfg.technique.depth_tan_min)
+
+
 def wrist_up(seen: Seen, pid: str, frame: int, foot) -> bool | None:
     """The higher wrist at or above the hips (the paddle not dropped), on the plane through the foot point."""
     kp, cam = seen.pose(pid, frame), seen.camera_at(frame)
@@ -267,6 +279,7 @@ def readiness(seen: Seen, pid: str, frame: int, own_recent: bool) -> list[tuple]
     if not own_recent:  # the window's noise band (round 2's): its error band fails QC's low scene, Question 62
         knee, low, high = seen.knee(pid, frame, foot) or (np.nan,) * 3, t.ready_knee_min_deg, t.ready_knee_max_deg
         legs = None if np.isnan(knee[0]) else between(*knee[:2], float(low), float(high))
+        legs = None if legs and not deep(seen, seen.camera_at(frame), foot, KNEE_Z_M) else legs  # SPEC v2.18
         out.append(("ready_position", knee[0], both(legs, up), knee[1]))
     return out
 
@@ -348,20 +361,22 @@ def serve(seen: Seen, shot, kp, foot, cam, floors: pd.DataFrame) -> bool | None:
     return {"OK": True, "FAULT": False}.get(call)
 
 
-def in_front(seen: Seen, shot, kp, foot, cam, to) -> float:
+def in_front(seen: Seen, shot, kp, foot, cam, to) -> tuple[float, np.ndarray | None]:
     """How far (m) the paddle wrist is ahead of the foot point along the shot (towards `to`, else the net), the wrist
-    met at the ball's fitted contact height (the hand holds the paddle at the ball: an assumed height)."""
+    met at the ball's fitted contact height (the hand holds the paddle at the ball: an assumed height); and the
+    wrist's ground point."""
     if kp is None or foot is None or not hasattr(cam, "ray") or not np.isfinite(shot.contact_z):
-        return np.nan
+        return np.nan, None
     contact = np.array([shot.contact_x, shot.contact_y, shot.contact_z], float)
     wrists = [i for i in body.WRIST if kp[i, 2] >= seen.conf]
     if not wrists:
-        return np.nan
+        return np.nan, None
     ball = cam.project(contact.reshape(1, 3))[0]
     hand = min(wrists, key=lambda i: float(np.linalg.norm(kp[i, :2] - ball)))
     d = None if to is None else to - contact[:2]
     d = d / np.linalg.norm(d) if d is not None and np.linalg.norm(d) > DIRECTION_M else body.net_facing(foot[1])
-    return float((body.wrist_ground(cam, kp[hand, :2], shot.contact_z) - foot) @ d)
+    wrist = body.wrist_ground(cam, kp[hand, :2], shot.contact_z)
+    return float((wrist - foot) @ d), wrist
 
 
 def hitter(seen: Seen, shot, near: bool, bounce_t: float | None, to, floors) -> list[tuple]:
@@ -396,12 +411,13 @@ def hitter(seen: Seen, shot, near: bool, bounce_t: float | None, to, floors) -> 
     if not near:
         return out
     if shot.shot_type != "overhead":
-        ahead = in_front(seen, shot, kp, foot, cam, to)
+        ahead, wrist = in_front(seen, shot, kp, foot, cam, to)
         ok = None if not abs(ahead) <= REACH_M else ahead >= float(tc.contact_front_min_m)  # beyond reach: no call
-        out.append(("contact_in_front", ahead, ok))
+        out.append(("contact_in_front", ahead, ok if deep(seen, cam, wrist, shot.contact_z) else None))  # v2.18
     if low:  # clear of the limit by the reading's error band (SPEC v2.17)
         knee, limit = seen.knee(pid, f, foot) or (np.nan,) * 3, float(tc.low_ball_knee_max_deg)
         ok = None if not abs(knee[0] - limit) >= knee[2] else bool(knee[0] <= limit)
+        ok = None if ok and not deep(seen, cam, foot, KNEE_Z_M) else ok  # SPEC v2.18: a straight leg's flag stands
         out.append(("knee_vs_waist_bend", knee[0], ok, knee[2]))
     if bounce_t is not None:
         out.append(("early_prep", *early_prep(seen, shot, bounce_t)))

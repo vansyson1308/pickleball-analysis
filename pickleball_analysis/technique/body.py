@@ -82,6 +82,12 @@ def view(cam, foot_xy: np.ndarray, facing: np.ndarray) -> tuple[float, float]:
     return float(c[2]) / dist, float(np.asarray(facing, float) @ (h / dist))
 
 
+def depression(cam, xy: np.ndarray, z: float) -> float:
+    """The tan of the depression at which the camera sees the point (xy, z) (SPEC v2.18)."""
+    c = cam.center
+    return float((c[2] - z) / max(float(np.linalg.norm(np.asarray(xy, float) - c[:2])), 1e-6))
+
+
 def knee_deg(rho: float, tan_dep: float, away: float, signed: bool = False, rho0: float = 0.5) -> float:
     """Knee angle (deg, 180 = straight) of a leg whose height ratio is `rho` (straight: `rho0`), its knee seen at
     depression tan `tan_dep`; `signed` keeps a reading past straight (> 180: hyperextended) instead of 180."""

@@ -227,6 +227,7 @@ technique:
   drop_serve_s: 0.8            # serve_legality: a drop serve's bounce within this before the contact (a ritual one is earlier)
   knee_band: [1.0, 2.0]        # a knee reading's +- band: this floor (deg) + this many standard errors of its median (and, knee_vs_waist_bend, of his straight legs' scatter)
   serve_paddle_len_m: 0.40     # serve_legality 7.C.2: the wrist to the paddle's top (a 15.5-16.5 in paddle held at its butt)
+  depth_tan_min: 0.4           # SPEC v2.18: depth read from height is decided only where the camera looks down at the point at this tan or more
 
 metrics:
   serve_depth_good_m: 1.5
