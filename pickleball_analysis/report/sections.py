@@ -69,21 +69,22 @@ SHOWN = {  # SPEC v2.20: what an item's linked moments show (its KPI's `evidence
 }  # fmt: skip
 
 
-def fixes(players: dict, targets: dict, min_n: int) -> list[tuple]:
+def fixes(players: dict, targets: dict, min_n: int, trend: dict | None = None) -> list[tuple]:
     """SPEC v2.19's rule: per player block and target KPI (config order) with a value and n >= min_n, the deviation
     d = (target - v) / scale (higher is better) or (v - target) / scale, rounded to 6 decimals (v2.20); the three
-    largest d > 0, ties by the KPI's config order, then the player id. (d, player, KPI, value, n) each."""
-    order, found = list(targets), []
+    largest d > 0, ties by the KPI's config order, then the player id. `trend`: (player, KPI) -> his rolling mean,
+    which replaces the target (SPEC v2.20). (d, player, KPI, value, n, target) each."""
+    order, found, trend = list(targets), [], trend or {}
     for pid in sorted(players):
         for key, t in targets.items():
             v, n = block_value(players[pid].get(key))
             if missing(v) or n < min_n:
                 continue
-            v = float(v)
-            d = round((t["target"] - v) / t["scale"] if t["better"] == "higher" else (v - t["target"]) / t["scale"], 6)
+            v, goal = float(v), float(trend.get((pid, key), t["target"]))
+            d = round((goal - v) / t["scale"] if t["better"] == "higher" else (v - goal) / t["scale"], 6)
             if d > 0:
-                found.append((-d, order.index(key), pid, key, v, n))
-    return [(-nd, pid, key, v, n) for nd, _, pid, key, v, n in sorted(found)[:3]]
+                found.append((-d, order.index(key), pid, key, v, n, goal))
+    return [(-nd, pid, key, v, n, goal) for nd, _, pid, key, v, n, goal in sorted(found)[:3]]
 
 
 def moments(run: Run, pid: str, key: str) -> str:
@@ -111,14 +112,15 @@ def can_sua(run: Run) -> str:
     rep, players = run.rep, run.metrics.get("players", {})
     targets, min_n = dict(rep.targets), int(rep.min_n)
     items = []
-    for d, pid, key, v, n in fixes(players, targets, min_n):
-        t = targets[key]
-        sign = "≥" if t["better"] == "higher" else "≤"
+    for d, pid, key, v, n, goal in fixes(players, targets, min_n, run.trend):
+        sign = "≥" if targets[key]["better"] == "higher" else "≤"
+        basis = "trend" if (pid, key) in run.trend else "config"
+        whose = f" (trung bình của {esc(run.names.get(pid, pid))} ở các trận trước)" if basis == "trend" else ""
         items.append(
-            f'<li class="fix" data-player="{esc(pid)}" data-kpi="{esc(key)}" data-value="{v!r}" '
-            f'data-target="{float(t["target"])!r}" data-n="{n}" data-d="{d!r}"><strong>{esc(pid)}: '
-            f"{esc(name(key))}</strong> {fmt(key, v)} — mục tiêu {sign} {fmt(key, t['target'])} (n = {n}, lệch "
-            f"{num(d, 1)} bậc).{moments(run, pid, key)}</li>"
+            f'<li class="fix" data-player="{esc(pid)}" data-kpi="{esc(key)}" data-value="{v!r}" data-target="{goal!r}" '
+            f'data-basis="{basis}" data-n="{n}" data-d="{d!r}"><strong>{esc(pid)}: {esc(name(key))}</strong> '
+            f"{fmt(key, v)} — mục tiêu {sign} {fmt(key, goal)}{whose} (n = {n}, lệch {num(d, 1)} bậc)."
+            f"{moments(run, pid, key)}</li>"
         )
     why = ""
     if not targets:
@@ -130,7 +132,8 @@ def can_sua(run: Run) -> str:
     body += f'<p class="muted">{why}</p>' if why else ""
     body += ('<p class="note">Ba chỉ số lệch xa mục tiêu nhất (độ lệch tính theo bậc của từng chỉ số). Mục tiêu là mốc '
              "khởi đầu của dự án, theo hướng của sách huấn luyện; huấn luyện viên đặt lại trong "
-             "<code>report.targets</code>. Mỗi mục mở video đúng lúc của lần đo: các lần hỏng, hoặc các lần kém nhất "
+             "<code>report.targets</code>; với cầu thủ có tên và ít nhất 3 trận trước, mục tiêu là trung bình của "
+             "chính cầu thủ đó. Mỗi mục mở video đúng lúc của lần đo: các lần hỏng, hoặc các lần kém nhất "
              "trước. Một số đo sát vạch trong sai số của nó không bị tính là lỗi: bóng bổng sát mốc chiều cao là chưa "
              "rõ và không tính; người giao đứng sát vạch cuối được tính là còn sau vạch.</p>")  # fmt: skip
     return section("can-sua", "3 điều cần sửa", body)
@@ -194,8 +197,10 @@ def cau_thu(run: Run) -> str:
         for key in CARD:
             v, n = block_value(b.get(key))
             v = (b.get(key) or {}).get("median") if key in MEDIAN else v
-            t = targets.get(key)
-            goal = "" if t is None else f"{'≥' if t['better'] == 'higher' else '≤'} {fmt(key, t['target'])}"
+            t, mean = targets.get(key), run.trend.get((pid, key))  # SPEC 5.10: his rolling mean, where he has one
+            aim = None if t is None else t["target"] if mean is None else mean
+            goal = "" if t is None else f"{'≥' if t['better'] == 'higher' else '≤'} {fmt(key, aim)}"
+            goal += "" if mean is None or t is None else "<small>TB các trận trước</small>"
             video = evidence(b.get("rally_ids", {}).get(key), run.clips, k)
             rows.append(tr([esc(name(key)) + (f"<small>{video}</small>" if video else ""), fmt(key, v), str(n), goal]))
         known = [v for v in ((b.get("K11_error_counts") or {}).get("counts") or {}).values() if v is not None]

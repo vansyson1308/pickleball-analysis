@@ -11,7 +11,7 @@ from __future__ import annotations
 import html
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
@@ -47,7 +47,8 @@ figure{margin:0}figure img{width:100%;height:auto;border-radius:6px}figcaption{f
 
 @dataclass(frozen=True)
 class Run:
-    """What the report reads: metrics.json, the tables, the clips' index entries by rally and the run's corrections."""
+    """What the report reads: metrics.json, the tables, the clips' index entries by rally and the run's corrections;
+    with a history (SPEC v2.20), the named players' rolling means (`trend`: (player, KPI) -> mean) and their names."""
 
     metrics: dict
     rallies: pd.DataFrame
@@ -57,6 +58,8 @@ class Run:
     clips: dict
     cfg: Config
     corrections: tuple = ()
+    trend: dict = field(default_factory=dict)
+    names: dict = field(default_factory=dict)
 
     @property
     def rep(self) -> dict:
@@ -225,26 +228,35 @@ def render(run: Run) -> str:
 
 
 def render_report(metrics: dict[str, Any], rallies_rows: list[dict[str, Any]], clips: dict[int, dict] | None = None,
-                  tables: dict | None = None, config: Any = None, corrections: tuple = ()) -> str:  # fmt: skip
-    """The page from metrics.json, the rallies (rows) and the other tables (`tables`: shots, players, technique)."""
+                  tables: dict | None = None, config: Any = None, corrections: tuple = (), trend: dict | None = None,
+                  names: dict | None = None) -> str:  # fmt: skip
+    """The page from metrics.json, the rallies (rows) and the other tables (`tables`: shots, players, technique);
+    `trend` and `names` as `Run`'s."""
     tables = tables or {}
     rallies = conform(pd.DataFrame(rallies_rows), "rallies")  # every schema column (SPEC 4.2), missing ones null
     frames = {k: conform(tables.get(k), k) for k in ("shots", "players", "technique")}
     run = Run(metrics, rallies, clips=own_clips(rallies, clips or {}), cfg=report_config(config),
-              corrections=tuple(corrections), **frames)  # fmt: skip
+              corrections=tuple(corrections), trend=trend or {}, names=names or {}, **frames)  # fmt: skip
     return render(run)
 
 
-def write_report(out_dir: str | Path, config: Any = None) -> Path:
+def write_report(out_dir: str | Path, config: Any = None, history: list | None = None) -> Path:
     """out_dir/report.html from the run's tables, metrics.json and clips/index.json; `config` a Config or a partial
-    mapping over the defaults (`report:` replaced key by key, `report_config`). Returns its path."""
-    out = Path(out_dir)
+    mapping over the defaults (`report:` replaced key by key, `report_config`); `history` earlier match dirs, whose
+    named players' means replace their targets in "3 điều cần sửa" (SPEC v2.20, `trends.history_targets`). Returns
+    its path."""
+    from .trends import history_targets, roster_names
+
+    out, cfg = Path(out_dir), report_config(config)
     metrics = json.loads((out / "metrics.json").read_text(encoding="utf-8"))
     run_file = out / "run.json"
     ops = (json.loads(run_file.read_text(encoding="utf-8")).get("corrections") or []) if run_file.exists() else []
     tables = {name: _table(out, name) for name in ("shots", "players", "technique")}
     rallies = _table(out, "rallies")
-    page = render_report(metrics, rallies.to_dict("records"), current_clips(out), tables, config, tuple(ops))
+    names = roster_names(out) if history else {}
+    targets, min_n = dict(cfg.report.targets), int(cfg.report.min_n)
+    trend = history_targets(names, targets, list(history), min_n, current=out) if history else {}
+    page = render_report(metrics, rallies.to_dict("records"), current_clips(out), tables, cfg, tuple(ops), trend, names)
     path = out / "report.html"
     path.write_text(page, encoding="utf-8")
     return path

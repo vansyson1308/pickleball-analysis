@@ -50,7 +50,7 @@ def test_the_rule_ranks_by_deviation_then_config_order_then_player_and_needs_min
         "A1": {"K20_set_at_contact_rate": rate(0.4, 10), "K10_popup_rate": rate(0.9, 3)},  # d 2.0; n 3 < min_n
         "A2": {"K20_set_at_contact_rate": rate(None, 0), "K10_popup_rate": rate(0.05, 20)},  # no value; d < 0
     }
-    got = [(p, k) for _, p, k, _, _ in fixes(players, TARGETS, 5)]
+    got = [(p, k) for _, p, k, *_ in fixes(players, TARGETS, 5)]
     assert got == [("A1", "K20_set_at_contact_rate"), ("B1", "K20_set_at_contact_rate"), ("B1", "K10_popup_rate")]
     assert fixes(players, TARGETS, 11) == []
     dist = {"A1": {"K3_kitchen_arrival_s": {"mean": 3.0, "median": 2.0, "n": 6}}}  # a distribution: mean and n

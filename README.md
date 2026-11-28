@@ -40,11 +40,14 @@ quét an toàn trước khi nạp). Không có mạng: đặt `persons: {source:
 | Lệnh | Việc làm |
 |---|---|
 | `pba analyze VIDEO --out DIR [--config cfg.yaml] [--device auto\|cpu\|0] [--singles] [--start S --end S] [--stride N]` | Phân tích video → bảng Parquet/CSV + `metrics.json` + `report.html` |
-| `pba report DIR` | Dựng lại `report.html` từ bảng trong DIR |
+| `pba report DIR [--config cfg.yaml] [--history DIR ...]` | Dựng lại `report.html` từ bảng trong DIR; với `--history` (các trận trước), cầu thủ có tên trong `roster.json` được so với trung bình của chính mình ở ≥ 3 trận trước |
+| `pba clips DIR` | Cắt video từng pha bóng (`clips/<pha>.mp4`, bản có lớp phủ `_ov.mp4`, `clips/index.json`) để báo cáo mở đúng lúc |
+| `pba trends DIR DIR ... --out DIR [--config cfg.yaml]` | So sánh các trận: `trends.csv` + `trends.html` theo tên cầu thủ (`roster.json`) |
 | `pba reanalyze DIR` | Phân tích lại từ `detections.jsonl.gz` (không chạy model) |
+| `pba review DIR` | Trang xem lại: đặt tên cầu thủ, sửa nhận diện |
 | `pba qc DIR` | Kiểm tra hợp lệ (tốc độ, số người mỗi bên, schema) → `DIR/qc.json` |
+| `pba label VIDEO` | Công cụ gán nhãn bằng bàn phím (dành cho kiểm thử) |
 | `pba gui` | Giao diện desktop cũ (cần `pip install -e .[gui]`) |
-| `pba trends`, `pba label` | Chưa có ở M0 |
 
 Mọi ngưỡng nằm trong `config/default.yaml`; file `--config` chỉ cần ghi những khoá muốn đổi.
 

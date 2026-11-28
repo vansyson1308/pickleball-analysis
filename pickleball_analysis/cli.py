@@ -9,7 +9,6 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-NOT_IMPLEMENTED_EXIT = 2
 NO_SCORE = "drills without serves: no point segmentation (sets rally.points false; give it again to reanalyze)"
 
 
@@ -65,10 +64,13 @@ def _build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("report", help="(re)build report.html from DIR tables")
     r.add_argument("dir")
     r.add_argument("--config", default=None, help="a config YAML (its report: targets, min_n, max_clips)")
+    r.add_argument("--history", nargs="+", default=None, metavar="DIR",
+                   help="earlier match dirs: a named player's mean replaces his targets (SPEC v2.20)")  # fmt: skip
 
-    t = sub.add_parser("trends", help="aggregate metrics across matches (M7)")
-    t.add_argument("dirs", nargs="+")
-    t.add_argument("--out", default=None)
+    t = sub.add_parser("trends", help="trends.csv + trends.html of the report's target KPIs across match dirs (AC-7.3)")
+    t.add_argument("dirs", nargs="+", help="match dirs, in the order to show")
+    t.add_argument("--out", required=True, help="the folder for trends.csv and trends.html")
+    t.add_argument("--config", default=None, help="a config YAML (its report: targets)")
 
     q = sub.add_parser("qc", help="sanity checks on an output DIR, writes DIR/qc.json")
     q.add_argument("dir")
@@ -275,7 +277,18 @@ def _cmd_report(args: argparse.Namespace) -> int:
     from .report import write_report
     from .report.html import report_config
 
-    print(write_report(args.dir, report_config(load_config(args.config) if args.config else None)))
+    cfg = report_config(load_config(args.config) if args.config else None)
+    print(write_report(args.dir, cfg, history=args.history))
+    return 0
+
+
+def _cmd_trends(args: argparse.Namespace) -> int:
+    from .config import load_config
+    from .report import write_trends
+    from .report.html import report_config
+
+    cfg = report_config(load_config(args.config) if args.config else None)  # its targets checked first
+    print(write_trends(args.dirs, args.out, cfg))
     return 0
 
 
@@ -390,11 +403,6 @@ def _cmd_qc(args: argparse.Namespace) -> int:
     return 0 if report["passed"] else 1
 
 
-def _cmd_not_implemented(name: str) -> int:
-    print(f"pba {name}: not implemented in M0", file=sys.stderr)
-    return NOT_IMPLEMENTED_EXIT
-
-
 def _cmd_gui(_args: argparse.Namespace) -> int:
     try:
         from .gui.app import main as gui_main
@@ -429,7 +437,9 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_keyframes(args)
     if args.command == "eval-events":
         return _cmd_eval_events(args)
-    return _cmd_not_implemented(args.command)
+    if args.command == "trends":
+        return _cmd_trends(args)
+    raise NotImplementedError(f"no handler for {args.command!r}")  # every subcommand has one (argparse refuses others)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
