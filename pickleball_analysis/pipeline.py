@@ -177,7 +177,8 @@ def analyze_detections(
         pose = pd.concat([pose, stream_rows(frames, want, "stream" + TECH_SOURCE)], ignore_index=True)
     tech_report: dict = {}  # each player's own body proportions (SPEC v2.16): what they read, from how many frames
     technique = technique_table(shots, players, pose, bounces, floor_points(contacts), timeline.at,
-                                {fd.frame: fd.paddles for fd in frames}, cfg, fps, ball=ball, report=tech_report)  # fmt: skip
+                                {fd.frame: fd.paddles for fd in frames}, cfg, fps, ball=ball, report=tech_report,
+                                image_size=image_size)  # fmt: skip
     tech_seconds = time.perf_counter() - tech_start
     if corrections:
         apply_corrections(players, corrections, rallies=rallies, reports=correction_report, kinds={"rally", "score"})

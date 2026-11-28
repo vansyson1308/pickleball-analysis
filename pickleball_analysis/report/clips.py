@@ -1,11 +1,15 @@
-"""Rally clips (SPEC 5.10, AC-7.0; API_CONTRACT `write_clips`): `clips/<rally_id>.mp4` for every rally, cut from the
-video by ffmpeg stream copy with PADDING_S either side (no re-encoding; the mp4's edit list starts it at the cut and
-the keyframe before decodes it), its overlay variant `clips/<rally_id>_ov.mp4` (`overlay.render`, DECISIONS D15) and
-`clips/index.json`, one entry per rally of rallies.parquet in its order. A clip's span is on the frame grid
-(round(t * fps), frames numbered from the video stream's first, as the analysis numbers them), clamped to the video;
-ffmpeg seeks in the container's time, so the video stream's own start offset is added (`video_timing`). A variable
-frame rate is warned about: the analysis numbers frames at a constant rate. ffmpeg must be on PATH (ffprobe, which ships
-with it, gives the start offset; without it the offset is taken as 0 and logged).
+"""Rally clips (SPEC 5.10, AC-7.0; API_CONTRACT `write_clips`): `clips/<rally_id>.mp4` for every rally, the video's
+frames from PADDING_S before the rally to PADDING_S after it re-encoded to H.264 (yuv420p, +faststart; ACCEPTANCE M7
+round 2 A0, F-v2-69: a stream copy starts at the keyframe before the cut and leaves the trim to an edit list that not every
+decoder applies, and many players cannot decode the public videos' AV1; a copy is never used), its overlay variant
+`clips/<rally_id>_ov.mp4` (`overlay.render`, DECISIONS D15) and `clips/index.json`, one entry per rally of
+rallies.parquet in its order. A clip's span is on the frame grid (frames numbered from the video stream's first, as the
+analysis numbers them): round((t_start - PADDING_S) * fps) and the round((t_end - t_start + 2 PADDING_S) * fps)
+frames from it, clamped to the video. ffmpeg seeks in the container's time, so the video stream's own start offset is
+added (`video_timing`), and decodes from the keyframe before, dropping the frames ahead of the seek: both clips hold
+exactly the span's frames. A variable frame rate is warned about: the analysis numbers frames at a constant rate.
+ffmpeg must be on PATH (ffprobe, which ships with it, gives the start offset; without it the offset is taken as 0 and
+logged).
 
 The index is the last thing written: a run that fails leaves no index (the report then links nothing) and no partial
 file. run.json keeps the stage's seconds (`clips_seconds`) and a digest of the values of the tables the clips were
@@ -76,16 +80,21 @@ def tables_digest(out: Path) -> str:
 
 
 def span(t_start: float, t_end: float, fps: float, n_frames: int) -> tuple[int, int]:
-    """The clip's first and last source frame: the rally's with PADDING_S either side, within the video."""
+    """The clip's first and last source frame: the rally's with PADDING_S either side, as many frames as the padded
+    rally lasts ((t_end - t_start + 2 PADDING_S) * fps, rounded), within the video."""
     last = n_frames - 1 if n_frames > 0 else np.iinfo(np.int64).max
-    return max(0, round((t_start - PADDING_S) * fps)), min(last, round((t_end + PADDING_S) * fps))
+    first = round((t_start - PADDING_S) * fps)
+    return max(0, first), min(last, first + round((t_end - t_start + 2 * PADDING_S) * fps) - 1)
 
 
 def cut(ffmpeg: str, video: str, frames: tuple[int, int], fps: float, path: Path, offset: float = 0.0) -> None:
-    """Stream-copy the frames' span of the video (and its audio) to `path`; ClipsError (no file left) on failure."""
-    length = (frames[1] - frames[0] + 1) / fps
+    """Re-encode the frames' span of the video (H.264, its audio AAC) to `path`, frame for frame (an odd size cropped
+    by a pixel for H.264); ClipsError (no file left) on failure."""
+    n = frames[1] - frames[0] + 1
     cmd = [ffmpeg, "-y", "-v", "error", "-ss", f"{seek(frames[0], fps, offset):.6f}", "-i", str(video),
-           "-t", f"{length:.6f}", "-map", "0:v:0", "-map", "0:a?", "-c", "copy", str(path)]  # fmt: skip
+           "-map", "0:v:0", "-map", "0:a:0?", "-frames:v", str(n), "-t", f"{n / fps:.6f}", "-vsync", "passthrough",
+           "-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0", "-c:v", "libx264", "-preset", ov.PRESET, "-crf", ov.CRF,
+           "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(path)]  # fmt: skip
     done = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace")
     if done.returncode != 0 or not path.exists():
         path.unlink(missing_ok=True)
@@ -160,6 +169,7 @@ def write_clips(out_dir: str | Path, video_path: str | Path, overlay: bool = Tru
         tables = {name: read_table(out, name) for name in ("ball", "players", "events")}
         sc = ov.scene(tables["ball"], tables["players"], tables["events"], run_camera(out, run))
     counted = shots.groupby("rally_id").size().to_dict() if len(shots) else {}
+    fixed = {op["rally_id"] for op in run.get("corrections") or [] if op.get("op") == "score"}  # the owner's scores
     seconds, entries, written = {"cut": 0.0, "overlay": 0.0}, [], set()
     for rally in rallies.itertuples():
         rid, frames = int(rally.rally_id), span(float(rally.t_start), float(rally.t_end), fps, info.n_frames)
@@ -169,7 +179,8 @@ def write_clips(out_dir: str | Path, video_path: str | Path, overlay: bool = Tru
             cut(ffmpeg, str(video), frames, fps, plain, offset)
             t1 = time.perf_counter()
             if sc is not None:
-                shown = ov.rally_panels(rally, frames, sc, fps, max(14, round(26 * info.height / 1080)))
+                px = max(14, round(26 * info.height / 1080))
+                shown = ov.rally_panels(rally, frames, sc, fps, px, rid in fixed)
                 ov.render(ffmpeg, str(video), frames, fps, (info.width, info.height), sc, shown, over, offset)
         except BaseException:  # no partial file of this rally is left behind
             remove(plain, over)

@@ -24,8 +24,12 @@ legs' scatter, ready_position keeps the window's noise, Question 62), unseen whe
 contact_in_front has no band: the fit's height error understates its error on D-PUB (Question 63). Depth read from
 height (SPEC v2.18) is decided only where the camera looks down at the point at `technique.depth_tan_min` or more (the
 knee at KNEE_Z_M for knee_vs_waist_bend's ok and ready_position's knee part, the wrist at the fitted contact height for
-contact_in_front both ways), else uncertain with the value kept; a straight leg's flag stands at any depression. Pose
-is read at `stride` frames (30 Hz).
+contact_in_front both ways), else uncertain with the value kept; a straight leg's flag stands at any depression, a
+ready knee deeper than the ready range is unseen there like an ok one (SPEC v2.19, Answer 68). A detection box cut by
+the frame's bottom edge (its foot within BOTTOM_CUT of the height of it: the detector ends a cut body's box short of
+the edge) measures no foot point, and its frame's ankles give no foot speed (SPEC v2.19, Answer 66); the side edges,
+the knee's window and the player's build still read every posed frame (Question 71).
+Pose is read at `stride` frames (30 Hz).
 """
 
 from __future__ import annotations
@@ -60,6 +64,8 @@ DIRECTION_M = 0.5  # contact_in_front's direction: towards where the shot goes w
 NEAR_S = 0.07  # the physics fit's ball at a contact: its row within this time (2 frames at 30 fps)
 KNEE_RANGE = (80.0, 190.0)  # SPEC v2.16: a knee deeper than 80 deg or past the model's 190 (10 deg hyperextended)
 KNEE_Z_M = 0.5  # SPEC v2.18: the knee's height where the camera's depression is read
+BOTTOM_CUT = 0.013  # Answer 66: a person box ending within this share of the height of the bottom edge is cut there:
+# D-PUB's boxes pile up over their last 14 of 1080 rows, ankles seen on about half; wider than the tracker's 4 px
 TECH_SOURCE = "+technique"  # pose rows posed for the technique only: the event code never reads them
 VERDICT = {True: "ok", False: "flag", None: "uncertain"}
 
@@ -120,14 +126,17 @@ class Seen:
     """What the camera saw of the players: keypoints, measured foot points, the camera at a frame."""
 
     def __init__(self, players: pd.DataFrame, pose: pd.DataFrame | None, camera_at, paddles: dict, cfg: Config,
-                 fps: float, ball: pd.DataFrame | None = None):  # fmt: skip
+                 fps: float, ball: pd.DataFrame | None = None, image_size: tuple | None = None):  # fmt: skip
         self.cfg, self.fps, self.camera_at, self.paddles = cfg, fps, camera_at, paddles
+        self.cut = np.inf if image_size is None else float(image_size[1]) * (1.0 - BOTTOM_CUT)
         self.conf, self.ankle_z, self.step = float(cfg.pose.kp_conf), float(cfg.pose.ankle_height_m), stride(fps)
         self.fastest = float(cfg.qc.max_player_speed_mps)  # a foot faster than the run check's bound is no body's
         rows = () if pose is None else zip(pose.frame, pose.player_id, pose.kp, strict=True)
         self.kp = {(int(f), str(p)): np.asarray(k, float).reshape(17, 3) for f, p, k in rows}
         self.players = players.dropna(subset=["y"]).sort_values("frame").reset_index(drop=True)
         self.frames = self.players.frame.to_numpy()
+        edge = self.players[self.players.v >= self.cut]  # boxes cut by the bottom edge (BOTTOM_CUT)
+        self.edge = set(zip(edge.frame.astype(int), edge.player_id.astype(str), strict=True))
         self.track = {pid: g for pid, g in self.players.groupby("player_id")}
         own = {}
         for (f, p), k in sorted(self.kp.items()):
@@ -142,24 +151,27 @@ class Seen:
         return self.players.iloc[np.searchsorted(self.frames, frame) : np.searchsorted(self.frames, frame, "right")]
 
     def foot(self, pid: str, frame: int, half: int):
-        """Measured foot ground points (frames, xy) within +- half frames; interpolated rows are not measured."""
+        """Measured foot ground points (frames, xy) within +- half frames; interpolated rows and boxes cut by the
+        frame's bottom edge are not measured."""
         g, cam = self.track.get(pid), self.camera_at(frame)
         if g is None or cam is None:
             return None
         f = g.frame.to_numpy()
         g = g.iloc[np.searchsorted(f, frame - half) : np.searchsorted(f, frame + half, side="right")]
-        g = g[~g.interpolated.astype(bool)].dropna(subset=["u", "v"])
+        g = g[~g.interpolated.astype(bool) & (g.v < self.cut)].dropna(subset=["u", "v"])
         xy = cam.image_to_ground(g[["u", "v"]].to_numpy(float)) if len(g) else np.zeros((0, 2))
         ok = np.isfinite(xy).all(axis=1)
         return (g.frame.to_numpy()[ok], xy[ok]) if ok.any() else None
 
     def ankles(self, pid: str, frame: int, half: int):
-        """The ankles' midpoint on the floor (their ray met at `pose.ankle_height_m`) within +- half frames."""
+        """The ankles' midpoint on the floor (their ray met at `pose.ankle_height_m`) within +- half frames; none of a
+        frame whose box is cut by the bottom edge (the feet at or past the edge: its ankles are often guesses)."""
         cam = self.camera_at(frame)
         if not hasattr(cam, "image_to_plane"):
             return None
         got = [(g, self.kp[(g, pid)][list(body.ANKLE)]) for g in range(frame - half, frame + half + 1)
-               if (g, pid) in self.kp and (self.kp[(g, pid)][list(body.ANKLE), 2] >= self.conf).all()]  # fmt: skip
+               if (g, pid) in self.kp and (g, pid) not in self.edge
+               and (self.kp[(g, pid)][list(body.ANKLE), 2] >= self.conf).all()]  # fmt: skip
         if not got:
             return None
         xy = cam.image_to_plane(np.array([a[:, :2].mean(axis=0) for _, a in got]), self.ankle_z)
@@ -279,7 +291,8 @@ def readiness(seen: Seen, pid: str, frame: int, own_recent: bool) -> list[tuple]
     if not own_recent:  # the window's noise band (round 2's): its error band fails QC's low scene, Question 62
         knee, low, high = seen.knee(pid, frame, foot) or (np.nan,) * 3, t.ready_knee_min_deg, t.ready_knee_max_deg
         legs = None if np.isnan(knee[0]) else between(*knee[:2], float(low), float(high))
-        legs = None if legs and not deep(seen, seen.camera_at(frame), foot, KNEE_Z_M) else legs  # SPEC v2.18
+        bent = legs or (legs is False and knee[0] < float(low))  # ok or too deep: hips back read as a bend (v2.19)
+        legs = None if bent and not deep(seen, seen.camera_at(frame), foot, KNEE_Z_M) else legs  # SPEC v2.18
         out.append(("ready_position", knee[0], both(legs, up), knee[1]))
     return out
 
@@ -448,14 +461,15 @@ def technique_targets(shots: pd.DataFrame, players: pd.DataFrame, bounces: pd.Da
 
 def technique_table(shots: pd.DataFrame, players: pd.DataFrame, pose: pd.DataFrame | None, bounces: pd.DataFrame,
                     floors: pd.DataFrame, camera_at, paddles: dict, cfg: Config, fps: float,
-                    ball: pd.DataFrame | None = None, report: dict | None = None) -> pd.DataFrame:  # fmt: skip
+                    ball: pd.DataFrame | None = None, report: dict | None = None,
+                    image_size: tuple | None = None) -> pd.DataFrame:  # fmt: skip
     """The `technique` table of SPEC 4.2 from the final shots, the players, the pose table (event and technique rows),
     the bounce events and the floor candidates (t, x, y), the camera of a frame, the paddle boxes per frame and the
     ball table (its physics-fit `z`, for a low ball); `report["builds"]` gets each player's `body.Build` (SPEC
-    v2.16) as a dict."""
+    v2.16) as a dict. `image_size` (w, h): the frame's, whose bottom edge cuts boxes (SPEC v2.19, BOTTOM_CUT)."""
     if not len(shots) or not len(players):
         return conform(None, "technique")
-    seen = Seen(players, pose, camera_at, paddles, cfg, fps, ball)
+    seen = Seen(players, pose, camera_at, paddles, cfg, fps, ball, image_size)
     if report is not None:
         report["builds"] = {p: {k: (round(v, 4) if v == v else None) if isinstance(v, float) else v
                                 for k, v in vars(b).items()} for p, b in seen.builds.items()}  # fmt: skip

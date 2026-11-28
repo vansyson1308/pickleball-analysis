@@ -171,14 +171,17 @@ def say(v) -> str:
     return "—" if v is None or (isinstance(v, float) and np.isnan(v)) else str(v)
 
 
-def rally_panels(rally, span: tuple[int, int], sc: Scene, fps: float, text_px: int) -> Rally:
-    """The overlay's view of a rallies row: the score panels (Vietnamese) as the table has them."""
+def rally_panels(rally, span: tuple[int, int], sc: Scene, fps: float, text_px: int, corrected: bool = False) -> Rally:
+    """The overlay's view of a rallies row: the score panels (Vietnamese) as the table has them, labelled an estimate
+    (SPEC v2.19, F-v2-68: the decoded score is the carried AC-4.4); the end panel says "đã sửa" instead when the owner
+    corrected the rally's score (a `score` op sets its score_after only)."""
     server, won = say(rally.server_id), say(rally.winner_team)
     head = f"Pha {int(rally.rally_id)}" + ("" if server == "—" else f" · giao: {server}")
-    end = f"Tỉ số {say(rally.score_after)}" + ("" if won not in ("A", "B") else f" · đội {won} thắng")
+    end = f"Tỉ số ({'đã sửa' if corrected else 'ước tính'}) {say(rally.score_after)}"
+    end += "" if won not in ("A", "B") else f" · đội {won} thắng"
     marks = tuple(b for b in sc.bounces if span[0] <= b[0] <= span[1])
-    return Rally(round(float(rally.t_end) * fps), marks, text_panel([head, f"Tỉ số {say(rally.score_before)}"], text_px),
-                 text_panel([head, end], text_px))  # fmt: skip
+    during = text_panel([head, f"Tỉ số (ước tính) {say(rally.score_before)}"], text_px)
+    return Rally(round(float(rally.t_end) * fps), marks, during, text_panel([head, end], text_px))
 
 
 def label_at(x: float, below: float, above: float, shape: tuple, thick: int) -> tuple[int, int]:

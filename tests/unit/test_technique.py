@@ -487,6 +487,67 @@ def test_the_depth_bound_is_the_config_key(step, verdict):
     assert t.set_index(["shot_id", "player_id", "check"]).loc[(2, "A1", "knee_vs_waist_bend"), "verdict"] == verdict
 
 
+def test_a_too_deep_ready_knee_is_unseen_below_the_bound_and_a_too_straight_one_stands():
+    """SPEC v2.19 (Answer 68): a ready knee under `ready_knee_min_deg` reads like an ok one (hips back read as a bend)."""
+    ready = (1, "A1", "ready_position")
+
+    def verdict(cam, knee):
+        t = technique_table(*match(cam=cam, ready_knee=knee)[:4], NO_FLOORS, lambda f: cam, {}, CFG, FPS)
+        return t.set_index(["shot_id", "player_id", "check"]).loc[ready]
+
+    high, low = camera(), camera(**LOW_CAMERA)
+    deep_high, deep_low = verdict(high, 120.0), verdict(low, 120.0)  # 20 deg deeper than the 140 deg floor
+    assert deep_high.verdict == "flag" and deep_low.verdict == "uncertain"
+    assert deep_low.value == pytest.approx(120.0, abs=4.0)  # the value kept
+    assert verdict(high, 176.0).verdict == verdict(low, 176.0).verdict == "flag"  # too straight: not ambiguous
+
+
+def test_a_foot_point_from_a_box_cut_by_the_frames_bottom_edge_is_not_measured():
+    """SPEC v2.19 (Answer 66): A1's box cut by the bottom edge (his foot pixel on the last row, the tracker's clamp, or
+    where the detector ends a cut body's box, 10 rows above it) measures no foot point and no ankles, so the checks
+    that read them are uncertain, his foot speed too; nobody else moves; without the frame's size nothing is cut. Only
+    the cut frames go: cut around his contact, it is unseen; cut after the rally, nothing of his contacts moves."""
+    shots, players, pose, bounces, cam = match()
+    a1 = players.player_id == "A1"
+
+    def run(rows, size):
+        t = technique_table(shots, rows, pose, bounces, NO_FLOORS, lambda f: cam, {}, CFG, FPS, image_size=size)
+        return t.set_index(["shot_id", "player_id", "check"])
+
+    kept = run(players, (1920, 1080))
+    cuts = {name: players.assign(v=players.v.where(~a1, v)) for name, v in (("bottom row", 1079.0), ("band", 1070.0))}
+    for name, rows in cuts.items():
+        seen = run(rows, (1920, 1080))
+        for check in ("contact_in_front", "knee_vs_waist_bend"):
+            key = (2, "A1", check)
+            assert kept.loc[key, "verdict"] in ("ok", "flag") and seen.loc[key, "verdict"] == "uncertain", (name, check)
+        assert np.isnan(seen.loc[(2, "A1", "contact_in_front"), "value"]), name  # no foot point: nothing from it
+        still = (2, "A1", "stationary_at_contact")  # the ankles of a cut box are guesses too: no foot speed at all
+        assert kept.loc[still, "verdict"] == "ok" and seen.loc[still, "verdict"] == "uncertain", name
+        assert np.isnan(seen.loc[still, "value"]), name
+        others = [i for i in kept.index if i[1] != "A1"]
+        assert seen.loc[others, "verdict"].tolist() == kept.loc[others, "verdict"].tolist(), name
+    unknown = run(cuts["bottom row"], None)
+    assert np.isfinite(unknown.loc[(2, "A1", "contact_in_front"), "value"])  # no frame size: no edge, all measured
+    near, after = (a1 & players.frame.between(*span) for span in ((76, 84), (100, 239)))  # part of his track cut
+    seen = run(players.assign(v=players.v.where(~near, 1070.0)), (1920, 1080))  # his contact's frames (80 +- 4)
+    assert seen.loc[(2, "A1", "contact_in_front"), "verdict"] == "uncertain"
+    seen = run(players.assign(v=players.v.where(~after, 1070.0)), (1920, 1080))  # after the rally: his contacts whole
+    assert seen.verdict.tolist() == kept.verdict.tolist()
+    assert np.allclose(seen.value.to_numpy(float), kept.value.to_numpy(float), equal_nan=True)
+
+
+def test_the_bottom_edges_band_is_a_share_of_the_frames_height():
+    """BOTTOM_CUT: of 1080 rows a foot at 1066 is cut and one at 1065 is not; of 720 rows, 710.7 and 710."""
+    shots, players, pose, bounces, cam = match()
+    a1 = players.player_id == "A1"
+    for size, v, cut in (((1920, 1080), 1065.0, False), ((1920, 1080), 1066.0, True), ((1280, 720), 710.0, False),
+                         ((1280, 720), 710.7, True)):  # fmt: skip
+        seen = Seen(players.assign(v=players.v.where(~a1, v)), pose, lambda f: cam, {}, CFG, FPS, image_size=size)
+        assert ((0, "A1") in seen.edge) is cut, (size, v)
+        assert seen.edge == ({(f, "A1") for f in range(240)} if cut else set()), (size, v)
+
+
 def test_a_low_ball_without_the_shots_fitted_height_reads_the_fits_ball():
     shots, players, pose, bounces, cam = match()
     unfit = shots.assign(contact_z=[0.6, np.nan])

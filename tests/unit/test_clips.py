@@ -21,7 +21,7 @@ from pickleball_analysis.report import overlay as ov
 from pickleball_analysis.report import render_report, write_clips, write_report
 
 FPS, SIZE, N = 20.0, (320, 240), 40
-SPANS, BITS = [(0, 34), (6, 39)], 6  # rally 1's span clamped at the video's start, rally 2's at its end
+SPANS, BITS = [(0, 33), (6, 39)], 6  # rally 1's span clamped at the video's start, rally 2's at its end
 CAM = dict(K=[[300.0, 0, 160], [0, 300.0, 120], [0, 0, 1]], R=[[1, 0, 0], [0, 0, -1], [0, 1, 0]], t=[-3.0, 2.0, 5.0],
            image_size=list(SIZE))  # fmt: skip  # 2 m up at (3, -5), looking along +y: ground (3, y) -> (160, 120 + 600 / (y + 5))
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not on PATH")
@@ -62,10 +62,13 @@ def tables() -> dict[str, pd.DataFrame]:
 
 
 def test_span_pads_the_rally_on_the_frame_grid_within_the_video():
-    assert C.span(0.5, 1.2, 20.0, 60) == (0, 44)  # clamped at the start
+    assert C.span(0.5, 1.2, 20.0, 60) == (0, 43)  # clamped at the start
     assert C.span(1.8, 2.6, 20.0, 60) == (16, 59)  # and at the end
-    assert C.span(1.6, 1.9, 20.0, 0) == (12, 58)  # unknown length: unclamped
+    assert C.span(1.6, 1.9, 20.0, 0) == (12, 57)  # unknown length: unclamped; 46 frames = (1.9 - 1.6 + 2) * 20
     assert C.PADDING_S == 1.0
+    fps = 60000 / 1001  # D-PUB's: the padded rally's frame count is (t_end - t_start + 2) * fps rounded (SPEC v2.19)
+    k0, k1 = C.span(1000 / fps, 1500 / fps, fps, 0)
+    assert (k0, k1 - k0 + 1) == (940, 620) and abs((k1 - k0 + 1) - (500 / fps + 2) * fps) < 0.5
 
 
 def test_index_entry_follows_the_contract():
@@ -111,15 +114,33 @@ def test_the_overlay_draws_the_tables_where_they_are():
     assert during.any() and not np.array_equal(during, after)  # score_before, then score_after and the winner
 
 
+def test_the_score_panel_says_it_is_an_estimate_unless_the_owner_corrected_it():
+    """SPEC v2.19 (F-v2-68): "Tỉ số (ước tính)"; a rally whose score a `score` op set reads "đã sửa" after its end."""
+    t = tables()
+    sc = ov.scene(t["ball"], t["players"], t["events"], lambda frame: None)
+    row = next(rally_rows().itertuples())
+    guess, fixed = ov.rally_panels(row, SPANS[0], sc, FPS, 14), ov.rally_panels(row, SPANS[0], sc, FPS, 14, True)
+    assert np.array_equal(guess.during, fixed.during) and not np.array_equal(guess.after, fixed.after)
+    plain = ov.text_panel(["Pha 1 · giao: A1", "Tỉ số 0-0-2"], 14)
+    assert np.array_equal(guess.during, ov.text_panel(["Pha 1 · giao: A1", "Tỉ số (ước tính) 0-0-2"], 14))
+    assert guess.during.shape[1] > plain.shape[1]  # the label is written
+    for panel, label in ((guess.after, "ước tính"), (fixed.after, "đã sửa")):  # the end panel, each word exact
+        assert np.array_equal(panel, ov.text_panel(["Pha 1 · giao: A1", f"Tỉ số ({label}) 0-1-1 · đội B thắng"], 14))
+
+
 # ---------- write_clips on a video ----------
 def synthetic_run(root: Path) -> tuple[Path, Path]:
+    """The run and its video: MPEG-4 Part 2 with one keyframe (frame 0), so no cut but rally 1's is on a keyframe and
+    a stream copy would start early (F-v2-69)."""
     import cv2
 
-    video, out = root / "video.mp4", root / "run"
-    writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"mp4v"), FPS, SIZE)
+    video, out, raw = root / "video.mp4", root / "run", root / "raw.mp4"
+    writer = cv2.VideoWriter(str(raw), cv2.VideoWriter_fourcc(*"mp4v"), FPS, SIZE)
     for i in range(N):
         writer.write(coded(i))
     writer.release()
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(raw), "-c:v", "mpeg4", "-q:v", "2", "-g", "1000",
+                    "-bf", "2", str(video)], check=True)  # fmt: skip
     out.mkdir()
     write_json(dict(fps_source=FPS, image_size=list(SIZE), manual_camera=CAM, video=str(video)), out / "run.json")
     write_json({"players": {}}, out / "metrics.json")
@@ -152,6 +173,24 @@ def frames_of(path: Path) -> list[int]:
     return got
 
 
+def decoded(path: Path) -> list[int]:
+    """`frames_of` under ffmpeg's own decoder (every frame it outputs, one for one), not OpenCV's, ignoring the mp4's
+    edit list as a player that does not apply it (QC's ffmpeg 6.1 on AV1, F-v2-69): a stream copy's pre-roll shows."""
+    cmd = ["ffmpeg", "-v", "error", "-ignore_editlist", "1", "-i", str(path), "-vsync", "passthrough", "-f", "rawvideo",
+           "-pix_fmt", "bgr24", "pipe:1"]  # fmt: skip
+    raw = subprocess.run(cmd, capture_output=True, check=True).stdout
+    imgs = np.frombuffer(raw, np.uint8).reshape(-1, SIZE[1], SIZE[0], 3)
+    return [sum(1 << j for j in range(BITS) if img[-12:-4, 16 * j + 4 : 16 * j + 12].mean() > 128) for img in imgs]
+
+
+def stream(path: Path) -> tuple[str, str, int]:
+    """(codec, pixel format, frames counted by decoding: QC's measure)."""
+    cmd = ["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+           "stream=codec_name,pix_fmt,nb_read_frames", "-of", "csv=p=0", str(path)]  # fmt: skip
+    codec, pix, n = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout.strip().split(",")
+    return codec, pix, int(n)
+
+
 def seconds(path: Path) -> float:
     cmd = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)]
     return float(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout)
@@ -168,11 +207,31 @@ def test_write_clips_cuts_every_rally_with_its_overlay_and_index(tmp_path):
     assert [c["rally_id"] for c in index["clips"]] == [1, 2] and not (out / "clips" / "9.mp4").exists()
     assert [c["shots"] for c in index["clips"]] == [3, 2]
     for c, (k0, k1) in zip(index["clips"], SPANS, strict=True):
-        assert frames_of(out / c["file"]) == list(range(k0, k1 + 1))  # stream copy: the edit list hides the pre-roll
+        for clip in (out / c["file"], out / c["overlay"]):  # exactly the span's frames, whoever decodes them
+            assert decoded(clip) == frames_of(clip) == list(range(k0, k1 + 1)), clip.name
+            assert stream(clip) == ("h264", "yuv420p", k1 - k0 + 1)
+            data = clip.read_bytes()
+            assert 0 <= data.find(b"moov") < data.find(b"mdat")  # +faststart: the index before the media
         assert seconds(out / c["file"]) == pytest.approx((k1 - k0 + 1) / FPS, abs=1.5 / FPS)
-        assert frames_of(out / c["overlay"]) == list(range(k0, k1 + 1))  # re-encoded: exactly the span's frames
     run = json.loads((out / "run.json").read_text(encoding="utf-8"))
     assert run["clips_seconds"]["clips"] == 2 and run["clips_tables"] == C.tables_digest(out)
+
+
+@needs_ffmpeg
+def test_write_clips_labels_the_score_the_owner_corrected(tmp_path, monkeypatch):
+    """A `score` op of run.json's corrections makes that rally's panel read "đã sửa" (SPEC v2.19); the others' estimates."""
+    video, out = synthetic_run(tmp_path)
+    run = json.loads((out / "run.json").read_text(encoding="utf-8"))
+    write_json({**run, "corrections": [{"op": "score", "rally_id": 2, "score_after": [1, 1]}]}, out / "run.json")
+    seen, real = {}, ov.rally_panels
+
+    def spy(rally, span, sc, fps, text_px, corrected=False):
+        seen[int(rally.rally_id)] = corrected
+        return real(rally, span, sc, fps, text_px, corrected)
+
+    monkeypatch.setattr(ov, "rally_panels", spy)
+    write_clips(out, video)
+    assert seen == {1: False, 2: True}
 
 
 @needs_ffmpeg
@@ -233,8 +292,8 @@ def test_a_video_stream_that_starts_after_its_container_is_cut_on_its_own_frames
     assert C.video_timing(str(late))[0] == pytest.approx(0.2, abs=0.02) and frames_of(late) == list(range(N))
     index = json.loads(write_clips(out, late).read_text(encoding="utf-8"))
     for c, (k0, k1) in zip(index["clips"], SPANS, strict=True):
-        assert frames_of(out / c["overlay"]) == list(range(k0, k1 + 1))
-        assert frames_of(out / c["file"]) == list(range(k0, k1 + 1))
+        assert decoded(out / c["overlay"]) == list(range(k0, k1 + 1))
+        assert decoded(out / c["file"]) == frames_of(out / c["file"]) == list(range(k0, k1 + 1))
 
 
 def test_a_players_id_stays_inside_the_frame():
