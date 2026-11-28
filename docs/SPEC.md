@@ -446,6 +446,17 @@ Event semantics:
   the contact, for 7.C.3 as for 7.C.2; foot speeds beyond `qc.max_player_speed_mps` are outside the physical range; a
   value's band must cover its real error (a band from keypoint confidence alone does not), and a verdict needs the value
   clear of the threshold by its band; a caption shows "—" for a value outside the physical range (the table keeps it).
+- **[v2.18, 2026-11-28] Depth read from height (M6 Answers 62–64, DECISIONS D31).** From one camera a body's depth is read as
+  image height. At the depression θ of the ray to the point (tan θ = camera height above the point / ground distance), a height
+  ambiguity δ reads as a depth error of δ / tan θ: the knee moving forward and the hips sitting back read alike, and the wrist's
+  assumed height moves contact_in_front. A reading that needs depth from height is decided only where
+  `tan θ ≥ technique.depth_tan_min` (0.4: 0.1 m of height ≤ 0.25 m of depth) at that point (the knee at 0.5 m for the knee
+  checks, the wrist at the fitted contact height for contact_in_front); below it the verdict is `uncertain`, the value and band
+  kept. A straight leg is not ambiguous (neither a bend nor the hips back shortens it), so a knee `flag` on a straight leg keeps
+  its verdict at any θ. Applies to knee_vs_waist_bend's `ok`, ready_position's knee part when it would make the verdict `ok`,
+  and contact_in_front both ways. On D-PUB's cameras tan θ at a near player's knee is 0.12–0.57 (median 0.18): these checks are
+  mostly `uncertain` there, which is the camera-honest answer (a side or higher camera lifts it). QC's scenes carry the same
+  truth (`qc/sim/technique_gt.DEPTH_TAN_MIN`). The `technique:` cap becomes 14 keys.
 - Keyframes: for each shot of the near-side players (far side best-effort): JPEG crop at contact with skeleton, joint angles, and a
   short caption in Vietnamese; saved under `keyframes/<shot_id>.jpg` and referenced from `technique`. **[v2]** Every keyframe links
   to its rally clip (§5.10).

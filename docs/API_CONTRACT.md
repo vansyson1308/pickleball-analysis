@@ -69,4 +69,12 @@ from pickleball_analysis.technique import angle_deg, knee_angle_deg, serve_legal
 angle_deg(a, b, c) -> float            # angle at b, degrees
 knee_angle_deg(kp17: np.ndarray (17,3), side: "left"|"right") -> float
 serve_legality(kp17, paddle_box: Box | None, contact_uv) -> "FAULT"|"UNCERTAIN"|"OK"
+
+# clips (M7 round 1, added 2026-11-28, SPEC §5.10, AC-7.0)
+from pickleball_analysis.report import write_clips
+write_clips(out_dir, video_path, overlay: bool = True) -> Path   # writes out_dir/clips/ and returns clips/index.json
+# clips/index.json: {"video": str, "fps": float, "padding_s": 1.0,
+#   "clips": [{"rally_id": int, "t_start": float, "t_end": float, "server": str|None, "winner": "A"|"B"|None,
+#              "shots": int, "flags": [str], "file": "clips/<rally_id>.mp4", "overlay": "clips/<rally_id>_ov.mp4"|None}]}
+# one entry per rally of rallies.parquet, in its order; t_start / t_end are the rally's (the file adds the padding)
 ```

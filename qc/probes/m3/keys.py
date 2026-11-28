@@ -42,10 +42,11 @@ OUTCOME_LINES, RULES_KEYS = (
 # (M5 round 3, DECISIONS D27: the out / net end from ground evidence and the inferred point's own formation); 520 until
 # 2026-11-27 (M6 round 1, DECISIONS D28: Answer 52's ray bound for out ends)
 TECHNIQUE_LINES, TECHNIQUE_KEYS = (
-    760,
-    13,
+    800,
+    14,
 )  # M6 (DECISIONS D28): technique/*.py, `technique:` keys (5 at M5's close); 700 / 8 until 2026-11-27 (M6 round 2,
-# DECISIONS D29: Answer 57's five verdict thresholds to config; Answers 56 and F-v2-65's per-player body and range)
+# DECISIONS D29: Answer 57's five verdict thresholds to config; Answers 56 and F-v2-65's per-player body and range); 760 / 13
+# until 2026-11-28 (M7 round 1 A0, DECISIONS D31: SPEC v2.18's depth_tan_min)
 
 
 def count_keys(d) -> int:

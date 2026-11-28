@@ -1006,8 +1006,69 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
   - **M6 closes after round 3 (D30):** AC-6.1, AC-6.2 (both scenes), AC-6.4, AC-6.5 pass or the owner gets root causes; AC-6.3
     [OWN] waits for D-OWN; AC-4.7 and the D-PUB carry are claimed or carried to M7's close; QC draws its own full sample
     (60 + 20 per roster clip and the full window sample).
+  - **Verdict M6 round 3 (`1d11299`, `5286369`; QC 2026-11-28, `qc/audits/m6_close_review.json`): ACCEPTED as shipped — no
+    wrong knee verdict is left on D-PUB, every guard holds; the knee coverage gate fails (1 of 3) for a cause no band can fix,
+    answered by SPEC v2.18 (Answers 62–64); M6 CLOSED (DECISIONS D31) with that rule as M7 round 1's first item.** QC paths
+    untouched; ruff clean; budgets in (technique 755 / 760 lines, 13 / 13 keys). L re-ran the three clips: events and players
+    identical to round 2; with the builder's pose, L's technique tables equal W's (values within 1.4e-8, band within 3.3e-12),
+    K20 / K22 / K23 equal. Unit on L: 603 passed. B shipped no code (traced: AC-4.7's scenes carry no pose; the 236.97 net end is
+    decoded and overruled by the next serve, the same F-v2-60 miss). The remaining D-PUB knee verdicts: Orlando #27 and #107
+    `ok` 112 ± 20–22° on stances QC read at ~140–150° (right verdict, value outside its band), #150 `flag` 180 ± 28 (covered);
+    the two round-2 wrong ones are `uncertain`.
+    **Why the band cannot close it (QC's measurement):** the depression of the ray to a near player's knee on D-PUB is tan θ
+    0.12–0.57 (median 0.18; #27 / #107 at 0.29), on QC's high scene 0.45–0.97, on the low scene 0.17–0.61. At tan θ a height
+    ambiguity δ is a depth error δ / tan θ; the knee forward and the hips back differ only in depth, so at D-PUB's angles a
+    straight-leg scatter cannot see it (the builder's own Question 64) and no honest band is narrow enough to decide. The
+    low scene's `ok` truth assumed a camera that can see it: QC's truth was wrong there, not the build.
+  - **AC-6.2 amended again (QC 2026-11-28, SPEC v2.18; no gate value lowered):** `qc/sim/technique_gt.DEPTH_TAN_MIN` = 0.4 — a
+    case read from depth (contact_in_front both ways; knee_vs_waist_bend's and ready_position's `ok`) is `uncertain` where the
+    camera's tan θ at that point is below it; a straight leg's `flag` is unchanged. High scene: no case changes (tan ≥ 0.45).
+    Low scene: knee `ok` 10 → 3 (7 `uncertain`), ready `ok` 43 → 8 (35), contact 22 → 5 decided (17). **The current build on
+    L: `test_m6.py` + `test_metrics.py` 71 passed, 3 failed (low camera ready_position .576, contact_in_front .318,
+    knee_vs_waist_bend .556: it still calls `ok` where depth is unseen), 1 skipped (AC-6.3).** Implementing SPEC v2.18 is the
+    fix; it is M7 round 1 A0.
+  - **Answers (Questions 62–64), 2026-11-28:**
+    - **62 → (c), the depth bound.** Neither band: below tan θ 0.4 ready's knee part cannot be `ok` (the same ambiguity as 64);
+      above it the noise band of round 2 stays (the high scene, where the truth is decidable, passes with it).
+    - **63 → (b), with the bound QC names: tan θ ≥ 0.4 at the wrist's fitted contact height** (0.1 m of height ≤ 0.25 m of
+      depth, the scale of the check's own 0.25 m `ok` case). Your measurement is the reason: the fit's σ is honest about the
+      ball, not about the wrist, and the wrist height is the error. The table keeps the value and band.
+    - **64 → (c), by the same rule**: knee_vs_waist_bend `ok` needs tan θ ≥ 0.4 at the knee; a `flag` on a straight leg stands at
+      any θ. On D-PUB this leaves #150 (`flag`, covered) and makes #27 / #107 `uncertain`: 0 wrong, 1 of 1 covered. Your hips-back
+      term was the right physics in the wrong place: as a band it penalised the camera where the camera can see.
+  - **QC's sample at M6's close (QC_PROTOCOL 3d; D30):** the roster clips' events are the M5-close build's, event for event (no M6
+    round moved one), so QC's M5-close full sample is this build's reading: in-play hits .981 / .981, in-play bounces
+    1.000 / 1.000, hitter 1.000 / .939, hits with dead time false .864 / .898 — claimed. Recall: the builder's M5 round 1
+    windows apply to the same events; QC re-judged blind every miss they record (31): 20 real, 11 unclear, none contradicted.
+    Even with every unclear dropped, recall is 55/66 = .833 (Orlando) and 32/41 = .780 (Daytona) < .85: FAIL confirmed
+    (a FAIL may be confirmed with half; QC's own half sample .861 / .872 lies inside those intervals).
+  - **M6 CLOSED 2026-11-28 (DECISIONS D31).** AC-6.1, AC-6.4 (24 / 37 / 22 %), AC-6.5 (34/34) PASS; AC-6.2 PASS on the high scene,
+    the low scene's three depth checks wait for SPEC v2.18 (M7 round 1 A0, gate unchanged: per check ≥ .85, confident wrong
+    ≤ .05); AC-6.3 [OWN] waits for D-OWN. **Carried to M7's close at their values, never worse:** AC-4.7 (rally count 42/43,
+    winner 40 of 42 paired, two-bounce 16/18, finals 1/3, parity 4/4 · 2/12, kitchen without ankles 9/9), AC-4.4 (21/41), AC-4.5
+    bounces with dead time false (.842 / .895) and dead-time contacts, recall (.775 / .681), retention 173/216, dev dead 22/81.
+    Their root causes are in the owner's report (M5 close): F-v2-60 (one-shot serve faults), F-v2-63 (net end, far lobs),
+    F-v2-61 (identity swaps), the candidate layer (recall) — none is reachable from the report work of M7; they return when
+    D-OWN brings labels and a second camera.
 
 ## M7 — Report, clips, review, trends
+- **M7 round 1 (2026-11-28, DECISIONS D31). Two parts, two commits, each measured on its own.**
+  - **A0 — SPEC v2.18 (the depth bound), M6's carry.** `technique.depth_tan_min` = 0.4 (config; cap 14 keys), tan θ from the
+    calibration's camera centre to the point (the knee at 0.5 m; the wrist at the fitted contact height). Gates: `test_m6.py` all
+    pass but AC-6.3 (QC's baseline on L today: 3 failed, low camera); D-PUB knee verdicts 0 wrong and all covered on QC's review;
+    report per check and clip the share decided, before / after. Moves only technique and K20 / K22 / K23.
+  - **A — clips (AC-7.0 / SPEC §5.10).** `clips/<rally_id>.mp4` by ffmpeg stream copy with ±1 s padding for every rally and
+    `clips/index.json` (rally_id, t_start, t_end, server, winner, shots, flags, file); an overlay variant `clips/<rally_id>_ov.mp4`
+    (ball trail, landing marks, player ids, score, minimap; D15); `report.html`'s rally list links every rally to its clips.
+    Gates on D-PUB (QC at the verdict): one clip and one overlay per decoded rally on the three clips; each clip's duration =
+    t_end − t_start + 2 s within one GOP; `index.json` fields as above and in API_CONTRACT; QC checks 10 overlay clips by eye
+    (ball trail on the ball, ids on the right players, landing marks where the ball lands, score as the table's). AC-7.4: the
+    stage's seconds per clip on W. No clip, frame or thumbnail of the public videos is committed (`runs/` only).
+  - **Guards:** AC-4.1 100 %; every test that passes now (with A0's three); AC-4.7 and the D-PUB carry never worse; D-PUB events,
+    contacts, players, rallies byte-identical; `pub_score` Daytona .878 / .879 / 21 of 41; budgets (`keys.py`; a `clips:` /
+    report group cap is set by QC when you propose it in Questions with the line count); women stage ≤ 132 s idle.
+  - **Round budget (D31):** M7 has three rounds. Round 2: AC-7.1 `report.html` (QC writes `tests/acceptance/test_m7.py` and the
+    "3 điều cần sửa" rule as SPEC readings before it starts). Round 3: AC-7.3 trends, AC-7.2 if time; then M7 closes.
 - AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.
 - AC-7.1 `pba report` produces a single offline-viewable `report.html` (no external network requests), Vietnamese labels, all sections of SPEC §5.10 v2 in that order, "3 điều cần sửa" with evidence clips; QC screenshot review at 1440 px and 390 px widths shows no broken layout.
 - AC-7.2 `annotated.mp4` plays, overlays correct IDs/score (QC frame review) — lowest priority, after AC-7.1.

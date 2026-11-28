@@ -18,6 +18,7 @@ from .court import facing
 # PADDLE_LEN * (0.95 + 0.3 tan) / |dir|. Its excess over the legal envelope decides: >= SEEN_M a FAULT the camera shows,
 # <= HIDDEN_M UNCERTAIN (no camera-honest reader can call it), in between no truth row (ambiguous, not scored).
 SEEN_M, HIDDEN_M = 0.20, 0.10
+DEPTH_TAN_MIN = 0.4  # M6 Answers 62-64: the depression (tan) below which depth from height is unseen (SPEC v2.18)
 
 
 def _paddle_up_truth(match, s):
@@ -57,7 +58,22 @@ def assign(match, seed: int = 0):
         p, v = match.tracks[pid].eval(np.array([t]))
         return float(np.linalg.norm(v[0])), v[0]
 
-    def row(check, pid, s, verdict, value=None):
+    cam = match.cfg.camera
+    from .court import CENTER_X
+
+    cam_c = np.array([CENTER_X + cam.get("lateral", 0.0), -cam["back"], cam["height"]])
+
+    def depth_tan(pid, t, z):
+        p, _ = match.tracks[pid].eval(np.array([t]))
+        return (cam_c[2] - z) / max(float(np.hypot(*(np.asarray(p[0][:2]) - cam_c[:2]))), 1e-6)
+
+    def row(check, pid, s, verdict, value=None, tan=None):
+        # M6 Answers 62-64 (QC 2026-11-28, SPEC v2.18): depth read from height (a bent knee, a contact ahead of the body) is
+        # seen only where the camera looks down at that point at tan >= DEPTH_TAN_MIN; below it a camera-honest reader
+        # cannot call it (the knee forward and the hips back read alike), so the truth is `uncertain`. A straight leg is
+        # unambiguous at any depression.
+        if tan is not None and tan < DEPTH_TAN_MIN:
+            verdict = "uncertain"
         gt.append(
             {
                 "check": check,
@@ -109,10 +125,11 @@ def assign(match, seed: int = 0):
                 relu = rel / (np.linalg.norm(rel) + 1e-9)
                 wrist = s["contact"][:2] - 0.22 * relu
                 ahead = float(np.dot(wrist - s["feet"], d))
+                tw = depth_tan(pid, t, float(s["contact"][2]))
                 if ahead >= 0.25:
-                    row("contact_in_front", pid, s, "ok", ahead)
+                    row("contact_in_front", pid, s, "ok", ahead, tan=tw)
                 elif ahead <= -0.05:
-                    row("contact_in_front", pid, s, "flag", ahead)
+                    row("contact_in_front", pid, s, "flag", ahead, tan=tw)
             if s["contact"][2] < 0.6:
                 ok = rng.random() < 0.5
                 posture.append(
@@ -124,7 +141,7 @@ def assign(match, seed: int = 0):
                         "lean": 15.0 if ok else 50.0,
                     }
                 )
-                row("knee_vs_waist_bend", pid, s, "ok" if ok else "flag")
+                row("knee_vs_waist_bend", pid, s, "ok" if ok else "flag", tan=depth_tan(pid, t, 0.5) if ok else None)
             tb = s.get("t_bounce_in")
             if tb is not None and not s["is_volley"] and t - tb >= 0.3:
                 ok = rng.random() < 0.5
@@ -143,5 +160,5 @@ def assign(match, seed: int = 0):
                     continue
                 ok = rng.random() < 0.5
                 posture.append({"pid": q, "t0": t - 0.3, "t1": t + 0.3, "knee": 155.0 if ok else 178.0})
-                row("ready_position", q, s, "ok" if ok else "flag")
+                row("ready_position", q, s, "ok" if ok else "flag", tan=depth_tan(q, t, 0.5) if ok else None)
     return {"posture": posture, "prep_cases": prep, "serve_cases": serve}, gt
