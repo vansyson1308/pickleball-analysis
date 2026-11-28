@@ -1069,6 +1069,61 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     report group cap is set by QC when you propose it in Questions with the line count); women stage ≤ 132 s idle.
   - **Round budget (D31):** M7 has three rounds. Round 2: AC-7.1 `report.html` (QC writes `tests/acceptance/test_m7.py` and the
     "3 điều cần sửa" rule as SPEC readings before it starts). Round 3: AC-7.3 trends, AC-7.2 if time; then M7 closes.
+  - **Verdict M7 round 1 (`a8a3946` A0, `4e6e918` A, `a6c5e58`; QC 2026-11-28, `qc/audits/m7_round1_review.json`): A0 and A
+    ACCEPTED; AC-6.2 PASS on both scenes (M6's carry closed); AC-7.0's overlays PASS on QC's eye review; the plain clips and
+    the overlay's score go to round 2 A0 (F-v2-68, F-v2-69).** QC paths untouched; ruff clean; budgets in (technique 773 / 800,
+    14 / 14 keys; clips 406 code lines / 500). L re-ran the three clips: events, players, rallies identical to M6 round 3; with W's pose, L's technique table equals W's on all three clips (values within 1e-8);
+    `pba clips` on L (ffmpeg 6.1) writes an index equal to W's on all three clips (147 rallies), every overlay holds exactly
+    its (t_end − t_start + 2) · fps frames. On L: unit 622 passed; `test_m6` + `test_metrics` 74 passed, 1 skipped (AC-6.3 [OWN]);
+    `test_m7` 8 errors by design (the round-2 baseline).
+    **A0 on D-PUB:** knee verdicts 1 / 0 / 0 (Orlando #150 `flag` 180 ± 28 on straight legs, right and covered): 0 wrong, 1 of 1
+    covered → PASS; ready_position keeps only flags; contact_in_front one `flag` (Orlando #187, Question 66).
+    **QC's eye review of 10 overlays (seed 20261160; Orlando 16, 19, 39, 41; Daytona 6, 13, 42; women 4, 8, 35):** the ball
+    trail is on the ball 10/10, the ids on the right players 10/10 (end changes included), landing rings where the ball lands
+    10/10, the panel's score equals the table's 10/10 → **PASS**. But **the table's score disagrees with the broadcast's own
+    scoreboard on 7 of 10** (Orlando 39: 10-9 vs 8-5; 41: 1-0 vs 9-5; Daytona 13: 2-4 vs 2-5; 42: 6-5 vs 8-9; women 4: 2-1 vs
+    3-3; 8: 3-2 vs 4-5; 35: 11-20 vs 20-20), and `score_mismatch` flags 45/60, 45/52, 30/35 rallies, so no flag marks the
+    trusted ones (F-v2-68: the carried AC-4.4 shown to a coach as fact).
+    **The plain clips (F-v2-69):** the three sources are AV1 with sparse keyframes; the stream copy starts at the previous
+    keyframe and trims by an edit list, which ffmpeg 6.1's decoder does not apply to AV1: the plain clips decode 4–388 frames
+    before the cut (medians 170 / 219 / 76; up to 6.5 s), and AV1 does not play on many iPads and older Safari. Durations
+    (from the edit list) read right, which is why the round's gate passed.
+  - **Answers (Questions 65–69), 2026-11-28:**
+    - **65 → yes:** `report/clips.py` + `report/overlay.py` ≤ 500 lines (`keys.py` counts code lines: 406 now), 0 keys; the
+      report gets its own cap: `report/html.py` + `report/sections*.py` ≤ 700 lines, `report:` ≤ 3 keys (`targets` is one
+      table, its rows are data).
+    - **66 → (a), round 2 A0:** a foot point from a box cut by the frame's edge is not measured (SPEC v2.19). It moves only
+      technique and K20 / K22 / K23; report the rows it changes.
+    - **67 → (a), as built.** The wrist's own ray is the slope that turns a height error into depth (your argument is right),
+      and it is the stricter of the two on D-PUB (six readings of 0.40–1.17 m stay `uncertain`, the kind QC found 2–3× too far
+      ahead). QC's truth reads at the track position; both scenes pass either way. SPEC v2.19 records it.
+    - **68 → (b):** a knee reading under `ready_knee_min_deg` (140°, i.e. deeper) below the bound is unseen too (the hips sitting back read as a bend);
+      a too-straight reading stands. Same logic as Answer 64, both directions of the ambiguity.
+    - **69 → (a):** `rallies.clip_path` stays null; `clips/index.json` is the link (SPEC v2.19). The rallies table stays the
+      analysis's output, not the video stage's.
+- **M7 round 2 (2026-11-28, DECISIONS D32) — the report. Two parts, two commits, each measured on its own.**
+  - **A0 — what round 1 leaves (SPEC v2.19).**
+    - (a) Plain clips frame-exact and widely playable: the decoded clip starts at the cut (frame count = (t_end − t_start + 2) ·
+      fps ± 1 under ffmpeg's own decoder) and is H.264 (re-encode where the source is not H.264 or the cut is not on a
+      keyframe; stream copy only where both hold). QC's baseline on L: AV1 sources, the plain clips decode 4–388 frames before the cut
+      (medians 170 / 219 / 76; up to 6.5 s; ffmpeg 6.1 decodes the pre-roll), so a player that ignores the edit list — and every player that
+      cannot decode AV1 — fails today. Overlays are exact already.
+    - (b) The overlay's score panel reads "Tỉ số (ước tính)" (F-v2-68).
+    - (c) Answers 66 and 68 (technique only; K20 / K22 / K23 may move).
+  - **A — `report.html` (AC-7.1, SPEC §5.10 v2.19).** `write_report(out_dir, config=None)` per the contract; every section
+    filled from the tables and `metrics.json` (team positioning K3 / K4 / K18 / K19 / K6, shot mix and K5 by receivers'
+    position, serve / return depth maps, K11 by zone × type, K10 / K8 by height, heatmaps, technique keyframes with
+    value ± band and "—" out of range, data quality); default `report.targets` for the MVP KPIs, each with its book
+    citation in a config comment (QC reviews them at the verdict; the coach owns them under AC-7.5). Inline SVG / CSS only.
+  - **Gates:** QC's `tests/acceptance/test_m7.py` 8/8 (QC's baseline today: 8 errors — `write_report` takes no config); every
+    acceptance and unit test that passes now. D-PUB, by QC at the verdict: the three reports open offline; QC's screenshots
+    at 1440 px and 390 px show no broken layout; each clip's "3 điều cần sửa" and its evidence clips are checked by eye
+    (the clips show what the item says, on ≥ 2 of 3 items per clip); the plain clips of 10 rallies start at the cut.
+  - **Guards:** AC-4.1 100 %; AC-4.7 and the D-PUB carry never worse; D-PUB events, contacts, players, rallies byte-identical;
+    `pub_score` Daytona .878 / .879 / 21 of 41; budgets (`keys.py`: clips ≤ 500, report ≤ 700 lines and ≤ 3 `report:` keys,
+    technique ≤ 800 / 14); women stage ≤ 132 s idle; AC-7.4 reported.
+  - **Round 3 (D32):** AC-7.3 `pba trends` (with the rolling-mean path of "3 điều cần sửa"), AC-7.2 `annotated.mp4` if time;
+    then M7 closes (QC's own sample on the final build only if events move).
 - AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.
 - AC-7.1 `pba report` produces a single offline-viewable `report.html` (no external network requests), Vietnamese labels, all sections of SPEC §5.10 v2 in that order, "3 điều cần sửa" with evidence clips; QC screenshot review at 1440 px and 390 px widths shows no broken layout.
 - AC-7.2 `annotated.mp4` plays, overlays correct IDs/score (QC frame review) — lowest priority, after AC-7.1.

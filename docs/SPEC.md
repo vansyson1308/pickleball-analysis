@@ -478,6 +478,34 @@ Event semantics:
   thumbnail strip each → swap / unknown / tag-with-box ops; (3) rally boundaries and winners → rally/score ops. Saving downloads
   `roster.json` / `corrections.json`; `pba reanalyze DIR --roster … --corrections …` applies them from the saved detections (no
   inference). Target: ≤ 2 minutes of manual work for a clean match (D11).
+- **[v2.19, 2026-11-28] The report's contract (M7 round 2, DECISIONS D32; QC's `tests/acceptance/test_m7.py`).**
+  - `write_report(out_dir, config=None)`; `<html lang="vi">`; each section a `<section id>` with one `<h2>`, in this order:
+    `can-sua` "3 điều cần sửa", `tom-tat` "Tóm tắt trận đấu", `cau-thu` "Thẻ cầu thủ", `doi-hinh` "Vị trí đội hình",
+    `cu-danh` "Cú đánh và kết quả", `giao-tra` "Giao bóng và trả giao bóng", `loi` "Bản đồ lỗi", `bong-bong-tang-toc`
+    "Bóng bổng và tăng tốc", `ban-do-nhiet` "Bản đồ nhiệt", `pha-bong` "Danh sách pha bóng", `ky-thuat` "Kỹ thuật",
+    `chat-luong` "Chất lượng dữ liệu". Offline: no external `src` / `href` / `url()` / `@import`, scripts inline; no
+    horizontal scroll at 390 px or 1440 px.
+  - **"3 điều cần sửa" (single match; a player's rolling mean replaces the target when `pba trends` gives ≥ 3 earlier matches,
+    M7 round 3).** Config `report.targets`: per player KPI key, `{target, better: higher|lower, scale}`; `report.min_n`.
+    For every player block and target KPI (config order) with a value (`value`, else `mean`) and n (`den`, else `n`)
+    ≥ `min_n`: d = (target − v) / scale if higher is better, else (v − target) / scale; candidates d > 0; the three largest d,
+    ties by the KPI's config order, then the player id. Each is an `<li class="fix" data-player data-kpi data-value
+    data-target data-n data-d>` with the KPI's Vietnamese name, value, target, n, and links to the clips of the first
+    `report.max_clips` (5) of that player's `rally_ids[kpi]` (SPEC v2.13), as `clips/<id>.mp4` when the index has them.
+    The default targets are the builder's, each with its book citation (COACHING_DIGEST §2–3) in a config comment; QC
+    reviews them and the coach (AC-7.5) owns them. Fewer than three candidates: show those and say why.
+  - `pha-bong` and `chat-luong` hold one `<tr data-rally-id>` per rally; `chat-luong` shows each rally's flags and identity
+    confidence, the manual corrections applied, and the share of `uncertain` technique verdicts.
+  - **The score is an estimate (QC finding F-v2-68).** The decoded score disagrees with the broadcast's own scoreboard on most
+    sampled D-PUB rallies (7 of 10 overlays QC checked; Daytona winner per point 21/41), and `score_mismatch` flags most
+    rallies (45/60, 45/52, 30/35), so it cannot mark the trusted ones. The overlay's panel reads "Tỉ số (ước tính)", the
+    report's score progression carries `id="score-note"` saying "ước tính" (rallies whose score the owner corrected with
+    `score` ops read as corrected).
+  - `rallies.clip_path` (SPEC §4.2) stays null: `clips/index.json` is the link (Answer 69).
+- **[v2.19] Technique readings (M7 Answers 66–68).** A foot point read from a person box cut by the frame's edge is not
+  measured (a check that needs it is `uncertain`); a ready_position knee reading deeper than `ready_knee_min_deg` is unseen
+  below `depth_tan_min` like an `ok` one (hips back read as a bend; a too-straight reading stands); contact_in_front's
+  tan θ is read on the wrist's own ray at the fitted contact height (the slope that turns a height error into depth).
 - `annotated.mp4`: original video with boxes, IDs, ball trail, court overlay, minimap, current score (after clips; lowest priority).
 - `pba trends <match_dirs…>`: aggregates metrics across matches per player into `trends.html` + `trends.csv`.
 

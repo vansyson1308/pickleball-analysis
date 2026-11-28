@@ -37,6 +37,7 @@ _FILE_MILESTONE = {
     "test_m5.py": 5,
     "test_metrics.py": 5,
     "test_m6.py": 6,
+    "test_m7.py": 7,
 }
 
 

@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-28 (QC: **M6 round 3 accepted; M6 CLOSED (D31) — the knee gate's cause is geometric, answered by SPEC v2.18 (depth from height unseen below tan θ 0.4); M7 round 1 current: the depth bound (A0) and clips (A)**)
+Updated: 2026-11-28 (QC: **M7 round 1 accepted — depth bound closes AC-6.2, clips + overlays pass; plain clips start early (AV1) and the shown score disagrees with the broadcast (F-v2-68, 69) → M7 round 2 current: the report (QC's test_m7.py)**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -27,25 +27,30 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M6 round 1 (D28): technique on D-SYN + K22 / K23 (A), out ends from the ray bound (B) | **A, B ACCEPTED (QC 2026-11-27, D29)** | AC-6.2 all eight ≥ .90 (serve 9/10), AC-6.5 34/34, AC-6.4 24 / 37 / 22 %; winner 40 of 42 paired; D-PUB keyframes 20/20 on the hitter but every knee shown implausible |
 | M6 round 2 (D29): technique on real footage (A) | **ACCEPTED (QC 2026-11-27, D30)** | high ≥ .90, low ≥ .85 (early_prep 9/10, knee .889), confident wrong .016; D-PUB QC keyframes 1/34, 0/32 implausible; no serve FAULT; knee verdicts 2/9 wrong, bands too narrow |
 | M6 round 3 (D30, last): honest technique (A), the carry (B) | **A ACCEPTED, B traced · M6 CLOSED (QC 2026-11-28, D31)** | D-PUB knee verdicts 0 wrong, 1 of 3 covered → SPEC v2.18; QC scenes as round 2; carry unchanged |
-| **M7 round 1 (D31): SPEC v2.18 depth bound (A0), clips + overlay + index (A)** | **current** | ACCEPTANCE M7 round 1; `test_m6.py` 3 failed (low camera, by SPEC v2.18) |
-| M7 rounds 2–3 (report AC-7.1, trends AC-7.3) → M7 closes | not started | — |
+| M7 round 1 (D31): SPEC v2.18 depth bound (A0), clips + overlay + index (A) | **A0, A ACCEPTED (QC 2026-11-28, D32)** | AC-6.2 both scenes PASS; D-PUB knees 0 wrong, 1/1 covered; 147 clips, index L = W, overlays frame-exact, eye review 10/10; plain clips up to 6.5 s early; score vs broadcast 7/10 disagree |
+| **M7 round 2 (D32): clips / score label / Answers 66, 68 (A0), the report AC-7.1 (A)** | **current** | ACCEPTANCE M7 round 2; `test_m7.py` 8 errors (baseline) |
+| M7 round 3 (trends AC-7.3) → M7 closes | not started | — |
 
-`qc/CURRENT_MILESTONE` = 7. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
+`qc/CURRENT_MILESTONE` = 7. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
-## QC verdict — M6 round 3 (`1d11299`): ACCEPTED → M6 CLOSED (D31) → M7 round 1
-L reproduces the hand-back (events, players = round 2; with the builder's pose, technique tables, bands and K20 / K22 / K23 = W's); unit 603
-passed. Review `qc/audits/m6_close_review.json`; answers 62–64 and the close in ACCEPTANCE M6.
+## QC verdict — M7 round 1 (`a8a3946`, `4e6e918`): ACCEPTED → M7 round 2 (D32)
+L reproduces the hand-back (events, players, rallies = M6 round 3; `pba clips` on L: index = W on all three clips, overlays frame-exact); review
+`qc/audits/m7_round1_review.json`; answers 65–69 and round 2 in ACCEPTANCE M7.
 
-| M6 at its close | Value | Gate | Reading |
+| M7 round 1 | Value | Gate | Reading |
 |---|---|---|---|
-| AC-6.1 · AC-6.4 pose share · AC-6.5 K22 / K23 | pass · 24 / 37 / 22 % · 34/34 | all · ≤ 50 % · all | **PASS** |
-| AC-6.2 high scene · low scene (SPEC v2.18 truth) | all ≥ .90 · 3 depth checks wait for the bound | .90 · .85 | high PASS; low → M7 round 1 A0 |
-| D-PUB knee verdicts | 0 wrong; 1 of 3 covered (tan θ at #27 / #107 = 0.29) | ≤ 1 wrong · ≥ 80 % covered | cause geometric → SPEC v2.18 |
-| QC sample at close (= M5-close sample, same events) | hits .981 / .981, bounces 1.000 / 1.000, hitter 1.000 / .939 | .85 · .90 · .90 | **claimed** |
-| Recall (builder's misses re-judged: 20 real, 11 unclear, 0 contradicted) | ≤ .833 / .780 | .85 | FAIL confirmed, carried |
-| AC-4.7 · AC-4.4 · AC-4.5 bounces · retention · dev dead | 42/43 · 21/41 · .842 / .895 · 173/216 · 22/81 | — | carried to M7's close |
+| AC-6.2 low scene (A0) · D-PUB knee verdicts | ready .983, contact .909, knee .889 · 0 wrong, 1/1 covered | .85 · ≤ 1 wrong, ≥ 80 % | **PASS** (M6 carry closed) |
+| AC-7.0 clips: one plain + one overlay per rally · index · overlay frames | 60 / 52 / 35 · L = W · exact | all | **PASS** |
+| QC's eye review of 10 overlays | trail, ids, landing, panel = table: 10/10 | all | **PASS** |
+| Plain clips start at the cut | 4–388 frames early (up to 6.5 s), AV1 | exact, playable | round 2 A0 (F-v2-69) |
+| Shown score vs the broadcast scoreboard | disagrees 7 of 10 | labelled estimate | round 2 A0 (F-v2-68) |
 
 ## Open QC findings
+- **F-v2-68 the decoded score shown as fact (M7 round 1 → round 2 A0):** the overlay's panel shows the table's score, which disagrees with the
+  broadcast scoreboard on 7 of 10 QC-sampled rallies; `score_mismatch` flags most rallies, so it cannot mark the trusted ones. Label it an
+  estimate wherever shown (SPEC v2.19); the score itself is the carried AC-4.4.
+- **F-v2-69 plain clips start early and are AV1 (M7 round 1 → round 2 A0):** stream copy from AV1 sources with sparse keyframes, trimmed by an edit
+  list ffmpeg 6.1 does not apply: 4–388 frames before the cut (up to 6.5 s); AV1 does not play on many iPads. Frame-exact H.264 (SPEC v2.19).
 - **F-v2-67 (closed in M6 round 3 / SPEC v2.18: 0 wrong; the coverage cause is geometric — depth from height unseen below tan θ 0.4 — M7 round 1 A0) the knee's band understates its error (M6 round 2 → round 3 A):** on D-PUB the three knee flags on straight legs are right; of six `ok`,
   two are straight legs read ~130° (Orlando 151, Daytona 266) and four read 25–40° deeper than the frame with bands of ± 5–16°. Captions print
   out-of-range values beside `chưa rõ`. contact_in_front `ok` values of 1.30 m and 1.35 m on balls ~0.5 m ahead (Answer 60).
@@ -131,31 +136,8 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-### M7 round 1 (builder) — handed back 2026-11-28: A0 `a8a3946`, A `4e6e918`; evidence [`M7_ROUND1_EVIDENCE.md`](M7_ROUND1_EVIDENCE.md)
-M6 round 3's log and questions 62–64: [`archive/CURRENT_m6_round3_2026-11-28.md`](archive/CURRENT_m6_round3_2026-11-28.md).
-- **A0 (SPEC v2.18):** `technique.depth_tan_min` 0.4 (14 / 14 keys, 773 / 800 lines). Below it, knee_vs_waist_bend's ok,
-  ready_position's knee part and contact_in_front (both ways; read on the wrist's ray, Q 67) are `uncertain`, value and
-  band kept; a straight leg's flag stands.
-  - AC-6.2 low scene PASS on W (was FAIL): ready .576 → .983, contact .318 → .909, knee .556 → .889; high unchanged;
-    confident wrong .016 / .007. `test_m6.py` + `test_metrics.py` 74 passed, 1 skipped (AC-6.3).
-  - D-PUB knee verdicts 3 / 0 / 0 → 1 / 0 / 0: 0 wrong, 1 of 1 covered on QC's round-3 readings (QC's review pending).
-    #27 / #107 `uncertain` (tan 0.29), #150's flag stands. Decided share ready .16 / .14 / .10 → .14 / .11 / .07,
-    contact .20 / .19 / .15 → .00 (Orlando #187 left, Q 66), knee .03 → .01. Only technique and K22 move.
-- **A (AC-7.0):** `pba clips` (also run by analyze unless `--no-video`): a stream-copy clip and an H.264 overlay (ball
-  trail, landing marks, ids, score, minimap; from the tables only) per rally, `clips/index.json` as the contract, the
-  report's rally list linking them while the tables are the clips' own.
-  - AC-7.0's measured gates PASS on W (QC's 10-overlay check pending): 60 / 52 / 35 rallies, each with a clip and an
-    overlay; durations +0.02–0.06 s over t_end − t_start + 2 s (GOPs 6 / 7 / 5 s); overlays exactly the span's frames;
-    index as the contract.
-  - AC-7.4: 6.6 / 8.5 / 3.3 s per rally on W (the cut ~0.1 s, the rest the overlay's re-encode).
-- **Guards PASS:** D-PUB events, contacts, players, rallies, shots, ball identical; every probe log identical (Daytona
-  .878 / .879, 21/41); dev 173/216, 22/81, 13/52; women stage 75.8 s; AC-4.7's five failures identical (carried).
-- **Tests:** unit 622 passed. Acceptance `-n 6`: 329 passed, 5 failed (the carry), 8 skipped; `test_m0` / `m1` /
-  `m3` (the CLI) re-run on A's final code: 84 passed, 3 skipped.
-- **Review:** diff-reviewer on A0, A (twice) and the docs; findings fixed (A: ffmpeg failures, a stale or partial index,
-  stale overlays, the video's start offset, homography rings, ids kept inside the frame, tests of the drawing).
-- **Questions 65–69:** the clips' cap (483 lines, 0 keys), feet below the frame (F-v2-25), contact's read point,
-  ready's too-deep flags, `clip_path`.
+### M7 round 2 (builder) — pending
+M7 round 1's log and questions 65–69: [`archive/CURRENT_m7_round1_2026-11-28.md`](archive/CURRENT_m7_round1_2026-11-28.md).
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -204,49 +186,13 @@ M6 round 3's log and questions 62–64: [`archive/CURRENT_m6_round3_2026-11-28.m
    (c) no; contact_in_front's band (b), round 3; both readings confirmed (SPEC v2.17).
 62–64. Answered 2026-11-28 in ACCEPTANCE M6 › "Answers (Questions 62–64)": one rule for all three — depth read from height is decided only
    where tan θ ≥ 0.4 at the point (SPEC v2.18; QC's scene truth follows it); a straight leg's flag stands at any θ.
-65. **A cap for the clips (A; set by QC when proposed).** The clips are `report/clips.py` (192 lines: the cuts, the
-    video's start offset, the index, the run's camera, the tables' digest, the stage time) and `report/overlay.py` (291
-    lines: the drawing and the decode → draw → encode pipe). They have no config key: the ±1 s padding is SPEC §5.10's.
-    The rest are presentation constants that change no table: the trail's 0.6 s and its 0.15 s gap, `PLAYERS_S` (0.1 s,
-    the nearest players row drawn on a frame without one), the rings, colours and x264's `veryfast` / CRF 23. I propose
-    `report/clips.py` + `report/overlay.py` ≤ 500 lines, 0 keys, and a separate cap for round 2's report
-    (`report/html.py`, 107 lines now) once its tests are written. The clips use ffprobe, which ships with ffmpeg, for the video's start offset (0, logged, without it).
-66. **Feet below the frame's edge (F-v2-25, found in A0's D-PUB check).** The one contact_in_front verdict A0 leaves on
-    D-PUB, Orlando #187 (`flag`, −0.03 m, A2 returning at 605.9 s), stands on a foot point the camera does not show. His
-    feet are below the frame: his players row at that frame is interpolated (v = 1073 of 1080), and the measured rows
-    within ±2 frames come from a detection box cut by the frame's bottom edge. By eye his paddle meets the ball beside and
-    ahead of him.
-    - Measured: players rows at the bottom edge (v ≥ 1072) are 3.8 / 2.6 / 2.7 % of the measured rows. The decided
-      technique rows whose player has only such rows within ±2 frames of the shot are 57 of 981 (Orlando), 24 of 1123
-      (Daytona) and 2 of 354 (women): stationary_at_contact, backpedal, set_at_opponent_contact, early_prep,
-      ready_position and #187 (`runs/m7r1/edge_feet.log`).
-    - A rule that fits SPEC 5.8's "a check that cannot be read is uncertain": a foot point from a box cut by the frame's
-      bottom edge is not measured (`Seen.foot` drops it; the ankles path already needs confident ankles). It would move
-      technique and K20 / K22 / K23 only. Not built: it is not SPEC v2.18, and A0 is that rule alone.
-    - Options: (a) that rule in round 2; (b) leave it (the near-lens players stay reported as F-v2-25); (c) other.
-67. **Where contact_in_front's tan θ is read (A0).** SPEC v2.18 says "the wrist at the fitted contact height". The build
-    reads it at the paddle wrist's own point, its ray met at that height (the point `in_front` measures). On that ray
-    tan θ is the ray's slope whatever the assumed height, which is the slope that turns a height error δ into δ / tan θ of
-    depth. QC's truth (`qc/sim/technique_gt.depth_tan`) reads it at the player's track position at that height.
-    - QC's scenes pass as built (low contact_in_front .909, 20/22; high .972).
-    - On D-PUB the two points fall on different sides of 0.4 for 7 of 112 contact rows (`runs/m7r1/tech_ab.md`).
-      Orlando #10, #169, #182, Daytona #78, #114 and women #63 read 0.42–0.49 at the foot point and 0.23–0.33 on the wrist
-      ray: `uncertain` as built, with values 0.40–1.17 m, the kind QC found 2–3× too far ahead in M6. Orlando #187 reads
-      0.35 and 0.41: `flag` as built, on cut-off feet (Question 66).
-    - (a) as built (the wrist's ray); (b) QC's point (6 more decided, #187 `uncertain`); (c) other.
-68. **ready_position's "too deep" flags below the bound (A0).** SPEC v2.18 makes the knee part unseen only "when it would
-    make the verdict ok", so a reading under `ready_knee_min_deg` (140°) still flags at any depression. The hips sitting
-    back read as a bend too (Question 64: #27 / #107 read 112° on stances of ~140–150°), so such a reading below tan 0.4
-    is as ambiguous as an `ok`.
-    - In the final runs, ready_position flags with a knee under 140° number 15 / 32 / 1 of 65 / 59 / 12. Some may also
-      have a dropped wrist; 18 / 12 / 3 read over 170°, and 32 / 15 / 8 have no knee read and flag on the wrist.
-    - A0 did not change them: 65 / 59 / 12 flags before and after.
-    - (a) as built; (b) a too-deep knee part unseen below the bound (a too-straight one stands); (c) other.
-69. **`rallies.clip_path` (A).** SPEC §4.2's column stays null. Filling it in `pba clips` would break the rallies
-    byte-identity guard, and `clips/index.json` already carries each rally's files. (a) leave it null, the index is the
-    link; (b) fill it from `pba clips` from M7 round 2 (a guard on rallies then excludes that column).
+65–69. Answered 2026-11-28 in ACCEPTANCE M7 › "Answers (Questions 65–69)": clips ≤ 500 lines, report ≤ 700 / 3 keys; (a) edge-cut feet not
+   measured (round 2 A0); (a) the wrist's ray, as built; (b) a too-deep ready knee unseen below the bound; (a) `clip_path` null, the index links.
 
 ## QC log / backlog
+2026-11-28 (2): M7 round 1 verdict — accepted; review `m7_round1_review` (L reproduction and `pba clips` on L, 10 overlays by eye, plain-clip
+pre-roll measured); `tests/acceptance/test_m7.py` (AC-7.1, validated 8/8 on a compliant mock) and conftest gating; SPEC v2.19; API_CONTRACT
+`write_report`; `keys.py` clips / report caps; DECISIONS D32; ACCEPTANCE verdict, answers 65–69, round 2; BUILD_BRIEF.
 2026-11-28: M6 round 3 verdict and **M6 CLOSED** (D31); review `m6_close_review` (L = W technique, recall misses re-judged 31, the depression
 measured on D-PUB and both scenes); `qc/sim/technique_gt.DEPTH_TAN_MIN`; SPEC v2.18; API_CONTRACT clips; `keys.py` technique 800 / 14;
 `qc/CURRENT_MILESTONE` = 7; ACCEPTANCE verdict, AC-6.2 amended, answers 62–64, M6 close, M7 round 1; BUILD_BRIEF.

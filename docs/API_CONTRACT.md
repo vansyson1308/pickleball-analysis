@@ -70,6 +70,10 @@ angle_deg(a, b, c) -> float            # angle at b, degrees
 knee_angle_deg(kp17: np.ndarray (17,3), side: "left"|"right") -> float
 serve_legality(kp17, paddle_box: Box | None, contact_uv) -> "FAULT"|"UNCERTAIN"|"OK"
 
+# report (M7 round 2, added 2026-11-28, SPEC §5.10 v2.19, AC-7.1)
+from pickleball_analysis.report import write_report
+write_report(out_dir, config: dict | None = None) -> Path   # out_dir/report.html from the run's tables, metrics.json and clips/index.json
+
 # clips (M7 round 1, added 2026-11-28, SPEC §5.10, AC-7.0)
 from pickleball_analysis.report import write_clips
 write_clips(out_dir, video_path, overlay: bool = True) -> Path   # writes out_dir/clips/ and returns clips/index.json

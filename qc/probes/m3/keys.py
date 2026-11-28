@@ -47,6 +47,11 @@ TECHNIQUE_LINES, TECHNIQUE_KEYS = (
 )  # M6 (DECISIONS D28): technique/*.py, `technique:` keys (5 at M5's close); 700 / 8 until 2026-11-27 (M6 round 2,
 # DECISIONS D29: Answer 57's five verdict thresholds to config; Answers 56 and F-v2-65's per-player body and range); 760 / 13
 # until 2026-11-28 (M7 round 1 A0, DECISIONS D31: SPEC v2.18's depth_tan_min)
+CLIPS_LINES = 500  # M7 round 1 (DECISIONS D32, Answer 65): report/clips.py + report/overlay.py, no config key
+REPORT_LINES, REPORT_KEYS = (
+    700,
+    3,
+)  # M7 round 2 (DECISIONS D32): report/html.py + report/sections*.py; `report:` keys (min_n, targets, max_clips)
 
 
 def count_keys(d) -> int:
@@ -97,8 +102,20 @@ def main() -> int:
     print(
         f"technique lines (technique/*.py) = {n_tech} (cap {TECHNIQUE_LINES}); technique keys {k_tech} (<= {TECHNIQUE_KEYS})"
     )
+    rep = pkg / "report"
+    n_clips = sum(code_lines(p) for p in (rep / "clips.py", rep / "overlay.py") if p.exists())
+    n_rep = sum(code_lines(p) for p in [rep / "html.py", *sorted(rep.glob("sections*.py"))] if p.exists())
+    rcfg = cfg.get("report", {})  # `targets` is one table (one key), its rows are data
+    k_rep = count_keys({k: v for k, v in rcfg.items() if k != "targets"}) + ("targets" in rcfg)
+    print(f"clips lines (report/clips.py + overlay.py) = {n_clips} (cap {CLIPS_LINES})")
+    print(
+        f"report lines (report/html.py + sections*.py) = {n_rep} (cap {REPORT_LINES}); report keys {k_rep} (<= {REPORT_KEYS})"
+    )
     ok = (
-        n_tech <= TECHNIQUE_LINES
+        n_clips <= CLIPS_LINES
+        and n_rep <= REPORT_LINES
+        and k_rep <= REPORT_KEYS
+        and n_tech <= TECHNIQUE_LINES
         and k_tech <= TECHNIQUE_KEYS
         and n_dec <= DECODER_LINES
         and n_out <= OUTCOME_LINES
