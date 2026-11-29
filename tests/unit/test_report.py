@@ -16,8 +16,8 @@ from pickleball_analysis.report import html as H
 from pickleball_analysis.report import render_report, write_report
 from pickleball_analysis.report.sections import fixes
 
-SECTION_IDS = ["can-sua", "tom-tat", "cau-thu", "doi-hinh", "cu-danh", "giao-tra", "loi", "bong-bong-tang-toc",
-               "ban-do-nhiet", "pha-bong", "ky-thuat", "chat-luong"]  # fmt: skip
+SECTION_IDS = ["can-sua", "diem-manh", "tom-tat", "cau-thu", "doi-hinh", "cu-danh", "giao-tra", "loi",
+               "bong-bong-tang-toc", "ban-do-nhiet", "pha-bong", "ky-thuat", "chat-luong"]  # fmt: skip
 TARGETS = {
     "K20_set_at_contact_rate": {"target": 0.8, "better": "higher", "scale": 0.2},
     "K10_popup_rate": {"target": 0.1, "better": "lower", "scale": 0.1},
@@ -223,20 +223,25 @@ def test_the_error_map_counts_each_players_errors_by_zone_and_type():
 
 def test_the_player_cards_fit_their_box_and_other_tables_wrap_at_a_desktops_width():
     """SPEC v2.20 (F-v2-71): a card's value, n and target never sit in an inner scroll; other tables wrap their cells
-    on a wide screen and scroll inside their own box only on a phone."""
+    on a wide screen and scroll inside their own box only on a phone (only a card's value stays on one line)."""
     page = render_report(metrics({"A1": {"K20_set_at_contact_rate": rate(0.4, 10)}}), rallies())
     part = page.split('<section id="cau-thu">')[1].split("</section>")[0]
     assert 'class="scroll"' not in part and part.count('<table class="kpi">') == 1 and "<colgroup>" in part
-    wide, phone = H.CSS.split("@media (max-width:760px)")
-    assert "nowrap" not in wide and "nowrap" in phone.split("}")[0] and ".kpi th,.kpi td{white-space:normal" in phone
+    wide, phone = H.CSS.split("@media screen and (max-width:760px)")
+    assert [m.group(0) for m in re.finditer(r"[^{}]+\{[^}]*nowrap", wide)] == [
+        "\n.kpi td.v{text-align:right;white-space:nowrap"]  # fmt: skip
+    assert "th,td{white-space:nowrap}.kpi td{white-space:normal}" in phone
+    printed = phone.split("@media print")[1]  # A4 (~700 px) is no phone: its tables wrap and nothing scrolls away
+    assert ".scroll{overflow:visible}" in printed and "nowrap" not in printed
 
 
-def test_the_player_card_reads_k23_by_its_median():
-    """SPEC 7: K23 prep_lead_ms is a median (the card and the technique section show it, not the mean)."""
+def test_the_technique_section_reads_k23_by_its_median_and_a_card_holds_only_target_kpis():
+    """SPEC 7: K23 prep_lead_ms is a median; SPEC v2.21: a card's rows are the `report.targets` KPIs, no other."""
     page = render_report(metrics({"A1": {"K23_prep_lead_ms": {"mean": 300.0, "median": 120.0, "n": 12}}}), rallies())
-    for sid in ("cau-thu", "ky-thuat"):
-        part = page.split(f'<section id="{sid}">')[1].split("</section>")[0]
-        assert "120 ms" in part and "300 ms" not in part, sid
+    part = page.split('<section id="ky-thuat">')[1].split("</section>")[0]
+    assert "120 ms" in part and "300 ms" not in part
+    card = page.split('<section id="cau-thu">')[1].split("</section>")[0]
+    assert re.findall(r'<tr data-kpi="([^"]+)"', card) == list(load_config().report.targets)
 
 
 def test_a_run_with_no_rally_renders_every_section():
@@ -252,7 +257,8 @@ def test_a_run_with_no_rally_renders_every_section():
 def test_every_section_in_order_offline_and_one_row_per_rally_even_with_no_tables():
     page = render_report(metrics({}), rallies())
     assert re.findall(r'<section id="([^"]+)">', page) == SECTION_IDS and '<html lang="vi">' in page
-    assert not re.search(r"""(?:src|href)\s*=\s*["']\s*(?:https?:|//)|url\(|@import|<script""", page, re.I)
+    assert not re.search(r"""(?:src|href)\s*=\s*["']\s*(?:https?:|//)|url\(|@import|<script[^>]+src""", page, re.I)
+    assert page.count("<script>") == 1  # the print script, inline (SPEC v2.21)
     for sid in ("pha-bong", "chat-luong"):
         part = page.split(f'<section id="{sid}">')[1].split("</section>")[0]
         assert re.findall(r'data-rally-id="(\d+)"', part) == ["1", "2"], sid
@@ -324,3 +330,91 @@ def test_an_index_under_a_fresh_analysis_links_nothing(tmp_path):
         if run is not None:
             write_json(run, tmp_path / "run.json")
         assert ('href="clips/1.mp4"' in write_report(tmp_path).read_text(encoding="utf-8")) is linked, run
+
+
+def test_strengths_are_the_three_most_negative_deviations_with_the_fixes_rules():
+    """SPEC v2.21 "Điều đang làm tốt": d < 0 over the same blocks, targets and min_n; ties by config order, then id."""
+    from pickleball_analysis.report.sections import ranked
+
+    players = {
+        "B1": {"K20_set_at_contact_rate": rate(1.0, 10), "K10_popup_rate": rate(0.0, 10)},  # d -1.0 and -1.0
+        "A1": {"K20_set_at_contact_rate": rate(1.0, 10), "K10_popup_rate": rate(0.0, 3)},  # d -1.0; n 3 < min_n
+        "A2": {"K20_set_at_contact_rate": rate(0.8, 20), "K10_popup_rate": rate(0.05, 20)},  # d 0: neither; -0.5
+    }
+    got = [(p, k, d) for d, p, k, *_ in ranked(players, TARGETS, 5, best=True)]
+    assert got == [("A1", "K20_set_at_contact_rate", -1.0), ("B1", "K20_set_at_contact_rate", -1.0),
+                   ("B1", "K10_popup_rate", -1.0)]  # fmt: skip
+    page = render_report(metrics(players), rallies(), config={"report": {"targets": TARGETS, "min_n": 5}})
+    part = page.split('<section id="diem-manh">')[1].split("</section>")[0]
+    assert part.count('class="strength"') == 3 and 'data-d="-1.0"' in part and "Đứng vững khi đối thủ chạm bóng" in part
+    none = render_report(metrics({"A1": {"K20_set_at_contact_rate": rate(0.4, 10)}}), rallies(),
+                         config={"report": {"targets": TARGETS, "min_n": 5}})  # fmt: skip
+    assert "Chưa có chỉ số nào vượt mục tiêu với ít nhất 5 lần đo." in none
+
+
+def test_a_gap_under_the_shown_digit_never_reads_zero_and_a_negative_value_draws_its_bar_from_zero():
+    from pickleball_analysis.report.sections import bullet, gap
+
+    assert gap("K10_popup_rate", 0.203, 0.2, "lower") == "nhiều hơn dưới 1 điểm %"
+    assert gap("K3_kitchen_arrival_s", 2.04, 2.0, "lower") == "chậm hơn dưới 0,1 s"
+    assert gap("K3_kitchen_arrival_s", 2.06, 2.0, "lower") == "chậm hơn 0,1 s"
+    neg = bullet("K23_prep_lead_ms", -50.0, 100.0, "higher")  # -50 to 200 ms: 0 at 24, the target at 72
+    assert 'class="bar" x="0.0" y="5" width="24.0"' in neg and 'class="tk" x="71.0"' in neg  # the bar left of 0
+
+
+def test_a_fix_says_its_gap_in_the_kpis_own_unit_with_its_bullet_and_the_players_name(tmp_path):
+    """SPEC v2.21: value large, target, the gap in the KPI's unit (never "bậc"), n, an svg.bullet; the roster's name."""
+    players = {"A2": {"K20_set_at_contact_rate": rate(0.39, 119), "K6_transition_dwell_s": {"mean": 2.1, "n": 58}}}
+    write_json(metrics(players), tmp_path / "metrics.json")
+    write_table(pd.DataFrame(rallies()), "rallies", tmp_path)
+    write_json({"entries": [{"player_id": "A2", "name": "Lan"}]}, tmp_path / "roster.json")
+    targets = {"K20_set_at_contact_rate": {"target": 0.8, "better": "higher", "scale": 0.2},
+               "K6_transition_dwell_s": {"target": 1.0, "better": "lower", "scale": 0.5}}  # fmt: skip
+    page = write_report(tmp_path, {"report": {"targets": targets}}).read_text(encoding="utf-8")
+    can = page.split('<section id="can-sua">')[1].split("</section>")[0]
+    assert "thiếu 41 điểm %" in can and "dài hơn 1,1 s" in can and "bậc" not in can
+    assert "<b>39 %</b> mục tiêu ≥ 80 %" in can and "119 lần" in can and "58 pha" in can
+    assert can.count('<svg class="bullet"') == 2 and "Lan · A2 · đội A" in can
+    k6 = re.search(r'data-kpi="K6_transition_dwell_s".*?</svg>', can, re.S).group(0)  # 2.1 s on 0-2.1 x 1.2 = 2.52
+    assert 'class="g2" width="47.6"' in k6 and 'class="bar" x="0.0" y="5" width="100.0"' in k6  # 1.0, 2.1 / 2.52
+    k20 = re.search(r'data-kpi="K20_set_at_contact_rate".*?</svg>', can, re.S).group(0)  # higher: the dark band left
+    assert 'class="g1" width="96.0"' in k20 and 'class="bar" x="0.0" y="5" width="46.8"' in k20  # 0-100 %: .8, .39
+    assert '<details class="method"><summary>' in can and '<details class="method" open' not in can
+
+
+def test_the_cards_hold_one_row_per_target_with_its_status_and_a_dash_under_min_n():
+    targets = {**TARGETS, "K3_kitchen_arrival_s": {"target": 2.0, "better": "lower", "scale": 1.0}}
+    players = {"A1": {"K20_set_at_contact_rate": rate(0.9, 10), "K10_popup_rate": rate(0.3, 3),
+                      "K3_kitchen_arrival_s": {"mean": 2.5, "n": 12}, "K23_prep_lead_ms": {"mean": 3.0, "n": 9}}}  # fmt: skip
+    page = render_report(metrics(players), rallies(), config={"report": {"targets": targets, "min_n": 5}})
+    part = page.split('<section id="cau-thu">')[1].split("</section>")[0]
+    rows = re.findall(r'<tr data-kpi="([^"]+)" data-status="([^"]+)" title="([^"]+)">(.*?)</tr>', part)
+    assert [(k, s) for k, s, *_ in rows] == [("K20_set_at_contact_rate", "ok"), ("K10_popup_rate", "na"),
+                                            ("K3_kitchen_arrival_s", "gap")]  # fmt: skip
+    cells = {k: c for k, _, _, c in rows}
+    assert '<td class="v">—</td>' in cells["K10_popup_rate"] and "bullet" not in cells["K10_popup_rate"]
+    assert "bullet" in cells["K20_set_at_contact_rate"] and '<td class="v">2,5 s</td>' in cells["K3_kitchen_arrival_s"]
+    assert "1,3 m" in dict((k, t) for k, _, t, _ in rows)["K10_popup_rate"]  # the definition with the config's numbers
+    assert "clips/" not in part and "K23" not in part  # no rally links, no KPI outside the targets
+
+
+def test_the_trust_line_counts_the_rallies_read_clearly_before_the_first_section():
+    """SPEC v2.21 `#trust`: a rally reads clearly with no review flag but the score's (and an owner's correction)."""
+    flagged = [{**rallies()[0], "review_flags": '["score_mismatch"]'}, rallies()[1],
+               {**rallies()[1], "rally_id": 3, "review_flags": '["identity_doubt"]'}]  # fmt: skip
+    page = render_report(metrics({}), flagged)
+    trust = re.search(r'<p id="trust">(.*?)</p>', page, re.S).group(1)
+    assert page.index('id="trust"') < page.index("<section") and "2 / 3 pha đọc rõ" in trust and "ước tính" in trust
+    part = page.split('<section id="chat-luong">')[1].split("</section>")[0]
+    assert part.count("<td>rõ</td>") == 2 and part.count("<td>cần xem lại</td>") == 1
+
+
+def test_detail_sections_open_on_demand_and_printing_opens_them():
+    page = render_report(metrics({}), rallies())
+    for sid in ("doi-hinh", "cu-danh", "giao-tra", "loi", "bong-bong-tang-toc", "ban-do-nhiet", "pha-bong",
+                "ky-thuat", "chat-luong"):  # fmt: skip
+        part = page.split(f'<section id="{sid}">')[1]
+        assert part.startswith('<details class="detail"><summary><h2>'), sid
+    for sid in ("can-sua", "diem-manh", "tom-tat", "cau-thu"):
+        assert page.split(f'<section id="{sid}">')[1].startswith("<h2>"), sid
+    assert 'addEventListener("beforeprint"' in page and "@media print" in page and "@page{size:A4" in page

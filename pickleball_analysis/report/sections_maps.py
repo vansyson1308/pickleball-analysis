@@ -13,14 +13,14 @@ from ..geometry import CENTER_X_M, COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, NVZ_F
 from ..metrics.kpis import ERRORS
 from ..metrics.shot_kpis import zone
 from ..technique.keyframes import NAMES, VERDICTS, caption
-from .html import Run, clip_link, clock, esc, evidence, missing, num, pct, section, table, team_of, tr
+from .html import Run, clip_link, clock, detail, esc, evidence, missing, num, pct, table, team_of, tr
 from .sections import corrected, fmt, name
 
 VIEW = (-2.0, -1.5, COURT_LENGTH_M + 4.0, COURT_WIDTH_M + 3.0)  # the court along x (its length), metres
 CELL_M = 0.5  # a heatmap cell
 MAX_FRAMES = 24  # technique keyframes shown (flagged shots first)
 TYPES = {"net": "lưới", "out": "ra ngoài", "two_bounce": "hai lần nảy", "nvz": "vùng bếp"}
-TYPE_COLOUR = {"net": "var(--warn)", "out": "var(--b)", "two_bounce": "var(--a)", "nvz": "var(--accent)"}
+TYPE_COLOUR = {"net": "var(--gap)", "out": "var(--b)", "two_bounce": "var(--a)", "nvz": "var(--ok)"}
 ZONES = {"line": "vạch bếp", "transition": "vùng chuyển tiếp", "baseline": "cuối sân"}
 END = {"net": "vào lưới", "out": "ra ngoài", "double_bounce": "nảy hai lần", "service_fault": "lỗi giao bóng",
        "fault_nvz": "lỗi vùng bếp", "fault_two_bounce": "lỗi luật hai lần nảy", "winner": "điểm thắng",
@@ -40,9 +40,9 @@ def court(marks: str, label: str) -> str:
              (0, CENTER_X_M, NVZ_NEAR_Y_M, CENTER_X_M), (NVZ_FAR_Y_M, CENTER_X_M, length, CENTER_X_M)]  # fmt: skip
     drawn = "".join(f'<line x1="{a}" y1="{b}" x2="{c}" y2="{d}"/>' for a, b, c, d in lines)
     return (f'<svg viewBox="{" ".join(map(str, VIEW))}" role="img" aria-label="{esc(label)}">'
-            f'<rect x="0" y="0" width="{length}" height="{w}" style="fill:var(--court)"/><g style="stroke:var(--fg)" '
+            f'<rect x="0" y="0" width="{length}" height="{w}" style="fill:var(--court)"/><g style="stroke:var(--ink)" '
             f'stroke-width="0.04" opacity="0.6">{drawn}</g><line x1="{NET_Y_M}" y1="-0.3" x2="{NET_Y_M}" '
-            f'y2="{w + 0.3}" style="stroke:var(--fg)" stroke-width="0.09"/>{marks}</svg>')  # fmt: skip
+            f'y2="{w + 0.3}" style="stroke:var(--ink)" stroke-width="0.09"/>{marks}</svg>')  # fmt: skip
 
 
 def dot(x: float, y: float, colour: str, title: str, r: float = 0.16) -> str:
@@ -79,7 +79,7 @@ def giao_tra(run: Run) -> str:
             "trong vạch (sai số của vị trí chân).</p>")  # fmt: skip
     body += table(["Người chơi", "Độ sâu giao bóng", "Trong 1,5 m", "Giao vào sân", "Còn sau vạch cuối khi trả giao",
                    "Độ sâu trả giao", "Video (giao bóng)"], rows)  # fmt: skip
-    return section("giao-tra", "Giao bóng và trả giao bóng", body)
+    return detail("giao-tra", "Giao bóng và trả giao bóng", "điểm rơi và độ sâu giao bóng, trả giao", body)
 
 
 def loi(run: Run) -> str:
@@ -104,7 +104,7 @@ def loi(run: Run) -> str:
             f"{legend}. Vùng theo vị trí chạm bóng (cú lỗi không rõ vị trí không vào bảng).</p>")  # fmt: skip
     body += table(["Người chơi", "Vùng", *TYPES.values()], rows)
     body += table(["Người chơi", "Lỗi tự mắc (sau bóng nhẹ)", "Video (lỗi)"], own)
-    return section("loi", "Bản đồ lỗi", body)
+    return detail("loi", "Bản đồ lỗi", "lỗi theo vùng và loại, lỗi tự mắc", body)
 
 
 def bong_bong(run: Run) -> str:
@@ -128,7 +128,7 @@ def bong_bong(run: Run) -> str:
              f"cao từ {num(h + mg, 1, 'm')} trên phần sân đối thủ; dưới {num(h - mg, 1, 'm')} là không bổng; ở giữa "
              "là chưa rõ (trong sai số của đường bay) và không tính. Chỉ tăng tốc bóng cao hơn mép lưới (AoP tr. 46, "
              "89).</p>")  # fmt: skip
-    return section("bong-bong-tang-toc", "Bóng bổng và tăng tốc", body)
+    return detail("bong-bong-tang-toc", "Bóng bổng và tăng tốc", "bóng bổng, tăng tốc, độ cao qua lưới", body)
 
 
 def heat(points: np.ndarray, colour: str) -> str:
@@ -159,7 +159,7 @@ def ban_do_nhiet(run: Run) -> str:
             cards.append(f'<div class="card"><h3>{esc(pid)}</h3>{drawn}'
                          f'<p class="muted">{len(pts)} khung hình trong pha bóng.</p></div>')  # fmt: skip
     body = f'<div class="grid">{"".join(cards)}</div>' if cards else '<p class="muted">Không có dữ liệu.</p>'
-    return section("ban-do-nhiet", "Bản đồ nhiệt", body + '<p class="muted">Màu đậm: nơi người chơi đứng nhiều nhất '
+    return detail("ban-do-nhiet", "Bản đồ nhiệt", "nơi mỗi người đứng trong các pha bóng", body + '<p class="muted">Màu đậm: nơi người chơi đứng nhiều nhất '
                    f"trong các pha bóng (ô {num(CELL_M, 1)} m).</p>")  # fmt: skip
 
 
@@ -179,7 +179,7 @@ def pha_bong(run: Run) -> str:
                         END.get(str(x.end_reason), esc(x.end_reason)), score, video],
                        f' data-rally-id="{rid}"'))  # fmt: skip
     body = table(["#", "Bắt đầu", "Dài", "Giao", "Số cú", "Đội thắng", "Kết thúc", "Tỉ số sau", "Video"], rows)
-    return section("pha-bong", "Danh sách pha bóng", body)
+    return detail("pha-bong", "Danh sách pha bóng", f"{len(rows)} pha, video gốc và video có lớp phủ", body)
 
 
 def ky_thuat(run: Run) -> str:
@@ -211,7 +211,7 @@ def ky_thuat(run: Run) -> str:
              if figures else '<p class="muted">Chưa có khung hình (<code>pba keyframes</code>).</p>')  # fmt: skip
     body += ('<p class="muted">«chưa rõ»: camera không thấy đủ để kết luận (ví dụ góc camera thấp không đọc được độ '
              "gập gối); «—»: giá trị ngoài khoảng cơ thể làm được.</p>")  # fmt: skip
-    return section("ky-thuat", "Kỹ thuật", body)
+    return detail("ky-thuat", "Kỹ thuật", f"kiểm tra kỹ thuật từng người, {len(figures)} khung hình", body)
 
 
 def chat_luong(run: Run) -> str:
@@ -231,13 +231,36 @@ def chat_luong(run: Run) -> str:
         rid = int(x.rally_id)
         conf = json.loads(x.identity_conf or "{}") if isinstance(getattr(x, "identity_conf", None), str) else {}
         low = min(conf.items(), key=lambda kv: kv[1]) if conf else None
-        flags = json.loads(x.review_flags or "[]") if isinstance(getattr(x, "review_flags", None), str) else []
-        rows.append(tr([str(rid), "—" if low is None else f"{num(float(low[1]), 2)} ({esc(low[0])})",
+        flags = flags_of(x)
+        rows.append(tr([str(rid), "rõ" if read_clearly(x) else "cần xem lại", "—" if low is None else f"{num(float(low[1]), 2)} ({esc(low[0])})",
                         ", ".join(FLAGS.get(f, esc(f)) for f in flags) or "—",
                         "có" if rid in fixed or "manual_correction" in flags else "—"],
                        f' data-rally-id="{rid}"'))  # fmt: skip
-    body += table(["Pha", "Độ tin nhận diện thấp nhất", "Đánh dấu", "Đã sửa tay"], rows)
-    return section("chat-luong", "Chất lượng dữ liệu", body)
+    body += table(["Pha", "Đọc", "Độ tin nhận diện thấp nhất", "Đánh dấu", "Đã sửa tay"], rows)
+    return detail("chat-luong", "Chất lượng dữ liệu", "từng pha: đọc rõ / cần xem lại", body)
+
+
+READ_OK = frozenset({"score_mismatch", "manual_correction"})  # the score is said apart; a correction is the owner's
+
+
+def flags_of(x) -> list[str]:
+    """A rally row's review flags."""
+    f = getattr(x, "review_flags", None)
+    return json.loads(f or "[]") if isinstance(f, str) else []
+
+
+def read_clearly(x) -> bool:
+    """SPEC v2.21's trust line: a rally reads clearly with no review flag but the score's (an owner's correction)."""
+    return not set(flags_of(x)) - READ_OK
+
+
+def trust(run: Run) -> str:
+    """`#trust` (SPEC v2.21): the rallies read clearly of all, the score an estimate, a card's value under min_n "—"."""
+    r = run.rallies
+    clear = sum(read_clearly(x) for x in r.itertuples())
+    return (f'<p id="trust"><b>Độ tin cậy:</b> {clear} / {len(r)} pha đọc rõ (không có đánh dấu nào, trừ tỉ số và phần '
+            'đã sửa tay; từng pha ở <a href="#chat-luong">Chất lượng dữ liệu</a>) · tỉ số là <b>ước tính</b> · trên thẻ cầu thủ, chỉ số '
+            f"dưới {int(run.rep.min_n)} lần đo để «—» (chưa đủ để kết luận).</p>")  # fmt: skip
 
 
 LATER = (giao_tra, loi, bong_bong, ban_do_nhiet, pha_bong, ky_thuat, chat_luong)

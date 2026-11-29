@@ -40,7 +40,7 @@ quét an toàn trước khi nạp). Không có mạng: đặt `persons: {source:
 | Lệnh | Việc làm |
 |---|---|
 | `pba analyze VIDEO --out DIR [--config cfg.yaml] [--device auto\|cpu\|0] [--singles] [--start S --end S] [--stride N]` | Phân tích video → bảng Parquet/CSV + `metrics.json` + `report.html` |
-| `pba report DIR [--config cfg.yaml] [--history DIR ...]` | Dựng lại `report.html` từ bảng trong DIR; với `--history` (các trận trước), cầu thủ có tên trong `roster.json` được so với trung bình của chính mình ở ≥ 3 trận trước |
+| `pba report DIR [--config cfg.yaml] [--history DIR ...]` | Dựng lại `report.html` từ bảng trong DIR: màn hình đầu là độ tin cậy, 3 điều cần sửa (nút mở video đúng lúc) và điều đang làm tốt, rồi thẻ cầu thủ; các phần chi tiết mở khi bấm, in ra A4 thì mở hết; tên trong `roster.json` hiện trên trang. Với `--history` (các trận trước), cầu thủ có tên được so với trung bình của chính mình ở ≥ 3 trận trước |
 | `pba clips DIR` | Cắt video từng pha bóng (`clips/<pha>.mp4`, bản có lớp phủ `_ov.mp4`, `clips/index.json`) để báo cáo mở đúng lúc |
 | `pba trends DIR DIR ... --out DIR [--config cfg.yaml]` | So sánh các trận: `trends.csv` + `trends.html` theo tên cầu thủ (`roster.json`) |
 | `pba reanalyze DIR` | Phân tích lại từ `detections.jsonl.gz` (không chạy model) |

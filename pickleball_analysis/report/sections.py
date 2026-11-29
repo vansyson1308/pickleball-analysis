@@ -1,5 +1,7 @@
-"""The report's first sections (SPEC 5.10 v2.19): "3 điều cần sửa", the match summary and score, the player cards, team
-positioning, shots and outcomes. Each reads metrics.json's blocks (SPEC 7) and the tables as they are."""
+"""The report's first sections (SPEC 5.10 v2.19, v2.21 — the coach's page): "3 điều cần sửa" as cards on the first
+screen, "Điều đang làm tốt", the match summary and score, the player cards (a status, a bullet graph and a definition
+per target KPI), then team positioning and shots as detail on demand. Each reads metrics.json's blocks (SPEC 7) and
+the tables as they are."""
 
 from __future__ import annotations
 
@@ -7,8 +9,9 @@ import json
 
 import pandas as pd
 
+from ..metrics.shot_kpis import SOFT_BEFORE
 from ..technique.keyframes import SHOT_TYPES
-from .html import Run, esc, evidence, missing, moment_link, num, pct, section, table, team_of, tr
+from .html import Run, detail, esc, evidence, missing, moment_link, num, pct, section, table, team_of, tr
 
 KPI = {  # a player KPI's Vietnamese name and how its value reads
     "K3_kitchen_arrival_s": ("thời gian lên vạch bếp", "s"),
@@ -26,18 +29,64 @@ KPI = {  # a player KPI's Vietnamese name and how its value reads
     "K21_center_recovery_m": ("cách tâm phần sân khi đối thủ chạm bóng", "m"),
     "K23_prep_lead_ms": ("chuẩn bị vợt trước khi bóng nảy", "ms"),
 }
-CARD = ("K3_kitchen_arrival_s", "K20_set_at_contact_rate", "K6_transition_dwell_s", "K12_unforced_error_rate",
-        "K10_popup_rate", "K8_speedup_win_rate", "K1_serve_in_rate", "K1_serve_depth_m",
-        "K1_server_back_at_return_rate", "K2_return_depth_m", "K23_prep_lead_ms")  # fmt: skip  # SPEC 7's MVP order
-MEDIAN = frozenset({"K23_prep_lead_ms"})  # SPEC 7 reads these by their median (the card shows it)
+WORDS = {  # SPEC v2.21, the KPI in plain words: as a fix, as a strength, what its n counts, the gap's word (lower better)
+    "K3_kitchen_arrival_s": ("Lên vạch bếp chậm", "Lên vạch bếp nhanh", "lần", "chậm hơn"),
+    "K20_set_at_contact_rate": ("Chưa đứng vững khi đối thủ chạm bóng", "Đứng vững khi đối thủ chạm bóng", "lần", ""),
+    "K12_unforced_error_rate": ("Lỗi tự đánh hỏng", "Ít lỗi tự đánh hỏng", "cú", "nhiều hơn"),
+    "K10_popup_rate": ("Bóng bổng cho đối thủ đập", "Ít bóng bổng", "cú", "nhiều hơn"),
+    "K8_speedup_win_rate": ("Tăng tốc mà thua pha", "Tăng tốc thắng pha", "cú", ""),
+    "K1_serve_in_rate": ("Giao bóng hỏng", "Giao bóng vào sân", "cú giao", ""),
+    "K1_serve_depth_m": ("Giao bóng nông", "Giao bóng sâu", "cú giao", "xa vạch cuối hơn"),
+    "K1_server_back_at_return_rate": ("Giao xong vào sân quá sớm", "Giao xong vẫn ở sau vạch cuối", "lần giao", ""),
+    "K2_return_depth_m": ("Trả giao nông", "Trả giao sâu", "cú trả giao", "xa vạch cuối hơn"),
+    "K6_transition_dwell_s": ("Đứng lâu ở vùng chuyển tiếp", "Ít đứng ở vùng chuyển tiếp", "pha", "dài hơn"),
+}
+DEFINE = {  # the KPI's one-line definition (a card row's `title`), with the config's own numbers
+    "K3_kitchen_arrival_s": "Từ cú trả giao (người trả giao) hay cú thứ ba của đội (cả hai người) đến lúc chân tới sát "
+                            "vạch bếp; pha không lên tới vạch được đếm riêng.",
+    "K20_set_at_contact_rate": "Lần đối thủ chạm bóng mà chân đã đứng yên (dưới {set} m/s), trên các lần đo được.",
+    "K12_unforced_error_rate": "Cú hỏng sau một cú nhẹ của đối thủ ({soft}), trên mọi cú từ cú trả giao trở đi.",
+    "K10_popup_rate": "Cú nhẹ bay qua phần sân đối thủ cao từ {hi} m (đủ để đập); {lo}–{hi} m là chưa rõ, không tính.",
+    "K8_speedup_win_rate": "Cú tăng tốc mà đội thắng pha đó, trên các cú tăng tốc ở pha có đội thắng.",
+    "K1_serve_in_rate": "Cú giao vào sân, trên các cú giao biết kết quả.",
+    "K1_serve_depth_m": "Từ điểm rơi cú giao tới vạch cuối bên nhận: càng nhỏ càng sâu.",
+    "K1_server_back_at_return_rate": "Lúc đối thủ trả giao, người giao còn sau vạch cuối (vào trong không quá {back} m).",
+    "K2_return_depth_m": "Từ điểm rơi cú trả giao tới vạch cuối bên giao: càng nhỏ càng sâu.",
+    "K6_transition_dwell_s": "Giây mỗi pha chân ở giữa vùng chuyển tiếp ({a}–{b} m từ lưới; sát mép, trong sai số, "
+                             "không tính).",
+}  # fmt: skip
 OUTCOMES = {"in_play": "trong sân", "winner": "điểm thắng", "error_net": "lỗi lưới", "error_out": "lỗi ra ngoài",
             "fault_two_bounce": "lỗi hai lần nảy", "fault_nvz": "lỗi vùng bếp",
             "error_double_bounce": "bóng nảy hai lần", "unknown": "chưa rõ"}  # fmt: skip
 THIRD = {"drop": "bỏ nhỏ", "drive": "đánh mạnh", "lob": "lốp bóng", "other": "khác"}
+SHOWN = {  # SPEC v2.20: what an item's linked moments show (its KPI's `evidence`, metrics.json)
+    "K1_serve_in_rate": "các cú giao hỏng", "K8_speedup_win_rate": "các cú tăng tốc mà đội thua pha",
+    "K1_server_back_at_return_rate": "lúc đối thủ trả giao mà người giao đã vào trong vạch cuối",
+    "K10_popup_rate": "các bóng bổng", "K12_unforced_error_rate": "các lỗi tự mắc",
+    "K20_set_at_contact_rate": "lúc đối thủ chạm bóng mà chân còn di chuyển",
+    "K1_serve_depth_m": "các cú giao, nông nhất trước", "K2_return_depth_m": "các cú trả giao, nông nhất trước",
+    "K3_kitchen_arrival_s": "các lần lên vạch bếp, chậm nhất trước",
+    "K6_transition_dwell_s": "các pha ở vùng chuyển tiếp lâu nhất, từ lúc bắt đầu đoạn dài nhất",
+}  # fmt: skip
+METHOD = ("Ba chỉ số xa mục tiêu nhất, so theo thang của từng chỉ số (một mức lệch mà huấn luyện viên sẽ sửa); chỉ "
+          "tính chỉ số có từ {min_n} lần đo. Mục tiêu là mốc khởi đầu của dự án theo sách huấn luyện; huấn luyện viên đặt "
+          "lại trong <code>report.targets</code>, và với cầu thủ có tên qua ít nhất 3 trận trước, mục tiêu là trung bình "
+          "của chính cầu thủ đó. Mỗi nút mở video đúng lúc của lần đo: các lần hỏng, hoặc các lần kém nhất trước. Một số "
+          "đo sát vạch, trong sai số, không bị tính là lỗi: bóng bổng sát mốc chiều cao, người giao đứng sát vạch cuối, "
+          "chân sát mép vùng chuyển tiếp.")  # fmt: skip
 
 
 def name(key: str) -> str:
     return KPI.get(key, (key, ""))[0]
+
+
+def cap(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def words(key: str) -> tuple:
+    """WORDS' row, else the KPI's name for both and "lần" for its n."""
+    return WORDS.get(key) or (cap(name(key)), cap(name(key)), "lần", "")
 
 
 def fmt(key: str, value) -> str:
@@ -58,45 +107,92 @@ def block_value(block) -> tuple:
     return None, 0
 
 
-SHOWN = {  # SPEC v2.20: what an item's linked moments show (its KPI's `evidence`, metrics.json)
-    "K1_serve_in_rate": "các cú giao hỏng", "K8_speedup_win_rate": "các cú tăng tốc mà đội thua pha",
-    "K1_server_back_at_return_rate": "lúc đối thủ trả giao mà người giao đã vào trong vạch cuối",
-    "K10_popup_rate": "các bóng bổng", "K12_unforced_error_rate": "các lỗi tự mắc",
-    "K20_set_at_contact_rate": "lúc đối thủ chạm bóng mà chân còn di chuyển",
-    "K1_serve_depth_m": "các cú giao, nông nhất trước", "K2_return_depth_m": "các cú trả giao, nông nhất trước",
-    "K3_kitchen_arrival_s": "các lần lên vạch bếp, chậm nhất trước",
-    "K6_transition_dwell_s": "các pha ở vùng chuyển tiếp lâu nhất, từ lúc bắt đầu đoạn dài nhất",
-}  # fmt: skip
+def deviation(v: float, goal: float, t: dict) -> float:
+    """SPEC v2.19's d, rounded to 6 decimals (v2.20): above 0 short of the target, below 0 better than it."""
+    return round((goal - v) / t["scale"] if t["better"] == "higher" else (v - goal) / t["scale"], 6)
 
 
-def fixes(players: dict, targets: dict, min_n: int, trend: dict | None = None) -> list[tuple]:
-    """SPEC v2.19's rule: per player block and target KPI (config order) with a value and n >= min_n, the deviation
-    d = (target - v) / scale (higher is better) or (v - target) / scale, rounded to 6 decimals (v2.20); the three
-    largest d > 0, ties by the KPI's config order, then the player id. `trend`: (player, KPI) -> his rolling mean,
-    which replaces the target (SPEC v2.20). (d, player, KPI, value, n, target) each."""
+def ranked(players: dict, targets: dict, min_n: int, trend: dict | None = None, best: bool = False) -> list[tuple]:
+    """SPEC v2.19's rule: per player block and target KPI (config order) with a value and n >= min_n, the three largest
+    d > 0 (the fixes) or, `best`, the three most negative d < 0 (v2.21's strengths); ties by the KPI's config order,
+    then the player id. `trend`: (player, KPI) -> his rolling mean, which replaces the target (v2.20). (d, player,
+    KPI, value, n, target) each."""
     order, found, trend = list(targets), [], trend or {}
     for pid in sorted(players):
         for key, t in targets.items():
             v, n = block_value(players[pid].get(key))
             if missing(v) or n < min_n:
                 continue
-            v, goal = float(v), float(trend.get((pid, key), t["target"]))
-            d = round((goal - v) / t["scale"] if t["better"] == "higher" else (v - goal) / t["scale"], 6)
-            if d > 0:
-                found.append((-d, order.index(key), pid, key, v, n, goal))
-    return [(-nd, pid, key, v, n, goal) for nd, _, pid, key, v, n, goal in sorted(found)[:3]]
+            goal = float(trend.get((pid, key), t["target"]))
+            d = deviation(float(v), goal, t)
+            if (d < 0) if best else (d > 0):
+                found.append((d if best else -d, order.index(key), pid, key, float(v), n, goal))
+    return [(s if best else -s, pid, key, v, n, goal) for s, _, pid, key, v, n, goal in sorted(found)[:3]]
+
+
+def fixes(players: dict, targets: dict, min_n: int, trend: dict | None = None) -> list[tuple]:
+    """The fixes of "3 điều cần sửa" (`ranked`)."""
+    return ranked(players, targets, min_n, trend)
+
+
+def aim(key: str, goal: float, better: str) -> str:
+    return f"{'≥' if better == 'higher' else '≤'} {fmt(key, goal)}"
+
+
+def gap(key: str, v: float, goal: float, better: str) -> str:
+    """How far from the target, in the KPI's own unit (SPEC v2.21: "dài hơn 1,1 s", "thiếu 41 điểm %"); a gap under
+    the unit's last shown digit reads "dưới" that digit, never 0."""
+    unit = KPI.get(key, ("", ""))[1]
+    diff, step = abs(v - goal), {"%": 0.01, "s": 0.1, "ms": 1.0}.get(unit, 0.01)
+    shown = f"{100 * max(diff, step):.0f} điểm %" if unit == "%" else fmt(key, max(diff, step))
+    amount = shown if diff >= step / 2 else f"dưới {shown}"
+    return f"{'thiếu' if better == 'higher' else words(key)[3] or 'nhiều hơn'} {amount}"
+
+
+def bullet(key: str, v: float, goal: float, better: str) -> str:
+    """SPEC v2.21's bullet graph (Few): the value's bar from zero against the target's tick over two gray bands, the
+    lighter one the side that meets the target; a rate on 0-100 %, any other KPI from its lowest number (0 unless
+    negative) to twice its target, 1.2 x its value or 1.2 x its span, whichever is largest."""
+    lo = min(0.0, v, goal)
+    hi = 1.0 if KPI.get(key, ("", ""))[1] == "%" else max(2.0 * goal, 1.2 * v, lo + 1.2 * (max(v, goal) - lo))
+    hi = hi if hi > lo else lo + 1.0
+
+    def x(u: float) -> float:
+        return max(0.0, min(120.0, 120.0 * (u - lo) / (hi - lo)))
+
+    x0, xv, xt = x(0.0), x(v), x(goal)
+    left, right = ("g2", "g1") if better == "lower" else ("g1", "g2")
+    label = f"{fmt(key, v)}, mục tiêu {'tối thiểu' if better == 'higher' else 'tối đa'} {fmt(key, goal)}"
+    return (f'<svg class="bullet" viewBox="0 0 120 16" preserveAspectRatio="none" role="img" aria-label="{label}">'
+            f'<rect class="{left}" width="{xt:.1f}" height="16"/><rect class="{right}" x="{xt:.1f}" '
+            f'width="{120 - xt:.1f}" height="16"/><rect class="bar" x="{min(x0, xv):.1f}" y="5" '
+            f'width="{abs(xv - x0):.1f}" height="6"/><rect class="tk" x="{max(0.0, xt - 1):.1f}" y="1" width="2" '
+            'height="14"/></svg>')  # fmt: skip
+
+
+def side(team) -> str:
+    """A team's colour class (`line` for none)."""
+    return {"A": "a", "B": "b"}.get(team_of(team), "line")
+
+
+def who(run: Run, pid: str) -> str:
+    """A fix's or a strength's player: his roster name when it has one (SPEC v2.21), his id and his team."""
+    team = team_of(pid[:1])
+    label = " · ".join(x for x in (run.names.get(pid), pid, f"đội {team}" if team else "") if x)
+    return f'<div class="who {side(team)}">{esc(label)}</div>'
 
 
 def moments(run: Run, pid: str, key: str) -> str:
-    """The item's first `report.max_clips` evidence moments, linked at the moment, and how many there are; a KPI
+    """The item's first `report.max_clips` evidence moments as chips linked at the moment, and what they show; a KPI
     without `evidence` (a coach's target outside SPEC v2.20's ten, an older metrics.json) links its rallies instead."""
     block = run.metrics["players"][pid]
     if key not in (block.get("evidence") or {}):
         video = evidence(block.get("rally_ids", {}).get(key), run.clips, run.k)
-        return f" Video: {video}." if video else ""
+        return f'<div class="moments">Video: {video}.</div>' if video else ""
     ev = block["evidence"][key]
-    shown = [moment_link(m, run.clips, measured(key, m)) for m in ev[: run.k]]
-    return f" Xem {SHOWN.get(key, 'các lần đo')} ({len(ev)} lần): {', '.join(shown)}." if shown else ""
+    chips = "".join(moment_link(m, run.clips, measured(key, m)) for m in ev[: run.k])
+    shown = SHOWN.get(key, "các lần đo")
+    return f'<div class="moments">{chips}</div><p class="hint">Video: {shown} ({len(ev)} lần).</p>' if ev else ""
 
 
 def measured(key: str, m: dict) -> str:
@@ -107,18 +203,16 @@ def measured(key: str, m: dict) -> str:
 
 
 def can_sua(run: Run) -> str:
-    rep, players = run.rep, run.metrics.get("players", {})
-    targets, min_n = dict(rep.targets), int(rep.min_n)
-    items = []
-    for d, pid, key, v, n, goal in fixes(players, targets, min_n, run.trend):
-        sign = "≥" if targets[key]["better"] == "higher" else "≤"
-        basis = "trend" if (pid, key) in run.trend else "config"
+    targets, min_n, items = dict(run.rep.targets), int(run.rep.min_n), []
+    for d, pid, key, v, n, goal in fixes(run.metrics.get("players", {}), targets, min_n, run.trend):
+        better, basis = targets[key]["better"], "trend" if (pid, key) in run.trend else "config"
         whose = f" (trung bình của {esc(run.names.get(pid, pid))} ở các trận trước)" if basis == "trend" else ""
         items.append(
             f'<li class="fix" data-player="{esc(pid)}" data-kpi="{esc(key)}" data-value="{v!r}" data-target="{goal!r}" '
-            f'data-basis="{basis}" data-n="{n}" data-d="{d!r}"><strong>{esc(pid)}: {esc(name(key))}</strong> '
-            f"{fmt(key, v)} — mục tiêu {sign} {fmt(key, goal)}{whose} (n = {n}, lệch {num(d, 1)} bậc)."
-            f"{moments(run, pid, key)}</li>"
+            f'data-basis="{basis}" data-n="{n}" data-d="{d!r}">{who(run, pid)}<div class="what">{esc(words(key)[0])}'
+            f'</div><div class="num"><b>{fmt(key, v)}</b> mục tiêu {aim(key, goal, better)}{whose} · '
+            f'<span class="gaptext">{gap(key, v, goal, better)}</span> · {n} {words(key)[2]}</div>'
+            f"{bullet(key, v, goal, better)}{moments(run, pid, key)}</li>"
         )
     why = ""
     if not targets:
@@ -127,19 +221,26 @@ def can_sua(run: Run) -> str:
         why = (f"Chỉ {len(items)} chỉ số lệch khỏi mục tiêu với ít nhất {min_n} lần đo: các chỉ số khác đạt mục tiêu "
                "hoặc có quá ít lần đo trong trận này.")  # fmt: skip
     body = f'<ol class="fixes">{"".join(items)}</ol>' if items else ""
-    body += f'<p class="muted">{why}</p>' if why else ""
-    body += ('<p class="note">Ba chỉ số lệch xa mục tiêu nhất (độ lệch tính theo bậc của từng chỉ số). Mục tiêu là mốc '
-             "khởi đầu của dự án, theo hướng của sách huấn luyện; huấn luyện viên đặt lại trong "
-             "<code>report.targets</code>; với cầu thủ có tên và ít nhất 3 trận trước, mục tiêu là trung bình của "
-             "chính cầu thủ đó. Mỗi mục mở video đúng lúc của lần đo: các lần hỏng, hoặc các lần kém nhất "
-             "trước. Một số đo sát vạch trong sai số của nó không bị tính là lỗi: bóng bổng sát mốc chiều cao là chưa "
-             "rõ và không tính; người giao đứng sát vạch cuối được tính là còn sau vạch.</p>")  # fmt: skip
+    body += f'<p class="hint">{why}</p>' if why else ""
+    body += f'<details class="method"><summary>Cách chọn 3 điều này</summary>{METHOD.format(min_n=min_n)}</details>'
     return section("can-sua", "3 điều cần sửa", body)
 
 
-def side(team) -> str:
-    """A team's colour variable (`line` grey for none)."""
-    return {"A": "a", "B": "b"}.get(team_of(team), "line")
+def diem_manh(run: Run) -> str:
+    """SPEC v2.21: the three most negative d (better than the target: his rolling mean where he has one, as in the
+    fixes), over the fixes' blocks, targets and n."""
+    targets, min_n, items = dict(run.rep.targets), int(run.rep.min_n), []
+    for d, pid, key, v, n, goal in ranked(run.metrics.get("players", {}), targets, min_n, run.trend, True):
+        mean = " (TB các trận trước)" if (pid, key) in run.trend else ""
+        items.append(
+            f'<li class="strength" data-player="{esc(pid)}" data-kpi="{esc(key)}" data-value="{v!r}" '
+            f'data-target="{goal!r}" data-basis="{"trend" if mean else "config"}" data-n="{n}" data-d="{d!r}">'
+            f'{who(run, pid)}<div class="what">{esc(words(key)[1])}</div><div class="num"><b>{fmt(key, v)}</b> mục '
+            f"tiêu {aim(key, goal, targets[key]['better'])}{mean} · {n} {words(key)[2]}</div></li>"
+        )
+    none = f"Chưa có chỉ số nào vượt mục tiêu với ít nhất {min_n} lần đo." if targets else "Chưa có mục tiêu nào."
+    body = f'<ul class="strengths">{"".join(items)}</ul>' if items else f'<p class="hint">{none}</p>'
+    return section("diem-manh", "Điều đang làm tốt", body)
 
 
 def corrected(run: Run) -> set[int]:
@@ -187,27 +288,49 @@ def tom_tat(run: Run) -> str:
     return section("tom-tat", "Tóm tắt trận đấu", body)
 
 
+def define(run: Run, key: str) -> str:
+    """The KPI's one-line definition with the config's numbers (DEFINE), else its name."""
+    c, m = run.cfg, float(run.cfg.metrics.transition_margin_m)
+    h, mg = float(c.shots.popup_height_m), float(c.shots.popup_margin_m)
+    line = float(c.zones.nvz_depth_m) + float(c.kitchen.at_line_max_m)
+    marks = dict(hi=num(h + mg, 1), lo=num(h - mg, 1), set=num(float(c.metrics.set_max_speed_mps), 1),
+                 soft=", ".join(SHOT_TYPES.get(k, k) for k in SOFT_BEFORE),
+                 back=num(float(c.metrics.server_back_margin_m), 1), a=num(line + m, 1),
+                 b=num(float(c.zones.transition_max_m) - m, 1))  # fmt: skip
+    return DEFINE.get(key, cap(name(key))).format(**marks)
+
+
+def card_row(run: Run, pid: str, key: str, t: dict, block: dict) -> str:
+    """SPEC v2.21: a target KPI's row — ok (meets the target), gap (d > 0), na (no value or n < min_n, shown "—") —
+    with its mark, a bullet graph on ok and gap rows, the value, the target and n, the definition as its title."""
+    v, n = block_value(block.get(key))
+    goal = float(run.trend.get((pid, key), t["target"]))
+    na = missing(v) or n < int(run.rep.min_n)
+    status = "na" if na else "gap" if deviation(float(v), goal, t) > 0 else "ok"
+    graph = "" if na else bullet(key, float(v), goal, t["better"])
+    mean = " TB" if (pid, key) in run.trend else ""
+    return (f'<tr data-kpi="{esc(key)}" data-status="{status}" title="{esc(define(run, key))}"><td><span class="mark">'
+            f'</span>{esc(cap(name(key)))}</td><td class="g">{graph}</td><td class="v">{"—" if na else fmt(key, v)}</td>'
+            f'<td class="n">{aim(key, goal, t["better"])}{mean}<small>{n} {words(key)[2]}</small></td></tr>')  # fmt: skip
+
+
 def cau_thu(run: Run) -> str:
-    targets, k = dict(run.rep.targets), run.k
-    cards = []
+    targets, cards = dict(run.rep.targets), []
     for pid, b in sorted(run.metrics.get("players", {}).items()):
-        rows = []
-        for key in CARD:
-            v, n = block_value(b.get(key))
-            v = (b.get(key) or {}).get("median") if key in MEDIAN else v
-            t, mean = targets.get(key), run.trend.get((pid, key))  # SPEC 5.10: his rolling mean, where he has one
-            aim = None if t is None else t["target"] if mean is None else mean
-            goal = "" if t is None else f"{'≥' if t['better'] == 'higher' else '≤'} {fmt(key, aim)}"
-            goal += "" if mean is None or t is None else "<small>TB các trận trước</small>"
-            video = evidence(b.get("rally_ids", {}).get(key), run.clips, k)
-            rows.append(tr([esc(name(key)) + (f"<small>{video}</small>" if video else ""), fmt(key, v), str(n), goal]))
+        rows = "".join(card_row(run, pid, key, t, b) for key, t in targets.items())
         known = [v for v in ((b.get("K11_error_counts") or {}).get("counts") or {}).values() if v is not None]
         errors = num(sum(known) if known else None)  # null counts: no rally was decoded
-        cols = '<col><col class="v"><col class="n"><col class="t">'  # SPEC v2.20: value, n and target always seen
-        cards.append(f'<div class="card"><h3>{esc(pid)}</h3><p class="muted">Lỗi: {errors} · Điểm thắng trực tiếp: '
-                     f'{num((b.get("K13_winners") or {}).get("count"))}</p>'
-                     + table(["Chỉ số (video)", "Giá trị", "n", "Mục tiêu"], rows, cols) + "</div>")  # fmt: skip
-    return section("cau-thu", "Thẻ cầu thủ", f'<div class="grid">{"".join(cards)}</div>')
+        head = (f'<span class="{side(pid[:1])}">{esc(run.names[pid])}</span> · {esc(pid)}' if pid in run.names
+                else esc(pid))  # fmt: skip
+        grid = ('<table class="kpi"><colgroup><col><col class="g"><col class="v"><col class="n"></colgroup>'
+                f"<tbody>{rows}</tbody></table>" if rows else '<p class="hint">Chưa có mục tiêu nào.</p>')  # fmt: skip
+        cards.append(f'<div class="card" data-player="{esc(pid)}"><h3>{head}</h3><p class="hint">Lỗi: {errors} · '
+                     f'Điểm thắng trực tiếp: {num((b.get("K13_winners") or {}).get("count"))}</p>{grid}</div>')  # fmt: skip
+    trend = " «TB»: trung bình của chính cầu thủ ở các trận trước." if run.trend else ""
+    legend = (f'<p class="hint"><span class="okc">●</span> đạt mục tiêu · <span class="gapc">●</span> chưa đạt · ○ chưa '
+              f"đủ {int(run.rep.min_n)} lần đo («—»). Thanh: vạch đỏ là mục tiêu, thanh đen là số của trận; cột phải: "
+              f"mục tiêu và số lần đo. Rê chuột lên tên chỉ số để xem cách đo.{trend}</p>")  # fmt: skip
+    return section("cau-thu", "Thẻ cầu thủ", legend + f'<div class="cards">{"".join(cards)}</div>')
 
 
 def doi_hinh(run: Run) -> str:
@@ -241,7 +364,8 @@ def doi_hinh(run: Run) -> str:
     body += "<h3>Từng người chơi</h3>" + table(["Người chơi", "Lên vạch bếp", "Ở vùng chuyển tiếp mỗi pha",
                                                  "Ở vùng chuyển tiếp khi đối thủ chạm bóng", "Chân đứng yên",
                                                  "Cách tâm phần sân", "Video (lên vạch)"], rows)  # fmt: skip
-    return section("doi-hinh", "Vị trí đội hình", body)
+    hint = "lên vạch bếp trước đối thủ, khoảng cách đồng đội, vùng chuyển tiếp"
+    return detail("doi-hinh", "Vị trí đội hình", hint, body)
 
 
 def mix(block: dict) -> str:
@@ -277,7 +401,7 @@ def cu_danh(run: Run) -> str:
     body += ("<h3>Cú thứ ba (đội giao bóng)</h3>" + table(head, rows)
              + '<p class="muted">Sách khuyên: đối thủ còn ở cuối sân thì ưu tiên đánh mạnh; cả hai đã lên vạch bếp '
              "thì ưu tiên bỏ nhỏ (AoP tr. 102–106).</p>")  # fmt: skip
-    return section("cu-danh", "Cú đánh và kết quả", body)
+    return detail("cu-danh", "Cú đánh và kết quả", "loại cú đánh, kết quả, cú thứ ba", body)
 
 
-FIRST = (can_sua, tom_tat, cau_thu, doi_hinh, cu_danh)
+FIRST = (can_sua, diem_manh, tom_tat, cau_thu, doi_hinh, cu_danh)

@@ -25,7 +25,9 @@ COLUMNS = ("match", "player", "player_id", "kpi", "value", "n")
 MIN_HISTORY = 3  # SPEC v2.20: a rolling mean needs this many earlier matches with the KPI measured
 # a phone: the KPI's name wraps, the line column goes, the values stay in view
 TREND_CSS = """.trend th,.trend td:first-child{white-space:normal}.trend td:first-child{min-width:7.5rem}
-.trend small{display:block;color:var(--muted)}
+.trend small{display:block;color:var(--muted)}svg.spark{width:120px;height:24px}.spark polyline{fill:none;stroke:var(--link);stroke-width:1.5}
+.spark .full{fill:var(--link)}.spark .hollow{fill:#fff;stroke:var(--link);stroke-width:1.2}
+.spark .aim{stroke:var(--gap);stroke-width:1;stroke-dasharray:3 2}
 @media (max-width:760px){.trend th:last-child,.trend td:last-child{display:none}}"""
 
 
@@ -97,22 +99,30 @@ def history_targets(names: dict[str, str], targets: dict, history: list, min_n: 
     return out
 
 
-def spark(values: list) -> str:
-    """A small inline line of a KPI's values across the matches (gaps where it has none)."""
-    known = [(i, v) for i, v in enumerate(values) if v is not None]
-    if len(known) < 2:
+def spark(cells: list, min_n: int, goal: float | None) -> str:
+    """A KPI's values across the matches (gaps where it has none), SPEC v2.21: a value from fewer than `min_n`
+    measurements drawn hollow and left out of the line; the target a dashed line."""
+    known = [(i, c["value"], c["n"] >= min_n) for i, c in enumerate(cells) if c is not None and c["value"] is not None]
+    if not known:
         return ""
-    lo, hi = min(v for _, v in known), max(v for _, v in known)
-    span, step = (hi - lo) or 1.0, 100.0 / max(len(values) - 1, 1)
-    pts = " ".join(f"{i * step:.1f},{18 - 16 * (v - lo) / span:.1f}" for i, v in known)
-    dots = "".join(f'<circle cx="{i * step:.1f}" cy="{18 - 16 * (v - lo) / span:.1f}" r="2.2"/>' for i, v in known)
-    return (f'<svg viewBox="-3 0 106 20" style="width:110px;height:22px" role="img" aria-label="xu hướng">'
-            f'<polyline points="{pts}" fill="none" style="stroke:var(--accent)" stroke-width="1.5"/>'
-            f'<g style="fill:var(--accent)">{dots}</g></svg>')  # fmt: skip
+    lo, hi = min(v for _, v, _ in known), max(v for _, v, _ in known)
+    lo, hi = (lo, hi) if goal is None else (min(lo, goal), max(hi, goal))
+    span, step = (hi - lo) or 1.0, 100.0 / max(len(cells) - 1, 1)
+
+    def y(v: float) -> str:
+        return f"{18 - 16 * (v - lo) / span:.1f}"
+
+    pts = [f"{i * step:.1f},{y(v)}" for i, v, full in known if full]
+    line = f'<polyline points="{" ".join(pts)}"/>' if len(pts) >= 2 else ""
+    aim = "" if goal is None else f'<line class="aim" x1="0" x2="100" y1="{y(goal)}" y2="{y(goal)}"/>'
+    dots = "".join(f'<circle class="{"full" if full else "hollow"}" cx="{i * step:.1f}" cy="{y(v)}" r="2.4"/>'
+                   for i, v, full in known)  # fmt: skip
+    return f'<svg class="spark" viewBox="-4 -1 108 22" role="img" aria-label="xu hướng">{aim}{line}{dots}</svg>'
 
 
-def page(rows: list[dict], matches: list[str], targets: dict) -> str:
-    """trends.html: per player (his roster name, else his id) a table of the target KPIs across the matches."""
+def page(rows: list[dict], matches: list[str], targets: dict, min_n: int) -> str:
+    """trends.html: per player (his roster name, else his id) a table of the target KPIs across the matches, each
+    with its line (`spark`)."""
     people: dict[tuple, dict] = {}  # (unnamed, label) -> KPI -> the match's place -> its row
     for r in rows:
         people.setdefault((not r["named"], r["player"]), {}).setdefault(r["kpi"], {})[r["i"]] = r
@@ -123,14 +133,16 @@ def page(rows: list[dict], matches: list[str], targets: dict) -> str:
             cells = [people[(unnamed, who)].get(kpi, {}).get(i) for i in range(len(matches))]
             shown = ["—" if c is None or c["value"] is None else f"{fmt(kpi, c['value'])} <small>(n = {c['n']})</small>"
                      for c in cells]  # fmt: skip
-            body.append(tr([esc(name(kpi)), *shown, spark([None if c is None else c["value"] for c in cells])]))
+            body.append(tr([esc(name(kpi)), *shown, spark(cells, min_n, float(targets[kpi]["target"]))]))
         label = f"{esc(who)} <small>(chưa có tên)</small>" if unnamed else esc(who)
         head = ["Chỉ số", *matches, "Xu hướng"]  # `table` escapes the header
         cards.append(f'<div class="card trend"><h3>{label}</h3>' + table(head, body) + "</div>")
     note = ('<p class="note">Mỗi cột là một trận, theo thứ tự đã cho; mỗi ô là giá trị của chỉ số và số lần đo. Người '
             "chơi chưa có tên (A1, B2…) là một vị trí trên sân chứ không phải một người: cùng mã ở hai trận có thể là "
             "hai người khác nhau; đặt tên trong <code>roster.json</code> của mỗi trận để theo dõi từng người (một tên "
-            "đặt cho hai mã trong cùng trận không được tính là ai).</p>")  # fmt: skip
+            "đặt cho hai mã trong cùng trận không được tính là ai). Xu hướng: chấm đặc từ "
+            f"{min_n} lần đo, nối thành đường; chấm rỗng dưới {min_n} lần đo (chưa đủ để kết luận), không nối; vạch "
+            "đỏ đứt là mục tiêu.</p>")  # fmt: skip
     body = section("xu-huong", "Xu hướng qua các trận", note + "".join(cards))
     return f"""<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -147,7 +159,8 @@ def write_trends(match_dirs: list, out_dir: str | Path, config: Any = None) -> P
     dirs = list(match_dirs)
     if not dirs:
         raise ValueError("write_trends needs at least one match dir")
-    targets = dict(report_config(config).report.targets)
+    rep = report_config(config).report
+    targets = dict(rep.targets)
     rows = trend_rows(dirs, targets)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -156,7 +169,7 @@ def write_trends(match_dirs: list, out_dir: str | Path, config: Any = None) -> P
         writer.writeheader()
         writer.writerows({**r, "value": "" if r["value"] is None else repr(r["value"])} for r in rows)
     path = out / "trends.html"
-    path.write_text(page(rows, [Path(d).name for d in dirs], targets), encoding="utf-8")
+    path.write_text(page(rows, [Path(d).name for d in dirs], targets, int(rep.min_n)), encoding="utf-8")
     return path
 
 

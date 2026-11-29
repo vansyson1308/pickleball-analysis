@@ -123,9 +123,9 @@ def test_the_card_shows_the_mean_a_fix_is_measured_against_and_names_escape_once
     cur = match(tmp_path, "now", {"A1": (0.5, 10)}, names={"A1": "Minh"})
     page = write_report(cur, CONFIG, history=hist).read_text(encoding="utf-8")
     card = page.split('<section id="cau-thu">')[1].split("</section>")[0]
-    assert "≤ 20 %<small>TB các trận trước</small>" in card  # K12: his mean of 0.1, 0.2, 0.3 (h3's n 4 left out)
+    assert "≤ 20 % TB<small>" in card  # K12: his mean of 0.1, 0.2, 0.3 (h3's n 4 left out)
     k10 = [f for f in fixes_of(cur / "report.html") if f["kpi"] == K10]
-    assert not k10 and "≤ 50 %<small>TB" in card  # K10 equals his mean: no item; the card says so
+    assert not k10 and "≤ 50 % TB<small>" in card and "«TB»: trung bình" in card  # K10 equals his mean: no item
     html = write_trends([match(tmp_path, "Minh & Lan", {"A1": (0.1, 10)})], tmp_path / "o", CONFIG).read_text("utf-8")
     assert "<th>Minh &amp; Lan</th>" in html and "&amp;amp;" not in html
 
@@ -159,3 +159,19 @@ def test_pba_trends_and_pba_report_history(tmp_path):
     assert fix["basis"] == "trend" and float(fix["target"]) == pytest.approx(0.2)
     assert main(["trends", str(tmp_path / "missing"), "--out", str(tmp_path / "tr2")]) != 0  # a clear refusal
     assert json.loads((cur / "metrics.json").read_text(encoding="utf-8"))["players"]["A1"][K12]["value"] == 0.5
+
+
+def test_the_line_leaves_out_values_under_min_n_drawn_hollow_and_draws_the_target_dashed(tmp_path):
+    """SPEC v2.21's trends page: n < min_n hollow and not on the line; the target a dashed line on the same scale."""
+    from pickleball_analysis.report.trends import spark
+
+    dirs = [match(tmp_path, f"m{i}", {"A1": (v, n)}, names={"A1": "Minh"})
+            for i, (v, n) in enumerate(((0.3, 10), (0.6, 2), (0.4, 10), (0.2, 10)))]  # fmt: skip
+    html = write_trends(dirs, tmp_path / "out", CONFIG).read_text(encoding="utf-8")
+    k12 = re.search(r"tỉ lệ lỗi tự mắc.*?</svg>", html, re.S).group(0)
+    assert k12.count('class="full"') == 3 and k12.count('class="hollow"') == 1 and 'class="aim"' in k12
+    points = re.search(r'<polyline points="([^"]+)"', k12).group(1).split()
+    assert [p.split(",")[0] for p in points] == ["0.0", "66.7", "100.0"]  # the second match (n 2) is not on the line
+    one = spark([{"value": 0.5, "n": 1}], 5, 0.2)  # one hollow point: no line, the target still drawn
+    assert "polyline" not in one and 'class="hollow"' in one and 'y1="18.0"' in one  # the target at the bottom
+    assert spark([None, {"value": None, "n": 0}], 5, 0.2) == ""

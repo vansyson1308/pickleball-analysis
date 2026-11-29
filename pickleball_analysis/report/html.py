@@ -1,10 +1,13 @@
-"""The match report (SPEC 5.10 v2.19, AC-7.1, API_CONTRACT `write_report`): one offline `report.html`, Vietnamese, its
-sections in SPEC's order (`sections.FIRST`, `sections_maps.LATER`), each a `<section id>` with one `<h2>`. Everything
-shown is read from the run's tables, `metrics.json` and `clips/index.json` (never recomputed as a KPI; the heatmaps,
-the maps and the error map's zones are the tables' own points): inline CSS and SVG, no script, no external URL;
+"""The match report (SPEC 5.10 v2.19, v2.21 — the coach's page; AC-7.1, API_CONTRACT `write_report`): one offline
+`report.html`, Vietnamese, its sections in SPEC's order (`sections.FIRST`, `sections_maps.LATER`), each a `<section id>`
+with one `<h2>`; how far to trust the page in one line (`#trust`) before them; what to work on, what goes well and the
+player cards open, the detail sections in a closed `<details>` each (printing opens them). Everything shown is read
+from the run's tables, `metrics.json` and `clips/index.json` (never recomputed as a KPI; the heatmaps, the maps and the
+error map's zones are the tables' own points): inline CSS, SVG and one inline script (print), no external URL;
 keyframes and clips are relative links beside it. A number from rallies links its clips (DECISIONS D6), the first
 `report.max_clips` of its sorted rally ids; an item of "3 điều cần sửa" links its KPI's first `report.max_clips`
-evidence moments, each at its moment of the clip (SPEC v2.20)."""
+evidence moments, each at its moment of the clip (SPEC v2.20). Colours: grays, one accent for a gap, green for ok, the
+two team colours, every text at WCAG 2.1 AA contrast on white (QC's reference page, `qc/design/`)."""
 
 from __future__ import annotations
 
@@ -23,32 +26,70 @@ from ..io.writers import read_table
 from .clips import PADDING_S, tables_digest
 
 CSS = """
-:root{--bg:#fff;--fg:#1d2433;--muted:#5b6475;--line:#d9dee7;--card:#f6f8fb;--accent:#1f7a4d;--warn:#b5471b;
---a:#1e88e5;--b:#f57c00;--court:#e8f1ea}
-@media (prefers-color-scheme:dark){:root{--bg:#12161d;--fg:#e7ebf2;--muted:#9aa3b2;--line:#2a313d;--card:#1a2029;
---accent:#4cc38a;--warn:#ff8a5c;--a:#64b5f6;--b:#ffb74d;--court:#1d2a22}}
-*{box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--fg);
-font:15px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
-main{max-width:1100px;margin:0 auto}h1{font-size:1.4rem;margin:.2rem 0}h2{font-size:1.15rem;margin:1.8rem 0 .6rem;
-border-bottom:1px solid var(--line);padding-bottom:.2rem}h3{font-size:1rem;margin:1rem 0 .4rem}
-.muted{color:var(--muted)}.note{border-left:3px solid var(--accent);padding:4px 10px;background:var(--card)}
-.warn{border-left-color:var(--warn)}.scroll{overflow-x:auto;max-width:100%}
-table{border-collapse:collapse;min-width:100%}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);
-vertical-align:top}@media (max-width:760px){th,td{white-space:nowrap}}
-table.kpi{table-layout:fixed;width:100%;min-width:0}.kpi th,.kpi td{white-space:normal;padding:4px 5px}
-.kpi col.v{width:22%}.kpi col.n{width:11%}.kpi col.t{width:24%}.kpi small{display:block;color:var(--muted)}
+:root{--ink:#111827;--ink-2:#374151;--muted:#4b5563;--line:#e5e7eb;--panel:#f9fafb;--gap:#b42318;--ok:#15803d;
+--a:#1d4ed8;--b:#b45309;--link:#1d4ed8;--band-1:#d1d5db;--band-2:#f3f4f6;--bar:#111827;--court:#e8f1ea}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--ink);overflow-wrap:anywhere;
+font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:16px 16px 40px}h1{font-size:1.35rem;line-height:1.3;margin:0 0 4px}
+h2{font-size:1.15rem;margin:0 0 .6rem}h3{font-size:1rem;margin:.9rem 0 .4rem}section{margin:0 0 26px}
+.muted,.hint{color:var(--muted)}.hint{font-size:.87rem}a{color:var(--link)}code{font-size:.9em}
+#trust{margin:8px 0 16px;padding:7px 12px;border-left:4px solid var(--muted);background:var(--panel);font-size:.87rem;
+color:var(--ink-2)}.note{border-left:3px solid var(--line);padding:4px 10px;background:var(--panel)}
+.warn{border-left-color:var(--gap)}.a{color:var(--a)}.b{color:var(--b)}.okc{color:var(--ok)}.gapc{color:var(--gap)}
+.fixes,.strengths{list-style:none;padding:0;margin:0;display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.fix,.strength{border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+.fix{border-top:4px solid var(--gap)}.strength{border-top:4px solid var(--ok)}
+.who{font-size:.8rem;font-weight:700;letter-spacing:.02em;text-transform:uppercase}.what{font-weight:700;margin:2px 0 4px}
+.num{font-size:.9rem;color:var(--ink-2)}.num b{font-size:1.4rem;color:var(--ink);margin-right:4px}
+.gaptext{color:var(--gap);font-weight:600}.moments{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:.8rem}
+.moments a,.moments span{border:1px solid #c7d2fe;border-radius:999px;padding:1px 8px;background:#eef2ff;
+text-decoration:none}.moments span{border-color:var(--line);background:var(--panel);color:var(--ink-2)}
+.fix .hint{margin:6px 0 0;font-size:.8rem}a:focus-visible,summary:focus-visible{outline:2px solid var(--link);
+outline-offset:2px}details.method{margin-top:10px;font-size:.87rem;color:var(--ink-2)}
+details.method summary{cursor:pointer;color:var(--muted)}
+svg{display:block;width:100%;height:auto}svg.bullet{width:120px;height:16px}
+.fix svg.bullet{width:100%;max-width:260px;height:14px;margin-top:6px}
+.bullet .g1{fill:var(--band-1)}.bullet .g2{fill:var(--band-2)}.bullet .bar{fill:var(--bar)}.bullet .tk{fill:var(--gap)}
 .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
-.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0}
-ol.fixes{padding-left:1.4rem}li.fix{margin:.5rem 0}a{color:var(--accent)}svg{display:block;width:100%;height:auto}
+.cards{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}.card h3{margin:0 0 2px}
+.scroll{overflow-x:auto;max-width:100%}table{border-collapse:collapse;min-width:100%}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.kpi{table-layout:fixed;width:100%;min-width:0;font-size:.9rem}.kpi td{padding:5px 4px;vertical-align:middle}
+.kpi col.g{width:128px}.kpi col.v{width:64px}.kpi col.n{width:84px}.kpi small{display:block}
+.kpi td.v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kpi td.n{text-align:right;color:var(--muted);font-size:.8rem}
+.kpi tr[data-status=gap] td.v{color:var(--gap);font-weight:700}.kpi tr[data-status=na] td{color:var(--muted)}
+.mark{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;border:1px solid transparent}
+tr[data-status=ok] .mark{background:var(--ok)}tr[data-status=gap] .mark{background:var(--gap)}
+tr[data-status=na] .mark{border-color:var(--muted)}
+details.detail{border-top:1px solid var(--line);padding-top:8px}
+details.detail>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
+details.detail>summary::-webkit-details-marker{display:none}details.detail>summary::before{content:"▸";color:var(--muted)}
+details.detail[open]>summary::before{content:"▾"}details.detail>summary h2{margin:0}details.detail[open]>summary{margin-bottom:8px}
 figure{margin:0}figure img{width:100%;height:auto;border-radius:6px}figcaption{font-size:.85rem;color:var(--muted)}
-.a{color:var(--a)}.b{color:var(--b)}.map{max-width:720px}
+.map{max-width:720px}
+@media screen and (max-width:760px){main{padding:12px 12px 32px}th,td{white-space:nowrap}.kpi td{white-space:normal}
+.fixes,.strengths,.cards{grid-template-columns:1fr}.kpi col.g{width:76px}.kpi svg.bullet{width:68px}
+.kpi col.v{width:60px}.kpi col.n{width:68px}}
+@page{size:A4;margin:12mm}
+@media print{body{font-size:10pt}main{max-width:none;padding:0}details.detail>summary::before{content:none}
+.scroll{overflow:visible}th,td{padding:3px 4px}.cards{grid-template-columns:1fr}a{color:var(--ink)}
+.moments a{border:0;padding:0;background:none}.fix,.strength,.card,figure,tr{break-inside:avoid}}
 """
+PRINT = (
+    '<script>addEventListener("beforeprint",()=>document.querySelectorAll("details").forEach(d=>{d.open=true}));'
+    'addEventListener("click",e=>{const a=e.target.closest(\'a[href^="#"]\');'
+    'const d=a&&document.querySelector(a.getAttribute("href")+" details");if(d)d.open=true})</script>'
+)
+# printing opens every detail section (SPEC v2.21); a link to a section (the trust line's) opens it too
 
 
 @dataclass(frozen=True)
 class Run:
-    """What the report reads: metrics.json, the tables, the clips' index entries by rally and the run's corrections;
-    with a history (SPEC v2.20), the named players' rolling means (`trend`: (player, KPI) -> mean) and their names."""
+    """What the report reads: metrics.json, the tables, the clips' index entries by rally, the run's corrections and
+    the roster's names (`names`: player -> name); with a history (SPEC v2.20), the named players' rolling means
+    (`trend`: (player, KPI) -> mean)."""
 
     metrics: dict
     rallies: pd.DataFrame
@@ -105,19 +146,20 @@ def section(sid: str, title: str, body: str) -> str:
     return f'<section id="{sid}"><h2>{esc(title)}</h2>\n{body}\n</section>\n'
 
 
-def table(head: list[str], rows: list[str], cols: str = "") -> str:
-    """A table; `rows` are whole `<tr>` strings. Its cells wrap, so it fits the page at a desktop's width; on a phone
-    a wide one scrolls inside its scroller (never the page). With `cols` (`<col>` elements) it is a fixed-width `kpi`
-    table instead, with no scroller: it fits its box at any width (SPEC v2.20, the player cards)."""
+def detail(sid: str, title: str, hint: str, body: str) -> str:
+    """A detail section (SPEC v2.21): its body in a closed `<details>` whose `<summary>` holds the `<h2>` and a hint."""
+    return (f'<section id="{sid}"><details class="detail"><summary><h2>{esc(title)}</h2><span class="hint">{esc(hint)}'
+            f"</span></summary>\n{body}\n</details></section>\n")  # fmt: skip
+
+
+def table(head: list[str], rows: list[str]) -> str:
+    """A table; `rows` are whole `<tr>` strings. Its cells wrap, so it fits the page at a desktop's width and on A4;
+    on a phone's screen a wide one scrolls inside its scroller (never the page). The player cards' fixed-width `kpi`
+    tables are `sections.cau_thu`'s own."""
     if not rows:
         return '<p class="muted">Không có dữ liệu.</p>'
     th = "".join(f"<th>{esc(h)}</th>" for h in head)
-    inner = f"<thead><tr>{th}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
-    return (
-        f'<table class="kpi"><colgroup>{cols}</colgroup>{inner}'
-        if cols
-        else f'<div class="scroll"><table>{inner}</div>'
-    )
+    return f'<div class="scroll"><table><thead><tr>{th}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
 
 
 def tr(cells: list[str], attrs: str = "") -> str:
@@ -143,12 +185,13 @@ def evidence(ids: Any, clips: dict, k: int) -> str:
 
 def moment_link(m: dict, clips: dict, value: str = "") -> str:
     """An evidence moment (SPEC v2.20) named by its rally and video time, linked to its rally's clip at the moment
-    (`clips/<id>.mp4#t=<s>`, s from the clip's start: the index's t_start - padding_s, >= 0, one decimal)."""
+    (`clips/<id>.mp4#t=<s>`, s from the clip's start: the index's t_start - padding_s, >= 0, one decimal); a chip
+    (SPEC v2.21), a plain one where the index has no clip."""
     rid, t = int(m["rally_id"]), float(m["t"])
     label = f"pha {rid} · {clock(t)}{f' ({value})' if value else ''}"
     c = clips.get(rid)
     if c is None or not c.get("file"):
-        return label
+        return f"<span>{label}</span>"
     s = max(0.0, t - c.get("clip_start", max(0.0, float(c["t_start"]) - PADDING_S)))
     return f'<a href="{esc(c["file"])}#t={s:.1f}">{label}</a>'
 
@@ -210,20 +253,24 @@ def _table(out: Path, name: str) -> pd.DataFrame:
 
 
 def render(run: Run) -> str:
-    """The whole page."""
+    """The whole page: the header with the teams (roster names where given) and the trust line (SPEC v2.21), the
+    sections, the print script."""
     from . import sections, sections_maps
 
     meta = run.metrics.get("meta", {})
     body = "".join(build(run) for build in (*sections.FIRST, *sections_maps.LATER))
     video = PureWindowsPath(str(meta.get("video") or "")).name or "—"  # a Windows or a POSIX path, on any system
+    teams = " — ".join(f'Đội <b class="{t.lower()}">{t}</b>: ' + ", ".join(esc(run.names.get(p, p)) for p in ids)
+                       for t, ids in sorted((meta.get("teams") or {}).items()) if t in ("A", "B") and ids)  # fmt: skip
     return f"""<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Báo cáo trận đấu</title><style>{CSS}</style></head>
-<body><main>
+<body><main><header>
 <h1>Báo cáo trận đấu pickleball</h1>
 <p class="muted">Video: {esc(video)} · Thời lượng: {clock(meta.get("duration_s"))} ·
-{"đánh đôi" if meta.get("mode") == "doubles" else "đánh đơn"}</p>
-{body}</main></body></html>
+{"đánh đôi" if meta.get("mode") == "doubles" else "đánh đơn"}{" · " + teams if teams else ""}</p>
+{sections_maps.trust(run)}</header>
+{body}</main>{PRINT}</body></html>
 """
 
 
@@ -243,8 +290,8 @@ def render_report(metrics: dict[str, Any], rallies_rows: list[dict[str, Any]], c
 def write_report(out_dir: str | Path, config: Any = None, history: list | None = None) -> Path:
     """out_dir/report.html from the run's tables, metrics.json and clips/index.json; `config` a Config or a partial
     mapping over the defaults (`report:` replaced key by key, `report_config`); `history` earlier match dirs, whose
-    named players' means replace their targets in "3 điều cần sửa" (SPEC v2.20, `trends.history_targets`). Returns
-    its path."""
+    named players' means replace their targets in "3 điều cần sửa" (SPEC v2.20, `trends.history_targets`); the
+    roster's names name the players on the page (SPEC v2.21). Returns its path."""
     from .trends import history_targets, roster_names
 
     out, cfg = Path(out_dir), report_config(config)
@@ -253,7 +300,7 @@ def write_report(out_dir: str | Path, config: Any = None, history: list | None =
     ops = (json.loads(run_file.read_text(encoding="utf-8")).get("corrections") or []) if run_file.exists() else []
     tables = {name: _table(out, name) for name in ("shots", "players", "technique")}
     rallies = _table(out, "rallies")
-    names = roster_names(out) if history else {}
+    names = roster_names(out)
     targets, min_n = dict(cfg.report.targets), int(cfg.report.min_n)
     trend = history_targets(names, targets, list(history), min_n, current=out) if history else {}
     page = render_report(metrics, rallies.to_dict("records"), current_clips(out), tables, cfg, tuple(ops), trend, names)
