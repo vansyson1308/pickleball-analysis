@@ -8,7 +8,8 @@ distribution's every measurement worst first). The server is back at the return 
 shot columns `popup`, `popup_converted` and `attack_height` are read as the shots table has them (SPEC v2.13 §4.2),
 never recomputed. Zones (SPEC v2.13 §3, `zone`): the line up to
 `kitchen.at_line_max_m` behind the NVZ line (the NVZ included), transition up to `zones.transition_max_m` from the net,
-the baseline beyond — of the feet for K6, of the contact point for K11.
+the baseline beyond — of the contact point for K11; K6 reads the feet in transition only farther than
+`metrics.transition_margin_m` from both of its edges (SPEC v2.21).
 """
 
 from __future__ import annotations
@@ -33,6 +34,16 @@ def zone(y, cfg: Config) -> list[str | None]:
     return [
         None if not np.isfinite(v) else "line" if v <= line else "transition" if v <= back else "baseline" for v in d
     ]
+
+
+def in_transition(y, cfg: Config) -> np.ndarray:
+    """K6's rows in transition: more than `metrics.transition_margin_m` beyond the line zone's edge and no farther
+    than `zones.transition_max_m` less that margin from the net (SPEC v2.21, Answer 77: 3.23-4.50 m); a foot point
+    within its error of either edge counts as not in transition (it stays in the share's denominator). K11's zones
+    unchanged."""
+    line, m = cfg.zones.nvz_depth_m + cfg.kitchen.at_line_max_m, float(cfg.metrics.transition_margin_m)
+    d = np.abs(np.asarray(y, dtype=float) - NET_Y_M)
+    return (d > line + m) & (d <= cfg.zones.transition_max_m - m)
 
 
 def flag(series: pd.Series) -> pd.Series:
@@ -93,13 +104,14 @@ def transition(block, pid: str, rallies: pd.DataFrame, against: pd.DataFrame, po
     for r in rallies.itertuples():
         w = pos.window(pid, float(r.t_start), float(r.t_end)).drop_duplicates("frame")
         if len(w):
-            inside = np.array([z == "transition" for z in zone(w.y, cfg)], dtype=bool)
+            inside = in_transition(w.y, cfg)
             dwell.append(int(inside.sum()) * period)
             ids.append(r.rally_id)
             found.append((int(r.rally_id), longest_run(w.t.to_numpy(float), inside, float(r.t_start)), dwell[-1]))
     at = [pos.at(pid, int(s.frame)) for s in against.itertuples()]
-    where = [z for z in zone([row.y for row in at if row is not None], cfg) if z is not None]
-    share = sum(z == "transition" for z in where) / len(where) if where else None
+    seen = np.asarray([row.y for row in at if row is not None], dtype=float)
+    seen = seen[np.isfinite(seen)]
+    share = float(in_transition(seen, cfg).mean()) if len(seen) else None
     put(block, "K6_transition_dwell_s", dist(dwell, pct_at_opp_contact=share), ids, found, True)
 
 

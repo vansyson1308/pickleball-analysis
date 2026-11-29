@@ -90,13 +90,13 @@ def test_a_moment_links_from_its_clips_own_start_and_a_distribution_shows_its_va
     write_json({"padding_s": 0.5, "clips": [entry]}, tmp_path / "clips" / "index.json")  # the index's own padding
     write_table(pd.DataFrame(rallies()), "rallies", tmp_path)
     k3 = {"mean": 3.0, "median": 3.0, "n": 12, "n_never": 1}
-    ev = [{"rally_id": 1, "t": 1.2, "value": None}, {"rally_id": 1, "t": 3.0, "value": 4.25}]
+    ev = [{"rally_id": 1, "t": 1.2, "value": 4.6}, {"rally_id": 1, "t": 3.0, "value": 4.25}]
     write_json(metrics({"A1": {"K3_kitchen_arrival_s": k3, "evidence": {"K3_kitchen_arrival_s": ev}}}),
                tmp_path / "metrics.json")  # fmt: skip
     targets = {"K3_kitchen_arrival_s": {"target": 2.0, "better": "lower", "scale": 1.0}}
     page = write_report(tmp_path, {"report": {"targets": targets}}).read_text(encoding="utf-8")
     can = page.split('<section id="can-sua">')[1].split("</section>")[0]
-    assert '<a href="clips/1.mp4#t=0.7">pha 1 · 0:01 (không lên vạch)</a>' in can  # 1.2 - (1.0 - 0.5)
+    assert '<a href="clips/1.mp4#t=0.7">pha 1 · 0:01 (4,6 s)</a>' in can  # 1.2 - (1.0 - 0.5)
     assert '<a href="clips/1.mp4#t=2.5">pha 1 · 0:03 (4,2 s)</a>' in can
 
 

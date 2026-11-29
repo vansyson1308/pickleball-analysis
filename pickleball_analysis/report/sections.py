@@ -64,7 +64,7 @@ SHOWN = {  # SPEC v2.20: what an item's linked moments show (its KPI's `evidence
     "K10_popup_rate": "các bóng bổng", "K12_unforced_error_rate": "các lỗi tự mắc",
     "K20_set_at_contact_rate": "lúc đối thủ chạm bóng mà chân còn di chuyển",
     "K1_serve_depth_m": "các cú giao, nông nhất trước", "K2_return_depth_m": "các cú trả giao, nông nhất trước",
-    "K3_kitchen_arrival_s": "các lần lên vạch bếp, không lên rồi chậm nhất trước",
+    "K3_kitchen_arrival_s": "các lần lên vạch bếp, chậm nhất trước",
     "K6_transition_dwell_s": "các pha ở vùng chuyển tiếp lâu nhất, từ lúc bắt đầu đoạn dài nhất",
 }  # fmt: skip
 
@@ -100,12 +100,10 @@ def moments(run: Run, pid: str, key: str) -> str:
 
 
 def measured(key: str, m: dict) -> str:
-    """A distribution's moment shows its value (K3's never-arrived: its word); a rate's shows none."""
+    """A distribution's moment shows its value; a rate's shows none."""
     if "value" not in m:
         return ""
-    if m["value"] is None:
-        return "không lên vạch" if key == "K3_kitchen_arrival_s" else "—"
-    return fmt(key, m["value"])
+    return "—" if m["value"] is None else fmt(key, m["value"])
 
 
 def can_sua(run: Run) -> str:

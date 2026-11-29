@@ -56,6 +56,15 @@ def test_zones_of_the_kpis_are_line_transition_and_baseline_from_the_net():
     assert zones == ["line", "line", "transition", "transition", "baseline", None]
 
 
+def test_k6_reads_transition_only_beyond_its_margin_from_both_edges_on_either_side():
+    """SPEC v2.21 (Answer 77): 3.23-4.50 m from the net with the 0.5 m margin; K11's zones (`zone`) unchanged."""
+    m, far = CFG.metrics.transition_margin_m, CFG.zones.transition_max_m
+    near = [LINE + m + 0.01, far - m - 0.01, LINE + m - 0.01, far - m + 0.01, LINE + 0.1, np.nan]
+    ys = [NET_Y_M - d for d in near] + [NET_Y_M + d for d in near]
+    assert P.in_transition(ys, CFG).tolist() == [True, True, False, False, False, False] * 2
+    assert P.zone([NET_Y_M - LINE - 0.1], CFG) == ["transition"]  # inside the margin: still K11's transition
+
+
 def test_serve_in_rate_counts_known_outcomes_and_the_return_depth_only_returns_in_play_with_a_landing():
     s = pd.DataFrame([
         shot(1, 1, "A1", 1, "serve"), shot(1, 2, "B1", 10, "return", land=(2.0, 3.0)),

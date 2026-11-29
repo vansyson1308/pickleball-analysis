@@ -65,12 +65,14 @@ def test_inferred_rallies_have_no_frames_of_their_own_and_are_left_out():
     assert (
         k3["n"] == 0 and k3["n_never"] == 1 and out["players"]["B1"]["rally_ids"]["K3_kitchen_arrival_s_never"] == [1]
     )
-    # SPEC v2.20: the never-arrived moment is K3's evidence (first, value null), so its rally is among K3's rallies
-    assert out["players"]["B1"]["evidence"]["K3_kitchen_arrival_s"] == [{"rally_id": 1, "t": 1.0, "value": None}]
-    assert out["players"]["B1"]["rally_ids"]["K3_kitchen_arrival_s"] == [1]
+    # SPEC v2.21 (Answer 76): K3's evidence and rallies are its arrivals; the never-arrived moment is its own list,
+    # valued by the seconds left in the rally after the contact K3 times from (3.0 - 1.0)
+    assert out["players"]["B1"]["evidence"]["K3_kitchen_arrival_s"] == []
+    assert out["players"]["B1"]["rally_ids"]["K3_kitchen_arrival_s"] == []
+    assert out["players"]["B1"]["evidence"]["K3_kitchen_arrival_s_never"] == [{"rally_id": 1, "t": 1.0, "value": 2.0}]
 
 
-def test_k3_evidence_lists_never_arrived_first_then_the_slowest_and_k1_the_shortest_serve_first():
+def test_k3_evidence_lists_the_slowest_arrival_first_the_never_arrived_apart_and_k1_the_shortest_serve_first():
     def y_of(pid, t):  # B1 (the returner) at the line 0.7 s after rally 1's return, 0.4 s after rally 2's, never in 3
         line = ((t >= 1.2) & (t < 1.4)) | ((t >= 2.0) & (t < 2.4))
         return np.where(pid == "B1", np.where(line, 9.0, 12.0), np.where(pid[0] == "A", 1.0, 12.0))
@@ -80,10 +82,12 @@ def test_k3_evidence_lists_never_arrived_first_then_the_slowest_and_k1_the_short
                                     for r, f, y in ((1, 1, 12.0), (2, 15, 9.0), (3, 25, 13.0))])])  # fmt: skip
     r = rallies((1, 0.0, 1.4, "A", []), (2, 1.5, 2.4, "A", []), (3, 2.5, 3.0, "A", []))
     out = metrics(Match(players(y_of), s, r))
-    ev = out["players"]["B1"]["evidence"]["K3_kitchen_arrival_s"]
-    assert [(e["rally_id"], None if e["value"] is None else round(e["value"], 6)) for e in ev] == [
-        (3, None), (1, 0.7), (2, 0.4)]  # fmt: skip  # never first, then the slowest
-    assert ev[0]["t"] == 2.6  # t: the contact K3 times from (the return)
+    b1 = out["players"]["B1"]
+    ev = b1["evidence"]["K3_kitchen_arrival_s"]
+    assert [(e["rally_id"], round(e["value"], 6)) for e in ev] == [(1, 0.7), (2, 0.4)]  # the slowest first
+    assert b1["rally_ids"]["K3_kitchen_arrival_s"] == [1, 2] and b1["rally_ids"]["K3_kitchen_arrival_s_never"] == [3]
+    never = b1["evidence"]["K3_kitchen_arrival_s_never"]  # SPEC v2.21: t the return, value the 0.4 s left after it
+    assert [(e["rally_id"], e["t"], round(e["value"], 6)) for e in never] == [(3, 2.6, 0.4)]
     depths = [(e["rally_id"], round(e["value"], 6)) for e in out["players"]["A1"]["evidence"]["K1_serve_depth_m"]]
     assert depths == [(2, round(K.COURT_LENGTH_M - 9.0, 6)), (1, round(K.COURT_LENGTH_M - 12.0, 6)),
                       (3, round(K.COURT_LENGTH_M - 13.0, 6))]  # fmt: skip  # larger (shorter) first

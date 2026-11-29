@@ -7,7 +7,8 @@ inferred rows (`review_flags` "inferred") have no events and no players' frames 
 and speeds come from the players table at the contact's exact frame (K20: the set check's foot speed where the
 technique table has its row, the contact unseen when that row has no usable value; the tracker's speed only for a
 contact without a row, SPEC v2.20). Each player block's `evidence` lists the moments behind its KPIs (`layout.moments`,
-SPEC v2.20): here K1's serve depths, K3's arrivals (never first) and K20's contacts at which he was not set.
+SPEC v2.20): here K1's serve depths, K3's arrivals and, apart, its never-arrived rallies (SPEC v2.21: `…_never`, value
+the seconds left in the rally), and K20's contacts at which he was not set.
 """
 
 from __future__ import annotations
@@ -114,7 +115,7 @@ def rally_kpis(match, teams: dict[str, list[str]], cfg: Config, out: dict[str, A
     shots = shots[shots.rally_id.isin(rallies.rally_id)] if len(shots) else shots
     pos = Positions(match.players)
     team_of = {p: t for t, ids in teams.items() for p in ids}
-    k3: dict[str, list[tuple[int, float, float]]] = {p: [] for p in team_of}  # (rally, the contact's t, seconds)
+    k3: dict[str, list[tuple]] = {p: [] for p in team_of}  # (rally, the contact's t, seconds, seconds left)
     line_first = {t: [0, 0, []] for t in teams}
     thirds = []  # the serving team's third shots (K5)
     for r in rallies.itertuples():
@@ -128,7 +129,7 @@ def rally_kpis(match, teams: dict[str, list[str]], cfg: Config, out: dict[str, A
         for p, t0 in cases:
             value = arrival(pos, p, t0, float(r.t_end), cfg) if p in k3 else None
             if value is not None:  # not tracked in the rally: not counted
-                k3[p].append((int(r.rally_id), t0, value))
+                k3[p].append((int(r.rally_id), t0, value, float(r.t_end) - t0))
         first = {t: both_at_line(pos, ids, float(r.t_start), float(r.t_end), cfg) for t, ids in teams.items()}
         if any(v is None for v in first.values()):
             continue  # a team's pair is not tracked in this rally: line first cannot be told
@@ -145,14 +146,14 @@ def rally_kpis(match, teams: dict[str, list[str]], cfg: Config, out: dict[str, A
         block["K1_serve_depth_m"] = dist(depths, pct_within_1_5m=good)
         ids["K1_serve_depth_m"] = [r for r, _, _ in served]
         evidence["K1_serve_depth_m"] = moments(served, worst_first=True)
-        values = k3.get(pid, [])
-        never = [r for r, _, v in values if not np.isfinite(v)]
-        block["K3_kitchen_arrival_s"] = dist(
-            [v for _, _, v in values], n_never=len(never)
-        )  # never at the line: not in n
-        ids["K3_kitchen_arrival_s"] = sorted({r for r, _, _ in values})  # SPEC v2.20: every moment's rally, never too
-        ids["K3_kitchen_arrival_s_never"] = never
-        evidence["K3_kitchen_arrival_s"] = moments(values, worst_first=True)  # SPEC v2.20: never-arrived first
+        values = k3.get(pid, [])  # SPEC v2.21 (Answer 76): the arrivals are K3 (its n), the never-arrived a list apart
+        came = [(r, t, v) for r, t, v, _ in values if np.isfinite(v)]
+        never = [(r, t, left) for r, t, v, left in values if not np.isfinite(v)]  # value: the seconds left in the rally
+        block["K3_kitchen_arrival_s"] = dist([v for _, _, v in came], n_never=len(never))
+        ids["K3_kitchen_arrival_s"] = sorted({r for r, _, _ in came})
+        ids["K3_kitchen_arrival_s_never"] = sorted({r for r, _, _ in never})
+        evidence["K3_kitchen_arrival_s"] = moments(came, worst_first=True)
+        evidence["K3_kitchen_arrival_s_never"] = moments(never, worst_first=True)  # the longest time left first
         own = shots[shots.player_id == pid]
         errors = own[own.outcome.isin(list(ERRORS))]
         block["K11_error_counts"] = counts(ERROR_TYPES, errors.outcome.map(ERRORS).value_counts().to_dict())

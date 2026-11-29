@@ -47,17 +47,18 @@ TEAM_RALLY_KPIS = ("K4_line_first_rate", "K5_third_shot_mix", "K7_dinks_per_rall
 MATCH_RALLY_KPIS = ("K7_dinks_per_rally",)
 EVIDENCE_KPIS = ("K1_serve_in_rate", "K1_server_back_at_return_rate", "K8_speedup_win_rate", "K10_popup_rate",
                  "K12_unforced_error_rate", "K20_set_at_contact_rate", "K1_serve_depth_m", "K2_return_depth_m",
-                 "K3_kitchen_arrival_s", "K6_transition_dwell_s")  # fmt: skip  # SPEC v2.20: rates, then distributions
+                 "K3_kitchen_arrival_s", "K6_transition_dwell_s",
+                 "K3_kitchen_arrival_s_never")  # fmt: skip  # SPEC v2.20: rates, then distributions; v2.21 K3's never
 
 
 def moments(items: Iterable[tuple], worst_first: bool = False) -> list[dict[str, Any]]:
     """A KPI's evidence (SPEC v2.20): (rally_id, t) items of a rate's failing measurements, in time order, or
-    (rally_id, t, value) items of a distribution, worst first (larger is worse; a NaN value, never reached, before every
-    number, then by time), each {"rally_id", "t"[, "value"]} (value null for NaN)."""
+    (rally_id, t, value) items of a distribution, worst first (larger is worse, then by time), each
+    {"rally_id", "t"[, "value"]}. Every value is a number (SPEC v2.21: K3's never-arrived have their own list)."""
     items = sorted(items, key=lambda m: (float(m[1]), int(m[0])))
     if worst_first:
-        items = sorted(items, key=lambda m: (np.isfinite(m[2]), -m[2] if np.isfinite(m[2]) else 0.0))
-        return [{"rally_id": int(r), "t": float(t), "value": float(v) if np.isfinite(v) else None} for r, t, v in items]
+        items = sorted(items, key=lambda m: -float(m[2]))  # stable: equal values stay in time order
+        return [{"rally_id": int(r), "t": float(t), "value": float(v)} for r, t, v in items]
     return [{"rally_id": int(r), "t": float(t)} for r, t, *_ in items]
 
 

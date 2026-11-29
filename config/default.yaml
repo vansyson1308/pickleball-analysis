@@ -239,6 +239,7 @@ metrics:
   set_max_speed_mps: 0.5
   reset_followup_shots: 2
   server_back_margin_m: 0.5    # SPEC v2.20 (Answer 70): K1's server is back at the return unless his feet stand more than this inside his baseline (the foot point's error)
+  transition_margin_m: 0.5     # SPEC v2.21 (Answer 77): K6 counts feet in transition only this far inside both of its edges, 3.23-4.50 m from the net (the foot point's error)
 
 report:  # SPEC 5.10 v2.19 "3 điều cần sửa": d = (target - v) / scale (higher better) or (v - target) / scale; the three largest
   min_n: 10       # a player KPI is a candidate only with at least this many measurements (`den`, else `n`): a rate from 5 has a standard error up to 0.22, from 10 up to 0.16
