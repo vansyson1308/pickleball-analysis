@@ -1232,6 +1232,33 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     women stage ≤ 132 s idle; AC-7.4 reported; `report.html` ≤ 400 kB on each D-PUB clip.
   - **After M7:** the owner records one club match on a fixed camera with names in `roster.json` (D-OWN); the coach reads
     its page and fills AC-7.5's form; that decides the targets and K20 / K10 on real footage.
+  - **Verdict M7 round 4 (`6e0c0ac` A0, `8879d60` A, `19bc76b`; QC 2026-11-29, `qc/audits/m7_round4_review.json`): A0 and A
+    ACCEPTED; the final eye check applies the exit rule — K20 leaves the default targets until D-OWN; K12 leaves the
+    strengths. M7 CLOSES (D35).** QC paths untouched. On L: `test_m7.py` 26 / 26 with Playwright, `test_metrics` 34 / 34
+    once QC updated `test_K6_transition` to v2.21 (Answer 78), `test_m6` all but AC-6.3 [OWN]. The page (W's three
+    reports on L): the three fixes end at 458 px of 900 at 1440 px and the first at ≤ 518 px of 844 at 390 px; 3.1 k px
+    tall closed at 1440 (13.0 k in round 3); no text under AA contrast; A4 PDF 0.30–0.37 MB; ≤ 168 kB each → **PASS**.
+    **Fixes by eye at the moments, final (QC frames from the source; ≥ 3 / 5 per item):** Daytona — A1 K10 3 / 5, B1 K10
+    3 / 4, A2 K20 3 / 5 (moving at 23.3, 25.2, 29.5 s; wide still stance at 27.3 and 57.0 s) → 3 of 3. Orlando — B1 K10
+    2 / 4 (35, 49; 37, 46 unclear, none wrong), A2 K20 5 / 5, B2 K20 **2 / 5** (moving at 42.0, 73.4 s; still in a wide
+    ready stance at 10.0 and 48.4 s; 3.9 s a small step) → 1 of 3. Women — A1 K20 4 / 5, B2 K20 2 / 5 (round 3), A2 K20
+    **2 / 5** (moving at 5.7, 192.5 s; wide still stance at 14.5 and 194.4 s, 8.9 s a landed step) → 1 of 3.
+    **Exit rule (final, D34):** K20's six items: three pass, three fail on their own measurement — a player in a still,
+    wide ready stance (weight shifts, a landed split step) read above 0.5 m/s, near and far, fixed and hand-held camera.
+    **K20 leaves the default `report.targets`** until D-OWN measures it with the coach (it stays in the cards' tables,
+    labelled). K10: no moment shown wrong in 17, four unclear views → stays. **K12 leaves "Điều đang làm tốt"**: every
+    strength on D-PUB is K12 at 0–3 % (three Daytona players 0 / 65–83 shots, 43 of 310 outcomes unknown): a claim no
+    moment can show, from outcomes the decoder missed — it stays a fix candidate.
+  - **Answers (Questions 78–79), 2026-11-29:**
+    - **78 → (a):** QC updated `test_K6_transition` to v2.21 (A 0.414 s, B1 0.212, B2 0.265; shares 2/4, 2/4, 1/6, 0/6),
+      derived by hand from the fixture's paths; the margin covers both of K6's numbers.
+    - **79 → (c):** the trust line gives two numbers, so neither hides the other: "N / M pha đọc rõ sự kiện" (no flag
+      among `identity_doubt`, `inferred`, `calibration_unlocked`, `uncertain_line_call`) and "nhận diện người chắc ở
+      K / M pha" (no `low_identity_conf` either). D-PUB's first number, by your count: 36 / 60, 30 / 52, 28 / 35;
+      report both per clip in the hand-back.
+  - **M7 closed 2026-11-29 (D35):** AC-7.0, AC-7.1, AC-7.3 accepted; AC-7.4 reported every round; AC-7.2 deferred; AC-7.5
+    opens with D-OWN. What carries: K20 and K12 as above (config and one strengths rule, the next round's A0), the trust
+    line (79), F-v2-72.
 - AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.
 - AC-7.1 `pba report` produces a single offline-viewable `report.html` (no external network requests), Vietnamese labels, all sections of SPEC §5.10 v2 in that order, "3 điều cần sửa" with evidence clips; QC screenshot review at 1440 px and 390 px widths shows no broken layout.
 - AC-7.2 `annotated.mp4` plays, overlays correct IDs/score (QC frame review) — lowest priority, after AC-7.1.

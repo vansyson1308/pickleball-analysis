@@ -1,0 +1,109 @@
+{
+ "round": "M7 round 4",
+ "commits": [
+  "6e0c0ac",
+  "8879d60",
+  "19bc76b"
+ ],
+ "qc_date": "2026-11-29",
+ "decision": "D35",
+ "tests_L": {
+  "test_m7": "26/26 (Playwright)",
+  "test_metrics": "34/34 after QC's Answer-78 update",
+  "test_m6": "all but AC-6.3 [OWN]"
+ },
+ "page_L_on_W_reports": {
+  "fix_bottoms_1440x900": [
+   458,
+   458,
+   458
+  ],
+  "first_fix_bottom_390x844": {
+   "orlando": 499,
+   "daytona": 499,
+   "women": 518
+  },
+  "height_closed_1440": {
+   "orlando": 3143,
+   "daytona": 3110,
+   "women": 3110
+  },
+  "contrast_failures": 0,
+  "pdf_A4_bytes": {
+   "orlando": 374966,
+   "daytona": 353641,
+   "women": 299268
+  },
+  "report_kB": {
+   "orlando": 149,
+   "daytona": 168,
+   "women": 91
+  }
+ },
+ "eye_check_final": {
+  "pirates-daytona": {
+   "A1 K10": "3/5 (round 3)",
+   "B1 K10": "3/4 (round 3)",
+   "A2 K20": {
+    "yes_t": [
+     23.26,
+     25.18,
+     29.46
+    ],
+    "no_t": {
+     "27.34": "wide still stance",
+     "57.04": "wide still stance"
+    },
+    "result": "3/5 PASS"
+   },
+   "clip": "3/3"
+  },
+  "pirates-orlando-men": {
+   "B1 K10": "2/4 (35, 49; 37, 46 unclear)",
+   "A2 K20": "5/5",
+   "B2 K20": {
+    "yes_t": [
+     42.01,
+     73.41
+    ],
+    "no_t": {
+     "10.04": "still, wide ready stance",
+     "48.42": "still, wide ready stance"
+    },
+    "unclear_t": [
+     3.85
+    ],
+    "result": "2/5 FAIL"
+   },
+   "clip": "1/3"
+  },
+  "pirates-women": {
+   "A1 K20": "4/5",
+   "B2 K20": "2/5 (round 3)",
+   "A2 K20": {
+    "yes_t": [
+     5.71,
+     192.46
+    ],
+    "no_t": {
+     "14.48": "wide still stance",
+     "194.36": "wide stance, small shift"
+    },
+    "unclear_t": [
+     8.94
+    ],
+    "result": "2/5 FAIL"
+   },
+   "clip": "1/3"
+  }
+ },
+ "exit_rule": {
+  "K20": "3 of 6 items fail on its own measurement (still ready stance read > 0.5 m/s) -> out of the default targets until D-OWN",
+  "K10": "17 moments, none wrong, 4 unclear -> stays",
+  "K12_strengths": "every D-PUB strength is K12 at 0-3 % (Daytona 0/83, 0/66, 0/65; 43/310 outcomes unknown) -> out of the strengths, stays a fix candidate"
+ },
+ "answers": {
+  "78": "(a) QC updated test_K6_transition by hand from the fixture paths",
+  "79": "(c) two numbers: events read clearly / identity sure"
+ }
+}

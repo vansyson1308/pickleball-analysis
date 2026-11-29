@@ -559,13 +559,14 @@ def test_serve_in_rate_and_server_back_at_return(M):
 
 
 def test_K6_transition(M):
-    # Dwell per rally (distribution over the 2 rallies, zeros included):
-    #   A1 / A2: 3.654 -> 4.393 s and 12.654 -> 13.393 s = 0.739 s each rally -> mean 0.739, n 2;
-    #   B1: 2.731 -> 3.487 s in rally 0 (0.755 s), 0 in rally 1 -> mean 0.378;
-    #   B2: 0 in rally 0, 11.914 -> 12.859 s in rally 1 (0.944 s) -> mean 0.472.
-    # At opponent contacts: A at B's 2.0 (back), 4.0 (y 2.767: transition), 11.0 (back), 13.0 (transition) -> 2/4;
-    #   B1 at A's 1.0, 3.0 (y 10.9: transition), 5.0, 10.0, 12.0, 14.0 -> 1/6; B2 transition at 12.0 only (y 11.5) -> 1/6.
-    for p, mean, n_at, d_at in (("A1", 0.739, 2, 4), ("A2", 0.739, 2, 4), ("B1", 0.378, 1, 6), ("B2", 0.472, 1, 6)):
+    # SPEC v2.21 (Answer 77, QC updated 2026-11-29 per Answer 78 (a)): transition = 3.23-4.50 m from the net (the 0.5 m
+    # margin on both edges), for the dwell and the share at opponent contacts alike. Dwell per rally (zeros included):
+    #   A1 / A2 (y 2.206 -> 3.476, 3.067 m/s): 3.817 -> 4.231 s and 12.817 -> 13.231 s = 0.414 s each rally -> mean 0.414;
+    #   B1 (y 11.206 -> 9.936, 3.0 m/s): 2.898 -> 3.321 s in rally 0 (0.423 s), 0 in rally 1 -> mean 0.212;
+    #   B2 (2.4 m/s): 0 in rally 0, 12.123 -> 12.652 s in rally 1 (0.529 s) -> mean 0.265.
+    # At opponent contacts: A at B's 4.0 (y 2.767) and 13.0 in transition -> 2/4; B1 at A's 3.0 (y 10.9) -> 1/6;
+    #   B2 at 12.0 stands at y 11.5, 4.79 m from the net: inside the 5.0 m edge's margin, not transition -> 0/6.
+    for p, mean, n_at, d_at in (("A1", 0.414, 2, 4), ("A2", 0.414, 2, 4), ("B1", 0.212, 1, 6), ("B2", 0.265, 0, 6)):
         k = M["players"][p]["K6_transition_dwell_s"]
         assert k["n"] == 2 and abs(k["mean"] - mean) <= 0.05, (p, k)
         assert pct_ok(k["pct_at_opp_contact"], n_at / d_at), (p, k)

@@ -45,9 +45,9 @@ background on sub-steps. Read `AGENTS.md` first.
    from the ray bound (B) → **M6 round 2 (accepted, D30)** the technique on real footage → **M6 round 3 (accepted; M6
    CLOSED, D31)** → **M7 round 1 (accepted, D32)** SPEC v2.18's depth bound (A0) and clips with overlays (A) → M7 round 2
    (D32; A0 and the report's contract accepted, D33) → M7 round 3 (accepted, D34) the fixes link their faults at the moment,
-   line margins, the layout (A0), trends and the rolling mean (A) → **M7 round 4 (current, D34, the last of M7)** K3 / K6
-   rules (A0), the coach's page v1 to SPEC v2.21 and QC's reference page (A); M7 closes on it → one club match (D-OWN) and
-   the coach's AC-7.5 form →
+   line margins, the layout (A0), trends and the rolling mean (A) → M7 round 4 (accepted, D35) K3 / K6 rules, the coach's
+   page v1; **M7 CLOSED (D35)** → **next (current): QC's full customer run on one D-PUB video, then the round it calls
+   for** → one club match (D-OWN) and the coach's AC-7.5 form →
    `scripts/train_ball.py` only if the ledger says so (F-v2-25, women's green court). Frames that do not show the court
    (inserts) are handled in M4.
 5. **M4 rallies/shots/rules/score + M7-lite** — rallies, shot types v2, rules v2, score reconciliation, `clips/` **with overlay

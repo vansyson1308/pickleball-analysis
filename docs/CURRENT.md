@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-29 (QC: **M7 round 3 accepted — evidence, margins, layout and trends pass on L; the fixes pass by eye on Daytona and the women, fail on Orlando through QC's missing K6 margin → M7 round 4 current, the last of M7: the coach's page v1 (SPEC v2.21, QC's reference page), K3 / K6 rules; then M7 closes (D34)**)
+Updated: 2026-11-29 (QC: **M7 round 4 accepted and M7 CLOSED — the coach's page v1 passes; by the final exit rule K20 leaves the default targets and K12 the strengths (D35); next: QC's first full customer run on one D-PUB video, then one club match for AC-7.5**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -30,23 +30,22 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M7 round 1 (D31): SPEC v2.18 depth bound (A0), clips + overlay + index (A) | **A0, A ACCEPTED (QC 2026-11-28, D32)** | AC-6.2 both scenes PASS; D-PUB knees 0 wrong, 1/1 covered; 147 clips, index L = W, overlays frame-exact, eye review 10/10; plain clips up to 6.5 s early; score vs broadcast 7/10 disagree |
 | M7 round 2 (D32): exact H.264 clips, score label, Answers 66 / 68 (A0); the report AC-7.1 (A) | **A0 ACCEPTED; A contract ACCEPTED, 2 D-PUB gates FAIL (QC 2026-11-28, D33)** | `test_m7` 8 / 8 on L; clips 147 H.264, sampled first frames 15 / 15 = the cut; cards hide values (F-v2-71); fixes link rallies not faults (F-v2-70) |
 | M7 round 3 (D33): evidence, line margins, K20, cut band, layout (A0); trends (A) | **A0, A ACCEPTED (QC 2026-11-29, D34)** | `test_m7` 17 / 17 on L; L = W; fixes by eye: Daytona 3 / 3, women 2 / 3, Orlando 1 / 3 (K6 without a margin, QC's gap) |
-| **M7 round 4 (D34): K3 / K6 rules (A0); the coach's page v1 (A) → M7 closes (exit rule final)** | **current** | ACCEPTANCE M7 round 4; `test_m7.py` 18 passed, 8 failed (baseline) |
+| M7 round 4 (D34): K3 / K6 rules (A0); the coach's page v1 (A) | **A0, A ACCEPTED; M7 CLOSED (QC 2026-11-29, D35)** | `test_m7` 26 / 26 on L; first screen, AA contrast, A4; fixes by eye: Daytona 3 / 3, Orlando 1 / 3, women 1 / 3 → K20 out of the default targets, K12 out of the strengths |
+| **Next (D35): QC's full customer run on one D-PUB video; then D-OWN + AC-7.5** | **current** | runs/stage (owner's PC) |
 
-`qc/CURRENT_MILESTONE` = 7. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
+`qc/CURRENT_MILESTONE` = 7. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
-## QC verdict — M7 round 3 (`de839eb`, `360e701`, `8d6cc82`): A0, A ACCEPTED → M7 round 4, the last of M7 (D34)
-L re-ran with W's pose (shots, technique, evidence, fixes and links = W's); review `qc/audits/m7_round3_review.json`; answers 76–77 and
-round 4 in ACCEPTANCE M7.
+## QC verdict — M7 round 4 (`6e0c0ac`, `8879d60`, `19bc76b`): A0, A ACCEPTED → M7 CLOSED (D35)
+Review `qc/audits/m7_round4_review.json`; answers 78–79 and the close in ACCEPTANCE M7.
 
-| M7 round 3 | Value | Gate | Reading |
+| M7 round 4 | Value | Gate | Reading |
 |---|---|---|---|
-| `test_m7.py` on L (Playwright) · hidden values · page width | 17 / 17 · none at 390 / 1440 · = viewport | all | **PASS** |
-| Evidence and links L vs W | equal (3 clips) | — | **PASS** |
-| Fixes by eye at the moments (≥ 3 / 5 per item) | Daytona 3 / 3, women 2 / 3, Orlando 1 / 3 | ≥ 2 / 3 per clip | Orlando FAIL: K6 at the line (QC's gap) → round 4 |
-| Trends page | right numbers; low-n points drawn like the rest | — | polish in round 4 |
+| `test_m7.py` on L · `test_metrics` (K6 test updated, Answer 78) | 26 / 26 · 34 / 34 | all | **PASS** |
+| The page: first screen · contrast · length · print | fixes end at 458 / 900 px (1440), 518 / 844 (390) · 0 under AA · 3.1 k px · A4 0.3 MB | SPEC v2.21 | **PASS** |
+| Fixes by eye (final) | Daytona 3 / 3; Orlando 1 / 3; women 1 / 3 | ≥ 2 / 3 | exit rule: K20 out of the default targets (3 of its 6 items read a still ready stance as moving); K12 out of the strengths |
 
 ## Open QC findings
-- **F-v2-72 K20 false "not set" on a far player, hand-held camera (M7 round 3; D-OWN decides):** women B2 standing still at the kitchen line
+- **F-v2-72 K20 reads a still ready stance as "not set" (M7 rounds 3–4; out of the default targets, D35; D-OWN decides):** also Orlando B2 (fixed camera, far) and women A2 (near) in round 4; women B2 standing still at the kitchen line
   at 8.1 and 9.5 s read 1.11 and 0.83 m/s by the pose; the women's camera pans. K20 passes on Orlando (5 / 5) and women A1 (4 / 5). Checked
   on D-OWN's fixed camera with the coach (AC-7.5).
 - **F-v2-70 (closed in M7 round 3: evidence moments, margins; K6's margin in round 4) "3 điều cần sửa" shows rallies, not faults, and reads two lines inside their error (M7 round 2 → round 3 A0; QC's own rule,
@@ -145,31 +144,8 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-### M7 round 4 (builder, 2026-11-29) — A0 `6e0c0ac`, A `8879d60`; evidence [`M7_ROUND4_EVIDENCE.md`](M7_ROUND4_EVIDENCE.md)
-M7 round 3's log and questions 76–77: [`archive/CURRENT_m7_round3_2026-11-29.md`](archive/CURRENT_m7_round3_2026-11-29.md).
-- **Hypothesis:** a coach finds what to work on in the first screen and can check it on video.
-- **A0:** K3's `rally_ids` / `evidence` are its arrivals, the never-arrived a list apart (value: seconds left); K6 counts
-  3.23–4.50 m from the net only (`metrics.transition_margin_m` 0.5), dwell and share. QC's fixture: A1 / A2 0.739 → 0.400 s,
-  B1 0.378 → 0.217, B2 0.472 → 0.267, B2's share 1/6 → 0/6; `test_metrics.py::test_K6_transition` wants the old: **Q78**.
-- **D-PUB (final runs from a worktree at A0):** 21 / 21 guarded tables byte-identical to round 3; only K6 moved, −47 to
-  −77 % per player (Orlando A2 2.48 → 0.56 s; Daytona B2 2.76 → 1.20 s); `pub_score` Daytona .878 / .879, 21 / 41;
-  AC-4.1 82 / 82; AC-4.7 carry = round 3's values.
-- **Fixes:** Orlando B1 K10, A2 K20, B2 K20; Daytona A1 K10, B1 K10, A2 K20; women A1 K20, B2 K20, A2 K20. Every K6
-  item left (Daytona B2's d 3.52 → 0.40). My look at the three new ones: Daytona A2 3 / 5, women A2 3 / 5, Orlando B2
-  not judged (far player); the other six are round 3's items, QC-judged.
-- **A (SPEC v2.21):** `#trust`; fixes as cards (gap in the KPI's unit, bullet, chips, closed method); `diem-manh`; cards
-  one row per target (ok / gap / na, bullet, "—" under `min_n`, definition as `title`); nine detail sections closed,
-  print opens them (A4); AA palette; trends: n < `min_n` hollow and off the line, target dashed.
-- **QC's Playwright JS by hand** (fixture + 3 reports): fixes end at 409 / 457 px at 1440 × 900, the first at 470–498 px
-  at 390 × 844; nothing hidden; 0 texts under AA. An A4-width (703 px) check with the print rules: none of Daytona's 18
-  tables wider than the page. Reports 161 / 180 / 100 kB.
-- **Trust line** 6 / 60, 4 / 52, 4 / 35 read clearly (**Q79**). Strengths all K12 0–3 %: decoded errors only.
-- **Tests:** test_m7 19 + 7 Playwright skips (QC, on L); unit 673 passed; acceptance 347 passed, 6 failed (5 carried
-  test_m4, values = round 3's; test_K6_transition, Q78), 15 skipped; ruff clean. Budgets: report 829 / 900 (3 keys),
-  trends 150 / 300, technique 785 / 800 (15), ball + event 1,750 / 1,750.
-- **AC-7.4** (s): reanalyze wall 1,391 / 898 / 670 (women's under the unit suite); women's ball stage 104.1 idle (≤ 132;
-  175.6 under load); keyframes 796 / 632 / 475; clips 635 / 771 / 211; report 4.1 / 3.9 / 2.8; trends 0.8.
-- **Not verified here:** Playwright on L, the fixes by eye (QC), the rolling mean on named footage.
+### Next round (builder) — pending (QC writes it after the customer run)
+M7 round 4's log and questions 78–79: [`archive/CURRENT_m7_round4_2026-11-29.md`](archive/CURRENT_m7_round4_2026-11-29.md).
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -225,29 +201,13 @@ M7 round 3's log and questions 76–77: [`archive/CURRENT_m7_round3_2026-11-29.m
    tracker only without a set row; (b) evidence moments; (a) QC runs Playwright on L.
 76–77. Answered 2026-11-29 in ACCEPTANCE M7 › "Answers (Questions 76–77)": (b) K3's evidence and rally_ids are its arrivals, the
    never-arrived their own list; (b) K6 margin 0.5 m on both edges (SPEC v2.21).
-78. **QC's `test_metrics.py::test_K6_transition` contradicts `test_m7.py::test_ac_7_1_k6_margin` (M7 round 4 A0, Answer 77).**
-    - Both read K6 on the same fixture (`make_matchdata`), and both cannot pass.
-    - The M5 test expects K6 without a margin: A1 / A2 0.739 s, B1 0.378, B2 0.472; shares 2/4, 2/4, 1/6, 1/6.
-    - SPEC v2.21's margin, as `test_ac_7_1_k6_margin` expects, gives A1 / A2 0.400 s (within 0.05 of 0.41), B1 0.217,
-      B2 0.267. The shares become 2/4, 2/4, 1/6 and 0/6: at 12.0 s B2 stands 4.79 m from the net, inside the 0.5 m
-      margin of the 5.0 m edge.
-    - I built v2.21, so `test_K6_transition` now fails; it is the one new acceptance failure.
-    - I read "a row counts as transition only beyond the margin" as covering both of K6's numbers, the dwell and
-      `pct_at_opp_contact`.
-    - Options: (a) QC updates `test_K6_transition` to these values, as built; (b) the same, but the share keeps the old
-      zone (only the dwell takes the margin), which puts B2's share back to 1/6. I would choose (a).
-79. **What counts as a rally "read clearly" in the `#trust` line (SPEC v2.21 does not define it).**
-    - As built, a rally reads clearly when it has no review flag except `score_mismatch` (the line already calls the
-      score an estimate) and `manual_correction`. `chat-luong` shows the same "rõ / cần xem lại" per rally.
-    - D-PUB: Orlando 6 / 60, Daytona 4 / 52, women 4 / 35 (`runs/m7r4/trust_counts.log`). `low_identity_conf` is on 51,
-      39 and 29 rallies, and is the only blocking flag on 24, 7 and 6; `start_from_flight` is on 6, 19 and 18.
-    - Options: (a) as built; (b) count only the flags that put the rally's own events in doubt (`identity_doubt`,
-      `inferred`, `calibration_unlocked`, `uncertain_line_call`), leaving `low_identity_conf` and `start_from_flight`
-      to `chat-luong`. That would read 36 / 60, 30 / 52, 28 / 35.
-    - I would keep (a) until D-OWN's fixed camera shows what its identity flags look like. QC / owner decide; it is
-      one set in `sections_maps.READ_OK`.
+78–79. Answered 2026-11-29 in ACCEPTANCE M7 › "Answers (Questions 78–79)": (a) QC updated `test_K6_transition`; (c) the trust line shows
+   events read clearly and identity sure as two numbers.
 
 ## QC log / backlog
+2026-11-29 (2): M7 round 4 verdict — accepted, M7 closed; review `m7_round4_review` (Playwright on W's reports on L: first screen,
+contrast, PDF; QC frames at the new K20 items' moments); `test_metrics.py::test_K6_transition` → v2.21; DECISIONS D35; ACCEPTANCE
+verdict, answers 78–79, the close; BUILD_BRIEF. The customer run (one D-PUB video from the raw file) runs on the owner's PC.
 2026-11-29: M7 round 3 verdict — A0, A accepted; review `m7_round3_review` (L re-run with W's pose, evidence / links L = W, Playwright on
 the three reports, QC's frames at every linked moment of the nine fixes); research for the coach's page (Goudsmit 2022, Few, bullet graph
 spec, Callinan 2023, video-feedback studies) → SPEC v2.21 and `qc/design/report_v1_reference.html`; `test_m7.py` +9 tests; `keys.py`
