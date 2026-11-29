@@ -2,8 +2,9 @@
 landing marks, the player ids, the score and a minimap, drawn from the run's tables, encoded with ffmpeg (H.264).
 
 What is drawn is what the tables say, never a new estimate: the trail is the ball table's image track (`u`, `v`) over
-the last TRAIL_S, two rows joined only when at most GAP_FRAMES and GAP_PX apart (a gap starts a new segment, SPEC
-v2.22); a landing mark is a bounce event's floor point (`x`, `y`) from its frame on; a player's id sits on his ground
+the last TRAIL_S without the 2-D tracker's fill (a FILLED row no physics fit replaced, `x` empty: a straight line
+across a gap, so the gap, not the ball), two rows joined only when at most GAP_FRAMES and GAP_PX apart (a gap starts
+a new segment, SPEC v2.22), the ball's ring on such a row only; a landing mark is a bounce event's floor point (`x`, `y`) from its frame on; a player's id sits on his ground
 point (`players.x`, `y` through the camera, else his foot pixel; an interpolated row's ring is thinner), from his row at
 the frame or the nearest within PLAYERS_S (a run with a frame stride); the panel names the rally, and shows a score only
 where the owner corrected it (`score_after` once the rally has ended: the decoded score is an estimate, said in the
@@ -29,6 +30,8 @@ from ..geometry import CENTER_X_M, COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, NVZ_F
 log = logging.getLogger(__name__)
 TRAIL_S = 0.6  # the ball trail's length
 GAP_FRAMES, GAP_PX = 3, 150.0  # a trail segment joins two of its rows at most this many frames and pixels apart
+FILLED = "interp"  # the ball table's `source` of a row interpolated across missing detections (a fitted flight's
+# such rows carry the fit's x, y, z and its projected u, v instead)
 PLAYERS_S = 0.1  # a frame without a players row shows the nearest within this
 RING_M = (0.35, 0.18)  # a player's ground ring and a landing mark's, radius in metres
 TEAM_BGR = {"A": (255, 150, 30), "B": (30, 140, 255)}
@@ -72,6 +75,9 @@ class Scene:
 def scene(ball: pd.DataFrame, players: pd.DataFrame, events: pd.DataFrame, camera_at) -> Scene:
     """The overlay's data from the run's ball, players and events tables and a frame's camera."""
     seen = ball.dropna(subset=["u", "v"])
+    if "source" in seen.columns:  # the tracker's straight fill out, a fitted flight's projected points kept
+        fill = seen.source.astype(str) == FILLED
+        seen = seen[~(fill & seen.x.isna())] if "x" in seen.columns else seen[~fill]
     uv = dict(zip(seen.frame.astype(int), zip(seen.u.astype(float), seen.v.astype(float), strict=True), strict=True))
     fit = ball.dropna(subset=["x", "y", "z"]) if {"x", "y", "z"} <= set(ball.columns) else None  # the physics fit's
     xy = {} if fit is None else dict(zip(fit.frame.astype(int), zip(fit.x, fit.y, strict=True), strict=True))

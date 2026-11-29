@@ -126,6 +126,22 @@ def test_the_video_shows_a_score_only_where_the_owner_corrected_it():
     assert np.array_equal(fixed.after, ov.text_panel(["Pha 1", "Tỉ số (đã sửa) 0-1-1"], 14))
 
 
+def test_the_trail_leaves_out_the_trackers_straight_fill_not_a_fitted_flights_points():
+    """The 2-D tracker's interpolated rows bridge a gap in a straight line: the trail does not draw them (the first
+    customer film, Daytona rally 16: nine rows 45 px apart across the court to a 0.10-confidence detection); a row a
+    physics fit replaced (its x, y, z and projected u, v) stays."""
+    t = tables()
+    filled = pd.DataFrame(dict(frame=[12, 13, 14, 15, 16], t=[0.6, 0.65, 0.7, 0.75, 0.8], u=[138.0, 166.0, 194.0, 222.0, 250.0],
+                               v=[60.0] * 5, conf=[None] * 4 + [0.9], source=["interp"] * 4 + ["det"], segment_id=[0] * 5,
+                               x=[None] * 5, y=[None] * 5, z=[None] * 5))  # fmt: skip
+    sc = ov.scene(pd.concat([t["ball"], filled]), t["players"], t["events"], lambda frame: None)
+    assert sorted(sc.ball_uv) == [10, 11, 16]
+    assert [(a[0], b[0]) for a, b in ov.trail_joins(sc.ball_uv, 16, FPS)] == [(10, 11)]  # 11 -> 16: a 5-frame gap
+    fitted = filled.assign(x=[1.0] * 5, y=[2.0] * 5, z=[0.5] * 5)  # the same rows on a fitted flight
+    sc = ov.scene(pd.concat([t["ball"], fitted]), t["players"], t["events"], lambda frame: None)
+    assert sorted(sc.ball_uv) == [10, 11, 12, 13, 14, 15, 16]
+
+
 def test_the_trail_joins_rows_at_most_3_frames_and_150_px_apart():
     """SPEC v2.22: a gap in time or in the image starts a new segment (no line drawn across the court)."""
     uv = {10: (0.0, 0.0), 11: (10.0, 0.0), 12: (200.0, 0.0), 13: (210.0, 0.0), 16: (220.0, 0.0), 20: (230.0, 0.0),
