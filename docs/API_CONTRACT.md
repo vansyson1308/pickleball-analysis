@@ -64,6 +64,7 @@ eng.expected_side(team: str, player: "starting"|"partner") -> "right"|"left"   #
 from pickleball_analysis.metrics import compute_metrics
 compute_metrics(match: MatchData, config=None) -> dict   # SPEC §7 layout
 #   each player block: "evidence": {kpi: [{"rally_id": int, "t": float, "value": float|None}]}   (SPEC v2.20, M7 round 3)
+#   SPEC v2.21 (M7 round 4): K3's evidence = its arrivals; "K3_kitchen_arrival_s_never" holds the never-arrived (value: seconds left)
 
 # shot columns (M7 round 3, added 2026-11-28, SPEC v2.13 / v2.20; the function the build already has)
 from pickleball_analysis.events.shot_types import shot_columns

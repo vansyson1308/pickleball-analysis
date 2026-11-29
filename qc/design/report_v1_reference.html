@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Báo cáo trận đấu — mẫu tham chiếu v1</title>
+<!--
+  QC's design reference for M7 round 4 (SPEC §5.10 v2.21, DECISIONS D34). Invented numbers and names; no frame of any
+  video. It shows the page's order and look, not its exact markup: the builder keeps the ids, classes and data-*
+  attributes test_m7.py reads. Principles (SPEC v2.21): what to work on first, without scrolling; every number beside
+  its target (bullet graph); grays plus one accent; detail on demand; how far to trust the page, at the top.
+-->
+<style>
+  :root {
+    --ink: #111827; --ink-2: #374151; --muted: #4b5563; --line: #e5e7eb; --panel: #f9fafb;
+    --gap: #b42318; --gap-bg: #fef3f2; --ok: #15803d; --ok-bg: #f0fdf4;
+    --team-a: #1d4ed8; --team-b: #b45309; --link: #1d4ed8;
+    --band-1: #d1d5db; --band-2: #f3f4f6; --bar: #111827;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 20px 16px 48px; }
+  header h1 { font-size: 22px; line-height: 1.3; margin: 0 0 4px; }
+  .meta { color: var(--muted); font-size: 14px; margin: 0; }
+  #trust { margin: 10px 0 18px; padding: 8px 12px; border-left: 4px solid var(--muted); background: var(--panel); font-size: 14px; color: var(--ink-2); }
+  h2 { font-size: 18px; margin: 0 0 10px; }
+  section { margin: 0 0 28px; }
+  .fixes { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: repeat(3, 1fr); }
+  .fix, .strength { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #fff; }
+  .fix { border-top: 4px solid var(--gap); }
+  .who { font-size: 13px; font-weight: 700; letter-spacing: .02em; }
+  .who.a { color: var(--team-a); } .who.b { color: var(--team-b); }
+  .what { font-size: 16px; font-weight: 700; margin: 2px 0 6px; }
+  .num { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 14px; color: var(--ink-2); }
+  .num b { font-size: 22px; color: var(--ink); }
+  .fix svg.bullet { width: 100%; max-width: 260px; height: 14px; margin-top: 6px; }
+  .gaptext { color: var(--gap); font-weight: 600; }
+  .moments { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .moments a { font-size: 13px; text-decoration: none; color: var(--link); border: 1px solid #c7d2fe; border-radius: 999px; padding: 2px 9px; background: #eef2ff; }
+  .moments a:focus-visible, summary:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+  details.method { margin-top: 10px; font-size: 14px; color: var(--ink-2); }
+  details.method summary { cursor: pointer; color: var(--muted); }
+  .strengths { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: repeat(3, 1fr); }
+  .strength { border-top: 4px solid var(--ok); }
+  .cards { display: grid; gap: 12px; grid-template-columns: repeat(2, 1fr); }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .card h3 { margin: 0 0 6px; font-size: 16px; }
+  .card table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .card td { padding: 5px 4px; border-top: 1px solid var(--line); vertical-align: middle; }
+  .card td.v { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .card td.n { text-align: right; color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .card td.g { width: 128px; }
+  .card tr[data-status="gap"] td.v { color: var(--gap); font-weight: 700; }
+  .card tr[data-status="na"] td { color: var(--muted); }
+  .mark { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  tr[data-status="ok"] .mark { background: var(--ok); } tr[data-status="gap"] .mark { background: var(--gap); }
+  tr[data-status="na"] .mark { background: transparent; border: 1px solid var(--muted); }
+  svg.bullet { display: block; width: 120px; height: 16px; }
+  details.detail { border-top: 1px solid var(--line); padding-top: 10px; }
+  details.detail > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+  details.detail > summary::before { content: "▸"; color: var(--muted); }
+  details.detail[open] > summary::before { content: "▾"; }
+  details.detail > summary h2 { margin: 0; display: inline; }
+  .hint { color: var(--muted); font-size: 13px; }
+  @media (max-width: 760px) {
+    .fixes, .strengths, .cards { grid-template-columns: 1fr; }
+    .card td.g { width: 96px; } svg.bullet { width: 92px; }
+  }
+  @media print {
+    body { font-size: 11pt; } main { max-width: none; padding: 0; }
+    details > :not(summary) { display: block !important; }
+    .moments a { border: 0; padding: 0; }
+    section { break-inside: avoid-page; }
+  }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Báo cáo trận đấu</h1>
+  <p class="meta">CLB · 29/11/2026 · đánh đôi · 16:14 · Đội <span style="color:var(--team-a);font-weight:700">A</span> Minh, Lan — Đội <span style="color:var(--team-b);font-weight:700">B</span> Hùng, Thu</p>
+  <p id="trust"><b>Độ tin cậy:</b> 52 / 60 pha đọc rõ · tỉ số là <b>ước tính</b> · những số dưới 10 lần đo để "—" (chưa đủ để kết luận).</p>
+</header>
+
+<section id="can-sua">
+  <h2>3 điều cần sửa</h2>
+  <ol class="fixes">
+    <li class="fix" data-player="A2" data-kpi="K6_transition_dwell_s">
+      <div class="who a">LAN · ĐỘI A</div>
+      <div class="what">Đứng lâu ở vùng chuyển tiếp</div>
+      <div class="num"><b>2,1 s</b> mỗi pha · mục tiêu ≤ 1,0 s · <span class="gaptext">dài hơn 1,1 s</span> · 58 pha</div>
+      <svg class="bullet" viewBox="0 0 120 16" role="img" aria-label="2,1 giây, mục tiêu tối đa 1,0 giây">
+        <rect x="0" y="0" width="40" height="16" fill="var(--band-2)"/><rect x="40" y="0" width="80" height="16" fill="var(--band-1)"/>
+        <rect x="0" y="5" width="84" height="6" fill="var(--bar)"/><rect x="39" y="1" width="2" height="14" fill="var(--gap)"/>
+      </svg>
+      <div class="moments"><a href="clips/49.mp4#t=16.2">pha 49 · 12:09</a><a href="clips/33.mp4#t=1.0">pha 33 · 7:21</a><a href="clips/34.mp4#t=6.1">pha 34 · 7:46</a><a href="clips/55.mp4#t=1.0">pha 55 · 14:11</a><a href="clips/1.mp4#t=5.5">pha 1 · 0:07</a></div>
+    </li>
+    <li class="fix" data-player="B1" data-kpi="K10_popup_rate">
+      <div class="who b">HÙNG · ĐỘI B</div>
+      <div class="what">Bóng bổng cho đối thủ đập</div>
+      <div class="num"><b>40 %</b> cú mềm · mục tiêu ≤ 15 % · <span class="gaptext">nhiều hơn 25 điểm %</span> · 10 cú</div>
+      <svg class="bullet" viewBox="0 0 120 16" role="img" aria-label="40 phần trăm, mục tiêu tối đa 15 phần trăm">
+        <rect x="0" y="0" width="18" height="16" fill="var(--band-2)"/><rect x="18" y="0" width="102" height="16" fill="var(--band-1)"/>
+        <rect x="0" y="5" width="48" height="6" fill="var(--bar)"/><rect x="17" y="1" width="2" height="14" fill="var(--gap)"/>
+      </svg>
+      <div class="moments"><a href="clips/35.mp4#t=7.3">pha 35 · 8:15</a><a href="clips/37.mp4#t=4.3">pha 37 · 8:57</a><a href="clips/46.mp4#t=6.2">pha 46 · 11:09</a><a href="clips/49.mp4#t=21.3">pha 49 · 12:14</a></div>
+    </li>
+    <li class="fix" data-player="A2" data-kpi="K20_set_at_contact_rate">
+      <div class="who a">LAN · ĐỘI A</div>
+      <div class="what">Chưa đứng vững khi đối thủ chạm bóng</div>
+      <div class="num"><b>39 %</b> lần đứng vững · mục tiêu ≥ 80 % · <span class="gaptext">thiếu 41 điểm %</span> · 119 lần</div>
+      <svg class="bullet" viewBox="0 0 120 16" role="img" aria-label="39 phần trăm, mục tiêu tối thiểu 80 phần trăm">
+        <rect x="0" y="0" width="96" height="16" fill="var(--band-1)"/><rect x="96" y="0" width="24" height="16" fill="var(--band-2)"/>
+        <rect x="0" y="5" width="47" height="6" fill="var(--bar)"/><rect x="95" y="1" width="2" height="14" fill="var(--gap)"/>
+      </svg>
+      <div class="moments"><a href="clips/1.mp4#t=1.0">pha 1 · 0:03</a><a href="clips/1.mp4#t=2.7">pha 1 · 0:04</a><a href="clips/2.mp4#t=2.1">pha 2 · 0:20</a><a href="clips/2.mp4#t=5.0">pha 2 · 0:23</a><a href="clips/3.mp4#t=9.2">pha 3 · 0:47</a></div>
+    </li>
+  </ol>
+  <details class="method"><summary>Cách chọn 3 điều này</summary>
+    Ba chỉ số xa mục tiêu nhất, so theo thang của từng chỉ số; chỉ tính chỉ số có từ 10 lần đo. Mục tiêu là mốc khởi đầu
+    của dự án theo sách huấn luyện; HLV đặt lại được, và với cầu thủ có tên qua ≥ 3 trận thì so với trung bình của chính
+    cầu thủ đó. Mỗi nút mở video đúng lúc của lần đo; một số đo sát vạch, trong sai số, không bị tính là lỗi.
+  </details>
+</section>
+
+<section id="diem-manh">
+  <h2>Điều đang làm tốt</h2>
+  <ul class="strengths">
+    <li class="strength" data-player="B2" data-kpi="K12_unforced_error_rate"><div class="who b">THU · ĐỘI B</div><div class="what">Ít lỗi tự đánh hỏng</div><div class="num"><b>2 %</b> · mục tiêu ≤ 10 % · 53 cú</div></li>
+    <li class="strength" data-player="A1" data-kpi="K1_server_back_at_return_rate"><div class="who a">MINH · ĐỘI A</div><div class="what">Giao xong vẫn ở sau vạch cuối</div><div class="num"><b>94 %</b> · mục tiêu ≥ 90 % · 17 lần</div></li>
+    <li class="strength" data-player="A1" data-kpi="K1_serve_in_rate"><div class="who a">MINH · ĐỘI A</div><div class="what">Giao bóng vào sân</div><div class="num"><b>100 %</b> · mục tiêu ≥ 95 % · 18 lần</div></li>
+  </ul>
+</section>
+
+<section id="tom-tat">
+  <h2>Tóm tắt trận đấu</h2>
+  <p>60 pha · tỉ số (ước tính) <b style="color:var(--team-a)">A 11</b> – <b style="color:var(--team-b)">9 B</b>, ván 2 <b style="color:var(--team-a)">A 3</b> – <b style="color:var(--team-b)">5 B</b> (chưa xong). <span id="score-note" class="hint">Tỉ số đọc từ video, có thể lệch bảng điểm thật.</span></p>
+</section>
+
+<section id="cau-thu">
+  <h2>Thẻ cầu thủ</h2>
+  <p class="hint"><span style="color:var(--ok)">●</span> đạt mục tiêu &nbsp; <span style="color:var(--gap)">●</span> chưa đạt &nbsp; ○ chưa đủ lần đo. Thanh: vạch đỏ là mục tiêu, thanh đen là số của trận.</p>
+  <div class="cards">
+    <div class="card" data-player="A2"><h3><span style="color:var(--team-a)">Lan</span> · A2</h3>
+      <table>
+        <tr data-kpi="K3_kitchen_arrival_s" data-status="gap" title="Từ cú trả giao / cú thứ ba của đội đến lúc chân chạm vùng sát vạch bếp."><td><span class="mark"></span>Thời gian lên vạch bếp</td><td class="g"><svg class="bullet" viewBox="0 0 120 16"><rect width="48" height="16" fill="var(--band-2)"/><rect x="48" width="72" height="16" fill="var(--band-1)"/><rect y="5" width="70" height="6" fill="var(--bar)"/><rect x="47" y="1" width="2" height="14" fill="var(--gap)"/></svg></td><td class="v">2,9 s</td><td class="n">≤ 2,0 · 17</td></tr>
+        <tr data-kpi="K20_set_at_contact_rate" data-status="gap" title="Tỉ lệ lần đối thủ chạm bóng mà chân bạn đã đứng yên (≤ 0,5 m/s)."><td><span class="mark"></span>Đứng vững khi đối thủ chạm bóng</td><td class="g"><svg class="bullet" viewBox="0 0 120 16"><rect width="96" height="16" fill="var(--band-1)"/><rect x="96" width="24" height="16" fill="var(--band-2)"/><rect y="5" width="47" height="6" fill="var(--bar)"/><rect x="95" y="1" width="2" height="14" fill="var(--gap)"/></svg></td><td class="v">39 %</td><td class="n">≥ 80 · 119</td></tr>
+        <tr data-kpi="K12_unforced_error_rate" data-status="ok" title="Cú hỏng không bị đối thủ ép (không sau cú tấn công của đối thủ), trên số cú đánh."><td><span class="mark"></span>Lỗi tự đánh hỏng</td><td class="g"><svg class="bullet" viewBox="0 0 120 16"><rect width="40" height="16" fill="var(--band-2)"/><rect x="40" width="80" height="16" fill="var(--band-1)"/><rect y="5" width="20" height="6" fill="var(--bar)"/><rect x="39" y="1" width="2" height="14" fill="var(--gap)"/></svg></td><td class="v">5 %</td><td class="n">≤ 10 · 60</td></tr>
+        <tr data-kpi="K8_speedup_win_rate" data-status="na" title="Tỉ lệ pha thắng sau cú tăng tốc của bạn."><td><span class="mark"></span>Thắng khi tăng tốc</td><td class="g"></td><td class="v">—</td><td class="n">≥ 50 · 0</td></tr>
+      </table>
+    </div>
+    <div class="card" data-player="B1"><h3><span style="color:var(--team-b)">Hùng</span> · B1</h3>
+      <table>
+        <tr data-kpi="K10_popup_rate" data-status="gap" title="Cú mềm bay qua phần sân đối thủ cao từ 1,3 m (đủ để đập); 0,9–1,3 m là chưa rõ, không tính."><td><span class="mark"></span>Bóng bổng</td><td class="g"><svg class="bullet" viewBox="0 0 120 16"><rect width="18" height="16" fill="var(--band-2)"/><rect x="18" width="102" height="16" fill="var(--band-1)"/><rect y="5" width="48" height="6" fill="var(--bar)"/><rect x="17" y="1" width="2" height="14" fill="var(--gap)"/></svg></td><td class="v">40 %</td><td class="n">≤ 15 · 10</td></tr>
+        <tr data-kpi="K1_serve_in_rate" data-status="ok" title="Giao bóng vào ô giao bóng đúng."><td><span class="mark"></span>Giao bóng vào sân</td><td class="g"><svg class="bullet" viewBox="0 0 120 16"><rect width="114" height="16" fill="var(--band-1)"/><rect x="114" width="6" height="16" fill="var(--band-2)"/><rect y="5" width="120" height="6" fill="var(--bar)"/><rect x="113" y="1" width="2" height="14" fill="var(--gap)"/></svg></td><td class="v">100 %</td><td class="n">≥ 95 · 11</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="doi-hinh">
+  <details class="detail"><summary><h2>Vị trí đội hình</h2><span class="hint">lên vạch trước đối thủ, khoảng cách đồng đội</span></summary>
+    <p class="hint">(bảng chi tiết, mở khi cần)</p>
+  </details>
+</section>
+<section id="pha-bong">
+  <details class="detail"><summary><h2>Danh sách pha bóng</h2><span class="hint">60 pha, video thường và video có chú thích</span></summary>
+    <p class="hint">(bảng chi tiết, mở khi cần)</p>
+  </details>
+</section>
+<section id="chat-luong">
+  <details class="detail"><summary><h2>Chất lượng dữ liệu</h2><span class="hint">từng pha: đọc rõ / cần xem lại</span></summary>
+    <p class="hint">(bảng chi tiết, mở khi cần)</p>
+  </details>
+</section>
+</main>
+<script>
+  // Print opens every detail section (SPEC v2.21).
+  window.addEventListener('beforeprint', () => document.querySelectorAll('details').forEach(d => d.open = true));
+</script>
+</body>
+</html>

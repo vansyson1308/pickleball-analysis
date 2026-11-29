@@ -24,8 +24,9 @@ import pytest
 
 from qc.acc import require
 
-SECTIONS = [  # SPEC §5.10 v2.19: id, exact <h2> title, in this order
+SECTIONS = [  # SPEC §5.10 v2.19 (+ diem-manh v2.21): id, exact <h2> title, in this order
     ("can-sua", "3 điều cần sửa"),
+    ("diem-manh", "Điều đang làm tốt"),  # SPEC v2.21 (M7 round 4)
     ("tom-tat", "Tóm tắt trận đấu"),
     ("cau-thu", "Thẻ cầu thủ"),
     ("doi-hinh", "Vị trí đội hình"),
@@ -349,7 +350,8 @@ def test_ac_7_1_evidence_rates(ev_metrics):
 
 
 def test_ac_7_1_evidence_distributions(ev_metrics):
-    """Distributions: every measurement, worst first (larger is worse for these four), with its value."""
+    """Distributions: every measurement, worst first (larger is worse for these four), with its value (SPEC v2.21: K3's
+    evidence is its arrivals; the never-arrived have their own list, test_ac_7_1_k3_never)."""
     m = ev_metrics
     assert _ev(m, "A1", "K1_serve_depth_m") == [(0, 1.0)] and _ev(m, "A2", "K1_serve_depth_m") == [(1, 10.0)]
     assert _ev(m, "B1", "K2_return_depth_m") == [(0, 2.0)] and _ev(m, "B2", "K2_return_depth_m") == [(1, 11.0)]
@@ -357,11 +359,9 @@ def test_ac_7_1_evidence_distributions(ev_metrics):
         for k in DISTRIBUTIONS:
             ev, kpi = block["evidence"][k], block.get(k) or {}
             vals = [e.get("value") for e in ev]
-            n = int(kpi.get("n") or 0) + (int(kpi.get("n_never") or 0) if k == "K3_kitchen_arrival_s" else 0)
-            assert len(ev) == n, (pid, k, ev, kpi)
+            assert len(ev) == int(kpi.get("n") or 0), (pid, k, ev, kpi)  # v2.21: K3's never-arrived are not K3's
             known = [v for v in vals if v is not None]
-            assert vals[: len(vals) - len(known)] == [None] * (len(vals) - len(known)), (pid, k, vals)  # never first
-            assert known == sorted(known, reverse=True), (pid, k, vals)
+            assert len(known) == len(vals) and known == sorted(known, reverse=True), (pid, k, vals)
             if known and kpi.get("mean") is not None:
                 assert abs(sum(known) / len(known) - kpi["mean"]) < 1e-6, (pid, k, vals, kpi)
 
@@ -508,3 +508,205 @@ def test_ac_7_3_no_names_no_history(tmp_path, season):
     md = make_matchdata()
     md.metrics = require("pickleball_analysis.metrics", "compute_metrics").compute_metrics(md, None)
     assert got == expected_fixes(md.metrics, CONFIG), got
+
+
+# ---------- M7 round 4 (SPEC v2.21, DECISIONS D34): K3's never-arrived, K6's margin ---------------------------------
+@pytest.fixture(scope="module")
+def never_metrics():
+    """The fixture match with A1 kept on his baseline through rally 1 (y -0.3 from 10 s): he never reaches the line
+    after A1's third shot (12.0 s; the rally ends at 14.3 s)."""
+    mod = require("pickleball_analysis.metrics", "compute_metrics")
+    from test_metrics import make_matchdata
+
+    md = make_matchdata()
+    pl = md.players
+    pl.loc[(pl.player_id == "A1") & (pl.t >= 10.0), "y"] = -0.3
+    return mod.compute_metrics(md, None)
+
+
+def test_ac_7_1_k3_never(never_metrics):
+    """Answer 76 (SPEC v2.21): K3's `rally_ids` and `evidence` are its arrivals; the never-arrived rallies are in
+    `rally_ids["K3_kitchen_arrival_s_never"]` and `evidence["K3_kitchen_arrival_s_never"]` (t the contact K3 times
+    from, value the seconds left in the rally after it, longest first)."""
+    b = never_metrics["players"]["A1"]
+    k = b["K3_kitchen_arrival_s"]
+    assert (k["n"], k["n_never"]) == (1, 1), k
+    assert b["rally_ids"]["K3_kitchen_arrival_s"] == [0] and b["rally_ids"]["K3_kitchen_arrival_s_never"] == [1]
+    assert [int(e["rally_id"]) for e in b["evidence"]["K3_kitchen_arrival_s"]] == [0]
+    nv = b["evidence"]["K3_kitchen_arrival_s_never"]
+    assert [(int(e["rally_id"]), round(float(e["t"]), 3)) for e in nv] == [(1, 12.0)], nv
+    assert abs(float(nv[0]["value"]) - 2.3) < 0.05, nv
+
+
+def test_ac_7_1_k6_margin():
+    """Answer 77 (SPEC v2.21): a row counts as transition only beyond `metrics.transition_margin_m` (0.5 m) of both
+    the line zone's edge (2.73 m from the net) and `zones.transition_max_m` (5.0 m): 3.23-4.50 m. A1 and A2 cross it at
+    3.07 m/s in each rally: 1.27 m / 3.07 m/s = 0.41 s a rally (0.74 s without the margin)."""
+    mod = require("pickleball_analysis.metrics", "compute_metrics")
+    from test_metrics import make_matchdata
+
+    md = make_matchdata()
+    m = mod.compute_metrics(md, None)
+    for p in ("A1", "A2"):
+        k = m["players"][p]["K6_transition_dwell_s"]
+        assert k["n"] == 2 and abs(k["mean"] - 1.27 / (4.6 / 1.5)) < 0.05, (p, k)
+
+
+# ---------- M7 round 4 (SPEC v2.21): the coach's page ----------------------------------------------------------------
+DETAIL = (
+    "doi-hinh",
+    "cu-danh",
+    "giao-tra",
+    "loi",
+    "bong-bong-tang-toc",
+    "ban-do-nhiet",
+    "pha-bong",
+    "ky-thuat",
+    "chat-luong",
+)
+
+
+def _d(v, t):
+    d = (t["target"] - v) / t["scale"] if t["better"] == "higher" else (v - t["target"]) / t["scale"]
+    return round(d, 6)
+
+
+def expected_strengths(metrics: dict, cfg: dict) -> list[tuple[str, str]]:
+    """SPEC v2.21's "Điều đang làm tốt", QC's reference: v2.19's d over the same blocks and targets (n >= min_n);
+    candidates d < 0; the three most negative; ties by the KPI's config order, then the player id."""
+    rep = cfg["report"]
+    order = list(rep["targets"])
+    cands = []
+    for pid in sorted(metrics["players"]):
+        for k, t in rep["targets"].items():
+            v, n = _block_value(metrics["players"][pid].get(k))
+            if v is None or n < rep["min_n"]:
+                continue
+            d = _d(v, t)
+            if d < 0:
+                cands.append((d, order.index(k), pid, k))
+    return [(pid, k) for _, _, pid, k in sorted(cands)[:3]]
+
+
+def test_ac_7_1_strengths(run_dir, doc):
+    _, _, md = run_dir
+    want = expected_strengths(md.metrics, CONFIG)
+    assert want, "the fixture has strengths under CONFIG"
+    got = [
+        (a.get("data-player"), a.get("data-kpi"))
+        for t, a, s in doc.tags
+        if s == "diem-manh" and "strength" in a.get("class", "").split()
+    ]
+    assert got == want, (got, want)
+
+
+def _cards(doc) -> dict[str, dict[str, dict]]:
+    """cau-thu: each `[data-player]` card's `tr[data-kpi]` rows, and whether each row holds an `svg.bullet`."""
+    cards, cur, row = {}, None, None
+    for t, a, s in doc.tags:
+        if s != "cau-thu":
+            continue
+        if a.get("data-player") and "card" in a.get("class", "").split():
+            cur = cards.setdefault(a["data-player"], {})
+        elif t == "tr" and a.get("data-kpi") and cur is not None:
+            row = cur.setdefault(a["data-kpi"], {"attrs": a, "bullet": False})
+        elif t == "svg" and "bullet" in a.get("class", "").split() and row is not None:
+            row["bullet"] = True
+    return cards
+
+
+def test_ac_7_1_cards_status_and_bullets(run_dir, doc):
+    """Each player card has one `tr[data-kpi]` per target KPI with `data-status` ok (meets the target) / gap (d > 0) /
+    na (no value or n < min_n), a definition (`title` on the row or its name), and an `svg.bullet` (value against
+    target) on every ok / gap row."""
+    _, _, md = run_dir
+    rep = CONFIG["report"]
+    cards = _cards(doc)
+    assert sorted(cards) == sorted(md.metrics["players"]), sorted(cards)
+    for pid, rows in cards.items():
+        assert list(rows) == list(rep["targets"]), (pid, list(rows))
+        for k, r in rows.items():
+            v, n = _block_value(md.metrics["players"][pid].get(k))
+            want = "na" if v is None or n < rep["min_n"] else ("gap" if _d(v, rep["targets"][k]) > 0 else "ok")
+            assert r["attrs"].get("data-status") == want, (pid, k, r["attrs"], v, n)
+            assert r["bullet"] == (want != "na"), (pid, k, r)
+    titled = [a for t, a, s in doc.tags if s == "cau-thu" and t in ("tr", "abbr", "span", "td") and a.get("title")]
+    assert len(titled) >= len(rep["targets"]), "every KPI name carries its one-line definition (title)"
+
+
+def test_ac_7_1_progressive_disclosure(doc):
+    """The detail sections open on demand: each holds a closed `<details>` whose `<summary>` holds its `<h2>`; the
+    method note under the fixes is a closed `details.method`; the page's own words carry no "bậc"."""
+    state = {}
+    in_summary = False
+    for t, a, s in doc.tags:
+        if t == "details" and s in DETAIL:
+            state.setdefault(s, []).append("open" in a)
+        if t == "summary":
+            in_summary = True
+        if t == "h2" and s in DETAIL:
+            assert in_summary, (s, "its h2 sits in the details' summary")
+            in_summary = False
+    assert sorted(state) == sorted(DETAIL) and not any(v[0] for v in state.values()), state
+    method = [a for t, a, s in doc.tags if s == "can-sua" and t == "details" and "method" in a.get("class", "").split()]
+    assert method and "open" not in method[0], method
+    assert "bậc" not in doc.text_by_section.get("can-sua", ""), "say the gap in the KPI's own unit, not in scale steps"
+
+
+def test_ac_7_1_trust_line(doc):
+    """One line before the first section says how far to trust the page: `#trust` (reliable rallies, the score an
+    estimate)."""
+    first = next(i for i, (t, a, s) in enumerate(doc.tags) if t == "section")
+    trust = [i for i, (t, a, s) in enumerate(doc.tags) if a.get("id") == "trust"]
+    assert trust and trust[0] < first, trust
+
+
+@pytest.mark.parametrize("width,height", [(390, 844), (1440, 900)])
+def test_ac_7_1_first_screen(run_dir, width, height):
+    """The coach sees what to work on without scrolling: the first fix (390 x 844) / all three fixes (1440 x 900)
+    end inside the first screen."""
+    pw = pytest.importorskip("playwright.sync_api")
+    _, path, _ = run_dir
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch()
+        page = b.new_page(viewport={"width": width, "height": height})
+        page.goto(path.resolve().as_uri())
+        bottoms = page.evaluate(
+            "[...document.querySelectorAll('#can-sua li.fix')].map(e => e.getBoundingClientRect().bottom)"
+        )
+        b.close()
+    k = 1 if width < 600 else 3
+    assert len(bottoms) >= k and max(bottoms[:k]) <= height, (width, bottoms)
+
+
+CONTRAST_JS = """() => {
+  const lum = c => { const v = c.map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+                     return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const rgba = s => (s.match(/[\\d.]+/g) || []).map(Number);
+  const bg = el => { for (let e = el; e; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor);
+                      if (c.length === 3 || (c.length === 4 && c[3] > 0.5)) return c.slice(0, 3); } return [255, 255, 255]; };
+  const bad = [];
+  for (const el of document.querySelectorAll('body *')) {
+    const own = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+    if (!own || !el.getClientRects().length) continue;
+    const cs = getComputedStyle(el); if (cs.visibility === 'hidden') continue;
+    const fg = rgba(cs.color).slice(0, 3), b = bg(el), size = parseFloat(cs.fontSize), bold = parseInt(cs.fontWeight) >= 700;
+    const L1 = lum(fg), L2 = lum(b), r = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+    const need = (size >= 24 || (bold && size >= 18.66)) ? 3 : 4.5;
+    if (r < need) bad.push(el.tagName + ' "' + el.textContent.trim().slice(0, 24) + '" ' + r.toFixed(2));
+  }
+  return bad; }"""
+
+
+def test_ac_7_1_text_contrast(run_dir):
+    """WCAG 2.1 AA: every visible text on the page against its background >= 4.5 : 1 (3 : 1 for large text)."""
+    pw = pytest.importorskip("playwright.sync_api")
+    _, path, _ = run_dir
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch()
+        page = b.new_page(viewport={"width": 1440, "height": 900})
+        page.goto(path.resolve().as_uri())
+        page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+        bad = page.evaluate(CONTRAST_JS)
+        b.close()
+    assert not bad, bad[:10]

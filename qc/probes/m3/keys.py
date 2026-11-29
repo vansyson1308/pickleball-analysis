@@ -49,9 +49,10 @@ TECHNIQUE_LINES, TECHNIQUE_KEYS = (
 # until 2026-11-28 (M7 round 1 A0, DECISIONS D31: SPEC v2.18's depth_tan_min)
 CLIPS_LINES = 500  # M7 round 1 (DECISIONS D32, Answer 65): report/clips.py + report/overlay.py, no config key
 REPORT_LINES, REPORT_KEYS = (
-    700,
+    900,
     3,
-)  # M7 round 2 (DECISIONS D32): report/html.py + report/sections*.py; `report:` keys (min_n, targets, max_clips)
+)  # M7 round 2 (D32): report/html.py + report/sections*.py; `report:` keys (min_n, targets, max_clips); 900 lines from
+# M7 round 4 (D34: strengths, cards with bullet graphs, detail on demand, print; SPEC v2.21)
 TRENDS_LINES = 300  # M7 round 3 (DECISIONS D33): report/trends*.py (AC-7.3); its keys count with `report:`
 
 

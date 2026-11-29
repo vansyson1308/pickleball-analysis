@@ -546,6 +546,40 @@ Event semantics:
   - **Layout.** No value is hidden in an inner horizontal scroll or clipped: at 1440 px in any section; at 390 px in
     `can-sua` and the player cards (each KPI's value, target and n visible without scrolling sideways; other tables may
     scroll inside at 390 px).
+- **[v2.21, 2026-11-29] The coach's page, v1 (M7 round 4, the last of M7; DECISIONS D34; Answers 76–77; QC's tests in
+  `tests/acceptance/test_m7.py`; look: `qc/design/report_v1_reference.html`).** What "good" means here, from what coaches
+  ask of such pages and from display design: a coach preparing the next session reads the page in minutes, not an hour
+  (Goudsmit et al. 2022, *Sensors*, PMC9737713: ≤ 20 min to prepare, overload and multi-screen browsing were the complaints,
+  each measure judged against the athlete's own history); a few points at a time (two to three errors per feedback block
+  in video-feedback studies); every number beside its comparison, grays plus one accent, overview first and detail on
+  demand (Few, *Information Dashboard Design*; the bullet graph spec); coaches trust analysis they can check on video
+  and want it simple (Callinan et al. 2023, rugby); supportive feedback beside corrective keeps motivation.
+  - **Order (ids and titles of v2.19, plus one):** `can-sua` "3 điều cần sửa", **`diem-manh` "Điều đang làm tốt"**, then
+    `tom-tat` … `chat-luong` as before. Before the first section, one line `#trust`: the rallies read clearly of all, the
+    score an estimate, values under `min_n` shown "—".
+  - **First screen.** The first fix is fully visible at 390 × 844 px and all three at 1440 × 900 px without scrolling.
+    Each fix (`li.fix`, v2.19 / v2.20 attributes) shows: the player (name when the roster has one), the KPI in plain
+    words, the value large, the target, the gap in the KPI's own unit ("dài hơn 1,1 s", "thiếu 41 điểm %", never
+    "bậc"), n, an `svg.bullet`, and the moments as chips. The method note under the fixes is a closed `details.method`.
+  - **Điều đang làm tốt.** `li.strength` with `data-player`, `data-kpi`, `data-value`, `data-target`, `data-n`, `data-d`:
+    v2.19's d over the same blocks and targets (n ≥ `min_n`), candidates d < 0 (rounded to 6 decimals), the three most
+    negative, ties by the KPI's config order then the player id. No video links needed.
+  - **Player cards.** One `.card[data-player]` per player; one `tr[data-kpi]` per `report.targets` KPI in config order,
+    `data-status` ok (meets the target) / gap (d > 0) / na (no value or n < `min_n`), a mark for it, the value, the target
+    and n, an `svg.bullet` (value bar, target tick, two gray bands) on ok and gap rows, and the KPI's one-line definition
+    as a `title`. No rally-link lists in the cards (the fixes and `pha-bong` carry the video).
+  - **Detail on demand.** `doi-hinh`, `cu-danh`, `giao-tra`, `loi`, `bong-bong-tang-toc`, `ban-do-nhiet`, `pha-bong`,
+    `ky-thuat`, `chat-luong` each wrap their body in a closed `<details>` whose `<summary>` holds the section's `<h2>` and
+    a one-line hint; printing opens them all (`beforeprint`) and `@media print` lays the page out for A4.
+  - **Colour and type.** Grays, one accent for "gap" (and green for "ok"), the two team colours; every visible text at
+    WCAG 2.1 AA contrast (≥ 4.5 : 1, ≥ 3 : 1 for large text); system fonts with Vietnamese glyphs (offline).
+  - **Trends page.** A value with n < `min_n` is drawn hollow and left out of the line; the target is a dashed line.
+  - **K3 (Answer 76 → b).** K3's `rally_ids` and `evidence` are its arrivals (the KPI's n); the never-arrived rallies are
+    `rally_ids["K3_kitchen_arrival_s_never"]` and `evidence["K3_kitchen_arrival_s_never"]` (t the contact K3 times from,
+    value the seconds left in the rally after it, longest first). v2.20's "every moment's rally is in `rally_ids[kpi]`"
+    holds for both keys.
+  - **K6 (Answer 77 → b).** A row counts as transition only beyond `metrics.transition_margin_m` (0.5 m) of both edges of
+    the transition zone: from 2.73 + 0.5 m to 5.0 − 0.5 m from the net (Answer 70's principle; K11's zones unchanged).
 - `annotated.mp4`: original video with boxes, IDs, ball trail, court overlay, minimap, current score (after clips; lowest priority).
 - `pba trends <match_dirs…>`: aggregates metrics across matches per player into `trends.html` + `trends.csv`.
 

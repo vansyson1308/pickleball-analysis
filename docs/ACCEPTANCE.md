@@ -1186,6 +1186,52 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     ≤ 300 lines, counted with the report's keys); women stage ≤ 132 s idle; AC-7.4 reported.
   - AC-7.2 `annotated.mp4` is deferred past M7 (lowest priority, D15 overlays cover the coach's need); AC-7.5 (the coach's
     form on a D-OWN match) opens when the owner records one.
+  - **Verdict M7 round 3 (`de839eb` A0, `360e701` A, `8d6cc82`; QC 2026-11-29, `qc/audits/m7_round3_review.json`): A0 and A
+    ACCEPTED; the fixes' eye check passes on Daytona and the women, fails on Orlando through a gap in QC's own rule (K6
+    had no line margin) → M7 round 4, the last of M7 (D34).** QC paths untouched. L re-ran the three clips with W's pose:
+    shots and technique equal to W's (float noise only), every evidence list equal, the three reports' fixes and links
+    equal to W's once the clip index's table digest matches (the report links no clip whose tables changed: right);
+    `test_m7.py` 17 / 17 on L with Playwright; no value hidden at 390 / 1440 px on the three D-PUB reports, page width =
+    viewport. The rolling mean has run on the fixture only (no D-PUB names): accepted on the tests.
+    **"3 điều cần sửa" by eye at the linked moments (QC's frames from the source: K20 the player at −0.25 / 0 / +0.25 s,
+    K6 at 0 / +1 / +2 s, K10 the ball's track over 1.2 s; an item passes on ≥ 3 of its first 5):**
+    Orlando — A2 K6 **1 / 5** (rally 55 mid-court; 49, 34 and 1 standing at the kitchen line, read 2.7–3.2 m from the
+    net; 33 coming in from 1.2 m behind it, unclear) FAIL; B1 K10 **2 / 4** (35, 49 high balls to the net players; 37, 46
+    unclear, none wrong) FAIL; A2 K20 **5 / 5** moving PASS → **1 of 3, FAIL**. Daytona — A1 K10 3 / 5 (2, 7, 26; 31, 36
+    unclear) PASS; B2 K6 4 / 5 (44, 40, 28, 7; 43 at the line) PASS; B1 K10 3 / 4 (16, 22, 26) PASS → **3 of 3**. Women —
+    A1 K20 4 / 5 (moving at 14.5, 146.0, 164.1, 192.5 s; at 8.9 s landing a split step) PASS; B2 K20 **2 / 5** (moving at
+    145.5, 168.9 s; standing still at the line at 8.1 and 9.5 s, flagged on pose foot speeds of 1.11 and 0.83 m/s; 107.7 s
+    occluded) FAIL; A2 K6 3 / 5 (17, 1, 7 mid-court; 22, 27 at the line) PASS → **2 of 3**.
+    **Reading.** Every K6 moment QC saw as "at the line" is a player standing 0.6–1.1 m behind the kitchen line, read just
+    past the 2.73 m edge: Answer 70's case, which SPEC v2.20 did not carry to K6 (QC's gap, Question 77) — a rule failure,
+    so it returns (the exit rule takes a KPI out only for its own measurement). K10's misses are unclear views, none
+    wrong. K20's two false flags are a far player on the women's hand-held, panning camera (F-v2-72; D-OWN's fixed camera
+    decides it, AC-7.5).
+  - **Answers (Questions 76–77), 2026-11-29:**
+    - **76 → (b):** K3's evidence and `rally_ids` are its arrivals (what its n counts); the never-arrived get their own
+      `…_never` evidence, longest time left first (SPEC v2.21). A rally that ended 2 s after the return is not a slow
+      arrival; listing it first misled.
+    - **77 → (b):** `metrics.transition_margin_m` 0.5 m on both edges of the transition zone (SPEC v2.21); K6 stays a
+      default target.
+- **M7 round 4 (2026-11-29, DECISIONS D34) — the coach's page, v1. The last round of M7: at its verdict the exit rule is
+  final (a fix item that fails by eye for its KPI's own measurement takes that KPI out of the default targets until D-OWN
+  measures it; nothing returns) and M7 closes. Two parts, two commits, each measured on its own.**
+  - **A0 — the rule gaps:** Answer 76 (K3), Answer 77 (K6 margin). Report K3 / K6 per player before → after and each
+    clip's fixes before → after.
+  - **A — the page (SPEC v2.21, `qc/design/report_v1_reference.html`):** `#trust`; "3 điều cần sửa" as cards on the first
+    screen (gap in the KPI's unit, bullet graph, moment chips, closed method note); "Điều đang làm tốt"; player cards with
+    status, bullet graph, definition, no link lists; detail sections closed, print opens them; WCAG AA contrast; the
+    trends page's hollow low-n points and target line.
+  - **Gates:** QC's `test_m7.py` 26 / 26 on L, none skipped (QC's baseline on `8d6cc82`: 18 passed, 8 failed); every
+    other acceptance and unit test that passes now. D-PUB by QC: screenshots at 1440 × 900 / 390 × 844 against the
+    reference (the first screen answers "what to work on" without scrolling; nothing clipped; print to PDF readable); the
+    fixes by eye at their moments (≥ 3 of 5 per item, ≥ 2 of 3 items per clip; then the exit rule, final).
+  - **Guards:** AC-4.1 100 %; AC-4.7 and the D-PUB carry never worse; D-PUB events, contacts, players, rallies, ball,
+    shots and technique byte-identical to round 3; `pub_score` Daytona .878 / .879, 21 of 41; budgets (`keys.py`: report
+    `html.py` + `sections*.py` ≤ 900 lines, 3 `report:` keys; trends ≤ 300; technique ≤ 800 / 15; ball + event ≤ 1,750);
+    women stage ≤ 132 s idle; AC-7.4 reported; `report.html` ≤ 400 kB on each D-PUB clip.
+  - **After M7:** the owner records one club match on a fixed camera with names in `roster.json` (D-OWN); the coach reads
+    its page and fills AC-7.5's form; that decides the targets and K20 / K10 on real footage.
 - AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.
 - AC-7.1 `pba report` produces a single offline-viewable `report.html` (no external network requests), Vietnamese labels, all sections of SPEC §5.10 v2 in that order, "3 điều cần sửa" with evidence clips; QC screenshot review at 1440 px and 390 px widths shows no broken layout.
 - AC-7.2 `annotated.mp4` plays, overlays correct IDs/score (QC frame review) — lowest priority, after AC-7.1.
