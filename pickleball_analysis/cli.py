@@ -33,6 +33,17 @@ def _build_parser() -> argparse.ArgumentParser:
     a.add_argument("--corrections", help="ordered corrections.json")
     a.add_argument("--no-score", action="store_true", help=NO_SCORE)
 
+    rn = sub.add_parser("run", help="one video to report.html and the film xem_ca_tran.mp4: every stage, timed into "
+                        "DIR/run_summary.json; a re-run repeats only what changed (SPEC v2.22)")  # fmt: skip
+    rn.add_argument("video")
+    rn.add_argument("--out", required=True, help="output directory")
+    rn.add_argument("--config", default=None, help="YAML file deep-merged over config/default.yaml")
+    rn.add_argument("--roster", help="confirmed roster.json")
+    rn.add_argument("--device", default="auto", help="auto | cpu | 0 | cuda:0 (default auto)")
+    court = rn.add_mutually_exclusive_group()
+    court.add_argument("--points", help="the court's named points.json from `pba review` panel 0. Sân")
+    court.add_argument("--calib", help="a confirmed calib.json")
+
     c = sub.add_parser("calibrate", help="one-time manual camera calibration -> calib.json")
     c.add_argument("video")
     c.add_argument("--out", default="calib.json", help="output calib.json (default calib.json)")
@@ -176,6 +187,18 @@ def _needs_calibration(match, directory: str) -> bool:
         f'then `pba reanalyze "{directory}" --points points.json` (detections saved).'
     )
     return True
+
+
+def _cmd_run(args: argparse.Namespace) -> int:
+    from .report.clips import ClipsError
+    from .stages import Job, run_job
+
+    try:
+        return run_job(Job(Path(args.video), Path(args.out), args.config, args.roster, args.points, args.calib,
+                           args.device))  # fmt: skip
+    except ClipsError as exc:  # ffmpeg's own words; the summary says "failed", a re-run resumes there
+        print(f"pba run: {exc}", file=sys.stderr)
+        return 1
 
 
 def _cmd_calibrate(args: argparse.Namespace) -> int:
@@ -326,27 +349,17 @@ def _cmd_pose(args: argparse.Namespace) -> int:
 
     out = Path(args.dir)
     run = json.loads((out / "run.json").read_text(encoding="utf-8"))
-    stream = sorted(load_detections(out / DETECTIONS_FILE), key=lambda fd: fd.frame)
     cfg, device = load_config(args.config), resolve_device(args.device)
-    size = tuple(int(v) for v in run["image_size"])
-    ball, players = read_table(out, "ball"), read_table(out, "players")
-    fps = float(run["fps_source"])
     if args.technique:  # SPEC 5.8: only the technique's frames not posed yet, tagged so the event code never reads them
-        from .detect.pose import player_boxes
-        from .technique.checks import TECH_SOURCE, technique_targets
+        from .stages import technique_pose
 
-        old, events = read_table(out, "pose"), read_table(out, "events")
-        want = technique_targets(read_table(out, "shots"), players, events[events.type == "bounce"], fps, cfg)
-        want = want.merge(player_boxes(players, stream, cfg), on=["frame", "player_id"])
-        have = pd.MultiIndex.from_frame(old[["frame", "player_id"]])
-        want = want[~pd.MultiIndex.from_frame(want[["frame", "player_id"]]).isin(have)].reset_index(drop=True)
-        new, seconds, backend, targets = run_pose(
-            args.video, ball, players, stream, fps, size, cfg, device, hw=args.hw_decode, targets=want, tag=TECH_SOURCE
-        )
-        pose = pd.concat([old, new], ignore_index=True)
-        run.update(pose_technique_seconds=round(seconds, 1), pose_technique_rows=len(new),
-                   pose_technique_targets=targets, pose_technique_video_backend=backend)  # fmt: skip
+        pose, record = technique_pose(out, args.video, cfg, device, hw=args.hw_decode)
+        run.update(record)
+        seconds, backend, targets = (record[f"pose_technique_{k}"] for k in ("seconds", "video_backend", "targets"))
     else:
+        stream = sorted(load_detections(out / DETECTIONS_FILE), key=lambda fd: fd.frame)
+        size, fps = tuple(int(v) for v in run["image_size"]), float(run["fps_source"])
+        ball, players = read_table(out, "ball"), read_table(out, "players")
         pose, seconds, backend, targets = run_pose(args.video, ball, players, stream, fps, size, cfg, device,
                                                    hw=args.hw_decode)  # fmt: skip
         run.update(pose_seconds=round(seconds, 1), pose_rows=len(pose), pose_targets=targets, pose_device=device)
@@ -415,6 +428,8 @@ def _cmd_gui(_args: argparse.Namespace) -> int:
 def _dispatch(args: argparse.Namespace) -> int:
     if args.command == "analyze":
         return _cmd_analyze(args)
+    if args.command == "run":
+        return _cmd_run(args)
     if args.command == "calibrate":
         return _cmd_calibrate(args)
     if args.command == "report":

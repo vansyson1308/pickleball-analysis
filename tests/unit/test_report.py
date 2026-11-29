@@ -333,6 +333,35 @@ def test_an_index_under_a_fresh_analysis_links_nothing(tmp_path):
         assert ('href="clips/1.mp4"' in write_report(tmp_path).read_text(encoding="utf-8")) is linked, run
 
 
+def test_the_page_links_the_film_and_each_rallys_chapter_only_beside_its_own_clips(tmp_path):
+    """SPEC v2.22: `a#xem-ca-tran` with the film's length before the first section; each rally row its chapter."""
+    from pickleball_analysis.report.clips import tables_digest
+    from pickleball_analysis.report.reel import index_digest
+
+    write_json(metrics({}), tmp_path / "metrics.json")
+    write_table(pd.DataFrame(rallies()), "rallies", tmp_path)
+    (tmp_path / "clips").mkdir()
+    entries = [{"rally_id": r["rally_id"], "t_start": r["t_start"], "t_end": r["t_end"], "file": f"clips/{r['rally_id']}.mp4",
+                "overlay": f"clips/{r['rally_id']}_ov.mp4"} for r in rallies()]  # fmt: skip
+    write_json({"clips": entries}, tmp_path / "clips" / "index.json")
+    write_json({"clips_tables": tables_digest(tmp_path)}, tmp_path / "run.json")
+    (tmp_path / "xem_ca_tran.mp4").write_bytes(b"\0")
+    film = {"duration_s": 75.0, "clips_index": index_digest(tmp_path),
+            "chapters": [{"rally_id": 1, "t": 0.0}, {"rally_id": 2, "t": 5.3}]}  # fmt: skip
+    write_json(film, tmp_path / "xem_ca_tran.json")
+    page = write_report(tmp_path).read_text(encoding="utf-8")
+    top = re.search(r'<p class="film">(.*?)</p>', page, re.S).group(1)
+    assert page.index('id="xem-ca-tran"') < page.index("<section") and "1:15" in top and "2 pha" in top
+    rows = page.split('<section id="pha-bong">')[1].split("</section>")[0]
+    assert 'href="xem_ca_tran.mp4#t=0.0"' in rows and 'href="xem_ca_tran.mp4#t=5.3">trong phim 0:05' in rows
+    write_json({**film, "clips_index": "older clips"}, tmp_path / "xem_ca_tran.json")  # joined from other clips
+    page = write_report(tmp_path).read_text(encoding="utf-8")
+    assert "xem_ca_tran.mp4" not in page and 'href="clips/1.mp4"' in page
+    write_json(film, tmp_path / "xem_ca_tran.json")
+    (tmp_path / "xem_ca_tran.mp4").unlink()
+    assert "xem-ca-tran" not in write_report(tmp_path).read_text(encoding="utf-8")
+
+
 def test_strengths_are_the_three_most_negative_deviations_with_the_fixes_rules():
     """SPEC v2.21 "Điều đang làm tốt": d < 0 over the same blocks, targets and min_n; ties by config order, then id."""
     from pickleball_analysis.report.sections import ranked

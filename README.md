@@ -39,6 +39,7 @@ quét an toàn trước khi nạp). Không có mạng: đặt `persons: {source:
 
 | Lệnh | Việc làm |
 |---|---|
+| `pba run VIDEO --out DIR [--config cfg.yaml] [--roster roster.json] [--points points.json \| --calib calib.json] [--device auto]` | **Một lệnh cho cả trận:** phân tích → tư thế → kỹ thuật → video từng pha → phim `xem_ca_tran.mp4` (các pha có lớp phủ nối liền, có mục từng pha) → `report.html` → kiểm tra. Thời gian từng bước ghi trong `DIR/run_summary.json`. Nếu chưa khóa được sân, lệnh dừng (mã 3) và nói bước tiếp: `pba review DIR`, mục "0. Sân", lưu `points.json`, chạy lại với `--points`; lần chạy lại dùng lại phần đã xong (không nhận diện lại) |
 | `pba analyze VIDEO --out DIR [--config cfg.yaml] [--device auto\|cpu\|0] [--singles] [--start S --end S] [--stride N]` | Phân tích video → bảng Parquet/CSV + `metrics.json` + `report.html` |
 | `pba report DIR [--config cfg.yaml] [--history DIR ...]` | Dựng lại `report.html` từ bảng trong DIR: màn hình đầu là độ tin cậy, 3 điều cần sửa (nút mở video đúng lúc) và điều đang làm tốt, rồi thẻ cầu thủ; các phần chi tiết mở khi bấm, in ra A4 thì mở hết; tên trong `roster.json` hiện trên trang. Với `--history` (các trận trước), cầu thủ có tên được so với trung bình của chính mình ở ≥ 3 trận trước |
 | `pba clips DIR` | Cắt video từng pha bóng (`clips/<pha>.mp4`, bản có lớp phủ `_ov.mp4`, `clips/index.json`) để báo cáo mở đúng lúc |
@@ -55,6 +56,7 @@ Mọi ngưỡng nằm trong `config/default.yaml`; file `--config` chỉ cần g
 
 `players`, `ball`, `events`, `shots`, `rallies`, `pose`, `technique` (mỗi bảng có `.parquet` và `.csv`),
 `metrics.json`, `report.html`, `run.json` (thời gian chạy, fps xử lý), `detections.jsonl.gz` (kết quả nhận diện thô). Định nghĩa cột: `docs/SPEC.md` §4.2.
+Với `pba run` thêm: `keyframes/`, `clips/`, `xem_ca_tran.mp4` + `xem_ca_tran.json` (mục từng pha trong phim), `run_summary.json`.
 
 ## Tài liệu
 

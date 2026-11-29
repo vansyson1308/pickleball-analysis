@@ -2,12 +2,14 @@
 landing marks, the player ids, the score and a minimap, drawn from the run's tables, encoded with ffmpeg (H.264).
 
 What is drawn is what the tables say, never a new estimate: the trail is the ball table's image track (`u`, `v`) over
-the last TRAIL_S; a landing mark is a bounce event's floor point (`x`, `y`) from its frame on; a player's id sits on
-his ground point (`players.x`, `y` through the camera, else his foot pixel; an interpolated row's ring is thinner),
-from his row at the frame or the nearest within PLAYERS_S (a run with a frame stride); the score is the rally's
-`score_before`, and `score_after` with the winner once the rally has ended; the minimap shows the players, the landing
-marks and the fitted ball's ground point (the physics fit's `x`, `y`) on a top view of the court. Presentation
-constants, not analysis thresholds: they change no table.
+the last TRAIL_S, two rows joined only when at most GAP_FRAMES and GAP_PX apart (a gap starts a new segment, SPEC
+v2.22); a landing mark is a bounce event's floor point (`x`, `y`) from its frame on; a player's id sits on his ground
+point (`players.x`, `y` through the camera, else his foot pixel; an interpolated row's ring is thinner), from his row at
+the frame or the nearest within PLAYERS_S (a run with a frame stride); the panel names the rally, and shows a score only
+where the owner corrected it (`score_after` once the rally has ended: the decoded score is an estimate, said in the
+report, not on the video, SPEC v2.22); the minimap shows the players, the landing marks and the fitted ball's ground
+point (the physics fit's `x`, `y`) on a top view of the court. Presentation constants, not analysis thresholds: they
+change no table.
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ from ..geometry import CENTER_X_M, COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, NVZ_F
 
 log = logging.getLogger(__name__)
 TRAIL_S = 0.6  # the ball trail's length
-GAP_S = 0.15  # a trail segment joins two of its points at most this far apart in time
+GAP_FRAMES, GAP_PX = 3, 150.0  # a trail segment joins two of its rows at most this many frames and pixels apart
 PLAYERS_S = 0.1  # a frame without a players row shows the nearest within this
 RING_M = (0.35, 0.18)  # a player's ground ring and a landing mark's, radius in metres
 TEAM_BGR = {"A": (255, 150, 30), "B": (30, 140, 255)}
@@ -172,16 +174,14 @@ def say(v) -> str:
 
 
 def rally_panels(rally, span: tuple[int, int], sc: Scene, fps: float, text_px: int, corrected: bool = False) -> Rally:
-    """The overlay's view of a rallies row: the score panels (Vietnamese) as the table has them, labelled an estimate
-    (SPEC v2.19, F-v2-68: the decoded score is the carried AC-4.4); the end panel says "đã sửa" instead when the owner
-    corrected the rally's score (a `score` op sets its score_after only)."""
-    server, won = say(rally.server_id), say(rally.winner_team)
-    head = f"Pha {int(rally.rally_id)}" + ("" if server == "—" else f" · giao: {server}")
-    end = f"Tỉ số ({'đã sửa' if corrected else 'ước tính'}) {say(rally.score_after)}"
-    end += "" if won not in ("A", "B") else f" · đội {won} thắng"
+    """The overlay's view of a rallies row: a panel (Vietnamese) naming the rally, as the report's rally list does; a
+    score only when the owner corrected the rally's (a `score` op sets its score_after only): "Tỉ số (đã sửa)" once
+    the rally has ended. The decoded score, server and winner are estimates (AC-4.4): the report says them, the video
+    does not (SPEC v2.22: beside a broadcast's own scoreboard they disagree in the same frame)."""
+    head = f"Pha {int(rally.rally_id)}"
     marks = tuple(b for b in sc.bounces if span[0] <= b[0] <= span[1])
-    during = text_panel([head, f"Tỉ số (ước tính) {say(rally.score_before)}"], text_px)
-    return Rally(round(float(rally.t_end) * fps), marks, during, text_panel([head, end], text_px))
+    end = [head, f"Tỉ số (đã sửa) {say(rally.score_after)}"] if corrected else [head]
+    return Rally(round(float(rally.t_end) * fps), marks, text_panel([head], text_px), text_panel(end, text_px))
 
 
 def label_at(x: float, below: float, above: float, shape: tuple, thick: int) -> tuple[int, int]:
@@ -194,6 +194,14 @@ def label_at(x: float, below: float, above: float, shape: tuple, thick: int) -> 
     return min(max(round(x) - 12 * thick, 0), w - 40 * thick), min(max(y, 20 * thick), h - 4 * thick)
 
 
+def trail_joins(ball_uv: dict, f: int, fps: float) -> list[tuple]:
+    """The trail's lines at frame `f`: consecutive rows of the last TRAIL_S at most GAP_FRAMES frames and GAP_PX pixels
+    apart, ((frame, uv), (frame, uv)) each; a pair further apart is a gap, where a new segment starts."""
+    rows = [(g, ball_uv[g]) for g in range(f - round(TRAIL_S * fps), f + 1) if g in ball_uv]
+    return [(a, b) for a, b in zip(rows, rows[1:], strict=False)
+            if b[0] - a[0] <= GAP_FRAMES and float(np.hypot(*np.subtract(b[1], a[1]))) <= GAP_PX]  # fmt: skip
+
+
 def draw(img: np.ndarray, f: int, sc: Scene, rally: Rally, fps: float, minimap: Minimap) -> None:
     """The overlay of source frame `f` on its image."""
     cam, thick = sc.camera_at(f), max(1, round(img.shape[0] / 540))
@@ -202,13 +210,9 @@ def draw(img: np.ndarray, f: int, sc: Scene, rally: Rally, fps: float, minimap: 
         poly = ring(cam, (x, y), RING_M[1])
         if poly is not None:
             cv2.polylines(img, [poly], True, MARK_BGR, thick + 1, cv2.LINE_AA)
-    trail = [(g, sc.ball_uv[g]) for g in range(f - round(TRAIL_S * fps), f + 1) if g in sc.ball_uv]
-    for (g0, p0), (g1, p1) in zip(trail, trail[1:], strict=False):
-        if g1 - g0 <= GAP_S * fps:
-            w = 1 + round(3 * (1.0 - (f - g1) / (TRAIL_S * fps)) * thick)
-            cv2.line(
-                img, np.round(p0).astype(int).tolist(), np.round(p1).astype(int).tolist(), BALL_BGR, w, cv2.LINE_AA
-            )
+    for (_, p0), (g1, p1) in trail_joins(sc.ball_uv, f, fps):
+        w = 1 + round(3 * (1.0 - (f - g1) / (TRAIL_S * fps)) * thick)
+        cv2.line(img, np.round(p0).astype(int).tolist(), np.round(p1).astype(int).tolist(), BALL_BGR, w, cv2.LINE_AA)
     if f in sc.ball_uv:
         cv2.circle(img, np.round(sc.ball_uv[f]).astype(int).tolist(), 5 * thick, BALL_BGR, thick, cv2.LINE_AA)
     people = sc.people(f, fps)

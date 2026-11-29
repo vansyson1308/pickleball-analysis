@@ -169,6 +169,9 @@ def pha_bong(run: Run) -> str:
         rid = int(x.rally_id)
         video = (f"{clip_link(rid, run.clips, text='gốc')} · {clip_link(rid, run.clips, True, 'có lớp phủ')}"
                  if rid in run.clips else "—")  # fmt: skip
+        if rid in run.film.get("t", {}):  # SPEC v2.22: the rally's chapter of the film
+            t = run.film["t"][rid]
+            video += f' · <a href="xem_ca_tran.mp4#t={t:.1f}">trong phim {clock(t)}</a>'
         score = (
             f"{esc(x.score_after) if not missing(x.score_after) else '—'} ({'đã sửa' if rid in fixed else 'ước tính'})"
         )

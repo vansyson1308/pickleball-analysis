@@ -35,6 +35,7 @@ h2{font-size:1.15rem;margin:0 0 .6rem}h3{font-size:1rem;margin:.9rem 0 .4rem}sec
 .muted,.hint{color:var(--muted)}.hint{font-size:.87rem}a{color:var(--link)}code{font-size:.9em}
 #trust{margin:8px 0 16px;padding:7px 12px;border-left:4px solid var(--muted);background:var(--panel);font-size:.87rem;
 color:var(--ink-2)}.note{border-left:3px solid var(--line);padding:4px 10px;background:var(--panel)}
+.film{margin:-6px 0 16px;font-size:.87rem}.film a{font-weight:700;margin-right:6px}
 .warn{border-left-color:var(--gap)}.a{color:var(--a)}.b{color:var(--b)}.okc{color:var(--ok)}.gapc{color:var(--gap)}
 .fixes,.strengths{list-style:none;padding:0;margin:0;display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .fix,.strength{border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
@@ -101,6 +102,7 @@ class Run:
     corrections: tuple = ()
     trend: dict = field(default_factory=dict)
     names: dict = field(default_factory=dict)
+    film: dict = field(default_factory=dict)  # the reel (SPEC v2.22): {"duration_s", "t": {rally_id: its start}}
 
     @property
     def rep(self) -> dict:
@@ -239,6 +241,29 @@ def current_clips(out: Path) -> dict[int, dict]:
     return {int(c["rally_id"]): {**c, "clip_start": max(0.0, float(c["t_start"]) - pad)} for c in doc["clips"]}
 
 
+def current_film(out: Path, clips: dict) -> dict:
+    """`write_reel`'s film and chapters (SPEC v2.22) while the clips it was joined from are the linked ones (the
+    digest of their index is the film's); {} without one. `render_report` keeps the chapters of the linked rallies."""
+    from .reel import CHAPTERS, REEL, index_digest
+
+    doc = out / CHAPTERS
+    if not clips or not doc.exists() or not (out / REEL).exists():
+        return {}
+    film = json.loads(doc.read_text(encoding="utf-8"))
+    if film.get("clips_index") != index_digest(out) or not film.get("chapters"):
+        return {}
+    return {"duration_s": float(film["duration_s"]), "t": {int(c["rally_id"]): float(c["t"]) for c in film["chapters"]}}
+
+
+def film_link(run: Run) -> str:
+    """`a#xem-ca-tran` before the first section: the reel and its length."""
+    if not run.film:
+        return ""
+    return (f'<p class="film"><a id="xem-ca-tran" href="xem_ca_tran.mp4">▶ Xem cả trận đã phân tích</a> '
+            f'<span class="muted">{clock(run.film["duration_s"])} · {len(run.film["t"])} pha nối liền, có lớp phủ; '
+            "mỗi pha ở «Danh sách pha bóng» mở phim đúng chỗ</span></p>")  # fmt: skip
+
+
 def own_clips(rallies: pd.DataFrame, clips: dict) -> dict[int, dict]:
     """The index entries whose start and end are their rally's."""
     keep = {}
@@ -273,21 +298,23 @@ def render(run: Run) -> str:
 <h1>Báo cáo trận đấu pickleball</h1>
 <p class="muted">Video: {esc(video)} · Thời lượng: {clock(meta.get("duration_s"))} ·
 {"đánh đôi" if meta.get("mode") == "doubles" else "đánh đơn"}{" · " + teams if teams else ""}</p>
-{sections_maps.trust(run)}</header>
+{sections_maps.trust(run)}{film_link(run)}</header>
 {body}</main>{PRINT}</body></html>
 """
 
 
 def render_report(metrics: dict[str, Any], rallies_rows: list[dict[str, Any]], clips: dict[int, dict] | None = None,
                   tables: dict | None = None, config: Any = None, corrections: tuple = (), trend: dict | None = None,
-                  names: dict | None = None) -> str:  # fmt: skip
+                  names: dict | None = None, film: dict | None = None) -> str:  # fmt: skip
     """The page from metrics.json, the rallies (rows) and the other tables (`tables`: shots, players, technique);
-    `trend` and `names` as `Run`'s."""
+    `trend`, `names` and `film` as `Run`'s."""
     tables = tables or {}
     rallies = conform(pd.DataFrame(rallies_rows), "rallies")  # every schema column (SPEC 4.2), missing ones null
     frames = {k: conform(tables.get(k), k) for k in ("shots", "players", "technique")}
-    run = Run(metrics, rallies, clips=own_clips(rallies, clips or {}), cfg=report_config(config),
-              corrections=tuple(corrections), trend=trend or {}, names=names or {}, **frames)  # fmt: skip
+    own = own_clips(rallies, clips or {})
+    film = {**film, "t": {r: t for r, t in film["t"].items() if r in own}} if film else {}
+    run = Run(metrics, rallies, clips=own, cfg=report_config(config), corrections=tuple(corrections),
+              trend=trend or {}, names=names or {}, film=film if film.get("t") else {}, **frames)  # fmt: skip
     return render(run)
 
 
@@ -307,7 +334,9 @@ def write_report(out_dir: str | Path, config: Any = None, history: list | None =
     names = roster_names(out)
     targets, min_n = dict(cfg.report.targets), int(cfg.report.min_n)
     trend = history_targets(names, targets, list(history), min_n, current=out) if history else {}
-    page = render_report(metrics, rallies.to_dict("records"), current_clips(out), tables, cfg, tuple(ops), trend, names)
+    clips = current_clips(out)
+    page = render_report(metrics, rallies.to_dict("records"), clips, tables, cfg, tuple(ops), trend, names,
+                         current_film(out, clips))  # fmt: skip
     path = out / "report.html"
     path.write_text(page, encoding="utf-8")
     return path

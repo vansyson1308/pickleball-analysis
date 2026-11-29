@@ -109,23 +109,30 @@ def test_the_overlay_draws_the_tables_where_they_are():
     assert not is_color(drawn(13), ring_a1, ov.TEAM_BGR["A"])  # 3 frames away: none
     mark = (167, 195)  # the bounce's ring: (3.18, 3) -> (166.75, 195)
     assert not is_color(drawn(11), mark, ov.MARK_BGR) and is_color(drawn(12), mark, ov.MARK_BGR)  # from its frame on
-    top = slice(86, 140), slice(120, 320)  # the score panel, right-aligned under the minimap (82 px high at 240)
+    top = slice(86, 140), slice(120, 320)  # the panel, right-aligned under the minimap (82 px high at 240)
     during, after = drawn(14)[top], drawn(15)[top]  # rally 1 ends at frame 14 (0.7 s)
-    assert during.any() and not np.array_equal(during, after)  # score_before, then score_after and the winner
+    assert during.any() and np.array_equal(during, after)  # "Pha 1" throughout: no estimated score on the video
 
 
-def test_the_score_panel_says_it_is_an_estimate_unless_the_owner_corrected_it():
-    """SPEC v2.19 (F-v2-68): "Tỉ số (ước tính)"; a rally whose score a `score` op set reads "đã sửa" after its end."""
+def test_the_video_shows_a_score_only_where_the_owner_corrected_it():
+    """SPEC v2.22: the panel names the rally; "Tỉ số (đã sửa)" after the end of a rally whose score a `score` op set;
+    the decoded score, server and winner (estimates) never."""
     t = tables()
     sc = ov.scene(t["ball"], t["players"], t["events"], lambda frame: None)
     row = next(rally_rows().itertuples())
     guess, fixed = ov.rally_panels(row, SPANS[0], sc, FPS, 14), ov.rally_panels(row, SPANS[0], sc, FPS, 14, True)
-    assert np.array_equal(guess.during, fixed.during) and not np.array_equal(guess.after, fixed.after)
-    plain = ov.text_panel(["Pha 1 · giao: A1", "Tỉ số 0-0-2"], 14)
-    assert np.array_equal(guess.during, ov.text_panel(["Pha 1 · giao: A1", "Tỉ số (ước tính) 0-0-2"], 14))
-    assert guess.during.shape[1] > plain.shape[1]  # the label is written
-    for panel, label in ((guess.after, "ước tính"), (fixed.after, "đã sửa")):  # the end panel, each word exact
-        assert np.array_equal(panel, ov.text_panel(["Pha 1 · giao: A1", f"Tỉ số ({label}) 0-1-1 · đội B thắng"], 14))
+    name = ov.text_panel(["Pha 1"], 14)
+    assert all(np.array_equal(p, name) for p in (guess.during, guess.after, fixed.during))
+    assert np.array_equal(fixed.after, ov.text_panel(["Pha 1", "Tỉ số (đã sửa) 0-1-1"], 14))
+
+
+def test_the_trail_joins_rows_at_most_3_frames_and_150_px_apart():
+    """SPEC v2.22: a gap in time or in the image starts a new segment (no line drawn across the court)."""
+    uv = {10: (0.0, 0.0), 11: (10.0, 0.0), 12: (200.0, 0.0), 13: (210.0, 0.0), 16: (220.0, 0.0), 20: (230.0, 0.0),
+          21: (230.0, 149.0)}  # fmt: skip
+    joined = [(a[0], b[0]) for a, b in ov.trail_joins(uv, 21, 60.0)]  # the last 0.6 s: 36 frames
+    assert joined == [(10, 11), (12, 13), (13, 16), (20, 21)]  # 11 -> 12 is 190 px, 16 -> 20 four frames
+    assert ov.trail_joins(uv, 21, 10.0) == [((20, uv[20]), (21, uv[21]))]  # 0.6 s at 10 fps: frames 15-21
 
 
 # ---------- write_clips on a video ----------
@@ -219,7 +226,7 @@ def test_write_clips_cuts_every_rally_with_its_overlay_and_index(tmp_path):
 
 @needs_ffmpeg
 def test_write_clips_labels_the_score_the_owner_corrected(tmp_path, monkeypatch):
-    """A `score` op of run.json's corrections makes that rally's panel read "đã sửa" (SPEC v2.19); the others' estimates."""
+    """A `score` op of run.json's corrections gives that rally's panel its score, "đã sửa" (SPEC v2.22); the others none."""
     video, out = synthetic_run(tmp_path)
     run = json.loads((out / "run.json").read_text(encoding="utf-8"))
     write_json({**run, "corrections": [{"op": "score", "rally_id": 2, "score_after": [1, 1]}]}, out / "run.json")
