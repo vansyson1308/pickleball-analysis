@@ -710,3 +710,132 @@ def test_ac_7_1_text_contrast(run_dir):
         bad = page.evaluate(CONTRAST_JS)
         b.close()
     assert not bad, bad[:10]
+
+
+# ---------- after M7 (SPEC v2.22, DECISIONS D35/D36): the exit rule's config, the trust line's two numbers ----------
+EVENT_DOUBT = {"identity_doubt", "inferred", "calibration_unlocked", "uncertain_line_call"}
+
+
+def test_ac_7_1_default_targets_after_exit_rule():
+    """D35: K20 is out of the default `report.targets` until D-OWN measures it; K12 stays a target with
+    `strength: false` (it never appears in "Điều đang làm tốt")."""
+    from pickleball_analysis.config import load_config
+
+    tg = load_config().report.targets
+    tg = tg if isinstance(tg, dict) else dict(tg)
+    assert "K20_set_at_contact_rate" not in tg, list(tg)
+    k12 = tg["K12_unforced_error_rate"]
+    assert (k12.get("strength") if isinstance(k12, dict) else getattr(k12, "strength", None)) is False, k12
+
+
+def test_ac_7_1_strength_flag(tmp_path):
+    """SPEC v2.22: a target row with `strength: false` is never a strength (the fixes are unchanged)."""
+    rep = require("pickleball_analysis.report", "write_report")
+    cfg = json.loads(json.dumps(CONFIG))
+    cfg["report"]["targets"]["K12_unforced_error_rate"]["strength"] = False
+    d = _match_dir(tmp_path, "flag", None, names=False)
+    doc = _Doc()
+    doc.feed(Path(rep.write_report(d, cfg)).read_text(encoding="utf-8"))
+    got = [
+        (a.get("data-player"), a.get("data-kpi"))
+        for t, a, s in doc.tags
+        if s == "diem-manh" and "strength" in a.get("class", "").split()
+    ]
+    assert all(k != "K12_unforced_error_rate" for _, k in got), got
+    md = json.loads((d / "metrics.json").read_text(encoding="utf-8"))
+    flagless = {
+        "report": {
+            **cfg["report"],
+            "targets": {k: v for k, v in cfg["report"]["targets"].items() if k != "K12_unforced_error_rate"},
+        }
+    }
+    assert got == expected_strengths(md, flagless), (got, expected_strengths(md, flagless))
+    fixes = [
+        (a.get("data-player"), a.get("data-kpi"))
+        for t, a, s in doc.tags
+        if s == "can-sua" and "fix" in a.get("class", "").split()
+    ]
+    assert fixes == expected_fixes(md, cfg), fixes
+
+
+def test_ac_7_1_trust_two_numbers(tmp_path):
+    """Answer 79 (c): `#trust` carries data-total, data-clear (rallies with none of identity_doubt, inferred,
+    calibration_unlocked, uncertain_line_call) and data-identity (rallies with neither identity_doubt nor
+    low_identity_conf), and says both in words. Fixture: rally 0 low_identity_conf, rally 1 score_mismatch -> 2 / 2
+    clear, 1 / 2 identity sure."""
+    import pandas as pd
+
+    rep = require("pickleball_analysis.report", "write_report")
+    d = _match_dir(tmp_path, "trust", None, names=False)
+    ra = pd.read_parquet(d / "rallies.parquet")
+    flags = {0: ["low_identity_conf"], 1: ["score_mismatch"]}
+    ra["review_flags"] = [json.dumps(flags[int(r)]) for r in ra.rally_id]
+    ra.to_parquet(d / "rallies.parquet", index=False)
+    doc = _Doc()
+    doc.feed(Path(rep.write_report(d, CONFIG)).read_text(encoding="utf-8"))
+    tr = [a for t, a, s in doc.tags if a.get("id") == "trust"]
+    assert tr, "no #trust"
+    a = tr[0]
+    assert (a.get("data-total"), a.get("data-clear"), a.get("data-identity")) == ("2", "2", "1"), a
+
+
+# ---------- SPEC v2.22: the reel ("Xem cả trận đã phân tích"), on synthetic clips -----------------------------------
+def _synthetic_clip(path: Path, seconds: float) -> None:
+    import shutil
+    import subprocess
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg not installed")
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=size=320x180:rate=30:duration={seconds}",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path)],
+        check=True,
+    )  # fmt: skip
+
+
+def _duration(path: Path) -> float:
+    import subprocess
+
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+                         capture_output=True, text=True, check=True).stdout  # fmt: skip
+    return float(out.strip())
+
+
+@pytest.fixture(scope="module")
+def reel_dir(tmp_path_factory):
+    rl = require("pickleball_analysis.report.reel", "write_reel")
+    d = _match_dir(tmp_path_factory.mktemp("m7_reel"), "reel", None, names=False)
+    index = json.loads((d / "clips" / "index.json").read_text(encoding="utf-8"))
+    lengths = {0: 1.5, 1: 2.0}
+    for c in index["clips"]:
+        rid = c["rally_id"]
+        c["overlay"] = f"clips/{rid}_ov.mp4"
+        _synthetic_clip(d / c["file"], lengths[rid])
+        _synthetic_clip(d / c["overlay"], lengths[rid])
+    (d / "clips" / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    path = Path(rl.write_reel(d))
+    return d, path, lengths
+
+
+def test_v2_22_reel_file_and_chapters(reel_dir):
+    d, path, lengths = reel_dir
+    assert path == d / "xem_ca_tran.mp4" and path.exists()
+    assert abs(_duration(path) - sum(lengths.values())) <= 0.15, _duration(path)
+    ch = json.loads((d / "xem_ca_tran.json").read_text(encoding="utf-8"))["chapters"]
+    assert [int(c["rally_id"]) for c in ch] == [0, 1], ch
+    assert abs(float(ch[0]["t"])) <= 0.05 and abs(float(ch[1]["t"]) - lengths[0]) <= 0.1, ch
+
+
+def test_v2_22_report_links_the_reel(reel_dir):
+    d, _, lengths = reel_dir
+    rep = require("pickleball_analysis.report", "write_report")
+    doc = _Doc()
+    doc.feed(Path(rep.write_report(d, CONFIG)).read_text(encoding="utf-8"))
+    first = next(i for i, (t, a, s) in enumerate(doc.tags) if t == "section")
+    top = [(i, a) for i, (t, a, s) in enumerate(doc.tags) if a.get("id") == "xem-ca-tran"]
+    assert top and top[0][0] < first and top[0][1].get("href") == "xem_ca_tran.mp4", top
+    hrefs = [a.get("href", "") for t, a, s in doc.tags if s == "pha-bong" and t == "a"]
+    want = {0: 0.0, 1: lengths[0]}
+    for rid, t0 in want.items():
+        got = [h for h in hrefs if h.startswith("xem_ca_tran.mp4#t=")]
+        assert any(abs(float(h.split("=")[1]) - t0) <= 0.1 for h in got), (rid, got)

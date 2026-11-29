@@ -1259,6 +1259,38 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
   - **M7 closed 2026-11-29 (D35):** AC-7.0, AC-7.1, AC-7.3 accepted; AC-7.4 reported every round; AC-7.2 deferred; AC-7.5
     opens with D-OWN. What carries: K20 and K12 as above (config and one strengths rule, the next round's A0), the trust
     line (79), F-v2-72.
+- **The customer run (QC, 2026-11-29, DECISIONS D36; `qc/audits/stage_run_daytona.json`).** One D-PUB video treated as a
+  customer's: `pirates-daytona` (15:32, 59.94 fps), from its raw file on the owner's PC (GTX 1650), every step as an
+  operator would run it today, with the leave-one-clip-out scorer and QC's roster; nothing reused from earlier runs.
+  - **Steps and time:** `pba analyze` 9,313 s (detection 6.1 fps, GPU 17 % busy: decoding-bound) — the court calibration
+    did not lock, so the operator must open `pba review`, click the court and re-run with points (QC used its hand-read
+    points) → reanalyze 719 s → `pba pose --technique` 764 s → reanalyze 220 s → keyframes 554 s → clips 636 s → report 2 s →
+    qc 12 s: **3 h 24 min for 15.5 min of play, seven commands and one manual step.** QC joined the 52 overlay clips into
+    one 7:40 film (2 s, no re-encode).
+  - **Results against the frozen runs QC measured all along:** same players table; events 570 vs 582; the score probe
+    passes its round-8 gate (end matched .854, one per point .879) and names the winner on 25 / 41 points (frozen run 21 /
+    41) — the winners differ on 16 of 52 rallies between two runs of the same video. The page's fixes (D35's config: K20
+    out, K12 out of the strengths): A1 and B1 pop-ups (QC confirmed both at their moments in round 3) and B2's kitchen
+    arrival 4.45 s (QC: 3 of 5 moments show a slow walk-in; one, rally 20, a player 0.1 m outside the 2.73 m edge).
+    A fix chip opens its clip at the moment in Chromium (H.264 decoded, playing from 9.3 s).
+  - **What a viewer sees in the film:** rings and ids on the right players, the minimap, landing marks, the ball's trail —
+    and two things that cost trust: the estimated score panel beside the broadcast's own scoreboard, disagreeing; a trail
+    drawn as a straight line across the court through a track gap.
+- **After M7, round 1 (2026-11-29, DECISIONS D36) — the customer run in one command. Two commits, each measured.**
+  - **A0 — D35 and Answer 79 (SPEC v2.22):** default targets without K20; K12 `strength: false` and the rule; the trust
+    line's two numbers.
+  - **A — the run (SPEC v2.22):** `pba run` (one command, timed stages in `run_summary.json`, a clear stop and resume when
+    the calibration does not lock, no detection twice); `write_reel` → `xem_ca_tran.mp4` + chapters, the report's top link
+    and rally links; the overlay's score only when corrected; the trail broken at gaps.
+  - **Measure only (no gate this round):** where analyze's 9,313 s go (decode vs inference vs tracking) and what hardware
+    decoding (`--hw-decode`, as `pose` has) would save; report it in the hand-back.
+  - **Gates:** QC's `test_m7.py` 31 / 31 on L, none skipped (QC's baseline on `1c6a6d2` + this commit: 26 passed, 3 failed,
+    2 skipped); every other test that passes now. On the owner's PC: `pba run` on `pirates-daytona` from the raw file
+    with QC's points and roster, `run_summary.json` in the hand-back; QC checks the film (no score panel, no trail across
+    a gap on 10 sampled rallies) and the page at 1440 / 390 px.
+  - **Guards:** D-PUB events, contacts, players, rallies, ball, shots, technique byte-identical to M7 round 4 (`reanalyze`
+    path); `pub_score` Daytona .878 / .879, 21 of 41 on the frozen run; budgets (`keys.py`); `test_m4`'s five carried
+    values unchanged.
 - AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.
 - AC-7.1 `pba report` produces a single offline-viewable `report.html` (no external network requests), Vietnamese labels, all sections of SPEC §5.10 v2 in that order, "3 điều cần sửa" with evidence clips; QC screenshot review at 1440 px and 390 px widths shows no broken layout.
 - AC-7.2 `annotated.mp4` plays, overlays correct IDs/score (QC frame review) — lowest priority, after AC-7.1.

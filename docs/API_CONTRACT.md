@@ -83,6 +83,8 @@ from pickleball_analysis.report import write_report
 write_report(out_dir, config: dict | None = None, history: list | None = None) -> Path   # out_dir/report.html from the run's tables, metrics.json and clips/index.json
 #   history (M7 round 3, SPEC v2.20): earlier match dirs; their players' means replace the targets of "3 điều cần sửa"
 from pickleball_analysis.report import write_trends   # M7 round 3, AC-7.3, SPEC v2.20
+from pickleball_analysis.report.reel import write_reel   # after M7 (SPEC v2.22): DIR/xem_ca_tran.mp4 + xem_ca_tran.json
+write_reel(out_dir) -> Path
 write_trends(match_dirs: list, out_dir, config: dict | None = None) -> Path   # out_dir/trends.html (+ trends.csv)
 
 # clips (M7 round 1, added 2026-11-28, SPEC §5.10, AC-7.0)

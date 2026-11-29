@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-29 (QC: **M7 round 4 accepted and M7 CLOSED — the coach's page v1 passes; by the final exit rule K20 leaves the default targets and K12 the strengths (D35); next: QC's first full customer run on one D-PUB video, then one club match for AC-7.5**)
+Updated: 2026-11-29 (QC: **M7 closed (D35); QC's first customer run of `pirates-daytona` from the raw file: 3 h 24 min, seven commands, one manual calibration step; page + 7:40 film delivered on the owner's PC → after-M7 round 1 current: `pba run`, the film as a product, overlay fixes, D35's config (D36)**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -31,7 +31,8 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M7 round 2 (D32): exact H.264 clips, score label, Answers 66 / 68 (A0); the report AC-7.1 (A) | **A0 ACCEPTED; A contract ACCEPTED, 2 D-PUB gates FAIL (QC 2026-11-28, D33)** | `test_m7` 8 / 8 on L; clips 147 H.264, sampled first frames 15 / 15 = the cut; cards hide values (F-v2-71); fixes link rallies not faults (F-v2-70) |
 | M7 round 3 (D33): evidence, line margins, K20, cut band, layout (A0); trends (A) | **A0, A ACCEPTED (QC 2026-11-29, D34)** | `test_m7` 17 / 17 on L; L = W; fixes by eye: Daytona 3 / 3, women 2 / 3, Orlando 1 / 3 (K6 without a margin, QC's gap) |
 | M7 round 4 (D34): K3 / K6 rules (A0); the coach's page v1 (A) | **A0, A ACCEPTED; M7 CLOSED (QC 2026-11-29, D35)** | `test_m7` 26 / 26 on L; first screen, AA contrast, A4; fixes by eye: Daytona 3 / 3, Orlando 1 / 3, women 1 / 3 → K20 out of the default targets, K12 out of the strengths |
-| **Next (D35): QC's full customer run on one D-PUB video; then D-OWN + AC-7.5** | **current** | runs/stage (owner's PC) |
+| QC's customer run (D36): `pirates-daytona` from the raw file | **done 2026-11-29** | 3 h 24 min, 7 commands + manual calibration; fixes A1 / B1 pop-ups, B2 kitchen arrival; film 7:40 (`runs/stage`, private) |
+| **After M7, round 1 (D36): D35 config, trust line (A0); `pba run`, the film, overlay fixes (A)** | **current** | ACCEPTANCE "After M7, round 1"; `test_m7.py` 26 passed, 3 failed, 2 skipped (baseline) |
 
 `qc/CURRENT_MILESTONE` = 7. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
@@ -144,7 +145,7 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-### Next round (builder) — pending (QC writes it after the customer run)
+### After M7, round 1 (builder) — pending
 M7 round 4's log and questions 78–79: [`archive/CURRENT_m7_round4_2026-11-29.md`](archive/CURRENT_m7_round4_2026-11-29.md).
 
 ## Questions - owner/QC
@@ -205,6 +206,10 @@ M7 round 4's log and questions 78–79: [`archive/CURRENT_m7_round4_2026-11-29.m
    events read clearly and identity sure as two numbers.
 
 ## QC log / backlog
+2026-11-29 (3): QC's customer run — `pirates-daytona` from the raw file on the owner's PC (`runs/stage`, audit `stage_run_daytona`):
+timings, calibration stop, score probe vs the frozen run, the page's fixes by eye, a chip click in Chromium, the 52 overlay clips joined
+into a 7:40 film; SPEC v2.22; API_CONTRACT `write_reel`; `test_m7.py` +5 tests (D35 config, strength flag, trust two numbers, reel x2);
+DECISIONS D36; ACCEPTANCE "The customer run" and "After M7, round 1".
 2026-11-29 (2): M7 round 4 verdict — accepted, M7 closed; review `m7_round4_review` (Playwright on W's reports on L: first screen,
 contrast, PDF; QC frames at the new K20 items' moments); `test_metrics.py::test_K6_transition` → v2.21; DECISIONS D35; ACCEPTANCE
 verdict, answers 78–79, the close; BUILD_BRIEF. The customer run (one D-PUB video from the raw file) runs on the owner's PC.

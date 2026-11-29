@@ -580,6 +580,28 @@ Event semantics:
     holds for both keys.
   - **K6 (Answer 77 → b).** A row counts as transition only beyond `metrics.transition_margin_m` (0.5 m) of both edges of
     the transition zone: from 2.73 + 0.5 m to 5.0 − 0.5 m from the net (Answer 70's principle; K11's zones unchanged).
+- **[v2.22, 2026-11-29] The customer run (after M7; DECISIONS D35, D36; QC's first full run of one D-PUB video from its raw
+  file, `qc/audits/stage_run_daytona.json`).** What a customer gets for one video, in one command.
+  - **D35's config.** `report.targets` drops K20 (out of the defaults until D-OWN measures it); K12's row carries
+    `strength: false`. A target row with `strength: false` is never a strength (the fixes unchanged).
+  - **Trust line (Answer 79 c).** `#trust` carries `data-total`, `data-clear` (rallies with none of `identity_doubt`,
+    `inferred`, `calibration_unlocked`, `uncertain_line_call`) and `data-identity` (neither `identity_doubt` nor
+    `low_identity_conf`) and says both numbers in words.
+  - **One command.** `pba run VIDEO --out DIR [--config C] [--roster R] [--points P | --calib C] [--device D]`: analyze
+    (detections) → `pose --technique` → reanalyze → keyframes → clips → the reel → report → qc, each stage timed into
+    `DIR/run_summary.json` (`{"stages": {name: seconds}, "total_s", "video_s", "status"}`). When the court calibration
+    does not lock, it stops after the detections with exit code 3 and one Vietnamese message naming the next command
+    (`pba review DIR` → "Sân" → `pba run VIDEO --out DIR --points …`); run again, it reuses `detections.jsonl.gz` and every
+    stage already done for the same inputs (no detection twice).
+  - **The reel ("Xem cả trận đã phân tích").** `write_reel(out_dir) -> Path` writes `DIR/xem_ca_tran.mp4`: the rallies'
+    overlay clips in rally order, joined without re-encoding, +faststart; and `DIR/xem_ca_tran.json` `{"chapters":
+    [{"rally_id", "t"}]}`, t = the rally's start in the reel (the sum of the clips before it, from their own durations).
+    The report shows `a#xem-ca-tran` (href `xem_ca_tran.mp4`, with the reel's length) before the first section, and each
+    `pha-bong` row links `xem_ca_tran.mp4#t=<chapter t, one decimal>`.
+  - **Overlay.** The score panel shows only a corrected score ("Tỉ số (đã sửa)"); an estimate stays in the report, not on
+    the video (QC's run: the estimate disagrees with the broadcast's scoreboard in the same frame; winners right on 25 of
+    41 points). The ball's trail joins only rows ≤ 3 frames apart and ≤ 150 px apart; a gap starts a new segment (QC saw
+    straight lines drawn across the court through a track gap).
 - `annotated.mp4`: original video with boxes, IDs, ball trail, court overlay, minimap, current score (after clips; lowest priority).
 - `pba trends <match_dirs…>`: aggregates metrics across matches per player into `trends.html` + `trends.csv`.
 

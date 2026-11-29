@@ -1,0 +1,98 @@
+{
+ "what": "QC's first full customer run",
+ "date": "2026-11-29",
+ "video": "pirates-daytona source.mp4 (15:32, 59.94 fps, AV1)",
+ "machine": "owner's PC, GTX 1650 Max-Q, cuda",
+ "inputs": {
+  "config": "leave-one-clip-out scorer (scorer_orlando.json)",
+  "roster": "qc/fixtures/pub/pirates-daytona_roster.json",
+  "points": "qc/fixtures/pub/pirates-daytona_points.json (after the calibration failed to lock)",
+  "report": "runs/stage/demo_report.yaml = default targets minus K20, K12"
+ },
+ "stages_s": {
+  "analyze": 9313,
+  "reanalyze1": 719,
+  "pose": 764,
+  "reanalyze2": 220,
+  "keyframes": 554,
+  "clips": 636,
+  "report": 2,
+  "qc": 12,
+  "total": 12220
+ },
+ "analyze_breakdown_s": {
+  "read_and_detect": 9135.4,
+  "persons": 5003.4,
+  "objects": 3742.2,
+  "appearance": 377.8,
+  "write": 137.3,
+  "processed_fps": 6.12
+ },
+ "gpu_util_during_detect": "17 %",
+ "calibration": "no lock in the calibration window -> manual points",
+ "qc_json": "PASS (player speed 7.55, ball 26.2, players per side 2, calibration manual)",
+ "vs_frozen_m7r4": {
+  "players": "identical size",
+  "events": [
+   570,
+   582
+  ],
+  "hits": [
+   301,
+   310
+  ],
+  "bounces": [
+   218,
+   221
+  ],
+  "rallies": [
+   52,
+   52
+  ],
+  "winner_agreement": "36/52",
+  "pub_score_stage": {
+   "end_matched": 0.854,
+   "one_per_point": 0.879,
+   "dead_after": 0.07,
+   "winner_per_point": "25/41"
+  },
+  "pub_score_frozen": {
+   "end_matched": 0.878,
+   "one_per_point": 0.879,
+   "winner_per_point": "21/41"
+  }
+ },
+ "report": {
+  "fixes": [
+   "A1 K10 0.64 (n 11)",
+   "B2 K3 4.45 s (n 10, 13 never)",
+   "B1 K10 0.33 (n 12)"
+  ],
+  "strengths": [
+   "B2 K1 serve in 1.0",
+   "A2 K6 0.53 s",
+   "A1 K6 0.65 s"
+  ],
+  "B2_K3_eye": {
+   "yes": [
+    26,
+    48,
+    44
+   ],
+   "edge": {
+    "20": "near the line at 3 s, read 2.82 m (0.09 m outside 2.73) until 8.6 s"
+   },
+   "unclear": [
+    7
+   ]
+  },
+  "chip_click": "clips/2.mp4#t=9.3 opens in Chromium, H.264 decoded 1920x1080, playing from 9.3 s"
+ },
+ "film": {
+  "file": "runs/stage/pirates-daytona/xem_ca_tran_da_phan_tich.mp4 (owner's PC, private)",
+  "duration_s": 459.8,
+  "bytes": 160404351,
+  "made_by": "ffmpeg concat of the 52 *_ov.mp4, stream copy, 2 s",
+  "qc_view": "rings / ids / minimap / landing marks right on 4 sampled frames; estimated score panel disagrees with the broadcast scoreboard in the same frame (rally 16: 4-3-1 vs 3-5); rally 16 trail drawn as a straight line across the court"
+ }
+}
