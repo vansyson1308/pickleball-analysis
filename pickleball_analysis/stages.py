@@ -28,6 +28,17 @@ SAMPLE = 4 << 20  # the bytes read at each end of the video for its digest (its 
 OUTPUT = {"analyze": "detections.jsonl.gz", "tables": "rallies.parquet", "pose": "pose.parquet",
           "reanalyze": "technique.parquet", "keyframes": "keyframes", "clips": "clips/index.json",
           "reel": "xem_ca_tran.json", "report": "report.html", "qc": "qc.json"}  # fmt: skip
+STAGE_CODE = {
+    "clips": ("report/clips.py", "report/overlay.py"),
+    "reel": ("report/reel.py",),
+    "report": (
+        "report/__init__.py",
+        "report/html.py",
+        "report/sections.py",
+        "report/sections_maps.py",
+        "report/trends.py",
+    ),
+}  # fmt: skip  (the tables' code: every other file, a new one too)
 NEEDS = {"tables": ("analyze",), "pose": ("tables",), "reanalyze": ("pose",), "keyframes": ("reanalyze",),
          "clips": ("reanalyze",), "reel": ("clips",), "report": ("reel", "keyframes"), "qc": ("reanalyze",)}  # fmt: skip
 
@@ -60,19 +71,28 @@ def video_digest(path: Path) -> str:
     return h.hexdigest()
 
 
-def code_digest(cfg) -> str:
-    """The package's own code, pages and model files, and the contact scorer's model wherever it is: an update makes
-    every stage after the detections again (line ends read as "\\n": a checkout's CRLF is no change)."""
+def code_digest(cfg, stage: str = "tables") -> str:
+    """The code a stage runs (line ends read as "\\n": a checkout's CRLF is no change): the clips', the reel's and the
+    report's own modules (STAGE_CODE); the tables' every other file of the package (identity flags and the review page
+    in report/ too) with its model files and the contact scorer's model wherever it is. The command line, the desktop
+    GUI and the labelling tool make no output here. An update makes its stage, and those reading it, again."""
     from .events import scorer
 
     root, h = Path(__file__).parent, hashlib.sha256()
-    files = sorted(
-        q for q in root.rglob("*") if q.suffix in (".py", ".html", ".js", ".json") and "__pycache__" not in q.parts
-    )
-    model = Path(cfg.scorer.model) if cfg.get("scorer", {}).get("model") else None
-    model = None if model is None else model if model.is_absolute() else Path(scorer.__file__).resolve().parent / model
-    named = [(p.relative_to(root).as_posix(), p) for p in files]
-    named += [("scorer.model", model)] if model is not None and model.is_file() else []
+    files = {}
+    for q in root.rglob("*"):
+        rel = q.relative_to(root)
+        if q.suffix in (".py", ".html", ".js", ".json") and not {"__pycache__", "gui", "label"} & set(rel.parts):
+            files[rel.as_posix()] = q
+    files.pop("cli.py", None)
+    owned = {f for fs in STAGE_CODE.values() for f in fs}
+    if stage in STAGE_CODE:
+        named = [(f, files[f]) for f in STAGE_CODE[stage]]
+    else:
+        named = [(f, p) for f, p in sorted(files.items()) if f not in owned]
+        model = Path(cfg.scorer.model) if cfg.get("scorer", {}).get("model") else None
+        model = model if model is None or model.is_absolute() else Path(scorer.__file__).resolve().parent / model
+        named += [("scorer.model", model)] if model is not None and model.is_file() else []
     for name, p in named:
         h.update(name.encode("utf-8") + b"\0" + p.read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()[:16]
@@ -80,8 +100,8 @@ def code_digest(cfg) -> str:
 
 def stage_keys(job: Job, cfg, cam, run: dict) -> dict[str, str]:
     """Each stage's inputs: its own (the video and the detection config; the analysis config, the code, the camera, the
-    roster and the corrections the tables are made with; the report's and the checks' config) and the keys of the
-    stages it reads."""
+    roster and the corrections the tables are made with; the clips', the reel's and the report's own code, the
+    report's and the checks' config) and the keys of the stages it reads."""
     from .io.roster import roster_dict
 
     plain = json.loads(json.dumps(cfg, default=str))
@@ -90,8 +110,9 @@ def stage_keys(job: Job, cfg, cam, run: dict) -> dict[str, str]:
     roster = match_meta(job, cfg, run).roster  # --roster, else the run's
     made_with = (camera_used, roster_dict(roster) if roster is not None else None, run.get("corrections") or [])
     own = {"analyze": (video_digest(job.video), {s: plain.get(s) for s in DETECTION}),
-           "tables": (analysis, code_digest(cfg), *made_with),
-           "report": (plain.get("report"),), "qc": (plain.get("qc"),)}  # fmt: skip
+           "tables": (analysis, code_digest(cfg), *made_with), "clips": (code_digest(cfg, "clips"),),
+           "reel": (code_digest(cfg, "reel"),), "report": (plain.get("report"), code_digest(cfg, "report")),
+           "qc": (plain.get("qc"),)}  # fmt: skip
     k: dict[str, str] = {}
     for name in OUTPUT:
         k[name] = digest(name, *(k[d] for d in NEEDS.get(name, ())), *own.get(name, ()))

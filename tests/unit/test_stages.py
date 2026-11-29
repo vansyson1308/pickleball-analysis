@@ -119,10 +119,15 @@ def test_a_rerun_redoes_only_the_stages_whose_inputs_changed(tmp_path, monkeypat
     calls.clear()  # chapters without their film: the reel again
     S.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, calls))
     assert calls == ["reel", "report"]
-    monkeypatch.setattr(S, "code_digest", lambda cfg: "an update")
-    calls.clear()  # the code changed: everything after the detections
-    S.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, calls))
-    assert calls == ORDER[1:]
+    versions = dict.fromkeys(("tables", "clips", "reel", "report"), 1)
+    monkeypatch.setattr(S, "code_digest", lambda c, stage="tables": versions[stage])
+    S.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, []))
+    for changed, redone in (("report", ["report"]), ("reel", ["reel", "report"]), ("clips", ["clips", "reel", "report"]),
+                            ("tables", ORDER[1:])):  # fmt: skip
+        versions[changed] += 1
+        calls.clear()  # a stage's own code changed: that stage and those reading it
+        S.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, calls))
+        assert calls == redone, (changed, calls)
     cfg.write_text("report:\n  min_n: 4\nqc:\n  max_player_speed_mps: 7.0\n", encoding="utf-8")
     calls.clear()  # qc's speed bound is the KPIs' and the technique's too
     S.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, calls))
@@ -214,6 +219,22 @@ def test_pba_run_refuses_a_mistyped_target_before_any_stage(tmp_path, capsys):
     cfg.write_text("report:\n  targets:\n    K10_popup_rate: {target: 0.1, better: high, scale: 0.1}\n", "utf-8")
     assert main(["run", str(video(tmp_path / "v.mp4")), "--out", str(tmp_path / "o"), "--config", str(cfg)]) == 1
     assert "report.targets.K10_popup_rate" in capsys.readouterr().err and not (tmp_path / "o").exists()
+
+
+def test_each_file_of_the_package_counts_in_the_digest_of_the_stage_that_runs_it(monkeypatch):
+    """The real split: identity flags and the review page (report/) are the tables' code, overlay.py the clips', the
+    page's sections the report's; the command line counts nowhere; line ends never count."""
+    from pickleball_analysis.config import load_config
+
+    cfg, real = load_config(), Path.read_bytes
+    before = {s: S.code_digest(cfg, s) for s in ("tables", "clips", "reel", "report")}
+    for name, moved in (("identity.py", {"tables"}), ("review.py", {"tables"}), ("overlay.py", {"clips"}),
+                        ("reel.py", {"reel"}), ("sections.py", {"report"}), ("kpis.py", {"tables"}), ("cli.py", set())):  # fmt: skip
+        monkeypatch.setattr(Path, "read_bytes", lambda p, n=name: real(p) + (b"#" if p.name == n else b""))
+        after = {s: S.code_digest(cfg, s) for s in before}
+        assert {s for s in before if after[s] != before[s]} == moved, name
+    monkeypatch.setattr(Path, "read_bytes", lambda p: real(p).replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    assert {s: S.code_digest(cfg, s) for s in before} == before
 
 
 def test_a_stage_made_again_makes_again_what_reads_it():
