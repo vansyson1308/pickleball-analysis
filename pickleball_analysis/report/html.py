@@ -218,6 +218,10 @@ def report_config(config: Any) -> Config:
         if not (all(isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v) for v in nums)
                 and nums[1] > 0 and t.get("better") in ("higher", "lower")):  # fmt: skip
             raise ValueError(f"report.targets.{key} needs target (a number), better (higher / lower), scale > 0: {t}")
+        if extra := set(t) - {"target", "better", "scale", "strength"}:  # a mistyped key is no silent default
+            raise ValueError(f"report.targets.{key} has unknown keys {sorted(extra)}: target, better, scale, strength")
+        if not isinstance(t.get("strength", True), bool):  # SPEC v2.22: false = never a strength
+            raise ValueError(f"report.targets.{key}.strength must be true or false, got {t['strength']!r}")
     return cfg
 
 

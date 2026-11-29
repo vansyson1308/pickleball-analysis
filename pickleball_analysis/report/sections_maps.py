@@ -224,23 +224,26 @@ def chat_luong(run: Run) -> str:
     unseen = ", ".join(f"{esc(NAMES.get(c, c))} {pct(v)}" for c, v in per.items())
     body = (f"<p>Hiệu chỉnh camera: {esc(cal.get('status') or '—')} (sai số {num(cal.get('reproj_err_px'), 1, 'px')})"
             f" · Sửa tay đã áp dụng: {applied} · Kỹ thuật «chưa rõ»: {pct(share)} ({unseen})</p>")  # fmt: skip
-    body += ('<p class="note warn">Tỉ số ở mọi nơi trong báo cáo là ước tính (xem phần Tóm tắt). Pha có độ tin nhận '
-             "diện thấp hoặc bị đánh dấu nên xem lại video trước khi dùng số liệu của pha đó.</p>")  # fmt: skip
+    body += ('<p class="note warn">Tỉ số ở mọi nơi trong báo cáo là ước tính (xem phần Tóm tắt). Pha có cột «Sự kiện» '
+             "hoặc «Người» là «cần xem lại» nên xem lại video trước khi dùng số liệu của pha đó: sự kiện (chạm bóng, "
+             "nảy, lỗi) đọc chưa chắc, hoặc chưa chắc ai là ai.</p>")  # fmt: skip
     rows = []
     for x in run.rallies.itertuples():
         rid = int(x.rally_id)
         conf = json.loads(x.identity_conf or "{}") if isinstance(getattr(x, "identity_conf", None), str) else {}
         low = min(conf.items(), key=lambda kv: kv[1]) if conf else None
         flags = flags_of(x)
-        rows.append(tr([str(rid), "rõ" if read_clearly(x) else "cần xem lại", "—" if low is None else f"{num(float(low[1]), 2)} ({esc(low[0])})",
+        rows.append(tr([str(rid), "rõ" if read_clearly(x) else "cần xem lại", "chắc" if identity_sure(x) else "cần xem lại",
+                        "—" if low is None else f"{num(float(low[1]), 2)} ({esc(low[0])})",
                         ", ".join(FLAGS.get(f, esc(f)) for f in flags) or "—",
                         "có" if rid in fixed or "manual_correction" in flags else "—"],
                        f' data-rally-id="{rid}"'))  # fmt: skip
-    body += table(["Pha", "Đọc", "Độ tin nhận diện thấp nhất", "Đánh dấu", "Đã sửa tay"], rows)
-    return detail("chat-luong", "Chất lượng dữ liệu", "từng pha: đọc rõ / cần xem lại", body)
+    body += table(["Pha", "Sự kiện", "Người", "Độ tin nhận diện thấp nhất", "Đánh dấu", "Đã sửa tay"], rows)
+    return detail("chat-luong", "Chất lượng dữ liệu", "từng pha: sự kiện đọc rõ? ai là ai chắc chắn?", body)
 
 
-READ_OK = frozenset({"score_mismatch", "manual_correction"})  # the score is said apart; a correction is the owner's
+EVENT_DOUBT = frozenset({"identity_doubt", "inferred", "calibration_unlocked", "uncertain_line_call"})  # Answer 79
+IDENTITY_DOUBT = frozenset({"identity_doubt", "low_identity_conf"})
 
 
 def flags_of(x) -> list[str]:
@@ -250,16 +253,23 @@ def flags_of(x) -> list[str]:
 
 
 def read_clearly(x) -> bool:
-    """SPEC v2.21's trust line: a rally reads clearly with no review flag but the score's (an owner's correction)."""
-    return not set(flags_of(x)) - READ_OK
+    """Answer 79 (c): a rally's events read clearly with no flag of EVENT_DOUBT."""
+    return not set(flags_of(x)) & EVENT_DOUBT
+
+
+def identity_sure(x) -> bool:
+    """Answer 79 (c): who is who is sure in a rally with no flag of IDENTITY_DOUBT."""
+    return not set(flags_of(x)) & IDENTITY_DOUBT
 
 
 def trust(run: Run) -> str:
-    """`#trust` (SPEC v2.21): the rallies read clearly of all, the score an estimate, a card's value under min_n "—"."""
+    """`#trust` (SPEC v2.22, Answer 79 c): the rallies whose events read clearly and those whose identity is sure, of
+    all (data-total, data-clear, data-identity), the score an estimate, a card's value under min_n "—"."""
     r = run.rallies
-    clear = sum(read_clearly(x) for x in r.itertuples())
-    return (f'<p id="trust"><b>Độ tin cậy:</b> {clear} / {len(r)} pha đọc rõ (không có đánh dấu nào, trừ tỉ số và phần '
-            'đã sửa tay; từng pha ở <a href="#chat-luong">Chất lượng dữ liệu</a>) · tỉ số là <b>ước tính</b> · trên thẻ cầu thủ, chỉ số '
+    clear, sure = (sum(ok(x) for x in r.itertuples()) for ok in (read_clearly, identity_sure))
+    return (f'<p id="trust" data-total="{len(r)}" data-clear="{clear}" data-identity="{sure}"><b>Độ tin cậy:</b> '
+            f"{clear} / {len(r)} pha đọc rõ sự kiện · nhận diện người chắc ở {sure} / {len(r)} pha (từng pha ở "
+            '<a href="#chat-luong">Chất lượng dữ liệu</a>) · tỉ số là <b>ước tính</b> · trên thẻ cầu thủ, chỉ số '
             f"dưới {int(run.rep.min_n)} lần đo để «—» (chưa đủ để kết luận).</p>")  # fmt: skip
 
 

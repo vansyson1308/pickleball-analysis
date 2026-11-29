@@ -217,9 +217,12 @@ def can_sua(run: Run) -> str:
     why = ""
     if not targets:
         why = "Chưa có mục tiêu nào (cấu hình <code>report.targets</code>)."
-    elif len(items) < 3:
-        why = (f"Chỉ {len(items)} chỉ số lệch khỏi mục tiêu với ít nhất {min_n} lần đo: các chỉ số khác đạt mục tiêu "
-               "hoặc có quá ít lần đo trong trận này.")  # fmt: skip
+    elif len(items) < 3:  # which of the two reasons, counted per player and target KPI
+        blocks = [block_value(b.get(k)) for b in run.metrics.get("players", {}).values() for k in targets]
+        enough = sum(not missing(v) and n >= min_n for v, n in blocks)
+        lead = "Không có chỉ số nào" if not items else f"Chỉ {len(items)} chỉ số"
+        why = (f"{lead} lệch khỏi mục tiêu với ít nhất {min_n} lần đo. Theo từng cầu thủ: {enough - len(items)} chỉ số "
+               f"đạt mục tiêu, {len(blocks) - enough} chỉ số có dưới {min_n} lần đo trong trận này (chưa đủ để kết luận).")  # fmt: skip
     body = f'<ol class="fixes">{"".join(items)}</ol>' if items else ""
     body += f'<p class="hint">{why}</p>' if why else ""
     body += f'<details class="method"><summary>Cách chọn 3 điều này</summary>{METHOD.format(min_n=min_n)}</details>'
@@ -228,9 +231,10 @@ def can_sua(run: Run) -> str:
 
 def diem_manh(run: Run) -> str:
     """SPEC v2.21: the three most negative d (better than the target: his rolling mean where he has one, as in the
-    fixes), over the fixes' blocks, targets and n."""
+    fixes), over the fixes' blocks, targets and n; a row with `strength: false` is never one (v2.22)."""
     targets, min_n, items = dict(run.rep.targets), int(run.rep.min_n), []
-    for d, pid, key, v, n, goal in ranked(run.metrics.get("players", {}), targets, min_n, run.trend, True):
+    able = {k: t for k, t in targets.items() if t.get("strength", True) is not False}
+    for d, pid, key, v, n, goal in ranked(run.metrics.get("players", {}), able, min_n, run.trend, True):
         mean = " (TB các trận trước)" if (pid, key) in run.trend else ""
         items.append(
             f'<li class="strength" data-player="{esc(pid)}" data-kpi="{esc(key)}" data-value="{v!r}" '

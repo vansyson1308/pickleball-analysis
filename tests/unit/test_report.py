@@ -224,9 +224,10 @@ def test_the_error_map_counts_each_players_errors_by_zone_and_type():
 def test_the_player_cards_fit_their_box_and_other_tables_wrap_at_a_desktops_width():
     """SPEC v2.20 (F-v2-71): a card's value, n and target never sit in an inner scroll; other tables wrap their cells
     on a wide screen and scroll inside their own box only on a phone (only a card's value stays on one line)."""
-    page = render_report(metrics({"A1": {"K20_set_at_contact_rate": rate(0.4, 10)}}), rallies())
+    page = render_report(metrics({"A1": {"K10_popup_rate": rate(0.4, 10)}}), rallies())
     part = page.split('<section id="cau-thu">')[1].split("</section>")[0]
     assert 'class="scroll"' not in part and part.count('<table class="kpi">') == 1 and "<colgroup>" in part
+    assert '<td class="v">40 %</td>' in part  # the default targets' K10 row holds its value
     wide, phone = H.CSS.split("@media screen and (max-width:760px)")
     assert [m.group(0) for m in re.finditer(r"[^{}]+\{[^}]*nowrap", wide)] == [
         "\n.kpi td.v{text-align:right;white-space:nowrap"]  # fmt: skip
@@ -304,15 +305,15 @@ def test_technique_keyframes_show_flags_first_with_a_dash_out_of_range_and_link_
 def test_pba_report_reads_the_tables_and_its_config(tmp_path):
     from pickleball_analysis.cli import main
 
-    write_json(metrics({"A1": {"K20_set_at_contact_rate": rate(0.2, 30)}}), tmp_path / "metrics.json")
+    write_json(metrics({"A1": {"K10_popup_rate": rate(0.6, 30)}}), tmp_path / "metrics.json")
     write_table(pd.DataFrame(rallies()), "rallies", tmp_path)
-    (tmp_path / "cfg.yaml").write_text("report:\n  targets:\n    K20_set_at_contact_rate: {target: 0.9, better: higher, "
+    (tmp_path / "cfg.yaml").write_text("report:\n  targets:\n    K10_popup_rate: {target: 0.3, better: lower, "
                                        "scale: 0.1}\n", encoding="utf-8")  # fmt: skip
     assert main(["report", str(tmp_path), "--config", str(tmp_path / "cfg.yaml")]) == 0
     page = (tmp_path / "report.html").read_text(encoding="utf-8")
-    assert 'data-kpi="K20_set_at_contact_rate"' in page and 'data-target="0.9"' in page
-    assert write_report(tmp_path) == tmp_path / "report.html"  # no config: the shipped targets (K20's 0.8)
-    assert 'data-target="0.8"' in (tmp_path / "report.html").read_text(encoding="utf-8")
+    assert 'data-kpi="K10_popup_rate"' in page and 'data-target="0.3"' in page
+    assert write_report(tmp_path) == tmp_path / "report.html"  # no config: the shipped targets (K10's 0.15)
+    assert 'data-target="0.15"' in (tmp_path / "report.html").read_text(encoding="utf-8")
 
 
 def test_an_index_under_a_fresh_analysis_links_nothing(tmp_path):
@@ -398,15 +399,54 @@ def test_the_cards_hold_one_row_per_target_with_its_status_and_a_dash_under_min_
     assert "clips/" not in part and "K23" not in part  # no rally links, no KPI outside the targets
 
 
-def test_the_trust_line_counts_the_rallies_read_clearly_before_the_first_section():
-    """SPEC v2.21 `#trust`: a rally reads clearly with no review flag but the score's (and an owner's correction)."""
-    flagged = [{**rallies()[0], "review_flags": '["score_mismatch"]'}, rallies()[1],
-               {**rallies()[1], "rally_id": 3, "review_flags": '["identity_doubt"]'}]  # fmt: skip
+def test_the_trust_line_counts_events_read_clearly_and_identity_sure_before_the_first_section():
+    """SPEC v2.22 `#trust` (Answer 79 c): events read clearly = none of identity_doubt, inferred, calibration_unlocked,
+    uncertain_line_call; identity sure = neither identity_doubt nor low_identity_conf; both numbers in words."""
+    flags = ['["score_mismatch"]', "[]", '["identity_doubt"]', '["low_identity_conf", "start_from_flight"]',
+             '["inferred"]', '["uncertain_line_call", "manual_correction"]', '["calibration_unlocked"]']  # fmt: skip
+    flagged = [{**rallies()[1], "rally_id": i + 1, "review_flags": f} for i, f in enumerate(flags)]
     page = render_report(metrics({}), flagged)
-    trust = re.search(r'<p id="trust">(.*?)</p>', page, re.S).group(1)
-    assert page.index('id="trust"') < page.index("<section") and "2 / 3 pha đọc rõ" in trust and "ước tính" in trust
-    part = page.split('<section id="chat-luong">')[1].split("</section>")[0]
-    assert part.count("<td>rõ</td>") == 2 and part.count("<td>cần xem lại</td>") == 1
+    trust = re.search(r'<p id="trust"([^>]*)>(.*?)</p>', page, re.S)
+    assert 'data-total="7" data-clear="3" data-identity="5"' in trust.group(1)
+    assert "3 / 7 pha đọc rõ sự kiện" in trust.group(2) and "nhận diện người chắc ở 5 / 7 pha" in trust.group(2)
+    assert page.index('id="trust"') < page.index("<section") and "ước tính" in trust.group(2)
+    part = page.split('<section id="chat-luong">')[1].split("</section>")[0]  # the same two rules, rally by rally
+    assert (
+        part.count("<td>rõ</td>") == 3 and part.count("<td>chắc</td>") == 5 and part.count("<td>cần xem lại</td>") == 6
+    )
+
+
+def test_a_target_with_strength_false_is_never_a_strength_but_still_a_fix():
+    """SPEC v2.22 (D35): K12's row carries `strength: false`; the default targets have no K20."""
+    targets = {**TARGETS, "K10_popup_rate": {**TARGETS["K10_popup_rate"], "strength": False}}
+    players = {"A1": {"K20_set_at_contact_rate": rate(1.0, 10), "K10_popup_rate": rate(0.0, 10)},
+               "B1": {"K10_popup_rate": rate(0.4, 10)}}  # fmt: skip
+    page = render_report(metrics(players), rallies(), config={"report": {"targets": targets, "min_n": 5}})
+    strengths = page.split('<section id="diem-manh">')[1].split("</section>")[0]
+    assert 'data-kpi="K20_set_at_contact_rate"' in strengths and "K10_popup_rate" not in strengths
+    fixes_part = page.split('<section id="can-sua">')[1].split("</section>")[0]
+    assert 'data-player="B1" data-kpi="K10_popup_rate"' in fixes_part
+    default = load_config().report.targets
+    assert "K20_set_at_contact_rate" not in default and default["K12_unforced_error_rate"]["strength"] is False
+    for row, said in (({"strength": "no"}, "strength must be true or false"), ({"strenght": False}, "unknown keys")):
+        try:
+            H.report_config({"report": {"targets": {"K10_popup_rate": {**TARGETS["K10_popup_rate"], **row}}}})
+            raise AssertionError(f"{row} must be refused")
+        except ValueError as exc:
+            assert said in str(exc), exc
+
+
+def test_an_empty_or_short_fix_list_says_which_reason_holds():
+    """Fewer than three fixes: how many player KPIs met their target and how many had too few measurements."""
+    players = {"A1": {"K20_set_at_contact_rate": rate(0.9, 10), "K10_popup_rate": rate(0.3, 3)},
+               "B1": {"K20_set_at_contact_rate": rate(None, 0), "K10_popup_rate": rate(0.05, 12)}}  # fmt: skip
+    page = render_report(metrics(players), rallies(), config={"report": {"targets": TARGETS, "min_n": 5}})
+    can = page.split('<section id="can-sua">')[1].split("</section>")[0]
+    assert 'class="fix"' not in can and "Không có chỉ số nào lệch khỏi mục tiêu với ít nhất 5 lần đo" in can
+    assert "2 chỉ số đạt mục tiêu, 2 chỉ số có dưới 5 lần đo" in can
+    one = render_report(metrics({**players, "A2": {"K10_popup_rate": rate(0.5, 8)}}), rallies(),
+                        config={"report": {"targets": TARGETS, "min_n": 5}})  # fmt: skip
+    assert "Chỉ 1 chỉ số lệch khỏi mục tiêu" in one and "2 chỉ số đạt mục tiêu, 3 chỉ số có dưới 5 lần đo" in one
 
 
 def test_detail_sections_open_on_demand_and_printing_opens_them():

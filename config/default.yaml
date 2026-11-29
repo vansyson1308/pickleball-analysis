@@ -247,10 +247,12 @@ report:  # SPEC 5.10 v2.19 "3 điều cần sửa": d = (target - v) / scale (hi
   # The builder's starting targets (project choices: the books give the behaviour, not these numbers; COACHING_DIGEST
   # header). QC reviews them; the coach owns them (AC-7.5). `scale` is one step of deviation that a coach would act on.
   # Order = SPEC 7's MVP order (ties go to the earlier KPI). A coach's own `report.targets` replaces this whole list.
+  # `strength: false`: the row is never a strength ("Điều đang làm tốt"), still a fix (SPEC v2.22). D35: K20 (set at the
+  # opponent's contact, target 0.8, scale 0.2; AoP p.62, 94) is out until D-OWN measures it with the coach: on D-PUB it
+  # read players still in a wide ready stance as moving; K12's 0 % are outcomes the decoder missed, never a strength.
   targets:
     K3_kitchen_arrival_s: {target: 2.0, better: lower, scale: 1.0}            # reach the NVZ line right after the return / third shot: AoP p.69-71, 93 (digest 2)
-    K20_set_at_contact_rate: {target: 0.8, better: higher, scale: 0.2}        # set, not moving, when the opponent hits ("stopping isn't enough"): AoP p.62, 94 (digest 2-3)
-    K12_unforced_error_rate: {target: 0.10, better: lower, scale: 0.05}       # "limiting your errors is the most important strategy": AoP p.95-96 (digest 2)
+    K12_unforced_error_rate: {target: 0.10, better: lower, scale: 0.05, strength: false}  # "limiting your errors is the most important strategy": AoP p.95-96 (digest 2)
     K10_popup_rate: {target: 0.15, better: lower, scale: 0.10}                # the pop-up is "the main thing to avoid", a too-high dink gets smashed: AoP p.57, 87; MP p.17 (digest 1)
     K8_speedup_win_rate: {target: 0.5, better: higher, scale: 0.25}           # speed up only balls above the net, win % matters: AoP p.46, 89-90 (digest 1-2)
     K1_serve_in_rate: {target: 0.95, better: higher, scale: 0.05}             # the serve's priority is to get it in: AoP p.31, 86 (digest 1)
