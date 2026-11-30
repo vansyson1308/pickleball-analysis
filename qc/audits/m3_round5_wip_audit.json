@@ -1,0 +1,257 @@
+{
+ "schema_version": "1.0",
+ "build": "uncommitted round-5 working tree on the owner's PC (base efbf266), staged 2026-11-19 and re-run on L",
+ "date": "2026-11-19",
+ "note": "QC check of the builder's round-5 work in progress (no commit yet). L reproduces the builder's trial c2 exactly (hits 575/470/385, crossings .807/.704/.545 on the probe of efbf266, weak_detector 258/46/35; players hashes unchanged). Timeline fixtures: 9 promo overlays added (approximate, 1-frame-per-3-s scan); the probe now reads .808/.706/.562 (db8da2a: .856/.633/.548). Judged on strobes: 16 new unexplained crossings (X401-X416) and 12 Daytona contacts that the round-4b depth veto removed (D01-D12). The builder's own crossing causes label most unexplained crossings 'a bounce at the net in the image'; QC's strobes show those are mostly missed far-side contacts at the net.",
+ "crossings": [
+  {
+   "key": "X401",
+   "video_id": "pirates-orlando-men",
+   "bounce0": 9476,
+   "bounce1": 9593,
+   "verdict": "hitter_out_of_frame",
+   "note": "lob from the near-left player outside the frame; B1 a true far-kitchen bounce"
+  },
+  {
+   "key": "X402",
+   "video_id": "pirates-orlando-men",
+   "bounce0": 13644,
+   "bounce1": 13715,
+   "verdict": "missed_hit",
+   "note": "far B2 at the net hits a lob to the near court; swing visible"
+  },
+  {
+   "key": "X403",
+   "video_id": "pirates-orlando-men",
+   "bounce0": 14565,
+   "bounce1": 14678,
+   "verdict": "missed_hit",
+   "note": "far player at the net hits to the near court"
+  },
+  {
+   "key": "X404",
+   "video_id": "pirates-orlando-men",
+   "bounce0": 18306,
+   "bounce1": 18386,
+   "verdict": "missed_hit",
+   "note": "far B2 pops the ball up at the net"
+  },
+  {
+   "key": "X405",
+   "video_id": "pirates-orlando-men",
+   "bounce0": 25924,
+   "bounce1": 26137,
+   "verdict": "missed_hit",
+   "note": "near player at the net lifts the ball over (low paddle contact)"
+  },
+  {
+   "key": "X406",
+   "video_id": "pirates-orlando-men",
+   "bounce0": 35445,
+   "bounce1": 35513,
+   "verdict": "missed_hit",
+   "note": "far B2 at the net hits to the near court; swing visible"
+  },
+  {
+   "key": "X407",
+   "video_id": "pirates-orlando-men",
+   "bounce0": 54859,
+   "bounce1": 54981,
+   "verdict": "missed_hit",
+   "note": "near-left player hits to the far right corner"
+  },
+  {
+   "key": "X408",
+   "video_id": "pirates-orlando-men",
+   "bounce0": 54981,
+   "bounce1": 55066,
+   "verdict": "hitter_out_of_frame",
+   "note": "far player beyond the right frame edge"
+  },
+  {
+   "key": "X409",
+   "video_id": "pirates-daytona",
+   "bounce0": 3233,
+   "bounce1": 3322,
+   "verdict": "hitter_out_of_frame",
+   "note": "near-left player outside the frame"
+  },
+  {
+   "key": "X410",
+   "video_id": "pirates-daytona",
+   "bounce0": 6383,
+   "bounce1": 6433,
+   "verdict": "false_bounce_net",
+   "note": "B0 at the net tape at the top of a falling ball"
+  },
+  {
+   "key": "X411",
+   "video_id": "pirates-daytona",
+   "bounce0": 16624,
+   "bounce1": 16692,
+   "verdict": "hitter_out_of_frame",
+   "note": "hitter at the right frame edge"
+  },
+  {
+   "key": "X412",
+   "video_id": "pirates-daytona",
+   "bounce0": 27194,
+   "bounce1": 27249,
+   "verdict": "hit_typed_bounce",
+   "note": "B0 is A2's contact at the net, typed floor"
+  },
+  {
+   "key": "X413",
+   "video_id": "pirates-daytona",
+   "bounce0": 39183,
+   "bounce1": 39269,
+   "verdict": "hitter_at_frame_edge",
+   "note": "near-left player half outside the frame"
+  },
+  {
+   "key": "X414",
+   "video_id": "pirates-daytona",
+   "bounce0": 45465,
+   "bounce1": 45486,
+   "verdict": "hit_typed_bounce",
+   "note": "B0 is B2's low contact (paddle at the ring), typed floor"
+  },
+  {
+   "key": "X415",
+   "video_id": "pirates-daytona",
+   "bounce0": 45824,
+   "bounce1": 45889,
+   "verdict": "unclear",
+   "note": "B0 at the net; B1's swing on the near side"
+  },
+  {
+   "key": "X416",
+   "video_id": "pirates-daytona",
+   "bounce0": 49042,
+   "bounce1": 49119,
+   "verdict": "missed_hit",
+   "note": "near-left B2 at the frame edge, paddle up, visible"
+  }
+ ],
+ "crossings_still_unexplained_from_round4b": {
+  "missed_hit": 10,
+  "hitter_out_of_frame": 1,
+  "false_bounce": 2,
+  "unclear": 2,
+  "inside_new_overlay": 1
+ },
+ "daytona_depth": [
+  {
+   "key": "D01",
+   "video_id": "pirates-daytona",
+   "frame": 14086,
+   "verdict": "correct",
+   "note": "B2 hits; reassigned from A2 by depth: right"
+  },
+  {
+   "key": "D02",
+   "video_id": "pirates-daytona",
+   "frame": 26195,
+   "verdict": "unclear",
+   "note": "contact near A2; event says A1 (reassigned), A1 not in the tile"
+  },
+  {
+   "key": "D03",
+   "video_id": "pirates-daytona",
+   "frame": 43052,
+   "verdict": "correct",
+   "note": "A1's paddle at the ball; reassigned from B2: right"
+  },
+  {
+   "key": "D04",
+   "video_id": "pirates-daytona",
+   "frame": 45151,
+   "verdict": "correct",
+   "note": "A1's paddle at the ball; reassigned from B2: right"
+  },
+  {
+   "key": "D05",
+   "video_id": "pirates-daytona",
+   "frame": 3189,
+   "verdict": "correct",
+   "note": "B2 paddle contact; depth said 4.98 m from him (sigma 0.14)"
+  },
+  {
+   "key": "D06",
+   "video_id": "pirates-daytona",
+   "frame": 5006,
+   "verdict": "correct",
+   "note": "B2; depth 4.49 m off (sigma 0.11)"
+  },
+  {
+   "key": "D07",
+   "video_id": "pirates-daytona",
+   "frame": 19637,
+   "verdict": "correct",
+   "note": "B2; depth 4.12 m off (sigma 0.22)"
+  },
+  {
+   "key": "D08",
+   "video_id": "pirates-daytona",
+   "frame": 24567,
+   "verdict": "correct",
+   "note": "A1; depth 3.97 m off (sigma 0.14)"
+  },
+  {
+   "key": "D09",
+   "video_id": "pirates-daytona",
+   "frame": 42421,
+   "verdict": "correct",
+   "note": "A1; depth 3.26 m off (sigma 0.06)"
+  },
+  {
+   "key": "D10",
+   "video_id": "pirates-daytona",
+   "frame": 47669,
+   "verdict": "correct",
+   "note": "A1; depth 6.15 m off (sigma 0.08)"
+  },
+  {
+   "key": "D11",
+   "video_id": "pirates-daytona",
+   "frame": 19706,
+   "verdict": "correct",
+   "note": "A2 near the lens; depth 2.05 m off (sigma 0.05)"
+  },
+  {
+   "key": "D12",
+   "video_id": "pirates-daytona",
+   "frame": 39420,
+   "verdict": "correct",
+   "note": "A1; depth 3.23 m off (sigma 0.50)"
+  }
+ ],
+ "depth_vs_simulator": {
+  "weak_detector_fp_r4b": 26,
+  "weak_detector_fp_r5": 46,
+  "new_fp": 18,
+  "new_fp_by_cause": {
+   "depth_contradicted_no_longer_vetoed": 9,
+   "reassigned_by_depth": 7,
+   "other": 2
+  },
+  "real_verified_true_hits_contradicted": "audits 3/56 with a fit; Daytona strobe-checked 8/8 (D05-D12)",
+  "real_false_hits_contradicted": "0/16",
+  "conclusion": "the fitted contact depth is confidently wrong on real footage (error 2-6 m with sigma 0.05-0.5 m) and right on the simulator: a depth veto helps only the simulator"
+ },
+ "typing_on_dev_set": {
+  "floor_typed_hit_caught": "0/4",
+  "no_contact_caught": "0/2",
+  "hand_caught": "0/23",
+  "foreign_caught": "5/8",
+  "true_hits_mistyped": 2
+ },
+ "summary": {
+  "unexplained_judged": 32,
+  "missed_visible_contact": 17,
+  "hit_typed_bounce": 2,
+  "hitter_out_of_frame_or_edge": 6,
+  "false_bounce": 4,
+  "unclear": 3
+ }
+}

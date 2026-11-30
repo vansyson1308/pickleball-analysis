@@ -1,0 +1,1197 @@
+<!doctype html>
+<html lang="vi">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>PBA · Duyệt trận</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #111713;
+      --surface: #1a221d;
+      --line: #344238;
+      --ink: #f1f4eb;
+      --muted: #a8b5aa;
+      --accent: #d6ed83;
+      --danger: #ffae9b;
+      font:
+        15px/1.5 system-ui,
+        sans-serif;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+    }
+    button,
+    select,
+    input {
+      min-height: 40px;
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      background: var(--surface);
+      color: var(--ink);
+      padding: 8px 12px;
+    }
+    button {
+      cursor: pointer;
+      transition:
+        background 0.14s,
+        border-color 0.14s;
+    }
+    button:hover {
+      border-color: var(--accent);
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #172016;
+      border-color: var(--accent);
+      font-weight: 650;
+    }
+    button[aria-pressed="true"],
+    button.active {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+    a {
+      color: var(--accent);
+    }
+    label {
+      display: grid;
+      gap: 5px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    input,
+    select {
+      width: 100%;
+      color: var(--ink);
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 22px;
+      letter-spacing: -0.5px;
+    }
+    h2 {
+      font-size: 20px;
+      font-weight: 600;
+    }
+    h3 {
+      font-size: 16px;
+    }
+    small,
+    .muted {
+      color: var(--muted);
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 22px 32px;
+      border-bottom: 1px solid var(--line);
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    .wordmark {
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: -2px;
+      color: var(--accent);
+    }
+    .meta {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    nav {
+      display: flex;
+      gap: 6px;
+      padding: 12px 32px;
+      border-bottom: 1px solid var(--line);
+    }
+    nav button {
+      background: transparent;
+      border-color: transparent;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+    .actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    main {
+      padding: 24px 32px 36px;
+      max-width: 1800px;
+      margin: auto;
+    }
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 340px;
+      gap: 28px;
+    }
+    .inspector {
+      border-left: 1px solid var(--line);
+      padding-left: 24px;
+    }
+    .stage {
+      position: relative;
+      background: #080c09;
+      aspect-ratio: var(--ratio);
+      overflow: hidden;
+      border-radius: 5px;
+    }
+    .stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .stage svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .stage .empty {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      font-size: 13px;
+      padding: 20px;
+      text-align: center;
+    }
+    .box {
+      fill: transparent;
+      stroke: var(--accent);
+      stroke-width: 2;
+      vector-effect: non-scaling-stroke;
+      cursor: pointer;
+      transition: fill 0.12s;
+    }
+    .box:hover,
+    .box.selected {
+      fill: #d6ed832a;
+      stroke-width: 4;
+    }
+    .box-label,
+    .player-label {
+      font: 600 var(--label-size) system-ui;
+      paint-order: stroke;
+      stroke: #0b100d;
+      stroke-width: 5;
+      fill: var(--accent);
+      pointer-events: none;
+    }
+    .player-label {
+      fill: white;
+      font-size: var(--label-size);
+    }
+    .thumb .box-label,
+    .thumb .player-label {
+      font-size: calc(var(--label-size) * 3);
+    }
+    .frame-caption {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 13px;
+      padding: 10px 0;
+    }
+    .roster-row {
+      border-bottom: 1px solid var(--line);
+      padding: 14px 0;
+    }
+    .row-heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .roster-row > label {
+      margin-top: 10px;
+    }
+    .note {
+      font-size: 13px;
+      color: var(--muted);
+      margin: 14px 0;
+    }
+    .section {
+      animation: appear 0.15s ease-out;
+    }
+    .hidden {
+      display: none !important;
+    }
+    .review-layout {
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 24px;
+    }
+    .rally-list {
+      max-height: 78vh;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .rally-item {
+      text-align: left;
+      background: transparent;
+      border-color: transparent;
+      padding: 12px;
+      min-height: 70px;
+    }
+    .rally-item span {
+      display: block;
+    }
+    .rally-item small {
+      display: flex;
+      justify-content: space-between;
+    }
+    .rally-item.active {
+      background: var(--surface);
+      border-color: var(--line);
+    }
+    .confidence {
+      font-variant-numeric: tabular-nums;
+    }
+    .thumb-strip {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 8px;
+      margin: 12px 0 20px;
+    }
+    .thumb {
+      padding: 3px;
+      min-width: 0;
+    }
+    .thumb .stage {
+      border-radius: 2px;
+      pointer-events: none;
+    }
+    .thumb small {
+      display: block;
+      font-size: 11px;
+      margin-top: 3px;
+    }
+    .operation-controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      border-top: 1px solid var(--line);
+      padding-top: 18px;
+    }
+    .operation-controls label {
+      margin-bottom: 8px;
+    }
+    .operation-controls h3 {
+      margin-bottom: 10px;
+    }
+    .op-list {
+      list-style: none;
+      margin: 18px 0;
+      padding: 0;
+    }
+    .op-list li {
+      border-bottom: 1px solid var(--line);
+      padding: 10px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+    }
+    .op-list button {
+      min-height: 32px;
+      padding: 2px 8px;
+    }
+    .status {
+      min-height: 24px;
+      color: var(--accent);
+      font-size: 13px;
+      transition: color 0.15s;
+    }
+    .status.error {
+      color: var(--danger);
+    }
+    details {
+      margin-top: 22px;
+      border-top: 1px solid var(--line);
+      padding-top: 12px;
+    }
+    summary {
+      cursor: pointer;
+      color: var(--muted);
+    }
+    code {
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+    .import-label {
+      display: inline-block;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 8px;
+      font-size: 13px;
+    }
+    .import-label input {
+      display: none;
+    }
+    .check {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .check input {
+      width: 18px;
+      min-height: 18px;
+    }
+    .empty-list {
+      padding: 24px 0;
+      color: var(--muted);
+    }
+    footer {
+      border-top: 1px solid var(--line);
+      padding: 14px 32px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .save-area {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-top: 20px;
+    }
+    .rally-edit {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .badge {
+      font-size: 12px;
+      color: var(--accent);
+    }
+    @keyframes appear {
+      from {
+        opacity: 0.5;
+        transform: translateY(3px);
+      }
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+    @media (max-width: 1000px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .inspector {
+        padding: 0;
+        border: 0;
+      }
+      .review-layout {
+        grid-template-columns: 170px minmax(0, 1fr);
+      }
+      .roster-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+      }
+      .operation-controls {
+        grid-template-columns: 1fr;
+      }
+      .thumb-strip {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+    @media (max-width: 600px) {
+      .box-label,
+      .player-label {
+        font-size: calc(var(--label-size) * 2.2);
+      }
+      header {
+        padding: 16px;
+        align-items: flex-start;
+      }
+      .wordmark {
+        font-size: 26px;
+      }
+      .brand {
+        gap: 12px;
+      }
+      h1 {
+        font-size: 18px;
+      }
+      header > .meta {
+        display: none;
+      }
+      nav {
+        padding: 8px 12px;
+      }
+      nav button {
+        font-size: 13px;
+        padding: 8px;
+      }
+      main {
+        padding: 18px 16px;
+      }
+      .review-layout {
+        grid-template-columns: 1fr;
+      }
+      .rally-list {
+        max-height: 180px;
+        border-bottom: 1px solid var(--line);
+      }
+      .roster-grid {
+        grid-template-columns: 1fr;
+      }
+      .rally-edit {
+        grid-template-columns: 1fr;
+      }
+      .save-area {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+      footer {
+        padding: 12px 16px;
+        flex-wrap: wrap;
+      }
+      .toolbar {
+        align-items: flex-start;
+      }
+      button {
+        min-height: 44px;
+      }
+      .operation-controls .actions {
+        align-items: stretch;
+      }
+      .stage .empty {
+        font-size: 11px;
+      }
+    }
+  </style>
+  <header>
+    <div class="brand">
+      <strong class="wordmark">PBA</strong>
+      <div>
+        <h1>Duyệt trận</h1>
+        <div class="meta" id="source"></div>
+      </div>
+    </div>
+    <div class="meta">Dữ liệu trên máy · Làm việc ngoại tuyến</div>
+  </header>
+  <nav aria-label="Các bước duyệt">
+    <button id="court-tab" aria-pressed="false">0. Sân</button>
+    <button id="roster-tab" class="active" aria-pressed="true">
+      1. Danh sách vận động viên</button
+    ><button id="identity-tab" aria-pressed="false">
+      2. Kiểm tra danh tính
+    </button>
+  </nav>
+  <main>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+    __COURT_PANEL__
+    <section id="roster-section" class="section">
+      <div class="toolbar">
+        <div>
+          <h2>Xác nhận người chơi</h2>
+          <p class="note">
+            Chọn mã, tên và tay thuận cho từng hộp. Bỏ trống người không thi
+            đấu.
+          </p>
+        </div>
+        <button id="save-roster" class="primary">
+          Xác nhận · Lưu roster.json
+        </button>
+      </div>
+      <div class="workspace">
+        <div>
+          <label>Khung hình đề xuất<select id="roster-frame"></select></label>
+          <div style="height: 12px"></div>
+          <div id="roster-stage"></div>
+          <div class="frame-caption">
+            <span id="roster-caption"></span><span>Chọn hộp để sửa</span>
+          </div>
+          <p id="media-note" class="note"></p>
+        </div>
+        <aside class="inspector">
+          <div class="row-heading">
+            <h3>Phân công danh tính</h3>
+            <span class="badge" id="roster-count"></span>
+          </div>
+          <div id="roster-rows" class="roster-grid"></div>
+          <label class="import-label"
+            >Mở roster.json<input
+              id="import-roster"
+              type="file"
+              accept=".json,application/json"
+          /></label>
+        </aside>
+      </div>
+    </section>
+    <section id="identity-section" class="section hidden">
+      <div class="toolbar">
+        <div>
+          <h2>Kiểm tra theo pha bóng</h2>
+          <p class="note">
+            Pha có độ tin cậy thấp được xếp trước. Mọi chỉnh sửa đều có thể hoàn
+            tác.
+          </p>
+        </div>
+        <button id="save-corrections" class="primary">
+          Lưu corrections.json
+        </button>
+      </div>
+      <div class="review-layout">
+        <aside>
+          <div
+            id="rally-list"
+            class="rally-list"
+            aria-label="Danh sách pha bóng"
+          ></div>
+        </aside>
+        <div>
+          <div class="toolbar">
+            <h3 id="rally-heading"></h3>
+            <span id="rally-confidence" class="meta"></span>
+          </div>
+          <div id="identity-stage"></div>
+          <div class="frame-caption">
+            <span id="identity-caption"></span
+            ><span id="selection-caption">Chọn một hộp để gắn danh tính</span>
+          </div>
+          <div id="thumb-strip" class="thumb-strip"></div>
+          <div class="operation-controls">
+            <div>
+              <h3>Đổi / ẩn danh tính trong pha</h3>
+              <div class="actions">
+                <button id="swap-a">Đổi A1 ↔ A2</button
+                ><button id="swap-b">Đổi B1 ↔ B2</button>
+              </div>
+              <div class="form-row" style="margin-top: 12px">
+                <label
+                  >Người chưa xác định<select id="unknown-id"></select></label
+                ><button id="unknown" style="align-self: end">
+                  Đánh dấu chưa rõ
+                </button>
+              </div>
+            </div>
+            <div>
+              <h3>Gắn danh tính từ khung hình này</h3>
+              <label>Mã vận động viên<select id="tag-id"></select></label
+              ><button id="tag" disabled>Gắn vào hộp đã chọn</button>
+              <p class="note">
+                Dùng hộp trong ảnh hiện tại. Người thay vào có mã mới (A3, B3…).
+              </p>
+            </div>
+          </div>
+          <details>
+            <summary>Sửa mốc pha bóng / kết quả</summary>
+            <div class="rally-edit">
+              <label
+                >Bắt đầu (giây)<input
+                  id="rally-start"
+                  type="number"
+                  min="0"
+                  step="0.001" /></label
+              ><label
+                >Kết thúc (giây)<input
+                  id="rally-end"
+                  type="number"
+                  min="0"
+                  step="0.001" /></label
+              ><label
+                >Đội thắng<select id="rally-winner">
+                  <option value="">Chưa rõ</option>
+                  <option>A</option>
+                  <option>B</option>
+                </select></label
+              >
+            </div>
+            <button id="edit-rally">Lưu thay đổi pha</button>
+          </details>
+        </div>
+      </div>
+      <div class="save-area">
+        <h3>Thay đổi đã ghi <span class="badge" id="op-count">0</span></h3>
+        <div class="actions">
+          <label class="import-label"
+            >Mở corrections.json<input
+              id="import-corrections"
+              type="file"
+              accept=".json,application/json" /></label
+          ><button id="undo" disabled>Hoàn tác cuối</button>
+        </div>
+      </div>
+      <ol id="operations" class="op-list"></ol>
+    </section>
+    <details>
+      <summary>Áp dụng các tệp đã lưu</summary>
+      <p class="note">
+        Lưu tệp tải xuống vào thư mục trận, rồi chạy lại từ các phát hiện đã
+        lưu:
+      </p>
+      <code
+        >pba reanalyze THƯ_MỤC_TRẬN --roster roster.json --corrections
+        corrections.json</code
+      >
+      <p class="note">
+        Các thao tác đổi / chưa rõ dùng khoảng [bắt đầu, kết thúc). Gắn danh
+        tính có hiệu lực từ khung hình đã chọn.
+      </p>
+    </details>
+  </main>
+  <footer>
+    <span id="action-count">0 thao tác · 0:00</span
+    ><span>Các tệp chỉ được tải xuống khi bạn bấm Lưu.</span>
+  </footer>
+  <script id="review-data" type="application/json">
+    __REVIEW_DATA__
+  </script>
+  <script>
+    "use strict";
+    const data = JSON.parse(document.getElementById("review-data").textContent),
+      $ = (id) => document.getElementById(id);
+    const clone = (x) => JSON.parse(JSON.stringify(x)),
+      [width, height] = data.size;
+    let entries = clone(data.proposal.entries),
+      ops = clone(data.corrections),
+      activeRally = 0,
+      activeFrame = null,
+      selectedBox = null,
+      clicks = 0,
+      started = null;
+    const rosterFrames = [...new Set(entries.map((e) => e.frame))];
+    if (!rosterFrames.length)
+      rosterFrames.push(...Object.keys(data.frames).slice(0, 1).map(Number));
+    const time = (t) =>
+      `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
+    const h = (s) =>
+      String(s ?? "").replace(
+        /[&<>"']/g,
+        (c) =>
+          ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;",
+          })[c],
+      );
+    function status(text, error = false) {
+      $("status").textContent = text;
+      $("status").classList.toggle("error", error);
+    }
+    function ids() {
+      const values = new Set([
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        ...entries.map((e) => e.player_id),
+        ...ops.map((o) => o.player_id).filter(Boolean),
+      ]);
+      for (const team of ["A", "B"]) {
+        values.add(
+          team +
+            (Math.max(
+              2,
+              ...[...values]
+                .filter((p) => p.startsWith(team))
+                .map((p) => Number(p.slice(1))),
+            ) +
+              1),
+        );
+      }
+      return [...values].sort(
+        (a, b) =>
+          a[0].localeCompare(b[0]) || Number(a.slice(1)) - Number(b.slice(1)),
+      );
+    }
+    function options(selected, blank = false) {
+      return (
+        (blank ? '<option value="">Không thi đấu</option>' : "") +
+        ids()
+          .map(
+            (id) =>
+              `<option ${id === selected ? "selected" : ""}>${h(id)}</option>`,
+          )
+          .join("")
+      );
+    }
+    function rosterItems(frame) {
+      const items = (data.frames[frame]?.boxes ?? []).map((box) => ({ box }));
+      for (const entry of entries.filter((e) => e.frame === frame)) {
+        const exact = items.find(
+          (item) =>
+            !item.entry &&
+            entry.box &&
+            item.box.every((x, i) => x === entry.box[i]),
+        );
+        if (exact) exact.entry = entry;
+        // A hand-drawn anchor is its own editable shape, not a new detector match.
+        // Preserve its original coordinates (including foot-only anchors) on save.
+        else items.push({ box: entry.box, entry, manual: true });
+      }
+      return items;
+    }
+    function stage(frame, interactive = true, roster = false) {
+      const f = data.frames[frame];
+      if (!f) return '<div class="empty-list">Không có khung hình.</div>';
+      let svg = "";
+      const items = roster
+        ? rosterItems(frame)
+        : f.boxes.map((box) => ({ box }));
+      items.forEach(({ box: b, entry, manual }, i) => {
+        const attributes = `class="box ${selectedBox === i && !roster ? "selected" : ""}" ${manual ? 'stroke-dasharray="8 5"' : ""} ${interactive ? `tabindex="0" role="button" aria-label="Chọn hộp ${i + 1}" data-box="${i}"` : ""}`;
+        const [x, y] = b ?? entry.foot_uv;
+        svg += b
+          ? `<rect ${attributes} x="${x}" y="${y}" width="${b[2] - x}" height="${b[3] - y}"/>`
+          : `<circle ${attributes} cx="${x}" cy="${y}" r="8"/>`;
+        svg += `<text class="box-label" x="${Math.max(4, x)}" y="${Math.max(22, y - 8)}">${i + 1}${entry ? " · " + h(entry.player_id) : ""}</text>`;
+      });
+      if (!roster)
+        f.players.forEach(
+          (p) =>
+            (svg += `<text class="player-label" x="${p.u}" y="${p.v + 22}" text-anchor="middle">${h(p.id)}</text>`),
+        );
+      return `<div class="stage" style="--ratio:${width}/${height}">${f.image ? `<img src="${h(f.image)}" alt="Sân tại ${h(time(f.t))}">` : '<div class="empty">Không có ảnh gốc · Các hộp vẫn dùng tọa độ phát hiện.</div>'}<svg viewBox="0 0 ${width} ${height}" aria-label="Hộp người chơi">${svg}</svg></div>`;
+    }
+    function bindBoxes(container, fn) {
+      container.querySelectorAll("[data-box]").forEach((el) => {
+        el.addEventListener("click", () => fn(Number(el.dataset.box)));
+        el.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            fn(Number(el.dataset.box));
+          }
+        });
+      });
+    }
+    function rosterView() {
+      const frame = Number($("roster-frame").value),
+        f = data.frames[frame];
+      $("roster-stage").innerHTML = stage(frame, true, true);
+      $("roster-caption").textContent = f
+        ? `Khung ${frame} · ${time(f.t)}`
+        : "";
+      $("roster-count").textContent =
+        `${new Set(entries.map((e) => e.player_id)).size} người`;
+      $("roster-rows").replaceChildren();
+      if (!f) return;
+      rosterItems(frame).forEach(
+        ({ box, entry: initialEntry, manual }, index) => {
+          let entry = initialEntry;
+          const row = document.createElement("div");
+          row.className = "roster-row";
+          row.id = `box-row-${index}`;
+          row.innerHTML = `<div class="row-heading"><strong>Hộp ${index + 1}</strong></div><div class="form-row"><label>Mã<select aria-label="Mã hộp ${index + 1}">${options(entry?.player_id, true)}</select></label><label>Tay thuận<select aria-label="Tay thuận hộp ${index + 1}"><option value="">Chưa rõ</option><option value="right">Phải</option><option value="left">Trái</option></select></label></div><label>Tên<input aria-label="Tên hộp ${index + 1}" placeholder="Tên vận động viên"></label>`;
+          const [pid, hand] = row.querySelectorAll("select"),
+            name = row.querySelector("input");
+          if (manual)
+            row.querySelector("strong").textContent += " · Mốc đã xác nhận";
+          hand.value = entry?.handedness ?? "";
+          name.value = entry?.name ?? "";
+          function update() {
+            entries = entries.filter((e) => e !== entry);
+            if (pid.value) {
+              entry = {
+                ...(entry ?? { frame, box: clone(box) }),
+                player_id: pid.value,
+                name: name.value || null,
+                handedness: hand.value || null,
+              };
+              entries.push(entry);
+            }
+            $("roster-stage").innerHTML = stage(frame, true, true);
+            bindRoster();
+            $("roster-count").textContent =
+              `${new Set(entries.map((e) => e.player_id)).size} người`;
+            status("Danh sách đã thay đổi. Bấm Lưu để tải tệp.");
+            refreshIds();
+          }
+          pid.addEventListener("change", () => {
+            update();
+            rosterView();
+          });
+          hand.addEventListener("change", update);
+          name.addEventListener("input", update);
+          $("roster-rows").append(row);
+        },
+      );
+      bindRoster();
+    }
+    function bindRoster() {
+      bindBoxes($("roster-stage"), (index) => {
+        const row = $(`box-row-${index}`);
+        row?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        row?.querySelector("select")?.focus();
+      });
+    }
+    function refreshIds() {
+      for (const id of ["unknown-id", "tag-id"]) {
+        const value = $(id).value;
+        $(id).innerHTML = options(value || ids()[0]);
+        if (ids().includes(value)) $(id).value = value;
+      }
+    }
+    function download(name, value) {
+      const link = document.createElement("a"),
+        url = URL.createObjectURL(
+          new Blob([JSON.stringify(value, null, 2)], {
+            type: "application/json",
+          }),
+        );
+      link.href = url;
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      status(`Đã tải ${name}.`);
+    }
+    function saveRoster() {
+      const seen = new Set();
+      for (const e of entries) {
+        const key = `${e.frame}:${e.player_id}`;
+        if (seen.has(key)) {
+          status(
+            `Mã ${e.player_id} xuất hiện hai lần trong khung ${e.frame}.`,
+            true,
+          );
+          return;
+        }
+        seen.add(key);
+      }
+      download("roster.json", {
+        schema_version: "1.0",
+        video: data.proposal.video ?? data.video,
+        entries: entries.map((e) => ({
+          player_id: e.player_id,
+          frame: e.frame,
+          box: e.box ?? null,
+          foot_uv: e.foot_uv ?? null,
+          name: e.name ?? null,
+          handedness: e.handedness ?? null,
+        })),
+        first_server_team: data.proposal.first_server_team ?? null,
+      });
+    }
+    function showTab(identity) {
+      const tab =
+        identity === true
+          ? "identity"
+          : identity === false
+            ? "roster"
+            : identity;
+      for (const name of ["court", "roster", "identity"])
+        $(name + "-section").classList.toggle("hidden", tab !== name);
+      for (const [id, on] of [
+        ["court-tab", tab === "court"],
+        ["roster-tab", tab === "roster"],
+        ["identity-tab", tab === "identity"],
+      ]) {
+        $(id).classList.toggle("active", on);
+        $(id).setAttribute("aria-pressed", String(on));
+      }
+      if (tab === "identity") rallyView();
+    }
+    function rallyView() {
+      const rally = data.rallies[activeRally];
+      $("rally-list").replaceChildren();
+      data.rallies.forEach((r, i) => {
+        const button = document.createElement("button");
+        button.className = "rally-item" + (i === activeRally ? " active" : "");
+        button.innerHTML = `<span>Pha ${r.id}</span><small>${h(time(r.t0))}<b class="confidence">${Math.round(r.minimum * 100)}%</b></small>`;
+        button.onclick = () => {
+          activeRally = i;
+          activeFrame = null;
+          selectedBox = null;
+          rallyView();
+        };
+        $("rally-list").append(button);
+      });
+      if (!rally) {
+        $("rally-heading").textContent = "Chưa có pha bóng";
+        $("identity-stage").textContent =
+          "Hãy phân tích video có hoạt động bóng trước khi sửa theo pha.";
+        document
+          .querySelectorAll(".operation-controls button")
+          .forEach((b) => (b.disabled = true));
+        return;
+      }
+      if (activeFrame === null || !rally.frames.includes(activeFrame))
+        activeFrame = rally.frames[0];
+      $("rally-heading").textContent =
+        `Pha ${rally.id} · ${time(rally.t0)} – ${time(rally.t1)}`;
+      $("rally-confidence").textContent = Object.entries(rally.confidence)
+        .map(([id, c]) => `${id} ${Math.round(c * 100)}%`)
+        .join(" · ");
+      $("rally-start").value = rally.t0;
+      $("rally-end").value = rally.t1;
+      $("rally-winner").value = rally.winner_team ?? "";
+      $("identity-stage").innerHTML = stage(activeFrame);
+      $("identity-caption").textContent =
+        `Khung ${activeFrame} · ${time(data.frames[activeFrame].t)}`;
+      $("selection-caption").textContent =
+        selectedBox === null
+          ? "Chọn một hộp để gắn danh tính"
+          : `Hộp ${selectedBox + 1} đã chọn`;
+      $("tag").disabled = selectedBox === null;
+      bindBoxes($("identity-stage"), (index) => {
+        selectedBox = index;
+        rallyView();
+      });
+      $("thumb-strip").replaceChildren();
+      rally.frames.forEach((frame, index) => {
+        const button = document.createElement("button");
+        button.className = "thumb" + (frame === activeFrame ? " active" : "");
+        button.setAttribute("aria-label", `Ảnh ${index + 1}, khung ${frame}`);
+        button.innerHTML =
+          stage(frame, false) +
+          `<small>${h(time(data.frames[frame].t))}</small>`;
+        button.onclick = () => {
+          activeFrame = frame;
+          selectedBox = null;
+          rallyView();
+        };
+        $("thumb-strip").append(button);
+      });
+    }
+    function opText(op) {
+      if (op.op === "swap")
+        return `Đổi ${op.ids.join(" ↔ ")} · ${time(op.t0)}–${time(op.t1)}`;
+      if (op.op === "unknown")
+        return `Chưa rõ ${op.player_id} · ${time(op.t0)}–${time(op.t1)}`;
+      if (op.op === "tag") return `Gắn ${op.player_id} · khung ${op.frame}`;
+      if (op.op === "rally")
+        return `Pha ${op.rally_id} · ${time(op.t_start)}–${time(op.t_end)} · đội thắng ${op.winner_team ?? "chưa rõ"}`;
+      return `Điểm pha ${op.rally_id}: ${op.score_after.join("–")}`;
+    }
+    function renderOps() {
+      $("operations").replaceChildren();
+      ops.forEach((op, index) => {
+        const li = document.createElement("li"),
+          span = document.createElement("span"),
+          button = document.createElement("button");
+        span.textContent = `${index + 1}. ${opText(op)}`;
+        button.textContent = "Xóa";
+        button.setAttribute("aria-label", `Xóa thao tác ${index + 1}`);
+        button.onclick = () => {
+          ops.splice(index, 1);
+          renderOps();
+        };
+        li.append(span, button);
+        $("operations").append(li);
+      });
+      $("op-count").textContent = ops.length;
+      $("undo").disabled = !ops.length;
+      refreshIds();
+    }
+    function addOp(op) {
+      ops.push(op);
+      renderOps();
+      status(
+        "Đã ghi thay đổi. Bấm Lưu corrections.json để áp dụng khi phân tích lại.",
+      );
+    }
+    for (const team of ["a", "b"])
+      $("swap-" + team).onclick = () => {
+        const r = data.rallies[activeRally];
+        if (r)
+          addOp({
+            op: "swap",
+            ids: [team.toUpperCase() + "1", team.toUpperCase() + "2"],
+            t0: r.t0,
+            t1: r.t1,
+          });
+      };
+    $("unknown").onclick = () => {
+      const r = data.rallies[activeRally];
+      if (r)
+        addOp({
+          op: "unknown",
+          player_id: $("unknown-id").value,
+          t0: r.t0,
+          t1: r.t1,
+        });
+    };
+    $("tag").onclick = () => {
+      const box = data.frames[activeFrame]?.boxes[selectedBox];
+      if (box)
+        addOp({
+          op: "tag",
+          player_id: $("tag-id").value,
+          frame: activeFrame,
+          box: clone(box),
+        });
+    };
+    $("edit-rally").onclick = () => {
+      const r = data.rallies[activeRally],
+        t0 = Number($("rally-start").value),
+        t1 = Number($("rally-end").value);
+      if (
+        !r ||
+        !Number.isFinite(t0) ||
+        !Number.isFinite(t1) ||
+        t0 < 0 ||
+        t1 <= t0
+      ) {
+        status("Mốc kết thúc phải sau mốc bắt đầu.", true);
+        return;
+      }
+      addOp({
+        op: "rally",
+        rally_id: r.id,
+        t_start: t0,
+        t_end: t1,
+        winner_team: $("rally-winner").value || null,
+      });
+    };
+    $("undo").onclick = () => {
+      ops.pop();
+      renderOps();
+      status("Đã hoàn tác thao tác cuối.");
+    };
+    $("save-roster").onclick = saveRoster;
+    $("save-corrections").onclick = () =>
+      download("corrections.json", { schema_version: "1.0", ops });
+    $("roster-tab").onclick = () => showTab(false);
+    $("identity-tab").onclick = () => showTab(true);
+    $("court-tab").onclick = () => showTab("court");
+    $("roster-frame").innerHTML = rosterFrames
+      .map(
+        (f) =>
+          `<option value="${f}">Khung ${f} · ${time(data.frames[f]?.t ?? f / data.fps)}</option>`,
+      )
+      .join("");
+    $("roster-frame").onchange = rosterView;
+    function importFile(id, callback) {
+      $(id).onchange = async (e) => {
+        try {
+          const value = JSON.parse(await e.target.files[0].text());
+          if (value.schema_version && value.schema_version !== "1.0")
+            throw Error("Phiên bản tệp chưa được hỗ trợ.");
+          callback(value);
+          status("Đã mở tệp.");
+        } catch (error) {
+          status(`Không mở được tệp: ${error.message}`, true);
+        }
+        e.target.value = "";
+      };
+    }
+    importFile("import-roster", (value) => {
+      if (
+        !Array.isArray(value.entries) ||
+        value.entries.some(
+          (e) => !/^([AB][1-9]\d*)$/.test(e.player_id) || !data.frames[e.frame],
+        )
+      )
+        throw Error("Danh sách phải dùng các khung hình đang có trong trang.");
+      entries = clone(value.entries);
+      for (const e of entries)
+        if (!rosterFrames.includes(e.frame)) rosterFrames.push(e.frame);
+      $("roster-frame").innerHTML = rosterFrames
+        .map(
+          (f) =>
+            `<option value="${f}">Khung ${f} · ${time(data.frames[f].t)}</option>`,
+        )
+        .join("");
+      rosterView();
+      refreshIds();
+    });
+    importFile("import-corrections", (value) => {
+      const list = Array.isArray(value) ? value : value.ops;
+      if (
+        !Array.isArray(list) ||
+        list.some(
+          (o) => !["swap", "unknown", "tag", "rally", "score"].includes(o.op),
+        )
+      )
+        throw Error("Danh sách thao tác không hợp lệ.");
+      list.forEach(opText);
+      ops = clone(list);
+      renderOps();
+    });
+    document.addEventListener(
+      "click",
+      (e) => {
+        if (
+          e.isTrusted &&
+          e.target.closest(
+            "button,select,input,summary,[data-box],[data-court-action]",
+          )
+        ) {
+          clicks++;
+          started ??= performance.now();
+          counter();
+        }
+      },
+      true,
+    );
+    function counter() {
+      const seconds =
+        started === null ? 0 : Math.floor((performance.now() - started) / 1000);
+      $("action-count").textContent =
+        `${clicks} thao tác · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    }
+    setInterval(counter, 1000);
+    $("source").textContent =
+      `${data.video} · ${width} × ${height} · ${data.rallies.length} pha bóng`;
+    $("media-note").textContent = data.source_available
+      ? "Đề xuất tự động: kiểm tra người và tay thuận trước khi xác nhận."
+      : "Không tìm thấy video gốc. Chép video về đường dẫn trong run.json để có ảnh.";
+    rosterView();
+    renderOps();
+    __COURT_SCRIPT__;
+    mountCourt(data, { download, status, showTab });
+  </script>
+</html>

@@ -7,17 +7,24 @@ Builder must implement these names/signatures. Internals are free. Additions all
 from pickleball_analysis import analyze_detections, analyze_video, load_config
 
 # types
-from pickleball_analysis.types import Box, FrameDetections, MatchData, MatchMeta
+from pickleball_analysis.types import Box, FrameDetections, MatchData, MatchMeta, Roster, RosterEntry
 #   Box(x1, y1, x2, y2, conf)                       — pixels
 #   FrameDetections(frame, t, court_kps, persons, balls, paddles, pose=None, appearance=None)   (SPEC §4.1)
 #     appearance: list aligned with persons of np.ndarray | None (added 2026-11-07, M2 round 3)
+#   RosterEntry(player_id: str, frame: int, box: Box | None = None, foot_uv: tuple[float, float] | None = None,
+#               name: str | None = None, handedness: "right"|"left"|None = None)              (added 2026-11-08, v2, SPEC §5.4)
+#   Roster(entries: list[RosterEntry], first_server_team: "A"|"B"|None = None)
 #   MatchMeta(mode="doubles"|"singles", first_server_team="A"|"B"|None, scoring="sideout"|"rally", game_to=11,
-#             team_names: dict[str,str] | None = None)
-#   MatchData: attributes players, ball, events, shots, rallies, pose, technique (pandas.DataFrame, columns per SPEC §4.2),
+#             team_names: dict[str,str] | None = None, roster: Roster | None = None)         (roster added 2026-11-08, v2)
+#   MatchData: attributes players, ball, events, contacts, shots, rallies, pose, technique (pandas.DataFrame, columns per SPEC §4.2;
+#              contacts added 2026-11-16, M3 round 5, SPEC §5.6 v2.9),
 #              camera (Camera | None), metrics (dict, SPEC §7 layout), meta (MatchMeta)
 
-analyze_detections(stream, fps: float, image_size: tuple[int, int], config=None, match_meta=None, camera=None) -> MatchData
+analyze_detections(stream, fps: float, image_size: tuple[int, int], config=None, match_meta=None, camera=None,
+                   corrections: list[dict] | None = None) -> MatchData
 #   camera: a calibrated Camera (e.g. from calibrate_from_points); when given, court_kps are not needed (added 2026-11-07)
+#   corrections: ordered ops {"op": "tag"|"swap"|"unknown"|"rally"|"score", ...} per SPEC §5.4 v2 (added 2026-11-08, v2);
+#   deterministic: same inputs → identical tables (acceptance R15 compares rows outside the corrected windows)
 from pickleball_analysis.track.appearance import person_descriptor   # added 2026-11-07 (M2 round 3)
 person_descriptor(image_bgr: np.ndarray, box: Box) -> np.ndarray | None   # appearance vector of one person box
 analyze_video(path, out_dir, config=None, match_meta=None, device="auto", start_s=None, end_s=None) -> MatchData
@@ -56,10 +63,53 @@ eng.expected_side(team: str, player: "starting"|"partner") -> "right"|"left"   #
 # metrics
 from pickleball_analysis.metrics import compute_metrics
 compute_metrics(match: MatchData, config=None) -> dict   # SPEC §7 layout
+#   each player block: "evidence": {kpi: [{"rally_id": int, "t": float, "value": float|None}]}   (SPEC v2.20, M7 round 3)
+#   SPEC v2.21 (M7 round 4): K3's evidence = its arrivals; "K3_kitchen_arrival_s_never" holds the never-arrived (value: seconds left)
+
+# shot columns (M7 round 3, added 2026-11-28, SPEC v2.13 / v2.20; the function the build already has)
+from pickleball_analysis.events.shot_types import shot_columns
+shot_columns(shots: DataFrame, players: DataFrame, fl_by_frame: dict, config) -> DataFrame
+#   columns attack_height, popup, popup_converted, receivers_at_line (object: True / False / None / str), shots' index;
+#   fl_by_frame: contact frame -> {"apex": float|None, "opp": float|None (the flight's height over the opponent's side)}
 
 # technique (M6)
 from pickleball_analysis.technique import angle_deg, knee_angle_deg, serve_legality
 angle_deg(a, b, c) -> float            # angle at b, degrees
 knee_angle_deg(kp17: np.ndarray (17,3), side: "left"|"right") -> float
 serve_legality(kp17, paddle_box: Box | None, contact_uv) -> "FAULT"|"UNCERTAIN"|"OK"
+
+# report (M7 round 2, added 2026-11-28, SPEC §5.10 v2.19, AC-7.1)
+from pickleball_analysis.report import write_report
+write_report(out_dir, config: dict | None = None, history: list | None = None) -> Path   # out_dir/report.html from the run's tables, metrics.json and clips/index.json
+#   history (M7 round 3, SPEC v2.20): earlier match dirs; their players' means replace the targets of "3 điều cần sửa"
+from pickleball_analysis.report import write_trends   # M7 round 3, AC-7.3, SPEC v2.20
+from pickleball_analysis.report.reel import write_reel   # after M7 (SPEC v2.22): DIR/xem_ca_tran.mp4 + xem_ca_tran.json
+write_reel(out_dir) -> Path
+from pickleball_analysis.report.share import write_share, follow_x   # after M7 round 2 (SPEC v2.23)
+write_share(out_dir, top: int | None = None) -> list[Path]   # out_dir/share/<rally_id>_9x16.mp4 (H.264 1080x1920) + share/index.json
+follow_x(target_u, frame_w: int, crop_w: int, max_step: float) -> np.ndarray   # the 9:16 window's left edge per frame (SPEC v2.23)
+# report.html (SPEC v2.23): <script type="application/json" id="moments"> {"fixes": [{"player", "kpi",
+#   "moments": [{"rally_id", "clip", "s", "caption"}]}]}; li.fix > button.review opens dialog#review-player
+from pickleball_analysis.report.overlay import trail_joins   # SPEC v2.23 (Answer 83 b)
+trail_joins(ball_uv: dict, f: int, fps: float, max_gap_frames: int = 3, max_jump_px: float = 150.0, stride: int = 1) -> list[tuple]
+# Version 1.0.0 (SPEC v2.24, DECISIONS D38)
+pickleball_analysis.__version__ == "1.0.0"                       # `pba --version` -> "pba 1.0.0"
+from pickleball_analysis.app import make_app
+make_app(library: Path, port: int = 0, token: str | None = None, runner=None) -> tuple[ThreadingHTTPServer, str]
+#   url "http://127.0.0.1:<port>/?t=<token>"; runner(argv: list[str]) -> process with .poll()
+#   API: GET /api/matches, GET /api/frame?video=&t=, POST /api/court, POST /api/run, POST /api/open, POST /api/pick-video,
+#        GET /files/<path>?t=  (SPEC v2.24); header X-PBA-Token on /api/*
+# pba doctor --json PATH: {"version","python","torch","cuda","gpu","gpu_temp_c","ffmpeg","ffprobe","h264",
+#   "models":[{"path","sha256","ok"}],"disk_free_gb","errors":[],"warnings":[]}; exit 0 iff errors == []
+# run_progress.json: {"version","status","stage","index","of","done","started","elapsed_s","message"}
+# report.html script#moments: each moment {"rally_id","clip","s","caption","overlay"}  (v2.24 adds "overlay")
+write_trends(match_dirs: list, out_dir, config: dict | None = None) -> Path   # out_dir/trends.html (+ trends.csv)
+
+# clips (M7 round 1, added 2026-11-28, SPEC §5.10, AC-7.0)
+from pickleball_analysis.report import write_clips
+write_clips(out_dir, video_path, overlay: bool = True) -> Path   # writes out_dir/clips/ and returns clips/index.json
+# clips/index.json: {"video": str, "fps": float, "padding_s": 1.0,
+#   "clips": [{"rally_id": int, "t_start": float, "t_end": float, "server": str|None, "winner": "A"|"B"|None,
+#              "shots": int, "flags": [str], "file": "clips/<rally_id>.mp4", "overlay": "clips/<rally_id>_ov.mp4"|None}]}
+# one entry per rally of rallies.parquet, in its order; t_start / t_end are the rally's (the file adds the padding)
 ```

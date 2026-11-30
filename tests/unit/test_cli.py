@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from pickleball_analysis.cli import NOT_IMPLEMENTED_EXIT, main
+from pickleball_analysis.cli import main
 from pickleball_analysis.config import REPO_ROOT
 from pickleball_analysis.io.tables import TABLE_SCHEMAS
 
@@ -55,6 +55,7 @@ def test_analyze_qc_report_on_2s_clip(clip_2s: Path, smoke_config: Path, tmp_pat
     for name in TABLE_SCHEMAS:
         assert (out / f"{name}.parquet").exists() and (out / f"{name}.csv").exists()
     assert (out / "metrics.json").exists() and (out / "report.html").exists()
+    assert (out / "roster_proposal.json").exists() and (out / "review/index.html").exists()
     run = json.loads((out / "run.json").read_text(encoding="utf-8"))
     assert run["frames_processed"] == 20 and run["persons_source"] == "object_model"
     assert main(["qc", str(out)]) == 0
@@ -73,7 +74,25 @@ def test_qc_fails_on_missing_tables(tmp_path: Path) -> None:
     assert main(["qc", str(tmp_path)]) == 1
 
 
-@pytest.mark.parametrize("argv", [["trends", "a", "b"], ["label", "x.mp4"]])
-def test_later_milestone_commands_exit_not_implemented(argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(argv) == NOT_IMPLEMENTED_EXIT
-    assert "not implemented in M0" in capsys.readouterr().err
+def test_trends_needs_its_out_folder_and_refuses_a_dir_without_metrics(tmp_path, capsys) -> None:
+    """`pba trends` (AC-7.3, M7 round 3) is implemented: its folder is required, a missing match dir is named."""
+    with pytest.raises(SystemExit):
+        main(["trends", "a", "b"])
+    assert main(["trends", str(tmp_path / "a"), "--out", str(tmp_path / "t")]) == 1
+    assert "no metrics.json" in capsys.readouterr().err
+
+
+def test_label_reports_missing_video_without_opening_a_window(capsys):
+    assert main(["label", "missing-label-source.mp4"]) == 1
+    assert "video not found" in capsys.readouterr().err
+
+
+def test_no_score_switches_the_point_segmentation_off() -> None:
+    from pickleball_analysis.cli import _build_parser, _no_score
+    from pickleball_analysis.config import load_config
+
+    parser = _build_parser()
+    drill = parser.parse_args(["analyze", "drill.mp4", "--out", "out", "--no-score"])
+    assert load_config(overrides=_no_score(drill)).rally.points is False
+    assert load_config(overrides=_no_score(parser.parse_args(["reanalyze", "run", "--no-score"]))).rally.points is False
+    assert load_config(overrides=_no_score(parser.parse_args(["reanalyze", "run"]))).rally.points is True

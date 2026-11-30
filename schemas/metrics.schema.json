@@ -19,8 +19,8 @@
           "type": "object",
           "required": ["A", "B"],
           "properties": {
-            "A": {"type": "array", "items": {"$ref": "#/$defs/player_id"}, "minItems": 1, "maxItems": 2},
-            "B": {"type": "array", "items": {"$ref": "#/$defs/player_id"}, "minItems": 1, "maxItems": 2}
+            "A": {"type": "array", "items": {"$ref": "#/$defs/player_id"}, "minItems": 1},
+            "B": {"type": "array", "items": {"$ref": "#/$defs/player_id"}, "minItems": 1}
           }
         }
       }
@@ -31,7 +31,8 @@
       "properties": {
         "focal_px": {"$ref": "#/$defs/num"},
         "reproj_err_px": {"$ref": "#/$defs/num"},
-        "locked": {"type": ["boolean", "null"]}
+        "locked": {"type": ["boolean", "null"]},
+        "status": {"enum": ["locked", "manual", "unlocked", "failed"]}
       }
     },
     "match": {
@@ -76,7 +77,7 @@
   "$defs": {
     "num": {"type": ["number", "null"]},
     "int_or_null": {"type": ["integer", "null"]},
-    "player_id": {"type": "string", "pattern": "^[AB][12]$"},
+    "player_id": {"type": "string", "pattern": "^[AB][0-9]+$"},
     "distribution": {
       "type": "object",
       "required": ["mean", "median", "n"],
@@ -97,6 +98,30 @@
       },
       "additionalProperties": false
     },
+    "rate_known": {
+      "description": "A rate over the items with a known outcome, and how many were unknown (K1_serve_in_rate, SPEC v2.14)",
+      "type": "object",
+      "required": ["value", "num", "den", "n_unknown"],
+      "properties": {
+        "value": {"oneOf": [{"type": "null"}, {"type": "number", "minimum": 0}]},
+        "num": {"type": "number", "minimum": 0},
+        "den": {"type": "number", "minimum": 0},
+        "n_unknown": {"$ref": "#/$defs/int_or_null"}
+      },
+      "additionalProperties": false
+    },
+    "rate_tracked": {
+      "description": "K20: a rate whose items were read from the set check's foot speed, or from the tracker for n_track of them (SPEC v2.16)",
+      "type": "object",
+      "required": ["value", "num", "den", "n_track"],
+      "properties": {
+        "value": {"oneOf": [{"type": "null"}, {"type": "number", "minimum": 0}]},
+        "num": {"type": "number", "minimum": 0},
+        "den": {"type": "number", "minimum": 0},
+        "n_track": {"$ref": "#/$defs/int_or_null"}
+      },
+      "additionalProperties": false
+    },
     "count": {
       "type": "object",
       "required": ["count"],
@@ -111,6 +136,7 @@
     },
     "counts_map": {"type": "object", "additionalProperties": {"$ref": "#/$defs/int_or_null"}},
     "pct_map": {"type": "object", "additionalProperties": {"$ref": "#/$defs/num"}},
+    "counts": {"type": "object", "required": ["counts"], "properties": {"counts": {"$ref": "#/$defs/counts_map"}}},
     "mix": {
       "type": "object",
       "required": ["counts", "pct"],
@@ -133,16 +159,23 @@
             {"$ref": "#/$defs/mix"},
             {
               "type": "object",
-              "required": ["win_rate"],
-              "properties": {"win_rate": {"type": "object", "additionalProperties": {"$ref": "#/$defs/rate"}}}
+              "required": ["win_rate", "by_receivers_at_line"],
+              "properties": {
+                "win_rate": {"type": "object", "additionalProperties": {"$ref": "#/$defs/rate"}},
+                "by_receivers_at_line": {
+                  "type": "object",
+                  "required": ["true", "false"],
+                  "properties": {"true": {"$ref": "#/$defs/mix"}, "false": {"$ref": "#/$defs/mix"}}
+                }
+              }
             }
           ]
         },
         "K7_dinks_per_rally": {"$ref": "#/$defs/distribution"},
         "K18_partner_distance_m": {"$ref": "#/$defs/distribution"},
         "K19_split_rate": {"$ref": "#/$defs/rate"},
-        "K24_points_won_on_serve": {"$ref": "#/$defs/count"},
-        "K24_points_won_on_return": {"$ref": "#/$defs/count"},
+        "K24_points_won_on_serve": {"$ref": "#/$defs/rate"},
+        "K24_points_won_on_return": {"$ref": "#/$defs/rate"},
         "K24_side_outs": {"$ref": "#/$defs/count"}
       },
       "additionalProperties": {"$ref": "#/$defs/kpi"}
@@ -150,26 +183,29 @@
     "player": {
       "type": "object",
       "required": [
-        "K1_serve_depth_m", "K2_return_depth_m", "K3_kitchen_arrival_s", "K6_transition_dwell_s",
-        "K8_speedup_count", "K8_speedup_win_rate", "K9_reset_success_rate", "K10_popup_rate",
-        "K11_error_counts", "K12_unforced_error_rate", "K13_winners", "K14_net_clearance_m",
+        "K1_serve_depth_m", "K1_serve_in_rate", "K1_server_back_at_return_rate", "K2_return_depth_m",
+        "K3_kitchen_arrival_s", "K6_transition_dwell_s", "K8_speedup_count", "K8_speedup_win_rate",
+        "K8_speedup_by_height", "K9_reset_success_rate", "K10_popup_rate", "K10_popup_converted_rate",
+        "K11_error_counts", "K11_error_by_zone", "K11_error_by_shot_type", "K12_unforced_error_rate", "K13_winners", "K14_net_clearance_m",
         "K15_distance_m", "K16_max_speed_mps", "K17_avg_speed_in_rally_mps", "K20_set_at_contact_rate",
         "K21_center_recovery_m", "K22_technique", "K23_prep_lead_ms"
       ],
       "properties": {
         "K1_serve_depth_m": {"$ref": "#/$defs/distribution"},
+        "K1_serve_in_rate": {"$ref": "#/$defs/rate_known"},
+        "K1_server_back_at_return_rate": {"$ref": "#/$defs/rate"},
         "K2_return_depth_m": {"$ref": "#/$defs/distribution"},
         "K3_kitchen_arrival_s": {"$ref": "#/$defs/distribution"},
         "K6_transition_dwell_s": {"$ref": "#/$defs/distribution"},
         "K8_speedup_count": {"$ref": "#/$defs/count"},
         "K8_speedup_win_rate": {"$ref": "#/$defs/rate"},
+        "K8_speedup_by_height": {"$ref": "#/$defs/counts"},
         "K9_reset_success_rate": {"$ref": "#/$defs/rate"},
         "K10_popup_rate": {"$ref": "#/$defs/rate"},
-        "K11_error_counts": {
-          "type": "object",
-          "required": ["counts"],
-          "properties": {"counts": {"$ref": "#/$defs/counts_map"}}
-        },
+        "K10_popup_converted_rate": {"$ref": "#/$defs/rate"},
+        "K11_error_counts": {"$ref": "#/$defs/counts"},
+        "K11_error_by_zone": {"$ref": "#/$defs/counts"},
+        "K11_error_by_shot_type": {"$ref": "#/$defs/counts"},
         "K12_unforced_error_rate": {"$ref": "#/$defs/rate"},
         "K13_winners": {"$ref": "#/$defs/count"},
         "K14_net_clearance_m": {
@@ -183,7 +219,7 @@
         "K15_distance_m": {"$ref": "#/$defs/scalar"},
         "K16_max_speed_mps": {"$ref": "#/$defs/scalar"},
         "K17_avg_speed_in_rally_mps": {"$ref": "#/$defs/scalar"},
-        "K20_set_at_contact_rate": {"$ref": "#/$defs/rate"},
+        "K20_set_at_contact_rate": {"$ref": "#/$defs/rate_tracked"},
         "K21_center_recovery_m": {"$ref": "#/$defs/distribution"},
         "K22_technique": {"type": "object", "additionalProperties": {"$ref": "#/$defs/mix"}},
         "K23_prep_lead_ms": {"$ref": "#/$defs/distribution"}

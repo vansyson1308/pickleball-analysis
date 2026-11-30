@@ -1,0 +1,177 @@
+{
+ "round": "M7 round 2",
+ "commits": [
+  "11b3587",
+  "9615f3c",
+  "67046fc",
+  "b0277c0"
+ ],
+ "qc_date": "2026-11-28",
+ "decision": "D33",
+ "reproduction_L": {
+  "pose": "W's pose.parquet (runs/m7r2/final)",
+  "tables_vs_L_round1": "events, contacts, players, rallies, shots identical",
+  "technique_vs_W": "verdicts equal; values within 1.35e-8",
+  "metrics_vs_W": "equal (bar meta.video, effective_box_diameter_m, camera_center_m float noise)",
+  "unit": "646 passed",
+  "acceptance": "test_m7 (round 2) 8/8, test_metrics 34/34, test_m6 all but AC-6.3 [OWN]: 82 passed, 1 skipped"
+ },
+ "clips_L": {
+  "plain": "147/147 h264 yuv420p faststart; decoded count within +-1 of (t_end - t_start + 2)*fps",
+  "frame_check": "seed 20261170, 5 rallies per clip; frames numbered by the source's own pts (ffmpeg -copyts showinfo), independent of the clip code",
+  "first_frames_exact": "15/15",
+  "last_frames_exact": "14/15",
+  "exception": "Daytona 52 (inferred, t_start == t_end, at the video's last jump cut; flat match curve, best 2 frames early)",
+  "samples": {
+   "pirates-women": [
+    8,
+    13,
+    24,
+    32,
+    34
+   ],
+   "pirates-orlando-men": [
+    14,
+    23,
+    43,
+    55,
+    57
+   ],
+   "pirates-daytona": [
+    12,
+    20,
+    37,
+    48,
+    52
+   ]
+  },
+  "overlay_label": "women 8_ov.mp4 at 2.0 s: 'Pha 8 / Tỉ số (ước tính) 3-2' (broadcast 4-5)",
+  "stage_seconds_L": {
+   "women": 515,
+   "orlando": 1546,
+   "daytona": 946,
+   "note": "L shared with the acceptance run; AC-7.4 is the builder's W figure"
+  }
+ },
+ "report_L": {
+  "offline": "Playwright: no request outside file:",
+  "page_scrollWidth": "= viewport at 390 and 1440 on all three",
+  "hidden_in_inner_scroll": {
+   "1440": {
+    "cau-thu": 4,
+    "doi-hinh": 1,
+    "cu-danh": 1,
+    "bong-bong-tang-toc": 1,
+    "ky-thuat": 1
+   },
+   "390": {
+    "cau-thu": 4,
+    "tom-tat": 1,
+    "doi-hinh": 2,
+    "cu-danh": 3,
+    "giao-tra": 1,
+    "loi": 2,
+    "bong-bong-tang-toc": 1,
+    "pha-bong": 1,
+    "ky-thuat": 1,
+    "chat-luong": 1
+   },
+   "same on": "all three D-PUB reports"
+  },
+  "cards": "each card's 5-column table (~600 px) in a ~337 px card: KPI names visible, value / target / n / video hidden at both widths",
+  "verdict": "FAIL (F-v2-71)"
+ },
+ "fixes_eye_check": {
+  "rule_defect": "SPEC v2.19 linked rally_ids[kpi] (the denominator's rallies), not the faults (Question 74)",
+  "pirates-orlando-men": {
+   "items": [
+    "B2 K1_server_back_at_return_rate .50 (6/12)",
+    "B1 K10_popup_rate .47 (8/17)",
+    "A2 K6_transition_dwell_s 2.48 s"
+   ],
+   "server_back_B2_at_returns": [
+    {
+     "rally": 9,
+     "y": 13.27
+    },
+    {
+     "rally": 24,
+     "y": 13.29
+    },
+    {
+     "rally": 32,
+     "y": 15.1
+    },
+    {
+     "rally": 33,
+     "y": 13.26
+    },
+    {
+     "rally": 34,
+     "y": 13.41
+    },
+    {
+     "rally": 36,
+     "y": 12.18
+    },
+    {
+     "rally": 42,
+     "y": 13.48
+    },
+    {
+     "rally": 44,
+     "y": 13.49
+    },
+    {
+     "rally": 49,
+     "y": 13.37
+    },
+    {
+     "rally": 51,
+     "y": 11.82
+    },
+    {
+     "rally": 57,
+     "y": 13.47
+    },
+    {
+     "rally": 60,
+     "y": 13.46
+    }
+   ],
+   "baseline_y": 13.4112,
+   "qc_frames": {
+    "rally 9": "B2's feet on the far baseline at the return (counted not back)",
+    "rally 36": "read 1.23 m inside; by eye near the line, unclear",
+    "rally 51": "moving in, ~1.6 m inside (a real fault)"
+   },
+   "reading": "4 of 6 'not back' are 0.00-0.15 m inside: within the foot point's error; K10 links 1 pop-up in 4 (builder fixcheck); K6 links rallies 1-5",
+   "items_passing": "<= 1 of 3"
+  },
+  "pirates-daytona": {
+   "items": [
+    "A1 K10 .70 (20)",
+    "B2 K10 .58 (19)",
+    "B2 K6 2.76 s"
+   ],
+   "reading": "K10 links show a pop-up on 3 of 8; K6 rallies 1-4",
+   "items_passing": "<= 1 of 3"
+  },
+  "pirates-women": {
+   "items": [
+    "A1 K20 .26 (39)",
+    "B2 K20 .35 (54)",
+    "A2 K6 2.00 s"
+   ],
+   "qc_frames": {
+    "A1 shot 4 (B2, 8.94 s)": "stepping at the contact, 0.86 m/s",
+    "A1 shot 8 (B1, 14.48 s)": "stepping in, 1.60 m/s",
+    "A1 shot 18 (B2, 145.95 s)": "running, feet at the frame's bottom edge, 1.96 m/s"
+   },
+   "reading": "K20's moments QC viewed do show her moving at the opponent's contact; K6 not specific"
+  },
+  "verdict": "FAIL (F-v2-70, QC's rule)"
+ },
+ "targets_review": "accepted as starting values (project choices labelled, book citations); coach owns them (AC-7.5)",
+ "new_qc_tests": "test_m7.py: evidence link at the moment, evidence layout / rates / distributions, values_not_hidden x2, popup_margin (validated on a mock in a scratch worktree), trends files, rolling mean, no names no history; baseline on b0277c0: 7 passed, 9 failed, 1 skipped"
+}

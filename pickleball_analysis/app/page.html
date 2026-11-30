@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pickleball Analysis</title>
+<style>__STYLE__</style>
+</head>
+<body>
+<header>
+  <h1>Pickleball Analysis</h1>
+  <nav><button data-view="library">Thư viện trận</button><button data-view="new">Trận mới</button></nav>
+  <span id="version" class="note"></span>
+</header>
+<main>
+  <section id="view-library">
+    <h2>Thư viện trận</h2>
+    <p class="note">Thư mục: <code id="lib-path"></code></p>
+    <div id="matches"><p class="note">Đang tải…</p></div>
+  </section>
+  <section id="view-new" hidden>
+    <h2>Trận mới</h2>
+    <div class="step">
+      <h3>1. Video trận đấu</h3>
+      <div class="row">
+        <button id="pick">Chọn video…</button>
+        <input id="video-path" placeholder="hoặc dán đường dẫn video, ví dụ D:\Video\tran.mp4">
+        <button id="open-video">Mở</button>
+      </div>
+      <p id="video-info" class="note"></p>
+    </div>
+    <div class="step" id="step-court" hidden>
+      <h3>2. Sân: bấm các điểm của sân trên một khung hình</h3>
+      <div class="row">
+        <label>Khung hình <input id="frame-slider" type="range" min="0" step="0.5" value="10"></label>
+        <span id="frame-t" class="note"></span>
+        <button id="take-frame">Dùng khung này</button>
+      </div>
+      <p class="note">Chọn khung nhìn rõ các vạch sân và cột lưới; bấm vùng trên ảnh rồi bấm chính xác trong kính lúp.</p>
+      __COURT__
+      <div id="court-result" hidden>
+        <canvas id="result-canvas"></canvas>
+        <p id="result-text" class="status"></p>
+        <button id="use-court" class="primary" disabled>Dùng sân này</button>
+      </div>
+    </div>
+    <div class="step" id="step-names" hidden>
+      <h3>3. Tên người chơi (không bắt buộc, đặt sau cũng được)</h3>
+      <div class="names">
+        <label>A1 <input data-player="A1"></label><label>A2 <input data-player="A2"></label>
+        <label>B1 <input data-player="B1"></label><label>B2 <input data-player="B2"></label>
+      </div>
+      <p class="note">Đội A: đội ở đầu sân gần camera trong pha đầu tiên có đủ bốn người. Số 1 ở ô bên phải của chính đội mình khi nhìn về lưới: trên hình, A1 bên phải, A2 bên trái; B1 bên trái, B2 bên phải. Bỏ trống được; tên hiện trong báo cáo.</p>
+      <button id="start" class="primary">Phân tích</button>
+    </div>
+    <p id="status" class="status" aria-live="polite"></p>
+  </section>
+  <section id="view-run" hidden>
+    <h2>Đang chạy: <span id="run-id"></span></h2>
+    <p id="run-time"></p>
+    <ol id="run-stages"></ol>
+    <p id="run-message" class="status"></p>
+    <div id="run-actions" class="row"></div>
+    <p class="note">Có thể đóng trình duyệt: phân tích vẫn chạy. Mở lại ứng dụng để xem tiến độ.</p>
+  </section>
+</main>
+<script>const PBA = __DATA__;</script>
+<script>__SCRIPT__</script>
+</body>
+</html>

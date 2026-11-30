@@ -1,0 +1,153 @@
+{
+ "round": "M7 round 3",
+ "commits": [
+  "de839eb",
+  "360e701",
+  "8d6cc82"
+ ],
+ "qc_date": "2026-11-29",
+ "decision": "D34",
+ "reproduction_L": {
+  "pose": "W's runs/m7r3/final pose.parquet",
+  "shots_technique_vs_W": "equal (float noise <1e-6)",
+  "evidence_vs_W": "0 lists differ",
+  "fixes_links_vs_W": "equal once run.json clips_tables = tables_digest (the report links no clip whose tables changed)",
+  "test_m7": "17/17 on L with Playwright",
+  "hidden_values": "none at 390 / 1440 on the three D-PUB reports; page width = viewport"
+ },
+ "eye_check": {
+  "method": "frames from the source at each linked moment: K20 player crop at -0.25/0/+0.25 s, K6 at 0/+1/+2 s with distance from the net, K10 frame +0.5 s with the ball's detected track over 1.2 s; pass = >= 3 of the first 5 moments show the fault; clip passes with >= 2 of 3 items",
+  "pirates-orlando-men": {
+   "A2 K6": {
+    "yes": [
+     55
+    ],
+    "no_at_line": [
+     49,
+     34,
+     1
+    ],
+    "unclear": [
+     33
+    ],
+    "result": "1/5 FAIL"
+   },
+   "B1 K10": {
+    "yes": [
+     35,
+     49
+    ],
+    "unclear": [
+     37,
+     46
+    ],
+    "result": "2/4 FAIL"
+   },
+   "A2 K20": {
+    "yes": [
+     1,
+     1,
+     2,
+     2,
+     3
+    ],
+    "result": "5/5 PASS"
+   },
+   "clip": "1/3 FAIL"
+  },
+  "pirates-daytona": {
+   "A1 K10": {
+    "yes": [
+     2,
+     7,
+     26
+    ],
+    "unclear": [
+     31,
+     36
+    ],
+    "result": "3/5 PASS"
+   },
+   "B2 K6": {
+    "yes": [
+     44,
+     40,
+     28,
+     7
+    ],
+    "no_at_line": [
+     43
+    ],
+    "result": "4/5 PASS"
+   },
+   "B1 K10": {
+    "yes": [
+     16,
+     22,
+     26
+    ],
+    "unclear": [
+     2
+    ],
+    "result": "3/4 PASS"
+   },
+   "clip": "3/3 PASS"
+  },
+  "pirates-women": {
+   "A1 K20": {
+    "yes_t": [
+     14.48,
+     145.95,
+     164.06,
+     192.46
+    ],
+    "no": {
+     "8.94": "landing a split step"
+    },
+    "result": "4/5 PASS"
+   },
+   "B2 K20": {
+    "yes_t": [
+     145.45,
+     168.94
+    ],
+    "false_t": {
+     "8.14": "still at the line, pose 1.11 m/s",
+     "9.51": "still at the line, pose 0.83 m/s"
+    },
+    "occluded_t": [
+     107.74
+    ],
+    "result": "2/5 FAIL (F-v2-72)"
+   },
+   "A2 K6": {
+    "yes": [
+     17,
+     1,
+     7
+    ],
+    "no_at_line": [
+     22,
+     27
+    ],
+    "result": "3/5 PASS"
+   },
+   "clip": "2/3 PASS"
+  },
+  "reading": "K6 'at the line' moments are players 0.6-1.1 m behind the kitchen line read just past 2.73 m: Answer 70's case missing from SPEC v2.20 for K6 (QC's gap) -> margin (v2.21), K6 stays a target; K10 misses are unclear views, none wrong; K20 false flags on a far player, hand-held panning camera (D-OWN)"
+ },
+ "report_review": {
+  "round3_page": "12,966 px tall at 1440 (Orlando), 18,178 at 390; fixes text-heavy with 'bậc'; cards: 10 rows each with link lists, no visual status; no strengths; team B orange text 2.70:1 contrast",
+  "research": [
+   "Goudsmit et al. 2022 Sensors PMC9737713 (coach dashboard co-design)",
+   "Few, Why most dashboards fail / Information Dashboard Design",
+   "Few, Bullet graph design specification",
+   "Callinan et al. 2023 (rugby coaches and performance analysis)",
+   "Schussler et al. 2024 PMC10976344 (video feedback, 2 errors per block)",
+   "SwingVision / PB Vision feature pages"
+  ],
+  "design_reference": "qc/design/report_v1_reference.html (invented data; contrast test passes; first screen holds the three fixes at 1440x900 and the first at 390x844)"
+ },
+ "trends": "numbers right; points with n=1-3 drawn like n=150 and no target line -> v2.21",
+ "new_qc_tests": "test_m7.py 26 tests (k3_never, k6_margin, strengths, cards_status_and_bullets, progressive_disclosure, trust_line, first_screen x2, text_contrast); baseline on 8d6cc82: 18 passed, 8 failed"
+}

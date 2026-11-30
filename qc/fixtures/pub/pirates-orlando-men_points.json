@@ -1,0 +1,53 @@
+{
+ "schema_version": "1.0",
+ "video_id": "pirates-orlando-men",
+ "source": "https://www.youtube.com/watch?v=sObgiwTUx58",
+ "image_size": [
+  1920,
+  1080
+ ],
+ "read_from_frame": 56000,
+ "note": "QC hand-read court points (approximate, ±3–5 px: a seed for testing the `--points` path, not ground truth — QC re-clicks them in the review tool) for `pba reanalyze --points` / calibrate_from_points; camera 1.7 m high at the near-right corner (X 7.4, Y -2.4 m); fixed; 4 people; all four corners visible. Fit: 8 points: pinhole mean 2.0 px / max 5.7 px; plain ground homography 2.1 px mean. Coordinates only — no imagery of the video is stored in the repo.",
+ "points": [
+  {
+   "name": "outer_bl",
+   "u": 40,
+   "v": 643
+  },
+  {
+   "name": "outer_br",
+   "u": 1229,
+   "v": 1068
+  },
+  {
+   "name": "nvz_left_bottom",
+   "u": 783,
+   "v": 500
+  },
+  {
+   "name": "nvz_right_bottom",
+   "u": 1714,
+   "v": 608
+  },
+  {
+   "name": "center_bottom",
+   "u": 418,
+   "v": 778
+  },
+  {
+   "name": "center_bottom_nvz",
+   "u": 1150,
+   "v": 541
+  },
+  {
+   "name": "post_top_right",
+   "u": 1872,
+   "v": 382
+  },
+  {
+   "name": "outer_tl",
+   "u": 1330,
+   "v": 391
+  }
+ ]
+}

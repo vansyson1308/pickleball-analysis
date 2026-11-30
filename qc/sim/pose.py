@@ -142,7 +142,7 @@ def build_hand_models(match, prep_cases=None, serve_cases=None):
     """HandModel per player from the match contacts.
 
     prep_cases: {shot_uid: lead_s} backswing-complete lead before the incoming bounce (+ = early).
-    serve_cases: {shot_uid: 'legal'|'paddle_up'} paddle orientation at serve contact.
+    serve_cases: {shot_uid: 'legal'|'legal_level'|'paddle_up'} paddle orientation at serve contact.
     """
     from .court import facing
     from .rally import _right_vec
@@ -173,8 +173,10 @@ def build_hand_models(match, prep_cases=None, serve_cases=None):
             if c["idx"] == 1:
                 case = serve_cases.get(c["uid"], "legal")
                 pdir_c = np.array([0.3 * f2[0], 0.3 * f2[1], -0.95 if case == "legal" else 0.95])
+                if case == "legal_level":  # M6 Answer 56: legal, the head level with the wrist, pointing at the net
+                    pdir_c = np.array([f2[0], f2[1], 0.0])
                 off_c = np.array(
-                    [w_c[0] - feet[0], w_c[1] - feet[1], contact[2] + (0.12 if case == "legal" else -0.12)]
+                    [w_c[0] - feet[0], w_c[1] - feet[1], contact[2] + (-0.12 if case == "paddle_up" else 0.12)]
                 )
             tb = c.get("t_bounce_in")
             lead = prep_cases.get(c["uid"])

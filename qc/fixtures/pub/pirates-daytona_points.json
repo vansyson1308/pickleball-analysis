@@ -1,0 +1,53 @@
+{
+ "schema_version": "1.0",
+ "video_id": "pirates-daytona",
+ "source": "https://www.youtube.com/watch?v=vTDFmZ6VOJw",
+ "image_size": [
+  1920,
+  1080
+ ],
+ "read_from_frame": 3000,
+ "note": "QC hand-read court points (approximate, ±3–5 px: a seed for testing the `--points` path, not ground truth — QC re-clicks them in the review tool) for `pba reanalyze --points` / calibrate_from_points; camera 2.0 m high at the near-right corner (X 8.6, Y -2.9 m); fixed; adjacent courts and spectators; all four corners visible. Fit: 8 points: pinhole mean 3.4 px / max 14.4 px (nvz_right_bottom) with the principal point refined to (1168, 682) — the video is an edited crop, so the principal point is not the frame centre; plain ground homography 4.3 px mean. Coordinates only — no imagery of the video is stored in the repo.",
+ "points": [
+  {
+   "name": "outer_bl",
+   "u": 36,
+   "v": 743
+  },
+  {
+   "name": "outer_br",
+   "u": 1012,
+   "v": 1066
+  },
+  {
+   "name": "outer_tr",
+   "u": 1899,
+   "v": 521
+  },
+  {
+   "name": "nvz_left_bottom",
+   "u": 765,
+   "v": 600
+  },
+  {
+   "name": "nvz_right_bottom",
+   "u": 1573,
+   "v": 708
+  },
+  {
+   "name": "center_bottom",
+   "u": 385,
+   "v": 857
+  },
+  {
+   "name": "center_bottom_nvz",
+   "u": 1098,
+   "v": 643
+  },
+  {
+   "name": "post_top_right",
+   "u": 1768,
+   "v": 494
+  }
+ ]
+}

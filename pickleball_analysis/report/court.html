@@ -1,0 +1,198 @@
+<style>
+  #court-canvas {
+    width: 100%;
+    height: auto;
+    display: block;
+    cursor: crosshair;
+    background: #080c09;
+    touch-action: none;
+  }
+  #court-loupe {
+    width: 256px;
+    height: auto;
+    aspect-ratio: 1;
+    max-width: 100%;
+    cursor: crosshair;
+    border: 1px solid var(--accent);
+    touch-action: none;
+  }
+  #court-diagram {
+    width: 100%;
+    height: 236px;
+    background: #16251d;
+  }
+  #court-point-list {
+    max-height: 260px;
+    overflow: auto;
+    font-size: 12px;
+    margin: 12px 0;
+  }
+  #court-point-list button {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  #court-section .inspector {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-self: start;
+  }
+  .court-tools {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    align-items: start;
+  }
+  #court-section .inspector .actions button {
+    padding: 8px;
+    font-size: 12px;
+  }
+  @media (min-width: 1001px) {
+    #court-section .workspace {
+      grid-template-columns: minmax(0, 1fr) 500px;
+    }
+    #court-section .inspector {
+      position: sticky;
+      top: 12px;
+      padding-left: 16px;
+    }
+  }
+  .court-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 12px 0;
+  }
+  .court-picker label {
+    flex: 1;
+    min-width: 140px;
+  }
+  #court-section canvas:focus-visible {
+    outline: 2px solid var(--accent);
+  }
+</style>
+<section id="court-section" class="section hidden">
+  <div class="toolbar">
+    <div>
+      <h2>0. Sân</h2>
+      <p class="note" id="court-state"></p>
+      <p class="note">
+        Camera được giải khi chạy lại bằng points.json. Nét đứt chỉ là xem trước
+        mặt sân.
+      </p>
+    </div>
+  </div>
+  <div class="workspace">
+    <div>
+      <div class="court-picker">
+        <label>Chọn khung rõ vạch sân<select id="court-frame"></select></label>
+        <label
+          >Mở video gốc để chọn khung khác<input
+            id="court-video"
+            type="file"
+            accept="video/*"
+        /></label>
+      </div>
+      <div class="actions">
+        <label
+          >Khung hình<input
+            id="court-frame-number"
+            type="number"
+            min="0"
+            step="1"
+        /></label>
+        <button id="court-seek" disabled>Đến khung</button>
+        <button id="court-prev" disabled>−1 khung</button
+        ><button id="court-next" disabled>+1 khung</button>
+      </div>
+      <p class="note">
+        Chọn vùng trên ảnh, rồi bấm chính xác trong kính lúp. Ảnh giữ nguyên độ
+        phân giải nguồn.
+      </p>
+      <canvas
+        id="court-canvas"
+        tabindex="0"
+        data-court-action
+        aria-label="Chọn vùng sân để phóng to"
+      ></canvas>
+      <p class="note" id="court-overlay-note">
+        Đường xanh: hiệu chỉnh đang dùng. Nét đứt: xem trước từ điểm đã đặt.
+      </p>
+      <div class="court-picker">
+        <label
+          >Đầu sân gần máy<select id="court-end">
+            <option value="0">A — giữ cách đặt tên</option>
+            <option value="1">B — đổi hai cuối sân (180°)</option>
+          </select></label
+        >
+        <button id="court-auto">Dùng đề xuất điểm tự động</button>
+        <label class="import-label"
+          >Mở points.json<input id="court-import" type="file" accept=".json"
+        /></label>
+      </div>
+      <p class="note">
+        Gần = đường cuối sân phía máy quay; trái/phải nhìn từ đầu gần về đầu xa.
+        Chọn đầu B để đổi cả hai cuối và trái/phải, không phản chiếu sân.
+      </p>
+      <p id="court-fit" class="status" aria-live="polite"></p>
+      <details>
+        <summary>Sau khi lưu</summary>
+        <code>pba reanalyze DIR --points points.json</code>
+        <p class="note">
+          Giải camera, in sai số từng điểm rồi dùng lại các phát hiện đã lưu.
+          Không chạy lại mô hình.
+        </p>
+      </details>
+    </div>
+    <aside class="inspector">
+      <strong id="court-next-point"></strong>
+      <label>Điểm đang đặt<select id="court-point"></select></label>
+      <div class="actions">
+        <button id="court-next-point-button">Tiếp</button>
+        <button id="court-skip">Bỏ qua</button
+        ><button id="court-remove">Xóa điểm này</button
+        ><button id="court-undo">Hoàn tác</button>
+        <button id="save-points" class="primary">Lưu points.json</button>
+      </div>
+      <div class="court-tools">
+        <svg
+          id="court-diagram"
+          viewBox="-4 -2 14.096 17.4112"
+          aria-label="Sơ đồ sân và điểm tiếp theo"
+        ></svg>
+        <canvas
+          id="court-loupe"
+          width="256"
+          height="256"
+          tabindex="0"
+          data-court-action
+          aria-label="Bấm điểm trong kính lúp"
+        ></canvas>
+      </div>
+      <label
+        >Phóng đại kính lúp<select id="court-zoom">
+          <option value="4">4×</option>
+          <option value="8">8×</option>
+          <option value="12">12×</option>
+        </select></label
+      >
+      <p class="note">
+        Ít nhất 6 điểm ở nhiều phía sân; nên đặt 8 điểm, gồm đỉnh cột lưới. Góc
+        ngoài ảnh: bấm Bỏ qua. Sai số xem trước chỉ áp dụng điểm trên mặt sân;
+        sai số camera đầy đủ có sau khi giải.
+      </p>
+      <details open>
+        <summary id="court-camera-summary">Camera đang dùng</summary>
+        <div id="court-camera-residuals"></div>
+      </details>
+      <details>
+        <summary>Điểm đang chỉnh / sai số xem trước</summary>
+        <div id="court-point-list"></div>
+      </details>
+    </aside>
+  </div>
+</section>

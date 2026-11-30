@@ -4,30 +4,39 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pickleball-analysis"
-version = "0.1.0"
+version = "1.0.0"
 description = "Pickleball performance analytics for doubles from a fixed court camera (internal tool)"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT (code); shipped Ultralytics models are AGPL-3.0" }
 dependencies = [
     "numpy>=1.24",
+    "numba>=0.61,<0.64",
+    "scipy>=1.11",
     "opencv-python>=4.8",
     "pandas>=2.0",
     "pyarrow>=14",
     "PyYAML>=6.0",
     "jsonschema>=4.18",
     "ultralytics>=8.4,<8.5",
+    "psutil>=5.9",  # pba app: whether a run's process still works
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7.4", "ruff>=0.5", "hypothesis>=6.0"]
+dev = ["pytest>=7.4", "pytest-xdist>=3.5", "ruff>=0.5", "hypothesis>=6.0"]
 gui = ["customtkinter>=5.2", "pillow>=10.0", "yt-dlp"]
+pub = ["yt-dlp"]
 
 [project.scripts]
 pba = "pickleball_analysis.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["pickleball_analysis*"]
+
+[tool.setuptools.package-data]
+"pickleball_analysis.report" = ["*.html", "*.js", "*.css"]
+"pickleball_analysis.app" = ["*.html", "*.js", "*.css"]
+"pickleball_analysis.events" = ["scorer_model.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -37,7 +46,7 @@ markers = ["video: runs real models on a clip cut from data/test.mp4 (CPU, ~1 mi
 [tool.ruff]
 line-length = 120
 target-version = "py310"
-extend-exclude = ["runs", "*.md"]  # ruff >= 0.16 also formats Markdown code blocks; docs are not code
+extend-exclude = ["runs", "*.md", "qc/archive"]  # ruff >= 0.16 also formats Markdown code blocks; docs are not code
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]

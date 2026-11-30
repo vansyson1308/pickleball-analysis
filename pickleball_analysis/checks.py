@@ -129,28 +129,30 @@ def check_players_per_side(players: pd.DataFrame | None, limit: int) -> CheckRes
     df = players.assign(side=np.where(pd.to_numeric(players["y"], errors="coerce") < NET_Y_M, "near", "far"))
     per = df.groupby(["frame", "side"])["player_id"].nunique()
     vmax = int(per.max()) if len(per) else 0
-    ids = df.groupby("team")["player_id"].nunique()
+    ids = df.groupby(["frame", "team"])["player_id"].nunique()  # substitutes: ids per team per frame (SPEC §5.4)
     ids_max = int(ids.max()) if len(ids) else 0
     ok = vmax <= limit and ids_max <= limit
     return CheckResult(
         "players_per_side",
         ok,
-        f"max {vmax} players on one side in a frame, max {ids_max} ids per team (limit {limit})",
+        f"max {vmax} players on one side in a frame, max {ids_max} ids per team in a frame (limit {limit})",
         vmax,
     )
 
 
-def detection_stats(out_dir: Path) -> dict[str, Any] | None:
-    """Per-run detection counts: from detections.jsonl.gz (exact) else run.json["detections"]; None if neither."""
+def detection_stats(out_dir: Path, config: Config | None = None) -> dict[str, Any] | None:
+    """Confident ball/presence counts, from saved detections or run.json; faint storage does not inflate QC."""
+    cfg = ensure_config(config)
     det_path = out_dir / DETECTIONS_FILE
     if det_path.exists():
         frames = persons = balls = with_p = with_b = 0
         for fd in load_detections(det_path):
             frames += 1
             persons += len(fd.persons)
-            balls += len(fd.balls)
+            confident = sum(b.conf >= cfg.ball.conf for b in fd.balls)
+            balls += confident
             with_p += bool(fd.persons)
-            with_b += bool(fd.balls)
+            with_b += bool(confident)
         n = max(1, frames)
         return {
             "frames": frames,
@@ -204,12 +206,29 @@ def run_checks(out_dir: str | Path, config: Config | None = None) -> dict[str, A
     results = [
         tables_result,
         check_metrics(out),
-        check_detections_present(detection_stats(out), float(qc.min_person_frame_frac), float(qc.min_ball_frame_frac)),
+        check_detections_present(
+            detection_stats(out, cfg), float(qc.min_person_frame_frac), float(qc.min_ball_frame_frac)
+        ),
         check_players_present(tables.get("players"), int(qc.min_player_rows)),
         check_player_speed(tables.get("players"), float(cfg.qc.max_player_speed_mps)),
         check_ball_speed(tables.get("ball"), tables.get("shots"), float(cfg.qc.max_ball_speed_mps)),
         check_players_per_side(tables.get("players"), int(cfg.qc.max_players_per_side)),
     ]
     report = {"dir": str(out), "passed": all(r.passed for r in results), "checks": [asdict(r) for r in results]}
+    metrics_file = out / "metrics.json"
+    if metrics_file.exists():
+        try:
+            document = json.loads(metrics_file.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            document = {}
+        calibration = document.get("calibration", {}) if isinstance(document, dict) else {}
+        calibration = calibration if isinstance(calibration, dict) else {}
+        check = CheckResult(
+            "calibration",
+            calibration.get("status") != "failed",
+            f"calibration status: {calibration.get('status', 'legacy')}; failed requires manual points",
+        )
+        report["checks"].append(asdict(check))
+        report["passed"] &= check.passed
     (out / "qc.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     return report

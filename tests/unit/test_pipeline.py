@@ -42,6 +42,18 @@ def test_end_to_end_tables_and_metrics() -> None:
     assert match.metrics["calibration"]["locked"] is True and match.meta == MatchMeta()
 
 
+def test_the_technique_knows_the_frames_size(monkeypatch) -> None:
+    """Answer 66 (SPEC v2.19): the technique table gets the frame's size, whose bottom edge cuts boxes (without it
+    nothing is cut)."""
+    from pickleball_analysis import pipeline
+
+    got, real = {}, pipeline.technique_table
+    monkeypatch.setattr(pipeline, "technique_table", lambda *a, **kw: got.update(kw) or real(*a, **kw))
+    stream, _ = make_stream(_players(60), 60, FPS)
+    analyze_detections(stream, FPS, IMAGE_SIZE)
+    assert tuple(got["image_size"]) == tuple(IMAGE_SIZE)
+
+
 def test_foot_positions_recovered_through_camera() -> None:
     stream, _ = make_stream(_players(60), 60, FPS)
     players = analyze_detections(stream, FPS, IMAGE_SIZE).players

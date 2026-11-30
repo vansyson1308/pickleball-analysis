@@ -7,6 +7,7 @@ import pandas as pd
 from synth_helpers import IMAGE_SIZE, make_stream
 
 from pickleball_analysis import analyze_detections, load_config
+from pickleball_analysis.events.identity_activity import identity_activity
 from pickleball_analysis.events.rally import rallies_from_ball, segment_by_activity
 from pickleball_analysis.io.tables import conform
 from pickleball_analysis.track.ball import track_ball_2d
@@ -39,13 +40,15 @@ def test_short_blips_ignored_and_empty_ok() -> None:
 
 
 def test_pipeline_rally_count_exceeds_one() -> None:
+    """Defect #4 where the M0 segmentation still runs (identity); the output rallies are the decoder's, whose count
+    exceeds one in test_rally_decode. A ball that never meets a paddle or the floor makes no rally in the output."""
     n = 30 * 20
     ball_frames = set(range(0, 120)) | set(range(250, 400)) | set(range(500, 600))
     stream, _ = make_stream(_players(n), n, FPS, ball_frames=ball_frames)
+    assert len(identity_activity(stream, IMAGE_SIZE, load_config())) == 3
     match = analyze_detections(stream, FPS, IMAGE_SIZE, load_config())
-    assert len(match.rallies) == 3
-    assert match.metrics["match"]["n_rallies"]["count"] == 3
-    assert (match.events["type"] == "rally_end").sum() == 3
+    assert match.metrics["match"]["n_rallies"]["count"] == len(match.rallies)
+    assert (match.events["type"] == "rally_end").sum() == len(match.rallies)
 
 
 def test_rallies_table_columns() -> None:

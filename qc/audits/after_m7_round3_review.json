@@ -1,0 +1,55 @@
+{
+ "round": "After M7, round 3",
+ "commits": [
+  "815ddc2",
+  "a62a24e",
+  "69f94d9",
+  "1336850",
+  "99da0bd",
+  "5ca4aad"
+ ],
+ "qc_date": "2026-12-01",
+ "decision": "D39",
+ "qc_paths_untouched": true,
+ "engine_untouched_since": "b8f52b1",
+ "tests_L": {
+  "test_m7+test_app": "48/48 (Playwright, none skipped)",
+  "ruff": "clean",
+  "keys": "OK (app 700/700, doctor 112/150, share 187/320, player 173/300, report 896/900)",
+  "version": "pba 1.0.0"
+ },
+ "ci_pr1_head_5ca4aad": {
+  "runner": "ubuntu-24.04",
+  "unit": "735 passed",
+  "acceptance": "48 passed, none skipped",
+  "ruff": "clean",
+  "url": "https://github.com/vansyson1308/pickleball-analysis/actions/runs/46440886900"
+ },
+ "owner_pc_by_qc_real_desktop": {
+  "app_59199": "library row, report via /files, clips play by cookie, film loads (22.2 s) and a clip seeks",
+  "shortcut_cold_start": "Start-Process of the .lnk at 01:11: pba.exe app -> python, listening 127.0.0.1:6965, library served; a stale .pba_app.json ignored",
+  "new_match": "data/test.mp4 by pasted path: 640x360, 4 phút, 29.97 fps; court step shown (frame, guide, loupe)",
+  "stopped_after_check": true
+ },
+ "findings": [
+  "F-v2-75: the court step carries the review page's controls (three frame pickers, a file box) and wording; clip labels 'Clip chia sẻ, Clip 2..5'"
+ ],
+ "builder_reported_not_rerun_by_QC": {
+  "full_acceptance": "368 passed, 17 skipped, 5 carried test_m4 failures",
+  "d_pub": "21/21 byte-identical",
+  "pub_score": ".878/.879, 21/41",
+  "install": "0.6 min warm cache; doctor 'sẵn sàng'",
+  "match": "data/test.mp4 court 1.20/2.48 px, 503.7 s",
+  "torch": "2.6.0+cu124 vs 2.14.1+cu126 on data/test.mp4: boxes within 0.01 px, equal events"
+ },
+ "answers": {
+  "87": "names.json",
+  "88": "6 px",
+  "89": "keep pid",
+  "90": "yes next round",
+  "91": "keep 2.6.0+cu124, Daytona 3-min check",
+  "92": "app.log + console stays",
+  "93": "accept cookie"
+ },
+ "merge": "PR #1 v2 -> main, merge commit, at the green head"
+}

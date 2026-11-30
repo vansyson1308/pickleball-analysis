@@ -1,0 +1,727 @@
+{
+ "schema_version": "1.0",
+ "build": "cc9ec2f (M4 round 2: 4c0101e A simulator domain, cc9ec2f B score from the serves, kitchen from ankles)",
+ "date": "2026-11-24",
+ "note": "QC verdict audit, M4 round 2. L re-ran the three clips with the committed LOCO models (women rally scoring to 21): rallies 63 (2 inferred) / 52 (1) / 35, kitchen faults 3 / 1 / 0, score_mismatch 52 / 46 / 30, parity, scores and dev set (173/216, 22/81, 13/52) identical to the hand-back. builder_rejudge: 24 random items of docs/M4_ROUND2_AUDIT.jsonl (seed 20261124, 9 hits + 3 bounces per roster clip) plus the three dead-time bounces the builder calls new against round 10 (targeted), strobe tile + context strip each, judged before the builder's verdicts were opened. bounce_difference: every bounce emitted by round 2 and not by round 1 (new) or by round 1 and not by round 2 (gone), +-3 frames, on the two roster clips, judged play / dead on context strips without knowing which set an item belongs to.",
+ "summary": {
+  "agreement": "20/23 decided agree on the random items (.870); targeted 3/3 dead; hitter 14/15",
+  "rounds_7_to_m4r2": "119/126",
+  "bounce_difference": "Orlando: new 16 (13 play, 2 dead, 1 unclear), gone 12 (9 play, 2 dead, 1 unclear) - dead-time bounces unchanged; Daytona: new 10 (7 play, 3 dead), gone 7 (7 play) - 3 more dead-time bounces, all within 2 s after a score change",
+  "kitchen_with_pose": "test_nvz_faults_called_with_pose (new, nvz_faults_pose seed 17, 15 true faults 0.48-1.08 m inside): 0/15 called, 0/126 false; seed 7 with pose: 9/9 unknown"
+ },
+ "builder_rejudge": [
+  {
+   "qc_key": "M42O01",
+   "builder_id": "OR42P059",
+   "video_id": "pirates-orlando-men",
+   "frame": 39795,
+   "type": "hit",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": "correct",
+   "qc_hitter": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "M42O02",
+   "builder_id": "OR42P018",
+   "video_id": "pirates-orlando-men",
+   "frame": 17516,
+   "type": "bounce",
+   "targeted": false,
+   "builder": "dead",
+   "qc": "correct",
+   "builder_hitter": null,
+   "qc_hitter": null,
+   "qc_note": "blind: a floor V in play; builder: second bounce before red catches it (see note)"
+  },
+  {
+   "qc_key": "M42O03",
+   "builder_id": "OR42P012",
+   "video_id": "pirates-orlando-men",
+   "frame": 8509,
+   "type": "hit",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": "correct",
+   "qc_hitter": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "M42O04",
+   "builder_id": "OR42P005",
+   "video_id": "pirates-orlando-men",
+   "frame": 4400,
+   "type": "hit",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "dead",
+   "builder_hitter": "correct",
+   "qc_hitter": null,
+   "qc_note": "blind: read as a scoop fed to the far server; on review a return of serve is as likely (builder right)"
+  },
+  {
+   "qc_key": "M42O05",
+   "builder_id": "OR42P070",
+   "video_id": "pirates-orlando-men",
+   "frame": 46415,
+   "type": "hit",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "unclear",
+   "builder_hitter": "correct",
+   "qc_hitter": null,
+   "qc_note": "far B1 strikes a dropping ball while the near players stand upright"
+  },
+  {
+   "qc_key": "M42O06",
+   "builder_id": "OR42P077",
+   "video_id": "pirates-orlando-men",
+   "frame": 55089,
+   "type": "hit",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": "correct",
+   "qc_hitter": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "M42O07",
+   "builder_id": "OR42P061",
+   "video_id": "pirates-orlando-men",
+   "frame": 41253,
+   "type": "bounce",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": null,
+   "qc_hitter": null,
+   "qc_note": "serve landing short by the far kitchen, receivers in formation"
+  },
+  {
+   "qc_key": "M42O08",
+   "builder_id": "OR42P015",
+   "video_id": "pirates-orlando-men",
+   "frame": 14699,
+   "type": "hit",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": "correct",
+   "qc_hitter": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "M42O09",
+   "builder_id": "OR42P002",
+   "video_id": "pirates-orlando-men",
+   "frame": 2902,
+   "type": "hit",
+   "targeted": false,
+   "builder": "false",
+   "qc": "correct",
+   "builder_hitter": null,
+   "qc_hitter": "unclear",
+   "qc_note": "blind: ring between A2 and A1; the builder places the contact >= 5 frames earlier (false), which QC did not check"
+  },
+  {
+   "qc_key": "M42O10",
+   "builder_id": "OR42P057",
+   "video_id": "pirates-orlando-men",
+   "frame": 38878,
+   "type": "bounce",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": null,
+   "qc_hitter": null,
+   "qc_note": ""
+  },
+  {
+   "qc_key": "M42O11",
+   "builder_id": "OR42P067",
+   "video_id": "pirates-orlando-men",
+   "frame": 44019,
+   "type": "hit",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": "correct",
+   "qc_hitter": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "M42O12",
+   "builder_id": "OR42P060",
+   "video_id": "pirates-orlando-men",
+   "frame": 40145,
+   "type": "hit",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": "correct",
+   "qc_hitter": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "M42O13",
+   "builder_id": "OR42P071",
+   "video_id": "pirates-orlando-men",
+   "frame": 46562,
+   "type": "bounce",
+   "targeted": true,
+   "builder": "dead",
+   "qc": "dead",
+   "builder_hitter": null,
+   "qc_hitter": null,
+   "qc_note": "targeted (OR42P071): ball dropped beside A1 while the score changes 10-9 -> 10-10, players walk"
+  },
+  {
+   "qc_key": "M42D01",
+   "builder_id": "DA42P029",
+   "video_id": "pirates-daytona",
+   "frame": 24713,
+   "type": "hit",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": "correct",
+   "qc_hitter": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "M42D02",
+   "builder_id": "DA42P065",
+   "video_id": "pirates-daytona",
+   "frame": 43108,
+   "type": "hit",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": "correct",
+   "qc_hitter": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "M42D03",
+   "builder_id": "DA42P049",
+   "video_id": "pirates-daytona",
+   "frame": 34428,
+   "type": "hit",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": "correct",
+   "qc_hitter": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "M42D04",
+   "builder_id": "DA42P028",
+   "video_id": "pirates-daytona",
+   "frame": 24544,
+   "type": "bounce",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": null,
+   "qc_hitter": null,
+   "qc_note": ""
+  },
+  {
+   "qc_key": "M42D05",
+   "builder_id": "DA42P009",
+   "video_id": "pirates-daytona",
+   "frame": 7457,
+   "type": "bounce",
+   "targeted": true,
+   "builder": "dead",
+   "qc": "dead",
+   "builder_hitter": null,
+   "qc_hitter": null,
+   "qc_note": "targeted (DA42P009): the score changes 4 -> 5 one second before, players walk"
+  },
+  {
+   "qc_key": "M42D06",
+   "builder_id": "DA42P071",
+   "video_id": "pirates-daytona",
+   "frame": 49328,
+   "type": "bounce",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": null,
+   "qc_hitter": null,
+   "qc_note": ""
+  },
+  {
+   "qc_key": "M42D07",
+   "builder_id": "DA42P076",
+   "video_id": "pirates-daytona",
+   "frame": 51307,
+   "type": "hit",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": "correct",
+   "qc_hitter": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "M42D08",
+   "builder_id": "DA42P062",
+   "video_id": "pirates-daytona",
+   "frame": 42559,
+   "type": "hit",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": "correct",
+   "qc_hitter": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "M42D09",
+   "builder_id": "DA42P078",
+   "video_id": "pirates-daytona",
+   "frame": 51496,
+   "type": "bounce",
+   "targeted": true,
+   "builder": "dead",
+   "qc": "dead",
+   "builder_hitter": null,
+   "qc_hitter": null,
+   "qc_note": "targeted (DA42P078): B1 wipes his face with his shirt, walking"
+  },
+  {
+   "qc_key": "M42D10",
+   "builder_id": "DA42P033",
+   "video_id": "pirates-daytona",
+   "frame": 27057,
+   "type": "hit",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": "correct",
+   "qc_hitter": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "M42D11",
+   "builder_id": "DA42P002",
+   "video_id": "pirates-daytona",
+   "frame": 2479,
+   "type": "hit",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": "correct",
+   "qc_hitter": "correct",
+   "qc_note": "JACOB serves (41.4 s)"
+  },
+  {
+   "qc_key": "M42D12",
+   "builder_id": "DA42P014",
+   "video_id": "pirates-daytona",
+   "frame": 12493,
+   "type": "bounce",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": null,
+   "qc_hitter": null,
+   "qc_note": "serve lands, A2 returns"
+  },
+  {
+   "qc_key": "M42D13",
+   "builder_id": "DA42P068",
+   "video_id": "pirates-daytona",
+   "frame": 46471,
+   "type": "hit",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": "correct",
+   "qc_hitter": "correct",
+   "qc_note": ""
+  },
+  {
+   "qc_key": "M42D14",
+   "builder_id": "DA42P052",
+   "video_id": "pirates-daytona",
+   "frame": 35542,
+   "type": "hit",
+   "targeted": false,
+   "builder": "correct",
+   "qc": "correct",
+   "builder_hitter": "correct",
+   "qc_hitter": "wrong",
+   "qc_note": "blind: the ball turns at the grey B2 paddle hand; builder: B1 lunging across makes the hidden contact"
+  }
+ ],
+ "bounce_difference": [
+  {
+   "qc_key": "XO01",
+   "video_id": "pirates-orlando-men",
+   "frame": 34454,
+   "t": 574.81,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO02",
+   "video_id": "pirates-orlando-men",
+   "frame": 27041,
+   "t": 451.13,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO03",
+   "video_id": "pirates-orlando-men",
+   "frame": 23742,
+   "t": 396.1,
+   "set": "gone",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO04",
+   "video_id": "pirates-orlando-men",
+   "frame": 32468,
+   "t": 541.67,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO05",
+   "video_id": "pirates-orlando-men",
+   "frame": 29821,
+   "t": 497.51,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO06",
+   "video_id": "pirates-orlando-men",
+   "frame": 43809,
+   "t": 730.88,
+   "set": "gone",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO07",
+   "video_id": "pirates-orlando-men",
+   "frame": 52688,
+   "t": 879.01,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO08",
+   "video_id": "pirates-orlando-men",
+   "frame": 7547,
+   "t": 125.91,
+   "set": "gone",
+   "qc": "unclear"
+  },
+  {
+   "qc_key": "XO09",
+   "video_id": "pirates-orlando-men",
+   "frame": 45933,
+   "t": 766.32,
+   "set": "gone",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO10",
+   "video_id": "pirates-orlando-men",
+   "frame": 26288,
+   "t": 438.57,
+   "set": "gone",
+   "qc": "dead"
+  },
+  {
+   "qc_key": "XO11",
+   "video_id": "pirates-orlando-men",
+   "frame": 52619,
+   "t": 877.86,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO12",
+   "video_id": "pirates-orlando-men",
+   "frame": 32432,
+   "t": 541.07,
+   "set": "gone",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO13",
+   "video_id": "pirates-orlando-men",
+   "frame": 52751,
+   "t": 880.06,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO14",
+   "video_id": "pirates-orlando-men",
+   "frame": 22504,
+   "t": 375.44,
+   "set": "gone",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO15",
+   "video_id": "pirates-orlando-men",
+   "frame": 283,
+   "t": 4.72,
+   "set": "new",
+   "qc": "unclear"
+  },
+  {
+   "qc_key": "XO16",
+   "video_id": "pirates-orlando-men",
+   "frame": 27101,
+   "t": 452.14,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO17",
+   "video_id": "pirates-orlando-men",
+   "frame": 1451,
+   "t": 24.21,
+   "set": "gone",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO18",
+   "video_id": "pirates-orlando-men",
+   "frame": 23849,
+   "t": 397.88,
+   "set": "gone",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO19",
+   "video_id": "pirates-orlando-men",
+   "frame": 7044,
+   "t": 117.52,
+   "set": "gone",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO20",
+   "video_id": "pirates-orlando-men",
+   "frame": 46562,
+   "t": 776.81,
+   "set": "new",
+   "qc": "dead"
+  },
+  {
+   "qc_key": "XO21",
+   "video_id": "pirates-orlando-men",
+   "frame": 16396,
+   "t": 273.54,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO22",
+   "video_id": "pirates-orlando-men",
+   "frame": 3916,
+   "t": 65.33,
+   "set": "gone",
+   "qc": "dead"
+  },
+  {
+   "qc_key": "XO23",
+   "video_id": "pirates-orlando-men",
+   "frame": 5369,
+   "t": 89.57,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO24",
+   "video_id": "pirates-orlando-men",
+   "frame": 1483,
+   "t": 24.74,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO25",
+   "video_id": "pirates-orlando-men",
+   "frame": 17728,
+   "t": 295.76,
+   "set": "gone",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO26",
+   "video_id": "pirates-orlando-men",
+   "frame": 51485,
+   "t": 858.94,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XO27",
+   "video_id": "pirates-orlando-men",
+   "frame": 26395,
+   "t": 440.36,
+   "set": "new",
+   "qc": "dead"
+  },
+  {
+   "qc_key": "XO28",
+   "video_id": "pirates-orlando-men",
+   "frame": 43823,
+   "t": 731.11,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XD01",
+   "video_id": "pirates-daytona",
+   "frame": 24693,
+   "t": 411.96,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XD02",
+   "video_id": "pirates-daytona",
+   "frame": 23560,
+   "t": 393.06,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XD03",
+   "video_id": "pirates-daytona",
+   "frame": 25823,
+   "t": 430.81,
+   "set": "gone",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XD04",
+   "video_id": "pirates-daytona",
+   "frame": 25910,
+   "t": 432.27,
+   "set": "gone",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XD05",
+   "video_id": "pirates-daytona",
+   "frame": 45606,
+   "t": 760.86,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XD06",
+   "video_id": "pirates-daytona",
+   "frame": 53312,
+   "t": 889.42,
+   "set": "new",
+   "qc": "dead"
+  },
+  {
+   "qc_key": "XD07",
+   "video_id": "pirates-daytona",
+   "frame": 45558,
+   "t": 760.06,
+   "set": "gone",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XD08",
+   "video_id": "pirates-daytona",
+   "frame": 25001,
+   "t": 417.1,
+   "set": "gone",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XD09",
+   "video_id": "pirates-daytona",
+   "frame": 26022,
+   "t": 434.13,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XD10",
+   "video_id": "pirates-daytona",
+   "frame": 23661,
+   "t": 394.74,
+   "set": "gone",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XD11",
+   "video_id": "pirates-daytona",
+   "frame": 51496,
+   "t": 859.12,
+   "set": "new",
+   "qc": "dead"
+  },
+  {
+   "qc_key": "XD12",
+   "video_id": "pirates-daytona",
+   "frame": 11806,
+   "t": 196.96,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XD13",
+   "video_id": "pirates-daytona",
+   "frame": 7457,
+   "t": 124.41,
+   "set": "new",
+   "qc": "dead"
+  },
+  {
+   "qc_key": "XD14",
+   "video_id": "pirates-daytona",
+   "frame": 53275,
+   "t": 888.8,
+   "set": "gone",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XD15",
+   "video_id": "pirates-daytona",
+   "frame": 43699,
+   "t": 729.04,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XD16",
+   "video_id": "pirates-daytona",
+   "frame": 25026,
+   "t": 417.52,
+   "set": "new",
+   "qc": "play"
+  },
+  {
+   "qc_key": "XD17",
+   "video_id": "pirates-daytona",
+   "frame": 11863,
+   "t": 197.91,
+   "set": "gone",
+   "qc": "play"
+  }
+ ]
+}

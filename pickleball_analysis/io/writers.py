@@ -108,4 +108,9 @@ def write_match(match: MatchData, out_dir: str | Path) -> list[Path]:
     detail = match.info.get("calibration_detail")
     if isinstance(detail, dict):  # per-sample reprojection diagnostics + cameras (SPEC 5.3)
         written.append(write_json(detail, out / "calibration.json"))
+    from .roster import write_proposal
+
+    proposal = write_proposal(match, out)
+    if proposal is not None:
+        written.append(proposal)
     return written

@@ -9,12 +9,15 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-NOT_IMPLEMENTED_EXIT = 2
+NO_SCORE = "drills without serves: no point segmentation (sets rally.points false; give it again to reanalyze)"
 
 
 def _build_parser() -> argparse.ArgumentParser:
+    from . import __version__
+
     parser = argparse.ArgumentParser(prog="pba", description="Pickleball performance analytics")
     parser.add_argument("-v", "--verbose", action="store_true", help="debug logging")
+    parser.add_argument("--version", action="version", version=f"pba {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     a = sub.add_parser("analyze", help="analyse a video into tables + metrics.json")
@@ -26,9 +29,23 @@ def _build_parser() -> argparse.ArgumentParser:
     a.add_argument("--start", type=float, default=None, help="start time (s)")
     a.add_argument("--end", type=float, default=None, help="end time (s)")
     a.add_argument("--stride", type=int, default=None, help="process every N-th frame (overrides video.frame_stride)")
-    a.add_argument("--no-video", action="store_true", help="do not write annotated.mp4 (not produced before M7)")
+    a.add_argument("--no-video", action="store_true", help="do not cut the rally clips (clips/, SPEC 5.10)")
     a.add_argument("--no-report", action="store_true", help="do not write report.html")
     a.add_argument("--calib", default=None, help="calib.json from `pba calibrate` (static camera, court model skipped)")
+    a.add_argument("--roster", help="confirmed roster.json")
+    a.add_argument("--corrections", help="ordered corrections.json")
+    a.add_argument("--no-score", action="store_true", help=NO_SCORE)
+
+    rn = sub.add_parser("run", help="one video to report.html and the film xem_ca_tran.mp4: every stage, timed into "
+                        "DIR/run_summary.json; a re-run repeats only what changed (SPEC v2.22)")  # fmt: skip
+    rn.add_argument("video")
+    rn.add_argument("--out", required=True, help="output directory")
+    rn.add_argument("--config", default=None, help="YAML file deep-merged over config/default.yaml")
+    rn.add_argument("--roster", help="confirmed roster.json")
+    rn.add_argument("--device", default="auto", help="auto | cpu | 0 | cuda:0 (default auto)")
+    court = rn.add_mutually_exclusive_group()
+    court.add_argument("--points", help="the court's named points.json from `pba review` panel 0. Sân")
+    court.add_argument("--calib", help="a confirmed calib.json")
 
     c = sub.add_parser("calibrate", help="one-time manual camera calibration -> calib.json")
     c.add_argument("video")
@@ -41,51 +58,185 @@ def _build_parser() -> argparse.ArgumentParser:
     ra.add_argument("dir")
     ra.add_argument("--config", default=None)
     ra.add_argument("--singles", action="store_true")
+    ra.add_argument("--roster", help="confirmed roster.json (otherwise retain the run's roster)")
+    ra.add_argument("--corrections", help="corrections.json (otherwise retain the run's operations)")
+    ra.add_argument("--no-score", action="store_true", help=NO_SCORE)
+    calibration = ra.add_mutually_exclusive_group()
+    calibration.add_argument("--points", help="named points.json from review panel 0 (no inference)")
+    calibration.add_argument("--calib", help="reuse a confirmed calib.json")
+
+    review = sub.add_parser("review", help="build and open the offline Vietnamese review page")
+    review.add_argument("dir")
+    review.add_argument("--no-open", action="store_true", help="write the page without opening a browser")
+
+    cl = sub.add_parser("clips", help="cut DIR/clips/<rally_id>.mp4, their overlay variants and clips/index.json")
+    cl.add_argument("dir")
+    cl.add_argument("--video", help="the video the run was analysed from (default: run.json's)")
+    cl.add_argument("--no-overlay", action="store_true", help="the plain clips only (no overlay variants)")
+    cl.add_argument("--config", default=None, help="a config YAML for the report it rewrites (its report: targets)")
+    sh = sub.add_parser(
+        "share", help="DIR/share/<rally_id>_9x16.mp4: vertical clips of the rallies with the most shots"
+    )
+    sh.add_argument("dir")
+    sh.add_argument("--top", type=int, default=None, help="how many (default: the config's share.top)")
+    sh.add_argument("--config", default=None, help="a config YAML (its share: keys)")
 
     r = sub.add_parser("report", help="(re)build report.html from DIR tables")
     r.add_argument("dir")
+    r.add_argument("--config", default=None, help="a config YAML (its report: targets, min_n, max_clips)")
+    r.add_argument("--history", nargs="+", default=None, metavar="DIR",
+                   help="earlier match dirs: a named player's mean replaces his targets (SPEC v2.20)")  # fmt: skip
 
-    t = sub.add_parser("trends", help="aggregate metrics across matches (M7)")
-    t.add_argument("dirs", nargs="+")
-    t.add_argument("--out", default=None)
+    t = sub.add_parser("trends", help="trends.csv + trends.html of the report's target KPIs across match dirs (AC-7.3)")
+    t.add_argument("dirs", nargs="+", help="match dirs, in the order to show")
+    t.add_argument("--out", required=True, help="the folder for trends.csv and trends.html")
+    t.add_argument("--config", default=None, help="a config YAML (its report: targets)")
 
     q = sub.add_parser("qc", help="sanity checks on an output DIR, writes DIR/qc.json")
     q.add_argument("dir")
     q.add_argument("--config", default=None)
 
-    lab = sub.add_parser("label", help="minimal labelling tool (M3)")
-    lab.add_argument("video")
+    po = sub.add_parser("pose", help="COCO-17 pose of the players near the ball -> DIR/pose.parquet (frozen input)")
+    po.add_argument("dir", help="analysis directory (ball, players, detections, run.json)")
+    po.add_argument("--video", required=True, help="the video the run was analysed from")
+    po.add_argument("--device", default="auto")
+    po.add_argument(
+        "--hw-decode", action="store_true", help="Media Foundation hardware decoding (Windows; other pixels)"
+    )
+    po.add_argument("--config")
+    po.add_argument(
+        "--technique",
+        action="store_true",
+        help="add the technique checks' frames still missing (SPEC 5.8), from the run's shots, players and bounces",
+    )
+
+    kf = sub.add_parser(
+        "keyframes",
+        help="technique keyframes: DIR/keyframes/<shot_id>.jpg with skeleton and caption, linked from the technique "
+        "table (run it after `pba reanalyze`, which links none)",
+    )
+    kf.add_argument("dir", help="analysis directory with technique, shots and pose tables")
+    kf.add_argument("--video", required=True, help="the video the run was analysed from")
+    kf.add_argument("--config")
+
+    lab = sub.add_parser("label", help="keyboard-driven ground-truth labelling tool")
+    lab.add_argument("video", help="the video; in --mode verify, QC's SAMPLE.json (it names the video)")
     lab.add_argument("--out", default="labels.json")
+    lab.add_argument(
+        "--mode", choices=["identity", "rally", "hit", "bounce", "ball", "contact", "verify"], default="identity"
+    )
+    lab.add_argument("--run", help="analysis directory: proposals, rally intervals; contact mode: contact candidates")
+    lab.add_argument("--interval", type=float, help="identity sample interval in seconds (default 5)")
+    lab.add_argument("--labeller", help="name of the human annotator (never signs off ground truth)")
+
+    ev = sub.add_parser("eval-events", help="score a run's hits/bounces/contact candidates against labels.json")
+    ev.add_argument("labels", help="labels.json with rallies and contacts (pba label --mode contact)")
+    ev.add_argument("run", help="analysis directory with events.parquet (and contacts.parquet)")
+    ev.add_argument("--json", dest="json_out", help="also write the numbers to this JSON file")
+
+    ap = sub.add_parser("app", help="the local app (SPEC v2.24): library of matches, a new match, progress")
+    ap.add_argument("--library", default=None, help="the library folder (default: the config's app.library)")
+    ap.add_argument("--port", type=int, default=None, help="the port on 127.0.0.1 (default: the config's app.port)")
+    ap.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    dr = sub.add_parser("doctor", help="check this machine: GPU, ffmpeg, models, disk (exit 0 when no error)")
+    dr.add_argument("--library", default=None, help="the library folder whose free disk is checked")
+    dr.add_argument("--json", dest="json_out", default=None, help="also write the findings to this JSON file")
 
     sub.add_parser("gui", help="launch the optional desktop GUI (legacy, needs the [gui] extra)")
     return parser
 
 
+def _library(arg: str | None) -> Path:
+    from .config import load_config
+
+    return Path(arg or load_config().app.library).expanduser()
+
+
+def _cmd_app(args: argparse.Namespace) -> int:
+    from .app import serve
+    from .config import load_config
+
+    cfg = load_config().app
+    port = int(cfg.port if args.port is None else args.port)
+    return serve(_library(args.library), port, bool(cfg.open_browser) and not args.no_browser)
+
+
+def _cmd_doctor(args: argparse.Namespace) -> int:
+    from .doctor import main as doctor
+
+    return doctor(_library(args.library), args.json_out)
+
+
 def _cmd_analyze(args: argparse.Namespace) -> int:
     from .config import load_config
+    from .io.roster import load_corrections, load_roster
     from .pipeline import analyze_video
     from .report import write_report
+    from .report.html import report_config
     from .types import MatchMeta
 
-    overrides = {"video": {"frame_stride": int(args.stride)}} if args.stride else None
-    cfg = load_config(args.config, overrides=overrides)
-    meta = MatchMeta(mode="singles" if args.singles else "doubles")
+    overrides = {"video": {"frame_stride": int(args.stride)}} if args.stride else {}
+    cfg = report_config(load_config(args.config, overrides=overrides | _no_score(args)))  # its targets checked first
+    meta = MatchMeta(
+        mode="singles" if args.singles else "doubles", scoring=cfg.score.scoring, game_to=int(cfg.score.game_to)
+    )
+    if args.roster:
+        meta.roster = load_roster(args.roster)
     camera = None
     if args.calib:
         from .calib import load_camera
 
         camera = load_camera(args.calib, cfg)
     match = analyze_video(
-        args.video, args.out, cfg, meta, device=args.device, start_s=args.start, end_s=args.end, camera=camera
+        args.video,
+        args.out,
+        cfg,
+        meta,
+        device=args.device,
+        start_s=args.start,
+        end_s=args.end,
+        camera=camera,
+        corrections=load_corrections(args.corrections) if args.corrections else None,
     )
+    if not args.no_video and match.info.get("calibration", {}).get("status") != "failed":
+        _clips(args.out, args.video, cfg)
     if not args.no_report:
-        write_report(args.out)
+        write_report(args.out, cfg)
+    if _needs_calibration(match, args.out):
+        return 3
     run = match.info.get("run", {})
     print(
         f"done: {run.get('frames_processed')} frames on {run.get('device')} "
         f"at {run.get('processed_fps') or 0:.2f} processed fps -> {args.out}"
     )
     return 0
+
+
+def _no_score(args: argparse.Namespace) -> dict:
+    """`--no-score` (SPEC 8, drills without serves): no point segmentation, the decoder types the whole clip."""
+    return {"rally": {"points": False}} if args.no_score else {}
+
+
+def _needs_calibration(match, directory: str) -> bool:
+    if match.info.get("calibration", {}).get("status") != "failed":
+        return False
+    print(
+        f'Calibration failed: run `pba review "{directory}"`, save points.json in panel 0. San, '
+        f'then `pba reanalyze "{directory}" --points points.json` (detections saved).'
+    )
+    return True
+
+
+def _cmd_run(args: argparse.Namespace) -> int:
+    from .report.clips import ClipsError
+    from .stages import Job, run_job
+
+    try:
+        return run_job(Job(Path(args.video), Path(args.out), args.config, args.roster, args.points, args.calib,
+                           args.device))  # fmt: skip
+    except ClipsError as exc:  # ffmpeg's own words; the summary says "failed", a re-run resumes there
+        print(f"pba run: {exc}", file=sys.stderr)
+        return 1
 
 
 def _cmd_calibrate(args: argparse.Namespace) -> int:
@@ -113,22 +264,200 @@ def _cmd_calibrate(args: argparse.Namespace) -> int:
 
 
 def _cmd_reanalyze(args: argparse.Namespace) -> int:
+    from .calib.review import camera_for_replay
     from .config import load_config
-    from .pipeline import reanalyze_dir
+    from .io.roster import load_corrections, load_roster, parse_meta
+    from .pipeline import reanalyze_dir, with_config_format
     from .report import write_report
-    from .types import MatchMeta
+    from .report.html import report_config
 
-    meta = MatchMeta(mode="singles" if args.singles else "doubles")
-    match = reanalyze_dir(args.dir, load_config(args.config), meta)
-    write_report(args.dir)
+    run = json.loads((Path(args.dir) / "run.json").read_text(encoding="utf-8"))
+    meta = parse_meta(run.get("match_meta", {}))
+    if args.singles:
+        meta.mode = "singles"
+    if args.roster:
+        meta.roster = load_roster(args.roster)
+    cfg = report_config(load_config(args.config, overrides=_no_score(args)))  # its targets checked first
+    meta = with_config_format(meta, cfg)  # the match format comes from the config, as for `analyze`
+    camera = camera_for_replay(args.points, args.calib, tuple(run["image_size"]), cfg)
+    match = reanalyze_dir(
+        args.dir,
+        cfg,
+        meta,
+        corrections=load_corrections(args.corrections) if args.corrections else None,
+        camera=camera,
+    )
+    write_report(args.dir, cfg)
+    if _needs_calibration(match, args.dir):
+        return 3
+    for report in match.metrics["tracking"].get("corrections", []):
+        target = f" {report['player_id']} at frame {report['frame']}" if report["op"] == "tag" else ""
+        counts = ", ".join(f"{key}={report[key]}" for key in ("added", "removed", "relabelled", "updated"))
+        detail = f"; rallies updated={report['rallies_updated']}" if "rallies_updated" in report else ""
+        warning = f"; WARNING: {report['warning']}" if "warning" in report else ""
+        print(f"op {report['index'] + 1} {report['op']}{target}: rows {counts}{detail}{warning}")
     print(f"re-analysed {match.info.get('n_frames')} frames -> {args.dir}")
     return 0
 
 
-def _cmd_report(args: argparse.Namespace) -> int:
-    from .report import write_report
+def _clips(directory: str, video: str, cfg=None) -> None:
+    """`analyze`'s clips (SPEC 8: unless --no-video). Without ffmpeg, or when it fails, the analysis and its report
+    stand and the log says why (`write_clips` leaves no index, so the report links no clip)."""
+    from .report import write_clips
+    from .report.clips import ClipsError
 
-    print(write_report(args.dir))
+    try:
+        write_clips(directory, video, config=cfg)
+    except (OSError, ClipsError) as exc:
+        logging.getLogger(__name__).warning("no clips: %s (then `pba clips %s`)", exc, directory)
+
+
+def _cmd_clips(args: argparse.Namespace) -> int:
+    from .config import load_config
+    from .report import write_clips, write_report
+    from .report.clips import ClipsError
+    from .report.html import report_config
+
+    out, cfg = Path(args.dir), report_config(load_config(args.config) if args.config else None)  # checked first
+    video = args.video or json.loads((out / "run.json").read_text(encoding="utf-8")).get("video")
+    if not video or not Path(video).is_file():
+        raise FileNotFoundError(f"video not found: {video} (give --video)")
+    try:
+        index = write_clips(out, video, overlay=not args.no_overlay, config=cfg)
+    except ClipsError as exc:
+        print(f"pba clips: {exc}", file=sys.stderr)
+        return 1
+    write_report(out, cfg)  # its rally list links the clips
+    took = json.loads((out / "run.json").read_text(encoding="utf-8"))["clips_seconds"]
+    print(f"clips: {took['clips']} rallies in {took['total']:.0f} s -> {index}")
+    return 0
+
+
+def _cmd_share(args: argparse.Namespace) -> int:
+    """`pba share DIR [--top N]` (SPEC v2.23, v2.24): the vertical clips from the run's plain clips, the overlay's
+    marks drawn on them."""
+    from .config import load_config
+    from .report.clips import ClipsError
+    from .report.share import write_share
+
+    if args.top is not None and args.top < 0:
+        raise ValueError(f"--top must be a whole number >= 0, got {args.top}")
+    try:
+        paths = write_share(args.dir, args.top, load_config(args.config))
+    except ClipsError as exc:
+        print(f"pba share: {exc}", file=sys.stderr)
+        return 1
+    print(f"share: {len(paths)} clips -> {Path(args.dir) / 'share'}")
+    return 0
+
+
+def _cmd_report(args: argparse.Namespace) -> int:
+    from .config import load_config
+    from .report import write_report
+    from .report.html import report_config
+
+    cfg = report_config(load_config(args.config) if args.config else None)
+    print(write_report(args.dir, cfg, history=args.history))
+    return 0
+
+
+def _cmd_trends(args: argparse.Namespace) -> int:
+    from .config import load_config
+    from .report import write_trends
+    from .report.html import report_config
+
+    cfg = report_config(load_config(args.config) if args.config else None)  # its targets checked first
+    print(write_trends(args.dirs, args.out, cfg))
+    return 0
+
+
+def _cmd_review(args: argparse.Namespace) -> int:
+    import webbrowser
+
+    from .report.review import write_review
+
+    page = write_review(Path(args.dir))
+    print(page)
+    if not args.no_open:
+        webbrowser.open(page.resolve().as_uri())
+    return 0
+
+
+def _cmd_label(args: argparse.Namespace) -> int:
+    from .label.tool import run_label, run_verify
+
+    if args.mode == "verify":  # the positional argument is QC's SAMPLE.json
+        return run_verify(args.video, labeller=args.labeller)
+
+    return run_label(
+        args.video, args.out, mode=args.mode, run_dir=args.run, interval_s=args.interval, labeller=args.labeller
+    )
+
+
+def _cmd_pose(args: argparse.Namespace) -> int:
+    import pandas as pd
+
+    from .config import load_config
+    from .detect.device import resolve_device
+    from .detect.pose import run_pose
+    from .io.detections import DETECTIONS_FILE, load_detections
+    from .io.writers import read_table, write_json, write_table
+
+    out = Path(args.dir)
+    run = json.loads((out / "run.json").read_text(encoding="utf-8"))
+    cfg, device = load_config(args.config), resolve_device(args.device)
+    if args.technique:  # SPEC 5.8: only the technique's frames not posed yet, tagged so the event code never reads them
+        from .stages import technique_pose
+
+        pose, record = technique_pose(out, args.video, cfg, device, hw=args.hw_decode)
+        run.update(record)
+        seconds, backend, targets = (record[f"pose_technique_{k}"] for k in ("seconds", "video_backend", "targets"))
+    else:
+        stream = sorted(load_detections(out / DETECTIONS_FILE), key=lambda fd: fd.frame)
+        size, fps = tuple(int(v) for v in run["image_size"]), float(run["fps_source"])
+        ball, players = read_table(out, "ball"), read_table(out, "players")
+        pose, seconds, backend, targets = run_pose(args.video, ball, players, stream, fps, size, cfg, device,
+                                                   hw=args.hw_decode)  # fmt: skip
+        run.update(pose_seconds=round(seconds, 1), pose_rows=len(pose), pose_targets=targets, pose_device=device)
+        run["pose_video_backend"] = backend
+        if (out / "pose.parquet").exists():  # the technique's own rows stay (`--technique` added them)
+            from .technique.checks import TECH_SOURCE
+
+            old = read_table(out, "pose")
+            old = old[old.source.astype(str).str.endswith(TECH_SOURCE)]
+            fresh = pd.MultiIndex.from_frame(pose[["frame", "player_id"]])
+            pose = pd.concat([pose, old[~pd.MultiIndex.from_frame(old[["frame", "player_id"]]).isin(fresh)]],
+                             ignore_index=True)  # fmt: skip
+    write_table(pose, "pose", out)
+    write_json(run, out / "run.json")
+    print(f"pose: {len(pose)} rows; posed {targets} player-frames in {seconds:.0f} s on {device} ({backend})"
+          f" -> {out / 'pose.parquet'}")  # fmt: skip
+    return 0
+
+
+def _cmd_keyframes(args: argparse.Namespace) -> int:
+    from .config import load_config
+    from .io.writers import read_table, write_table
+    from .technique.keyframes import write_keyframes
+
+    out = Path(args.dir)
+    run = json.loads((out / "run.json").read_text(encoding="utf-8"))
+    tables = {name: read_table(out, name) for name in ("technique", "shots", "pose", "players")}
+    size, fps = tuple(int(v) for v in run["image_size"]), float(run["fps_source"])
+    technique, n, seconds = write_keyframes(args.video, tables, out, size, fps, load_config(args.config))
+    write_table(technique, "technique", out)  # keyframe_path of the shots whose keyframe was written
+    print(f"keyframes: {n} in {seconds:.0f} s -> {out / 'keyframes'}")
+    return 0
+
+
+def _cmd_eval_events(args: argparse.Namespace) -> int:
+    from .io.writers import write_json
+    from .label.eval_events import evaluate_events, format_report, load_labels
+
+    result = evaluate_events(load_labels(args.labels), args.run)
+    print(format_report(result))
+    if args.json_out:
+        print(write_json(result, Path(args.json_out)))
     return 0
 
 
@@ -143,11 +472,6 @@ def _cmd_qc(args: argparse.Namespace) -> int:
     return 0 if report["passed"] else 1
 
 
-def _cmd_not_implemented(name: str) -> int:
-    print(f"pba {name}: not implemented in M0", file=sys.stderr)
-    return NOT_IMPLEMENTED_EXIT
-
-
 def _cmd_gui(_args: argparse.Namespace) -> int:
     try:
         from .gui.app import main as gui_main
@@ -157,24 +481,62 @@ def _cmd_gui(_args: argparse.Namespace) -> int:
     return int(gui_main([]))
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    args = _build_parser().parse_args(argv)
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO, format="%(levelname)s %(name)s: %(message)s"
-    )
+def _dispatch(args: argparse.Namespace) -> int:
     if args.command == "analyze":
         return _cmd_analyze(args)
+    if args.command == "run":
+        return _cmd_run(args)
     if args.command == "calibrate":
         return _cmd_calibrate(args)
     if args.command == "report":
         return _cmd_report(args)
+    if args.command == "clips":
+        return _cmd_clips(args)
+    if args.command == "share":
+        return _cmd_share(args)
     if args.command == "reanalyze":
         return _cmd_reanalyze(args)
     if args.command == "qc":
         return _cmd_qc(args)
     if args.command == "gui":
         return _cmd_gui(args)
-    return _cmd_not_implemented(args.command)
+    if args.command == "review":
+        return _cmd_review(args)
+    if args.command == "label":
+        return _cmd_label(args)
+    if args.command == "pose":
+        return _cmd_pose(args)
+    if args.command == "keyframes":
+        return _cmd_keyframes(args)
+    if args.command == "eval-events":
+        return _cmd_eval_events(args)
+    if args.command == "trends":
+        return _cmd_trends(args)
+    if args.command == "app":
+        return _cmd_app(args)
+    if args.command == "doctor":
+        return _cmd_doctor(args)
+    raise NotImplementedError(f"no handler for {args.command!r}")  # every subcommand has one (argparse refuses others)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    from .calib.solve import CalibrationError
+
+    for stream in (sys.stdout, sys.stderr):  # Vietnamese on a Windows pipe (a cp1252 code page) never raises
+        if stream is not None and (getattr(stream, "encoding", "") or "").lower().replace("-", "") != "utf8":
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (AttributeError, ValueError):
+                pass
+    args = _build_parser().parse_args(argv)
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO, format="%(levelname)s %(name)s: %(message)s"
+    )
+    try:
+        return _dispatch(args)
+    except (CalibrationError, ValueError, KeyError, OSError, NotImplementedError) as exc:
+        print(f"pba {args.command}: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

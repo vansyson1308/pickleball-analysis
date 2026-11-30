@@ -1,9 +1,9 @@
 """Rally segmentation.
 
-M0 provides a provisional segmentation by ball activity: a rally is a period with ball detections, separated
-from the next by a dead-ball period of at least `rally.min_dead_s`. This replaces the upstream counter
-`rally_count = max(1, ...)` which could never exceed 1 (defect #4). The serve-based definition of SPEC 5.7
-(serve detection, end reasons, winners) is milestone M4.
+M0 provides a segmentation by ball activity: a rally is a period with ball detections, separated from the next by a
+dead-ball period of at least `rally.min_dead_s`. It replaced the upstream counter `rally_count = max(1, ...)` which
+could never exceed 1 (defect #4). From M3 round 6 the output rallies are the rally decoder's (`rally_decode`,
+serve-based, SPEC 5.6 v2.10); this segmentation stays for identity (`identity_activity`) until M4 retires it.
 """
 
 from __future__ import annotations
@@ -75,7 +75,9 @@ def rallies_from_ball(ball: pd.DataFrame, cfg: Config, clip_end_t: float | None 
     return conform(pd.DataFrame(rows), "rallies")
 
 
-def rally_end_events(rallies: pd.DataFrame, fps: float, first_event_id: int = 1) -> pd.DataFrame:
+def rally_end_events(
+    rallies: pd.DataFrame, fps: float, first_event_id: int = 1, method: str = M0_METHOD
+) -> pd.DataFrame:
     rows = [
         {
             "event_id": first_event_id + i,
@@ -87,7 +89,7 @@ def rally_end_events(rallies: pd.DataFrame, fps: float, first_event_id: int = 1)
             "y": np.nan,
             "z": np.nan,
             "conf": np.nan,
-            "attrs": json.dumps({"rally_id": int(r.rally_id), "reason": r.end_reason, "method": M0_METHOD}),
+            "attrs": json.dumps({"rally_id": int(r.rally_id), "reason": r.end_reason, "method": method}),
         }
         for i, r in enumerate(rallies.itertuples(index=False))
     ]

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import copy
+import os
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -10,7 +12,21 @@ from typing import Any
 import yaml
 
 PACKAGE_ROOT = Path(__file__).resolve().parent
-REPO_ROOT = PACKAGE_ROOT.parent
+
+
+def _home() -> Path:
+    """The folder holding config/, models/ and schemas/: $PBA_HOME when set; else the checkout this package runs from
+    (editable or in place); else the install folder around the .venv that runs it (install.ps1 installs the package
+    non-editable into <folder>/.venv and puts those folders next to it, SPEC v2.24)."""
+    if os.environ.get("PBA_HOME"):
+        return Path(os.environ["PBA_HOME"]).expanduser().resolve()
+    for root in (PACKAGE_ROOT.parent, Path(sys.prefix).resolve().parent):
+        if (root / "config" / "default.yaml").is_file():
+            return root
+    return PACKAGE_ROOT.parent
+
+
+REPO_ROOT = _home()
 DEFAULT_CONFIG_PATH = REPO_ROOT / "config" / "default.yaml"
 
 
@@ -57,6 +73,18 @@ def deep_merge(base: Mapping[str, Any], override: Mapping[str, Any]) -> dict[str
     return merged
 
 
+REPLACED = (("report", "targets"),)  # a user's mapping here replaces the shipped one whole (a coach's own targets)
+
+
+def _layer(base: Mapping[str, Any], override: Mapping[str, Any]) -> dict[str, Any]:
+    """``deep_merge``, except the REPLACED paths, which ``override`` replaces whole where it sets them."""
+    merged = deep_merge(base, override)
+    for section, key in REPLACED:
+        if isinstance(override.get(section), Mapping) and key in override[section]:
+            merged[section][key] = copy.deepcopy(override[section][key])
+    return merged
+
+
 def _read_yaml(path: Path) -> dict[str, Any]:
     with Path(path).open("r", encoding="utf-8") as handle:
         data = yaml.safe_load(handle) or {}
@@ -66,14 +94,14 @@ def _read_yaml(path: Path) -> dict[str, Any]:
 
 
 def load_config(path: str | Path | None = None, overrides: Mapping[str, Any] | None = None) -> Config:
-    """Load defaults, then deep-merge the YAML at ``path`` (if given), then ``overrides``."""
+    """Load defaults, then deep-merge the YAML at ``path`` (if given), then ``overrides`` (REPLACED paths replaced)."""
     if not DEFAULT_CONFIG_PATH.exists():
         raise FileNotFoundError(f"default config not found: {DEFAULT_CONFIG_PATH}")
     data = _read_yaml(DEFAULT_CONFIG_PATH)
     if path is not None:
-        data = deep_merge(data, _read_yaml(Path(path)))
+        data = _layer(data, _read_yaml(Path(path)))
     if overrides:
-        data = deep_merge(data, overrides)
+        data = _layer(data, overrides)
     return Config(data)
 
 

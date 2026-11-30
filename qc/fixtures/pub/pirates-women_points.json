@@ -1,0 +1,48 @@
+{
+ "schema_version": "1.0",
+ "video_id": "pirates-women",
+ "source": "https://www.youtube.com/watch?v=ipCL2y3YhXM",
+ "image_size": [
+  1920,
+  1080
+ ],
+ "read_from_frame": 13195,
+ "note": "QC points clicked in review panel 0 on 2026-11-11 (Chrome on W; centre_bottom_nvz re-read from a gridded crop). Camera 1.75 m high at the near-left corner; far-left corner outside the frame; edited crop (principal point ≈ (1194, 731)). Ground homography of the five ground points: ≤ 1.5 px. Coordinates only — no imagery of the video is stored in the repo.",
+ "points": [
+  {
+   "name": "outer_bl",
+   "u": 721.334,
+   "v": 1058.322
+  },
+  {
+   "name": "outer_br",
+   "u": 1888.961,
+   "v": 639.13
+  },
+  {
+   "name": "nvz_left_bottom",
+   "u": 266.125,
+   "v": 668.108
+  },
+  {
+   "name": "nvz_right_bottom",
+   "u": 1240.027,
+   "v": 520.982
+  },
+  {
+   "name": "post_top_left",
+   "u": 70.136,
+   "v": 431.964
+  },
+  {
+   "name": "post_top_right",
+   "u": 1099.914,
+   "v": 375.508
+  },
+  {
+   "name": "center_bottom_nvz",
+   "u": 866,
+   "v": 578
+  }
+ ]
+}

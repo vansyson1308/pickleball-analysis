@@ -1,0 +1,299 @@
+{
+ "schema_version": 1,
+ "date": "2026-11-27",
+ "build": "3a595e8; technique pose = the builder W runs runs/m6r2/final pose.parquet, staged for review only",
+ "note": "QC review of M6 round 2. L re-ran pba reanalyze (events, players identical to round 1 and W); with the builder pose the technique tables equal W (values within 1.4e-8, band within 3.3e-12) and K20/K22/K23 equal; the set check ok count never exceeds K20 numerator (12/12 players). QC draw: 15 near-side keyframes per roster clip, seeds 20261141/42, judged on the images; a value shown with a verdict (ok/flag) is judged, `chua ro` values are never implausible. Every D-PUB knee verdict (9 on the roster clips) judged too. No imagery committed.",
+ "qc_draw": [
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 5,
+   "values_shown": 2,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 8,
+   "values_shown": 0,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 39,
+   "values_shown": 3,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 69,
+   "values_shown": 2,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 91,
+   "values_shown": 2,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 131,
+   "values_shown": 0,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 137,
+   "values_shown": 2,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 141,
+   "values_shown": 2,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 192,
+   "values_shown": 2,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 207,
+   "values_shown": 4,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 227,
+   "values_shown": 3,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 237,
+   "values_shown": 2,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 248,
+   "values_shown": 3,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 253,
+   "values_shown": 4,
+   "implausible": 1,
+   "qc_note": "contact_in_front 1.35 m (ok): the ball is at the paddle beside the front foot, ~0.3-0.6 m: implausible"
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 267,
+   "values_shown": 3,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 41,
+   "values_shown": 2,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 44,
+   "values_shown": 2,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 74,
+   "values_shown": 0,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 92,
+   "values_shown": 3,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 103,
+   "values_shown": 3,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 133,
+   "values_shown": 3,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 157,
+   "values_shown": 2,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 178,
+   "values_shown": 2,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 180,
+   "values_shown": 2,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 191,
+   "values_shown": 3,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 205,
+   "values_shown": 0,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 207,
+   "values_shown": 3,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 216,
+   "values_shown": 0,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 252,
+   "values_shown": 3,
+   "implausible": 0,
+   "qc_note": ""
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 274,
+   "values_shown": 4,
+   "implausible": 0,
+   "qc_note": ""
+  }
+ ],
+ "qc_draw_summary": {
+  "pirates-orlando-men": {
+   "keyframes": 15,
+   "values_shown": 34,
+   "implausible": 1
+  },
+  "pirates-daytona": {
+   "keyframes": 15,
+   "values_shown": 32,
+   "implausible": 0
+  }
+ },
+ "gate": "implausible shown values <= .10 per roster clip: Orlando 1/34 = .029, Daytona 0/32 = .000 -> PASS; serve FAULTs on D-PUB: 0 (nothing to confirm) -> PASS",
+ "knee_verdicts": [
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 27,
+   "verdict": "ok",
+   "shown": "112+-5",
+   "qc": "~140-150 (and a waist bend): value ~30 deg deep, verdict debatable"
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 107,
+   "verdict": "ok",
+   "shown": "112+-7",
+   "qc": "~140-150: value ~30 deg deep; its contact_in_front 1.30 m (ok) implausible"
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 150,
+   "verdict": "flag",
+   "shown": "180+-1",
+   "qc": "straight legs: right"
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 151,
+   "verdict": "ok",
+   "shown": "130+-12",
+   "qc": "legs nearly straight ~165-175: wrong verdict"
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 131,
+   "verdict": "ok",
+   "shown": "130+-6",
+   "qc": "wide stance ~150-160: ~25 deg deep, verdict right"
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 163,
+   "verdict": "ok",
+   "shown": "87+-16",
+   "qc": "lunge front knee ~110-120: ~25-30 deg deep, verdict right"
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 182,
+   "verdict": "flag",
+   "shown": "179+-1",
+   "qc": "straight legs: right"
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 209,
+   "verdict": "flag",
+   "shown": "172+-5",
+   "qc": "straight legs: right"
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 266,
+   "verdict": "ok",
+   "shown": "128+-6",
+   "qc": "legs straight ~170: wrong verdict"
+  }
+ ],
+ "knee_summary": "9 roster-clip knee verdicts: flags on straight legs 3/3 right; ok verdicts 6: 4 right in kind but every shown value 25-40 deg deeper than the frame with a band of +-5..16; 2 wrong (straight legs read ~130 ok: Orlando 151, Daytona 266). The band understates the error (F-v2-67).",
+ "caption_note": "captions show out-of-range values with chua ro (e.g. -3.84 m, 255 deg, 291 deg, 299 deg, 8.18 m): kept in the table is right, shown to a coach is not",
+ "serve_note": "serve_legality on D-PUB: 54/54, 31/32, 16/16 uncertain - camera-honest, unreadable from these cameras"
+}

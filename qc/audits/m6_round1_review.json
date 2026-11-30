@@ -1,0 +1,178 @@
+{
+ "schema_version": 1,
+ "date": "2026-11-27",
+ "build": "a167536 (B) on 1f87426 (A); technique pose = the builder W runs runs/m6r1/finalB pose.parquet, staged for review only",
+ "note": "QC review of M6 round 1 on D-PUB. L re-ran pba reanalyze on the three clips with the builder pose: technique tables equal W row for row (values within 1e-8), K22/K23 equal; hits/bounces equal W (conf within 1e-14). Keyframes: the builder seeded draw of 10 per roster clip, judged on the images (no imagery committed).",
+ "keyframes": [
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 2,
+   "player_id": "A1",
+   "qc": "skeleton on hitter; values plausible (stepping in 1.46 m/s)"
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 14,
+   "player_id": "A2",
+   "qc": "skeleton on hitter; values plausible"
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 15,
+   "player_id": "A1",
+   "qc": "skeleton on hitter; contact_in_front -2.66 m impossible (beyond reach)"
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 44,
+   "player_id": "A2",
+   "qc": "skeleton on hitter; values plausible"
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 72,
+   "player_id": "A2",
+   "qc": "skeleton on hitter (cut at crop edge); values plausible"
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 80,
+   "player_id": "A2",
+   "qc": "skeleton on hitter; values plausible"
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 95,
+   "player_id": "A1",
+   "qc": "skeleton on hitter; values plausible"
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 116,
+   "player_id": "A2",
+   "qc": "skeleton on hitter; values plausible"
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 159,
+   "player_id": "A2",
+   "qc": "skeleton on hitter; values plausible"
+  },
+  {
+   "video_id": "pirates-orlando-men",
+   "shot_id": 209,
+   "player_id": "A1",
+   "qc": "skeleton on hitter; values plausible"
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 4,
+   "player_id": "A2",
+   "qc": "skeleton on hitter; knee 32 deg implausible (wide stance, about 120-130 deg)"
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 46,
+   "player_id": "A1",
+   "qc": "skeleton on hitter; knee 87 deg deeper than the image (lunge ~100-120 deg), borderline"
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 82,
+   "player_id": "A1",
+   "qc": "skeleton on hitter; knee 35 deg implausible"
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 117,
+   "player_id": "A2",
+   "qc": "skeleton on hitter; values plausible"
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 119,
+   "player_id": "A1",
+   "qc": "skeleton on hitter; values plausible"
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 136,
+   "player_id": "B1",
+   "qc": "skeleton on hitter; values plausible"
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 176,
+   "player_id": "B1",
+   "qc": "skeleton on hitter; values plausible"
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 211,
+   "player_id": "B1",
+   "qc": "skeleton on hitter; values plausible"
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 250,
+   "player_id": "B1",
+   "qc": "skeleton on hitter; knee 77 deg implausible (~140 deg)"
+  },
+  {
+   "video_id": "pirates-daytona",
+   "shot_id": 276,
+   "player_id": "B1",
+   "qc": "skeleton on hitter; contact_in_front 2.89 m impossible; knee 67 deg implausible (legs nearly straight)"
+  }
+ ],
+ "keyframe_summary": {
+  "skeleton_on_hitter": "20/20",
+  "knee_values_shown": 5,
+  "knee_plausible": 0,
+  "knee_borderline": 1,
+  "contact_in_front_shown": 12,
+  "contact_in_front_beyond_reach": 2,
+  "speeds_shown": "40, none implausible"
+ },
+ "b_end_check": {
+  "video_id": "pirates-orlando-men",
+  "rally_t_start": 890.52,
+  "hit_frame": 53642,
+  "last_det_frame": 53680,
+  "qc": "out: B1 ball crosses the net, passes A2 descending and is last seen beyond the near baseline with no bounce or contact; winner A stands"
+ },
+ "serve_checks": [
+  {
+   "video_id": "pirates-daytona",
+   "shot": 68,
+   "frame": 9899,
+   "qc": "unverifiable: the server is at the picture edge, the drop not visible"
+  },
+  {
+   "video_id": "pirates-women",
+   "shot": 103,
+   "frame": 26055,
+   "qc": "FAULT not confirmed: no service swing on the frames (the player stands relaxed, likely a ball tossed between points)"
+  }
+ ],
+ "low_camera_scene": {
+  "scene": "technique_cases_low[13]",
+  "camera": {
+   "height": 1.9,
+   "back": 2.7,
+   "lateral": 2.2,
+   "hfov": 90
+  },
+  "current_build_found_rows_agreement": {
+   "ready_position": ".88",
+   "set_at_opponent_contact": ".97",
+   "early_prep": ".70 (7/10)",
+   "contact_in_front": ".95",
+   "knee_vs_waist_bend": ".72 (13/18: found low balls with no row or the wrong one)",
+   "stationary_at_contact": "1.00",
+   "backpedal": ".97",
+   "serve_legality": "5/5"
+  },
+  "note": "test_m6 at QC 2026-11-27: 38 passed, 2 failed (low camera early_prep .70, knee_vs_waist_bend .72; gate .85), AC-6.3 skipped; confident wrong pooled passes"
+ }
+}

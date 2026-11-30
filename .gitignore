@@ -38,6 +38,8 @@ outputs/*
 *.mp4
 *.csv
 *.json
+!pickleball_analysis/events/scorer_model.json
+!tools/scorer_loco/*.json
 !data/test.mp4
 
 # harness
@@ -51,6 +53,7 @@ __pycache__/
 models/*
 !models/court_best.pt
 !models/ball,person,paddle.pt
+!models/MANIFEST.json
 *.pt.part
 !schemas/*.json
 !qc/fixtures/**/*.json
@@ -59,3 +62,7 @@ models/*
 *.mkv
 *.avi
 .claude/worktrees/
+
+# Claude Code, builder machine only (DECISIONS D19)
+CLAUDE.local.md
+.claude/settings.local.json

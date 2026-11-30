@@ -1,0 +1,40 @@
+{
+ "schema_version": 1,
+ "date": "2026-11-28",
+ "build": "1d11299; technique pose = the builder W runs runs/m6r3/final pose.parquet, staged for review only",
+ "note": "QC review of M6 round 3 and M6 close. L re-ran pba reanalyze: events and players identical to round 2 (and to the M5-close build on the roster clips); with the builder pose the technique tables equal W (values within 1.4e-8, band within 3.3e-12), K20/K22/K23 equal. Remaining D-PUB knee verdicts: Orlando #27 ok 112+-22, #107 ok 112+-20 (QC round 2 on the frames: ~140-150, verdict right, value outside band), #150 flag 180+-28 (straight legs, covered). Depression tan at the knee: #27 .291, #107 .292, #150 .163, #151 .145; D-PUB near-side hitters median .18 (Orlando .12-.50, Daytona .14-.57, women .13-.42); QC high scene .45-.97, low scene .17-.61.",
+ "recall_confirmation": {
+  "method": "M6 close: the roster clips events equal the M5 round 1 build, so the builder M5 round 1 window sample (recall .775 / .681) applies; QC re-judged every miss it recorded blind (31 tiles, seed 20261150, context strips for 28)",
+  "by_clip": {
+   "pirates-orlando-men": {
+    "builder_recorded_misses": 16,
+    "qc_real": 11,
+    "qc_unclear": 5,
+    "qc_contradicted": 0,
+    "unclear": [
+     "f19306",
+     "f12066",
+     "f43488",
+     "f42095",
+     "f14135"
+    ]
+   },
+   "pirates-daytona": {
+    "builder_recorded_misses": 15,
+    "qc_real": 9,
+    "qc_unclear": 6,
+    "qc_contradicted": 0,
+    "unclear": [
+     "f42973",
+     "f13929",
+     "f1449",
+     "f15436",
+     "f45332",
+     "f42923"
+    ]
+   }
+  },
+  "reading": "even counting every unclear as no miss, recall is Orlando 55/66 = .833 and Daytona 32/41 = .780 < .85: the FAIL is confirmed (QC_PROTOCOL 3d: a FAIL may be confirmed with half); QC M5-close half sample on the same events .861 / .872 is within its interval"
+ },
+ "precision_at_close": "the roster clips events equal the M5-close build event for event, so QC M5-close full sample (qc/audits/m5_close_events_audit.json) is the M6-close reading: in-play hits .981/.981, bounces 1.000/1.000, hitter 1.000/.939, hits with dead time false .864/.898 claimed; bounces with dead time false, dead-time count carried"
+}

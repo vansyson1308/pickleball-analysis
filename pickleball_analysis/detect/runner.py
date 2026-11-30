@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..config import Config
+from ..track.appearance import AppearanceParams, frame_descriptors
 from ..types import FrameDetections
 from .court import CourtDetector, CourtSchedule, court_usable
 from .device import resolve_device
@@ -24,6 +25,7 @@ class DetectorTimings:
     court_s: float = 0.0
     persons_s: float = 0.0
     objects_s: float = 0.0
+    appearance_s: float = 0.0
     frames: int = 0
     court_calls: int = 0
     frames_with_persons: int = 0
@@ -56,6 +58,7 @@ class DetectionRunner:
         self.objects = ObjectDetector(cfg, self.device, image_size)
         self.persons: PersonDetector | None = build_person_detector(cfg, self.device, image_size)
         self.schedule = CourtSchedule(cfg)
+        self.appearance = AppearanceParams.from_config(cfg.get("appearance"))
         self.timings = DetectorTimings()
         self.timings.extra["device"] = self.device
         self.timings.extra["persons_source"] = "coco" if self.persons is not None else "object_model"
@@ -110,8 +113,13 @@ class DetectionRunner:
         else:
             persons = [o.persons for o in objs]
 
+        start = time.perf_counter()
+        prm = self.appearance
+        appear = [frame_descriptors(img, pers, prm=prm) for img, pers in zip(images, persons, strict=True)]
+        self.timings.appearance_s += time.perf_counter() - start
+
         out: list[FrameDetections] = []
-        for (frame, t, _), is_due, obj, pers in zip(batch, due, objs, persons, strict=True):
+        for (frame, t, _), is_due, obj, pers, app in zip(batch, due, objs, persons, appear, strict=True):
             out.append(
                 FrameDetections(
                     frame=int(frame),
@@ -120,12 +128,14 @@ class DetectionRunner:
                     persons=pers,
                     balls=obj.balls,
                     paddles=obj.paddles,
+                    appearance=app,
                 )
             )
         self.timings.frames += len(batch)
         for fd in out:
+            confident = sum(b.conf >= self.cfg.ball.conf for b in fd.balls)
             self.timings.frames_with_persons += bool(fd.persons)
-            self.timings.frames_with_balls += bool(fd.balls)
+            self.timings.frames_with_balls += bool(confident)
             self.timings.n_persons += len(fd.persons)
-            self.timings.n_balls += len(fd.balls)
+            self.timings.n_balls += confident
         return out

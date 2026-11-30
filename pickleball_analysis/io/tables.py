@@ -44,6 +44,18 @@ TABLE_SCHEMAS: dict[str, dict[str, str]] = {
         "conf": "float64",
         "attrs": "str",
     },
+    "contacts": {
+        "contact_id": "int64",
+        "frame": "int64",
+        "t": "float64",
+        "kind": "str",
+        "player_id": "str",
+        "u": "float64",
+        "v": "float64",
+        "conf": "float64",
+        "event_id": "Int64",
+        "evidence": "str",
+    },
     "shots": {
         "shot_id": "int64",
         "rally_id": "int64",
@@ -65,6 +77,10 @@ TABLE_SCHEMAS: dict[str, dict[str, str]] = {
         "net_clearance": "float64",
         "outcome": "str",
         "confidence": "float64",
+        "attack_height": "str",
+        "popup": "boolean",
+        "popup_converted": "boolean",
+        "receivers_at_line": "boolean",
     },
     "rallies": {
         "rally_id": "int64",
@@ -78,6 +94,9 @@ TABLE_SCHEMAS: dict[str, dict[str, str]] = {
         "score_before": "str",
         "score_after": "str",
         "parity_ok": "boolean",
+        "identity_conf": "str",
+        "review_flags": "str",
+        "clip_path": "str",
     },
     "pose": {
         "frame": "int64",
@@ -93,12 +112,14 @@ TABLE_SCHEMAS: dict[str, dict[str, str]] = {
         "unit": "str",
         "verdict": "str",
         "keyframe_path": "str",
+        "band": "float64",  # SPEC v2.16: the +- on value (same unit), null where the check gives none
     },
 }
 
 TABLE_NAMES: tuple[str, ...] = tuple(TABLE_SCHEMAS)
 
 EVENT_TYPES = ("hit", "bounce", "net_cross", "serve", "rally_end")
+CONTACT_KINDS = ("paddle", "hand", "floor", "none", "foreign")
 BALL_SOURCES = ("det", "interp", "fit")
 SHOT_OUTCOMES = (
     "in_play",

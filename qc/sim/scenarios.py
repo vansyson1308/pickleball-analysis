@@ -45,10 +45,35 @@ class Scenario:
     def stream(self):
         return to_stream(self.raw)
 
-    def match_meta(self):
+    def player_ids(self) -> list[str]:
+        """GT player ids (A1, A2, B1, B2 / A1, B1), from the simulated persons of kind "player"."""
+        return sorted(p for p, i in self.match.persons.items() if i["kind"] == "player")
+
+    def roster(self):
+        """The owner's workflow (DECISIONS.md D2): each player is tagged once, on a frame where his detection box is
+        visible, with the id the coach chose. Here: the first frame in which the player's (noisy) box exists.
+        Returns `pickleball_analysis.types.Roster` (API_CONTRACT); skips are the caller's business."""
+        from pickleball_analysis.types import Box, Roster, RosterEntry
+
+        ids = self.player_ids()
+        seen: dict = {}
+        for fr in self.raw["frames"]:
+            for b, pid in zip(fr["persons"], fr["person_ids"], strict=True):
+                if pid in ids and pid not in seen:
+                    seen[pid] = RosterEntry(player_id=pid, frame=int(fr["frame"]), box=Box(*b))
+            if len(seen) == len(ids):
+                break
+        return Roster(entries=[seen[p] for p in ids if p in seen])
+
+    def match_meta(self, roster: bool = False):
+        """MatchMeta for analyze_detections. roster=True adds the tagged roster (semi-automatic mode, DECISIONS D2);
+        roster=False is the fully automatic mode (the product proposes the roster itself)."""
         from pickleball_analysis.types import MatchMeta
 
-        return MatchMeta(**self.meta_kwargs)
+        kw = dict(self.meta_kwargs)
+        if roster:
+            kw["roster"] = self.roster()
+        return MatchMeta(**kw)
 
 
 def make(name: str, sim: SimConfig, det: DetConfig | None = None) -> Scenario:
@@ -112,6 +137,17 @@ def nvz_faults(seed: int = 7, n_rallies: int = 20) -> Scenario:
 
 
 @cache
+def nvz_faults_pose(seed: int = 17, n_rallies: int = 30) -> Scenario:
+    """NVZ volley faults with pose keypoints in the stream (QC 2026-11-24, M4 round 2 verdict): the kitchen rule reads
+    the hitter's ankles (SPEC 5.7), so this scene gives it ankles (pose sigma 1.5 px, conf 0.85)."""
+    return make(
+        f"nvz_faults_pose[{seed}]",
+        SimConfig(seed=seed, max_rallies=n_rallies, p_nvz_fault=0.5),
+        DetConfig(seed=seed, pose=True),
+    )
+
+
+@cache
 def rally_scoring_game(seed: int = 8) -> Scenario:
     return make(f"rally_scoring_game[{seed}]", SimConfig(seed=seed, scoring="rally", n_games=1))
 
@@ -152,6 +188,18 @@ def technique_cases(seed: int = 12, n_rallies: int = 20) -> Scenario:
     return make(f"technique_cases[{seed}]", sim, DetConfig(seed=seed, pose=True))
 
 
+@cache
+def technique_cases_low(seed: int = 13, n_rallies: int = 20) -> Scenario:
+    """AC-6.2 on a D-PUB-like camera (QC 2026-11-27, M6 round 2): low (1.9 m), close behind the near baseline (2.7 m)
+    and beside the court (2.2 m off its centre line), as the public clips' cameras are; same posture cases as
+    `technique_cases`. The default technique scene looks down at ~45 deg; the public cameras at ~15-25 deg."""
+    from .court import CENTER_X
+
+    cam = {"height": 1.9, "back": 2.7, "lateral": 2.2, "hfov": 90.0, "target": (CENTER_X, 5.0, 0.0)}
+    sim = SimConfig(seed=seed, max_rallies=n_rallies, technique=True, camera=cam)
+    return make(f"technique_cases_low[{seed}]", sim, DetConfig(seed=seed, pose=True))
+
+
 def camera_poses(n: int = 60, seed: int = 0):
     """Random fixed cameras over the AC-1.1 ranges (all 14 court kps visible)."""
     return random_cameras(n, seed)
@@ -170,6 +218,7 @@ ALL = {
     "high_fps": high_fps,
     "clean": clean,
     "technique_cases": technique_cases,
+    "technique_cases_low": technique_cases_low,
 }
 
 

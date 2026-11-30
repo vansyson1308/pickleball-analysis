@@ -15,8 +15,12 @@ from ..types import Box, FrameDetections
 DETECTIONS_FILE = "detections.jsonl.gz"
 
 
-def _boxes(boxes: list[Box]) -> list[list[float]]:
-    return [[round(b.x1, 2), round(b.y1, 2), round(b.x2, 2), round(b.y2, 2), round(b.conf, 4)] for b in boxes]
+def _boxes(boxes: list[Box], *, exact_conf: bool = False) -> list[list[float]]:
+    # Faint evidence just below the activity threshold must not round into confident evidence.
+    return [
+        [round(b.x1, 2), round(b.y1, 2), round(b.x2, 2), round(b.y2, 2), b.conf if exact_conf else round(b.conf, 4)]
+        for b in boxes
+    ]
 
 
 def _to_record(fd: FrameDetections) -> dict:
@@ -25,11 +29,14 @@ def _to_record(fd: FrameDetections) -> dict:
         "t": fd.t,
         "court_kps": None if fd.court_kps is None else np.round(np.asarray(fd.court_kps, float), 3).tolist(),
         "persons": _boxes(fd.persons),
-        "balls": _boxes(fd.balls),
+        "balls": _boxes(fd.balls, exact_conf=True),
         "paddles": _boxes(fd.paddles),
         "pose": None
         if fd.pose is None
         else {str(k): np.asarray(v, float).round(3).tolist() for k, v in fd.pose.items()},
+        "appearance": None
+        if fd.appearance is None
+        else [None if a is None else np.asarray(a, float).round(3).tolist() for a in fd.appearance],
     }
 
 
@@ -56,4 +63,7 @@ def load_detections(path: str | Path) -> Iterator[FrameDetections]:
                 balls=[Box(*b) for b in r["balls"]],
                 paddles=[Box(*b) for b in r["paddles"]],
                 pose=None if r.get("pose") is None else {int(k): np.asarray(v, float) for k, v in r["pose"].items()},
+                appearance=None
+                if r.get("appearance") is None
+                else [None if a is None else np.asarray(a, float) for a in r["appearance"]],
             )

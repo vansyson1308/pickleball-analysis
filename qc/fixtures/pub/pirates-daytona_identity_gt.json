@@ -1,0 +1,395 @@
+{
+"schema_version": "1.0",
+"video_id": "pirates-daytona",
+"kind": "identity_sparse",
+"note": "QC pre-labels (2026-11-11): foot points of the tracked players in frames whose ids QC checked by eye against the shirt colours in the timeline file; a point is 'who stands here', so a build is wrong at a label when a different id (or none of the listed) is within 60 px of it. Signed off by the owner on 2026-11-12 from contact sheets showing every labelled frame (ACCEPTANCE D-PUB-GT); frames with nobody tracked are not labelled, so this file measures identity correctness, not coverage.",
+"n_frames": 18,
+"n_player_frames": 55,
+"labels": [
+{
+"frame": 1798,
+"t": 29.997,
+"player_id": "A1",
+"u": 752.6,
+"v": 651.7
+},
+{
+"frame": 1798,
+"t": 29.997,
+"player_id": "A2",
+"u": 1148.9,
+"v": 698.3
+},
+{
+"frame": 1798,
+"t": 29.997,
+"player_id": "B1",
+"u": 1378.3,
+"v": 556.6
+},
+{
+"frame": 1798,
+"t": 29.997,
+"player_id": "B2",
+"u": 1529.1,
+"v": 572.4
+},
+{
+"frame": 5395,
+"t": 90.007,
+"player_id": "A1",
+"u": 890.1,
+"v": 662.3
+},
+{
+"frame": 5395,
+"t": 90.007,
+"player_id": "A2",
+"u": 533.0,
+"v": 1006.2
+},
+{
+"frame": 5395,
+"t": 90.007,
+"player_id": "B1",
+"u": 1742.6,
+"v": 495.4
+},
+{
+"frame": 5395,
+"t": 90.007,
+"player_id": "B2",
+"u": 1513.9,
+"v": 488.1
+},
+{
+"frame": 8991,
+"t": 150.0,
+"player_id": "A1",
+"u": 53.9,
+"v": 842.6
+},
+{
+"frame": 8991,
+"t": 150.0,
+"player_id": "A2",
+"u": 546.4,
+"v": 948.2
+},
+{
+"frame": 8991,
+"t": 150.0,
+"player_id": "B1",
+"u": 1546.2,
+"v": 567.7
+},
+{
+"frame": 8991,
+"t": 150.0,
+"player_id": "B2",
+"u": 1555.4,
+"v": 485.8
+},
+{
+"frame": 12587,
+"t": 209.993,
+"player_id": "A1",
+"u": 1009.3,
+"v": 646.2
+},
+{
+"frame": 12587,
+"t": 209.993,
+"player_id": "B1",
+"u": 1696.9,
+"v": 496.7
+},
+{
+"frame": 12587,
+"t": 209.993,
+"player_id": "B2",
+"u": 1485.0,
+"v": 487.9
+},
+{
+"frame": 14266,
+"t": 238.004,
+"player_id": "A1",
+"u": 834.5,
+"v": 626.8
+},
+{
+"frame": 14266,
+"t": 238.004,
+"player_id": "A2",
+"u": 1039.6,
+"v": 675.2
+},
+{
+"frame": 14266,
+"t": 238.004,
+"player_id": "B1",
+"u": 1469.1,
+"v": 566.3
+},
+{
+"frame": 14266,
+"t": 238.004,
+"player_id": "B2",
+"u": 1336.2,
+"v": 538.6
+},
+{
+"frame": 14362,
+"t": 239.606,
+"player_id": "A1",
+"u": 940.8,
+"v": 645.8
+},
+{
+"frame": 14362,
+"t": 239.606,
+"player_id": "A2",
+"u": 864.8,
+"v": 676.7
+},
+{
+"frame": 14362,
+"t": 239.606,
+"player_id": "B1",
+"u": 1743.8,
+"v": 560.1
+},
+{
+"frame": 14362,
+"t": 239.606,
+"player_id": "B2",
+"u": 1407.8,
+"v": 529.0
+},
+{
+"frame": 17982,
+"t": 300.0,
+"player_id": "A1",
+"u": 100.3,
+"v": 747.8
+},
+{
+"frame": 17982,
+"t": 300.0,
+"player_id": "A2",
+"u": 941.8,
+"v": 795.5
+},
+{
+"frame": 17982,
+"t": 300.0,
+"player_id": "B1",
+"u": 1470.0,
+"v": 568.6
+},
+{
+"frame": 21578,
+"t": 359.993,
+"player_id": "B1",
+"u": 1580.4,
+"v": 567.1
+},
+{
+"frame": 21578,
+"t": 359.993,
+"player_id": "B2",
+"u": 1494.9,
+"v": 485.4
+},
+{
+"frame": 24306,
+"t": 405.505,
+"player_id": "B1",
+"u": 750.1,
+"v": 613.4
+},
+{
+"frame": 24324,
+"t": 405.805,
+"player_id": "B1",
+"u": 729.6,
+"v": 619.7
+},
+{
+"frame": 24333,
+"t": 405.956,
+"player_id": "A1",
+"u": 1461.4,
+"v": 487.2
+},
+{
+"frame": 24333,
+"t": 405.956,
+"player_id": "A2",
+"u": 1692.8,
+"v": 493.2
+},
+{
+"frame": 24348,
+"t": 406.206,
+"player_id": "A1",
+"u": 1456.0,
+"v": 486.2
+},
+{
+"frame": 24348,
+"t": 406.206,
+"player_id": "A2",
+"u": 1690.8,
+"v": 494.4
+},
+{
+"frame": 26973,
+"t": 450.0,
+"player_id": "A1",
+"u": 1538.8,
+"v": 564.5
+},
+{
+"frame": 26973,
+"t": 450.0,
+"player_id": "A2",
+"u": 1374.0,
+"v": 516.5
+},
+{
+"frame": 26973,
+"t": 450.0,
+"player_id": "B1",
+"u": 282.1,
+"v": 817.2
+},
+{
+"frame": 26973,
+"t": 450.0,
+"player_id": "B2",
+"u": 439.6,
+"v": 1048.4
+},
+{
+"frame": 31169,
+"t": 520.003,
+"player_id": "A2",
+"u": 1361.6,
+"v": 528.0
+},
+{
+"frame": 31169,
+"t": 520.003,
+"player_id": "B1",
+"u": 1649.3,
+"v": 693.7
+},
+{
+"frame": 31169,
+"t": 520.003,
+"player_id": "B2",
+"u": 891.2,
+"v": 658.5
+},
+{
+"frame": 35964,
+"t": 599.999,
+"player_id": "A1",
+"u": 1499.2,
+"v": 562.2
+},
+{
+"frame": 35964,
+"t": 599.999,
+"player_id": "A2",
+"u": 1375.0,
+"v": 548.1
+},
+{
+"frame": 35964,
+"t": 599.999,
+"player_id": "B1",
+"u": 1018.3,
+"v": 658.4
+},
+{
+"frame": 35964,
+"t": 599.999,
+"player_id": "B2",
+"u": 1131.5,
+"v": 704.0
+},
+{
+"frame": 40759,
+"t": 679.996,
+"player_id": "A1",
+"u": 1571.6,
+"v": 493.1
+},
+{
+"frame": 40759,
+"t": 679.996,
+"player_id": "B1",
+"u": 732.4,
+"v": 708.1
+},
+{
+"frame": 45554,
+"t": 759.993,
+"player_id": "A1",
+"u": 1319.8,
+"v": 551.1
+},
+{
+"frame": 45554,
+"t": 759.993,
+"player_id": "A2",
+"u": 1621.1,
+"v": 569.2
+},
+{
+"frame": 45554,
+"t": 759.993,
+"player_id": "B1",
+"u": 1009.5,
+"v": 652.4
+},
+{
+"frame": 45554,
+"t": 759.993,
+"player_id": "B2",
+"u": 1235.4,
+"v": 708.7
+},
+{
+"frame": 50350,
+"t": 840.006,
+"player_id": "A1",
+"u": 1316.9,
+"v": 555.0
+},
+{
+"frame": 50350,
+"t": 840.006,
+"player_id": "A2",
+"u": 1577.2,
+"v": 567.0
+},
+{
+"frame": 50350,
+"t": 840.006,
+"player_id": "B1",
+"u": 1222.3,
+"v": 684.4
+},
+{
+"frame": 50350,
+"t": 840.006,
+"player_id": "B2",
+"u": 883.5,
+"v": 659.6
+}
+]
+}

@@ -1,0 +1,73 @@
+{
+ "round": "After M7, round 2",
+ "commits": [
+  "3c28ca7",
+  "1861370",
+  "b8f52b1"
+ ],
+ "qc_date": "2026-11-30",
+ "decision": "D38",
+ "qc_paths_untouched": true,
+ "tests_L": {
+  "test_m7": "39/39 (Playwright, none skipped)",
+  "unit": "707 passed",
+  "acceptance_subset": "test_m7 + test_metrics + test_m6: 113 passed, 1 skipped (AC-6.3 [OWN])",
+  "ruff": "clean",
+  "keys": "OK (player 162/300, share 166/250, report 888/900)"
+ },
+ "player_on_r1run_page_chromium_L": {
+  "buttons": [
+   "5 lần",
+   "5 lần",
+   "4 lần"
+  ],
+  "fix0_sequence": "2.mp4 7.8-10.8 x2, 7.mp4 10.4-13.4 x2, 26.mp4 2.1-5.1 x2, 31.mp4 6.9-9.9 x2, 36.mp4 from 5.4, stops after the last",
+  "keys": "ArrowRight / ArrowLeft move; 0.5x kept across clips and fixes; Esc closes and pauses",
+  "console_errors": 0,
+  "phone_390": {
+   "dialog_w": 354,
+   "video_w": 330,
+   "page_scroll_w": 390
+  }
+ },
+ "share_clips_by_eye": {
+  "rallies": [
+   43,
+   7,
+   44,
+   31,
+   30
+  ],
+  "format": "h264 1080x1920 59.94 fps + aac",
+  "durations_s": [
+   22.61,
+   22.07,
+   22.96,
+   17.17,
+   11.95
+  ],
+  "reading": "the ball and the players near it inside the window; overlay marks drawn; the overlay's minimap and 'Pha N' panel cut at the right edge (43, 44, 31, 30); the broadcast's own scoreboard top left in some frames"
+ },
+ "finding": "F-v2-74: the player plays the plain clips (four unmarked players) and never names the fix",
+ "winners_on_frames_builder": {
+  "missed_contact_or_dead_ball_touch": 7,
+  "unjudged_last_flight": 3,
+  "net_foot_wrong_side": 1,
+  "service_fault_misread": 1,
+  "out_lost_outside_court": 1,
+  "segmentation": 2,
+  "unclear": 1
+ },
+ "builder_reported_not_rerun_by_QC": {
+  "d_pub_tables": "byte-identical to M7 round 4, 21/21",
+  "pub_score": ".878/.879, 21/41",
+  "gate_run": "report 1.6 s, share 122.3 s, run 2,777 s, re-run 2.2 s",
+  "trust": "52/30/8"
+ },
+ "answers": {
+  "84": "b",
+  "85": "b",
+  "86": "b, when engine work resumes on D-OWN"
+ },
+ "next_round": "After M7, round 3: version 1.0.0 (SPEC v2.24)"
+}

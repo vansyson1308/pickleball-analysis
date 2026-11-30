@@ -1,0 +1,99 @@
+{
+ "round": "After M7, round 1",
+ "commits": [
+  "7aab8cd",
+  "c9cc01c",
+  "45d17d4",
+  "07a93f0",
+  "c2faa61",
+  "bf8887e"
+ ],
+ "qc_date": "2026-11-30",
+ "decision": "D37",
+ "tests_L": {
+  "test_m7": "31/31 (Playwright, none skipped)",
+  "acceptance_subset": "test_m7 + test_metrics + test_m6: 105 passed, 1 skipped (AC-6.3 [OWN])",
+  "ruff": "clean"
+ },
+ "film_r1run_on_L": {
+  "duration_s": 459.0,
+  "chapters": 52,
+  "chapters_checked_by_eye": [
+   1,
+   15,
+   20,
+   23,
+   24,
+   29,
+   35,
+   37,
+   43,
+   45
+  ],
+  "panel": "'Pha N' only, matching the chapter; no score panel",
+  "trail_across_gap": "none seen on the 10 chapters"
+ },
+ "page_r1run_on_L": {
+  "a#xem-ca-tran": true,
+  "pha_bong_chapter_links": "52/52 within 0.05 s of xem_ca_tran.json",
+  "trust": {
+   "data-total": 52,
+   "data-clear": 30,
+   "data-identity": 9
+  },
+  "fixes": [
+   "A1 K10 0.64",
+   "B2 K3 4.45 s",
+   "B1 K10 0.33"
+  ],
+  "strengths": [
+   "B2 K1 serve in",
+   "A2 K6",
+   "A1 K6"
+  ]
+ },
+ "builder_reported_not_rerun_by_QC": {
+  "run_summary_total_s": 12236,
+  "rerun_all_reused_s": 2.2,
+  "no_points_exit_code": 3,
+  "d_pub_tables": "byte-identical to M7 round 4, 21/21",
+  "pub_score_frozen": ".878 / .879, 21/41",
+  "analyze_profile": "persons 46 %, ball/paddle 43 %, appearance 8 %; hw decode slower (10.9 -> 6.9 frames/s); GPU 92 C, 737 MHz mean (thermally bound)"
+ },
+ "winner_causes_daytona_r1run": {
+  "probe": "qc/probes/m3/pub_winner_causes.py",
+  "right": "25/41",
+  "wrong_by_cause": {
+   "last_flight": 7,
+   "end_call": 5,
+   "ball_lost": 1,
+   "no_rally": 1,
+   "inferred": 1,
+   "other": 1
+  },
+  "right_by_end_reason": {
+   "out": "4/4",
+   "net": "6/7",
+   "double_bounce": "1/4",
+   "service_fault": "1/2",
+   "unknown": "13/23",
+   "no rally": "0/1"
+  },
+  "last_flight_points": [
+   137.0,
+   259.1,
+   462.0,
+   478.1,
+   565.7,
+   580.7,
+   804.8
+  ],
+  "reading": "7 of 16 wrong points: the rally is cut at its last contact (end_gap 0) while the detector still sees the ball 18-68 times in the next 2.5 s; the last flight is never judged. Tables only; the builder confirms on frames."
+ },
+ "answers": {
+  "80": "b",
+  "81": "b",
+  "82": "a",
+  "83": "b"
+ }
+}

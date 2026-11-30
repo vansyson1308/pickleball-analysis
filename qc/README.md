@@ -1,5 +1,11 @@
 # QC test infrastructure (QC-owned — builder must not edit)
 
+**v2 (2026-11-08):** M2 acceptance = `tests/acceptance/test_m2.py` (auto + roster modes) and the FROZEN
+`tests/acceptance/test_m2_regression.py` (14 club situations, roster mode). The 2026-11-07 robustness suite is archived in
+`qc/archive/` (not collected). `Scenario.roster()` / `Scenario.match_meta(roster=True)` build the coach's roster from the sim's
+`person_ids`; `qc.acc.analyzed(sc, roster=True)` runs the semi-automatic mode. Probes: `qc/probes/m2/keys.py` (complexity budget),
+`probe_scaling.py` (AC-2.6). Fixture `qc/fixtures/own/own1_roster.json` = hand-made roster for own1 (frame 457).
+
 `qc/sim/` is an **independent** simulator of doubles pickleball seen by a fixed court camera. It never imports
 `pickleball_analysis`, except the thin adapter `qc.sim.detections.to_stream()`, which wraps the raw frames into
 `pickleball_analysis.types.Box` / `FrameDetections` (SPEC §4.1). The acceptance tests in `tests/acceptance/`

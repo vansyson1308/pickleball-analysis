@@ -1,0 +1,82 @@
+{
+ "schema_version": "1.0",
+ "video_id": "pirates-daytona",
+ "note": "QC survey 2026-11-11 (frames inspected by eye; times in seconds of the source video; ad/emoji ±0.5 s, jump cuts ±0.2 s, intro/outro ±1 s). The clip is one fixed camera. Hazards for the ball/rally stages: `overlay` = burned-in graphics over live play (captions, promo cards, a flying ball emoji up to 240 px); `insert` = full-frame advertisement, the court is not visible; `jump_cut` = dead time removed, everybody teleports between two consecutive frames; `outro` = presenter composited over the court, not a game. No ball track, hit, bounce, rally or score event may be reported inside `insert` and `outro`; the scoreboard burned into the picture is never an input.",
+ "fps": 59.94,
+ "game": "to 11, win by 2; ends changed at 6 (≈ 404–406 s)",
+ "players": {
+  "A1": "red shirt",
+  "A2": "black shirt, white shorts",
+  "B1": "white shirt",
+  "B2": "grey shirt"
+ },
+ "events": [
+  {
+   "kind": "overlay",
+   "t0": 0.0,
+   "t1": 18.0,
+   "what": "intro captions over live play"
+  },
+  {
+   "kind": "overlay",
+   "t0": 73.5,
+   "t1": 85.0,
+   "what": "promo card with a paddle graphic (Engage code); approximate (QC scan at 1 frame per 3 s, 2026-11-19) End corrected 2026-11-20 (QC rescan at 1 frame per s; the round-6 scan ended ~2 s early)."
+  },
+  {
+   "kind": "overlay",
+   "t0": 109.5,
+   "t1": 118.5,
+   "what": "pirate figure card (JustPaddles.com); approximate (QC scan at 1 frame per 3 s, 2026-11-19)"
+  },
+  {
+   "kind": "overlay",
+   "t0": 151.5,
+   "t1": 164.5,
+   "what": "promo card with a paddle graphic (Gearbox code); approximate (QC scan at 1 frame per 3 s, 2026-11-19) End corrected 2026-11-20 (QC rescan at 1 frame per s; the round-6 scan ended ~2 s early)."
+  },
+  {
+   "kind": "overlay",
+   "t0": 187.5,
+   "t1": 195.5,
+   "what": "caption \"Check the description for players information and discounts\" (found by the builder round 7, window DAW08; QC scan at 1 frame per s, 2026-11-20)"
+  },
+  {
+   "kind": "overlay",
+   "t0": 239.3,
+   "t1": 240.5,
+   "what": "flying ball emoji"
+  },
+  {
+   "kind": "insert",
+   "t0": 240.5,
+   "t1": 245.0,
+   "what": "eye-protection advertisement; the court is empty when the view returns"
+  },
+  {
+   "kind": "jump_cut",
+   "t": 245.0
+  },
+  {
+   "kind": "overlay",
+   "t0": 331.5,
+   "t1": 343.5,
+   "what": "promo card with a paddle graphic, yellow text (Six Zero code); approximate (QC scan at 1 frame per 3 s, 2026-11-19) End corrected 2026-11-20 (QC rescan at 1 frame per s; the round-6 scan ended ~2 s early)."
+  },
+  {
+   "kind": "end_change",
+   "t0": 398.0,
+   "t1": 406.0,
+   "what": "teams change ends; A is far and B near afterwards"
+  },
+  {
+   "kind": "jump_cut",
+   "t": 405.9
+  },
+  {
+   "kind": "outro",
+   "t0": 910.0,
+   "t1": 932.1
+  }
+ ]
+}

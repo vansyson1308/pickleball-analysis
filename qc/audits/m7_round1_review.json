@@ -1,0 +1,148 @@
+{
+ "schema_version": 1,
+ "date": "2026-11-28",
+ "build": "a8a3946 (A0) + 4e6e918 (clips)",
+ "note": "QC review of M7 round 1. L re-ran reanalyze and pba clips (ffmpeg 6.1) on the three D-PUB clips; W clips staged for review only (no imagery committed).",
+ "overlay_review": {
+  "seed": 20261160,
+  "clips": [
+   {
+    "video_id": "pirates-orlando-men",
+    "rally_id": 16,
+    "trail": "on ball",
+    "ids": "right",
+    "landing": "right",
+    "panel_eq_table": true,
+    "table_vs_broadcast": "3-2 vs 3-2 agree"
+   },
+   {
+    "video_id": "pirates-orlando-men",
+    "rally_id": 19,
+    "trail": "on ball",
+    "ids": "right",
+    "landing": "right",
+    "panel_eq_table": true,
+    "table_vs_broadcast": "2-4 (unseen serve) vs 4-2: order ambiguous, not counted against"
+   },
+   {
+    "video_id": "pirates-orlando-men",
+    "rally_id": 39,
+    "trail": "on ball",
+    "ids": "right",
+    "landing": "right",
+    "panel_eq_table": true,
+    "table_vs_broadcast": "10-9 vs 8-5 disagree"
+   },
+   {
+    "video_id": "pirates-orlando-men",
+    "rally_id": 41,
+    "trail": "on ball",
+    "ids": "right",
+    "landing": "right",
+    "panel_eq_table": true,
+    "table_vs_broadcast": "1-0 vs 9-5 disagree"
+   },
+   {
+    "video_id": "pirates-daytona",
+    "rally_id": 6,
+    "trail": "on ball",
+    "ids": "right",
+    "landing": "right",
+    "panel_eq_table": true,
+    "table_vs_broadcast": "A1 B2 vs A1 B2 agree"
+   },
+   {
+    "video_id": "pirates-daytona",
+    "rally_id": 13,
+    "trail": "on ball",
+    "ids": "right",
+    "landing": "right",
+    "panel_eq_table": true,
+    "table_vs_broadcast": "A2 B4 vs A2 B5 disagree"
+   },
+   {
+    "video_id": "pirates-daytona",
+    "rally_id": 42,
+    "trail": "on ball",
+    "ids": "right (B near after end change)",
+    "landing": "right",
+    "panel_eq_table": true,
+    "table_vs_broadcast": "A6 B5 vs A8 B9 disagree"
+   },
+   {
+    "video_id": "pirates-women",
+    "rally_id": 4,
+    "trail": "on ball",
+    "ids": "right",
+    "landing": "right",
+    "panel_eq_table": true,
+    "table_vs_broadcast": "2-1 vs 3-3 disagree"
+   },
+   {
+    "video_id": "pirates-women",
+    "rally_id": 8,
+    "trail": "on ball",
+    "ids": "right",
+    "landing": "right",
+    "panel_eq_table": true,
+    "table_vs_broadcast": "3-2 vs 4-5 disagree"
+   },
+   {
+    "video_id": "pirates-women",
+    "rally_id": 35,
+    "trail": "on ball (far side)",
+    "ids": "right",
+    "landing": "none in the clip",
+    "panel_eq_table": true,
+    "table_vs_broadcast": "11-20 vs 20-20 disagree"
+   }
+  ],
+  "summary": "AC-7.0 overlay check 10/10 PASS; table score vs broadcast scoreboard disagrees 7/10 (F-v2-68)"
+ },
+ "clips_on_L": {
+  "index_equals_W": {
+   "pirates-orlando-men": true,
+   "pirates-daytona": true,
+   "pirates-women": true
+  },
+  "rallies": [
+   60,
+   52,
+   35
+  ],
+  "overlay_frames_exact": "147/147 within 1 frame",
+  "plain_extra_frames_decoded": {
+   "pirates-orlando-men": {
+    "median": 169.5,
+    "max": 354,
+    "max_s": 5.91
+   },
+   "pirates-daytona": {
+    "median": 218.5,
+    "max": 388,
+    "max_s": 6.47
+   },
+   "pirates-women": {
+    "median": 76,
+    "max": 151,
+    "max_s": 5.04
+   }
+  },
+  "plain_first_frame_check": "women rallies 3-8: the first decoded frame matches the source 0.1-1+ s before the cut (ffmpeg 6.1, AV1)",
+  "source_codec": "av1 (all three)"
+ },
+ "a0_dpub": {
+  "knee_decided": [
+   {
+    "video_id": "pirates-orlando-men",
+    "shot_id": 150,
+    "verdict": "flag",
+    "value": 180.0,
+    "band": 27.9,
+    "qc": "straight legs (QC round 2): right, covered"
+   }
+  ],
+  "ready_position": "flags only (65/59/12)",
+  "contact_in_front": "Orlando #187 flag only (Question 66)"
+ }
+}
