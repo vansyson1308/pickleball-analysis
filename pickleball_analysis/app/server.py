@@ -28,6 +28,7 @@ REPORT = HERE.parent / "report"
 VIDEO_TYPES = {".mp4", ".mov", ".mkv", ".avi", ".m4v", ".webm", ".mts", ".m2ts"}
 ID_RE = re.compile(r"^[\w.-]{1,120}$")
 STEM_CHARS = 80  # a match id: the date, "_", the video's name cut to this
+FONT_RE = re.compile(r"open-sans-(latin-ext|latin|vietnamese)-(\d{3})-normal\.woff2")  # /fonts/: the report's Open Sans
 LOG = logging.getLogger("pba.app")  # <library>/app.log (`serve`): the tracebacks of failed requests
 
 
@@ -305,6 +306,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, body, "image/jpeg", headers)
             if path.startswith("/files/"):
                 return self.file(path[len("/files/") :])
+            name = path[len("/fonts/") :]  # one file name of report/fonts/, else 404
+            if path.startswith("/fonts/") and FONT_RE.fullmatch(name) and (REPORT / "fonts" / name).is_file():
+                return self.send(200, (REPORT / "fonts" / name).read_bytes(), "font/woff2")
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             return None
         except Exception as exc:  # noqa: BLE001 - one request's failure is its own answer, never the app's

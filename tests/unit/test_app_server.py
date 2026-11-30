@@ -7,6 +7,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import re
 import threading
 from datetime import date, datetime
 
@@ -230,6 +231,43 @@ def test_the_page_sets_a_cookie_that_lets_the_report_open_its_own_clips(served):
         req(served, "GET", "/api/matches", headers={"Cookie": cookie}, api_token=None)[0] == 403
     )  # the API wants the header
     assert req(served, "POST", "/api/run", {"id": "m1"}, api_token="wrong")[0] == 403
+
+
+def test_the_page_takes_the_reports_open_sans_from_the_package_and_nothing_else_from_fonts(served):
+    """SPEC v2.25: the app's Open Sans is the report's WOFF2 files, served (not inlined) under the page's cookie."""
+    st, h, page = req(served, "GET", f"/?t={TOKEN}")
+    faces = re.findall(r"src:url\(/fonts/([^)]+)\)", page.decode("utf-8"))
+    assert (
+        st == 200
+        and len(faces) == 12
+        and "open-sans-vietnamese-800-normal.woff2" in faces
+        and "base64" not in page.decode()
+    )
+    cookie = h["Set-Cookie"].split(";")[0]
+    st, h, body = req(served, "GET", f"/fonts/{faces[0]}", headers={"Cookie": cookie})
+    assert st == 200 and h["Content-Type"] == "font/woff2" and body[:4] == b"wOF2"
+    assert req(served, "GET", f"/fonts/{faces[0]}")[0] == 403  # no token, no font
+    for name in (
+        "OFL.txt",
+        "noto-sans-mono-latin-400-normal.woff2",
+        "..%2F..%2Fconfig.py",
+        "open-sans-latin-400-normal.woff2/",
+        "open-sans-latin-900-normal.woff2",  # the right shape, no such file: 404, never a 500 naming the folder
+    ):
+        assert req(served, "GET", f"/fonts/{name}", headers={"Cookie": cookie})[0] == 404, name
+
+
+def test_the_court_step_speaks_the_apps_words_not_the_review_pages(served):
+    """SPEC v2.25 (F-v2-75): the clicker is the review page's (report/court.*, the tables' code, left as is); the page
+    says each of its review-only sentences in the app's words, and each sentence replaced is still in report/court.*."""
+    from pickleball_analysis.app import page as P
+
+    source = (P.REPORT / "court.html").read_text(encoding="utf-8") + (P.REPORT / "court.js").read_text(encoding="utf-8")
+    assert all(old in source for old in P.APP_WORDS)  # court.* changed: the app's words must follow
+    page = req(served, "GET", f"/?t={TOKEN}")[2].decode("utf-8")
+    for old, new in P.APP_WORDS.items():
+        assert old not in page and new in page, old
+    assert 'id="video-path"' in page and '<button id="video-open">' in page and 'id="open-video"' not in page
 
 
 def test_the_folder_button_and_the_frame_refuse_what_is_not_there(served, tmp_path):
