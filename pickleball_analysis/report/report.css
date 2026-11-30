@@ -231,13 +231,13 @@ figure.card figcaption b { display: block; margin-bottom: 2px; font-size: 14px; 
   @bottom-center { content: ""; background: linear-gradient(90deg, #2349df, #008001) bottom / 100% 4pt no-repeat; }
   @bottom-right-corner { content: ""; background: linear-gradient(#008001, #008001) bottom / 100% 4pt no-repeat; }
 }
-@page :first {
-  @top-left { content: none; border: 0; }
-  @top-right { content: none; border: 0; }
+@page :first {  /* empty, not none: Chrome's own header (date, title) stays off the cover too */
+  @top-left { content: ""; border: 0; }
+  @top-right { content: ""; border: 0; }
 }
-@media print {
-  html, body { background: var(--page); }
-  body { font-size: 9.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+@media print {  /* exact on html too: the margin boxes (foot, page tint) print with "Đồ họa nền" off */
+  html, body { background: var(--page); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-size: 9.5pt; }
   body::after { display: none; }
   main { max-width: none; padding: 0; }
   header.cover {

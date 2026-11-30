@@ -507,6 +507,11 @@ def test_every_section_is_open_under_its_title_bar_and_prints_from_a_new_960_by_
     assert "@page { size: 960pt 540pt;" in css and "counter(page, decimal-leading-zero)" in css
     assert 'content: "Báo cáo rematch Pick"' in css and "section { margin: 0; break-before: page; }" in css
     assert page.count("font/woff2;base64,") == 13 and "@media print" in page  # the fonts and the print rules inline
+    # Chrome's dialog: colours (the foot, the page tint) print with "Đồ họa nền" off; its own header stays off the cover
+    assert (
+        "html, body { background: var(--page); -webkit-print-color-adjust: exact; print-color-adjust: exact; }" in css
+    )
+    assert '@page :first { @top-left { content: ""; border: 0; } @top-right { content: ""; border: 0; } }' in css
 
 
 def test_the_bars_clip_to_their_track_mark_the_target_and_share_one_scale():
