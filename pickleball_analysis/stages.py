@@ -2,7 +2,8 @@
 
 The stages, in order: analyze (the detections, and the tables made with them) → tables (the tables again from the saved
 detections, only when the camera, the roster, the analysis config or the code changed since, e.g. a re-run with the
-court's points) → pose --technique → reanalyze → keyframes → clips → reel → report → qc. Each stage's seconds go to
+court's points) → pose --technique → reanalyze → keyframes → clips → reel → report → qc → share (the vertical clips,
+SPEC v2.23; last, so the page never waits on them). Each stage's seconds go to
 DIR/run_summary.json with a digest of the inputs it ran on (`keys`): a re-run repeats a stage only when its inputs or a
 stage it reads changed, or its output is gone, so a video's detections are never made twice (a folder holding another
 run's detections is refused, never overwritten). When the court calibration does not lock, the run stops once the
@@ -23,15 +24,16 @@ import pandas as pd
 SUMMARY = "run_summary.json"
 NEEDS_CALIBRATION = 3  # the exit code of a run stopped for the court's points
 DETECTION = ("video", "detect", "court", "calib", "persons", "objects", "appearance")  # the config the detections read
-AFTER = ("report", "label", "overlay")  # the config only the report, the labelling tool and the overlay clips read
-# (qc's bounds are the KPIs' too)
+AFTER = ("report", "label", "overlay", "share")  # the config only the report, the labelling tool, the overlay clips
+# and the vertical clips read (qc's bounds are the KPIs' too)
 SAMPLE = 4 << 20  # the bytes read at each end of the video for its digest (its size is in it too)
 OUTPUT = {"analyze": "detections.jsonl.gz", "tables": "rallies.parquet", "pose": "pose.parquet",
           "reanalyze": "technique.parquet", "keyframes": "keyframes", "clips": "clips/index.json",
-          "reel": "xem_ca_tran.json", "report": "report.html", "qc": "qc.json"}  # fmt: skip
+          "reel": "xem_ca_tran.json", "report": "report.html", "qc": "qc.json", "share": "share/index.json"}  # fmt: skip
 STAGE_CODE = {
     "clips": ("report/clips.py", "report/overlay.py"),
     "reel": ("report/reel.py",),
+    "share": ("report/share.py",),
     "report": (
         "report/__init__.py",
         "report/html.py",
@@ -44,7 +46,8 @@ STAGE_CODE = {
     ),
 }  # fmt: skip  (the tables' code: every other file, a new one too)
 NEEDS = {"tables": ("analyze",), "pose": ("tables",), "reanalyze": ("pose",), "keyframes": ("reanalyze",),
-         "clips": ("reanalyze",), "reel": ("clips",), "report": ("reel", "keyframes"), "qc": ("reanalyze",)}  # fmt: skip
+         "clips": ("reanalyze",), "reel": ("clips",), "share": ("clips",), "report": ("reel", "keyframes"),
+         "qc": ("reanalyze",)}  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -116,7 +119,8 @@ def stage_keys(job: Job, cfg, cam, run: dict) -> dict[str, str]:
     made_with = (camera_used, roster_dict(roster) if roster is not None else None, run.get("corrections") or [])
     own = {"analyze": (video_digest(job.video), {s: plain.get(s) for s in DETECTION}),
            "tables": (analysis, code_digest(cfg), *made_with), "clips": (code_digest(cfg, "clips"), plain.get("overlay")),
-           "reel": (code_digest(cfg, "reel"),), "report": (plain.get("report"), code_digest(cfg, "report")),
+           "reel": (code_digest(cfg, "reel"),), "share": (plain.get("share"), code_digest(cfg, "share")),
+           "report": (plain.get("report"), code_digest(cfg, "report")),
            "qc": (plain.get("qc"),)}  # fmt: skip
     k: dict[str, str] = {}
     for name in OUTPUT:
@@ -231,12 +235,16 @@ def steps(job: Job, cfg, cam) -> list[tuple[str, Callable[[], object]]]:
     from .checks import run_checks
     from .report import write_clips, write_report
     from .report.reel import write_reel
+    from .report.share import write_share
 
     return [("analyze", lambda: analyze(job, cfg, cam)), ("tables", lambda: tables(job, cfg, cam)),
             ("pose", lambda: pose(job, cfg)), ("reanalyze", lambda: reanalyze(job, cfg)),
             ("keyframes", lambda: keyframes(job, cfg)), ("clips", lambda: write_clips(job.out, job.video, config=cfg)),
             ("reel", lambda: write_reel(job.out)), ("report", lambda: write_report(job.out, cfg)),
-            ("qc", lambda: run_checks(job.out, cfg))]  # fmt: skip
+            ("qc", lambda: run_checks(job.out, cfg)), ("share", lambda: write_share(job.out, config=cfg))]  # fmt: skip
+
+
+# the vertical clips last: the coach's page and the checks never wait on them, nor fail with them (SPEC v2.23: after the reel)
 
 
 def read_json(path: Path) -> dict:

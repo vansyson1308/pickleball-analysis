@@ -15,7 +15,7 @@ import pytest
 
 from pickleball_analysis import stages as S
 
-ORDER = ["analyze", "tables", "pose", "reanalyze", "keyframes", "clips", "reel", "report", "qc"]
+ORDER = ["analyze", "tables", "pose", "reanalyze", "keyframes", "clips", "reel", "report", "qc", "share"]
 ROSTER = str(Path(__file__).parents[2] / "qc" / "fixtures" / "pub" / "pirates-daytona_roster.json")
 
 
@@ -114,7 +114,7 @@ def test_a_rerun_redoes_only_the_stages_whose_inputs_changed(tmp_path, monkeypat
     (job.out / "clips" / "index.json").unlink()  # an output gone: its stage and those reading it
     calls.clear()
     S.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, calls))
-    assert calls == ["clips", "reel", "report"]
+    assert calls == ["clips", "reel", "report", "share"]
     (job.out / "xem_ca_tran.json").write_text('{"video": "xem_ca_tran.mp4", "chapters": [{"rally_id": 1, "t": 0}]}')
     calls.clear()  # chapters without their film: the reel again
     S.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, calls))
@@ -122,14 +122,18 @@ def test_a_rerun_redoes_only_the_stages_whose_inputs_changed(tmp_path, monkeypat
     cfg.write_text("report:\n  min_n: 4\noverlay:\n  trail_max_jump_px: 120\n", encoding="utf-8")
     calls.clear()  # the trail's limits (SPEC v2.23): the overlay clips and what reads them, never the tables
     S.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, calls))
-    assert calls == ["clips", "reel", "report"]
+    assert calls == ["clips", "reel", "report", "share"]
+    cfg.write_text("report:\n  min_n: 4\noverlay:\n  trail_max_jump_px: 120\nshare:\n  top: 3\n", encoding="utf-8")
+    calls.clear()  # the vertical clips' setting: those only
+    S.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, calls))
+    assert calls == ["share"]
     cfg.write_text("report:\n  min_n: 4\n", encoding="utf-8")
     S.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, []))
-    versions = dict.fromkeys(("tables", "clips", "reel", "report"), 1)
+    versions = dict.fromkeys(("tables", "clips", "reel", "share", "report"), 1)
     monkeypatch.setattr(S, "code_digest", lambda c, stage="tables": versions[stage])
     S.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, []))
-    for changed, redone in (("report", ["report"]), ("reel", ["reel", "report"]), ("clips", ["clips", "reel", "report"]),
-                            ("tables", ORDER[1:])):  # fmt: skip
+    for changed, redone in (("report", ["report"]), ("reel", ["reel", "report"]), ("share", ["share"]),
+                            ("clips", ["clips", "reel", "report", "share"]), ("tables", ORDER[1:])):  # fmt: skip
         versions[changed] += 1
         calls.clear()  # a stage's own code changed: that stage and those reading it
         S.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, calls))
@@ -197,7 +201,7 @@ def test_a_failed_stage_leaves_the_summary_failed_with_the_stages_before(tmp_pat
     s = summary(job.out)
     assert s["status"] == "failed" and list(s["stages"]) == ["analyze", "pose", "reanalyze", "keyframes"]
     calls.clear()
-    assert S.run_job(job, plan(job.out, calls)) == 0 and calls == ["clips", "reel", "report", "qc"]
+    assert S.run_job(job, plan(job.out, calls)) == 0 and calls == ["clips", "reel", "report", "qc", "share"]
     calls.clear()  # a stage made again drops the seconds of those after it until they are made again
     (job.out / "pose.parquet").unlink()
     with pytest.raises(OSError, match="keyframes broke"):
@@ -233,10 +237,11 @@ def test_each_file_of_the_package_counts_in_the_digest_of_the_stage_that_runs_it
     from pickleball_analysis.config import load_config
 
     cfg, real = load_config(), Path.read_bytes
-    before = {s: S.code_digest(cfg, s) for s in ("tables", "clips", "reel", "report")}
+    before = {s: S.code_digest(cfg, s) for s in ("tables", "clips", "reel", "share", "report")}
     for name, moved in (("identity.py", {"tables"}), ("review.py", {"tables"}), ("overlay.py", {"clips"}),
                         ("reel.py", {"reel"}), ("sections.py", {"report"}), ("kpis.py", {"tables"}), ("cli.py", set()),
-                        ("player.py", {"report"}), ("player.js", {"report"}), ("player.css", {"report"})):  # fmt: skip
+                        ("player.py", {"report"}), ("player.js", {"report"}), ("player.css", {"report"}),
+                        ("share.py", {"share"})):  # fmt: skip
         monkeypatch.setattr(Path, "read_bytes", lambda p, n=name: real(p) + (b"#" if p.name == n else b""))
         after = {s: S.code_digest(cfg, s) for s in before}
         assert {s for s in before if after[s] != before[s]} == moved, name
@@ -245,7 +250,8 @@ def test_each_file_of_the_package_counts_in_the_digest_of_the_stage_that_runs_it
 
 
 def test_a_stage_made_again_makes_again_what_reads_it():
-    assert S.downstream("clips") == {"reel", "report"} and S.downstream("pose") == set(ORDER[3:])
+    assert S.downstream("clips") == {"reel", "share", "report"} and S.downstream("pose") == set(ORDER[3:])
+    assert S.downstream("share") == set()
     assert S.downstream("keyframes") == {"report"} and S.downstream("qc") == set()
 
 

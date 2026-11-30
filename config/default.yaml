@@ -267,6 +267,11 @@ overlay:  # the overlay clips' ball trail (SPEC v2.23, Answer 83 b): two of its 
   trail_max_gap_frames: 3   # processed frames apart (x video.frame_stride source frames)
   trail_max_jump_px: 150    # source pixels apart
 
+share:  # `pba share` (SPEC v2.23): 9:16 clips of the rallies with the most shots, the window following the play
+  top: 5                # how many rallies
+  pan_px_per_s: 600     # the window moves at most this far a second, in pixels of a 1920-wide frame (no jerk)
+  smooth_s: 0.5         # the ball's u is smoothed by a centred median over this long before the window follows it
+
 label:
   interval_s: 5.0       # sparse identity samples inside rallies
   step_s: 1.0           # coarse frame-step for other label modes

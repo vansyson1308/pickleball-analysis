@@ -71,6 +71,12 @@ def _build_parser() -> argparse.ArgumentParser:
     cl.add_argument("--video", help="the video the run was analysed from (default: run.json's)")
     cl.add_argument("--no-overlay", action="store_true", help="the plain clips only (no overlay variants)")
     cl.add_argument("--config", default=None, help="a config YAML for the report it rewrites (its report: targets)")
+    sh = sub.add_parser(
+        "share", help="DIR/share/<rally_id>_9x16.mp4: vertical clips of the rallies with the most shots"
+    )
+    sh.add_argument("dir")
+    sh.add_argument("--top", type=int, default=None, help="how many (default: the config's share.top)")
+    sh.add_argument("--config", default=None, help="a config YAML (its share: keys)")
 
     r = sub.add_parser("report", help="(re)build report.html from DIR tables")
     r.add_argument("dir")
@@ -295,6 +301,23 @@ def _cmd_clips(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_share(args: argparse.Namespace) -> int:
+    """`pba share DIR [--top N]` (SPEC v2.23): the vertical clips from the run's overlay clips."""
+    from .config import load_config
+    from .report.clips import ClipsError
+    from .report.share import write_share
+
+    if args.top is not None and args.top < 0:
+        raise ValueError(f"--top must be a whole number >= 0, got {args.top}")
+    try:
+        paths = write_share(args.dir, args.top, load_config(args.config))
+    except ClipsError as exc:
+        print(f"pba share: {exc}", file=sys.stderr)
+        return 1
+    print(f"share: {len(paths)} clips -> {Path(args.dir) / 'share'}")
+    return 0
+
+
 def _cmd_report(args: argparse.Namespace) -> int:
     from .config import load_config
     from .report import write_report
@@ -436,6 +459,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_report(args)
     if args.command == "clips":
         return _cmd_clips(args)
+    if args.command == "share":
+        return _cmd_share(args)
     if args.command == "reanalyze":
         return _cmd_reanalyze(args)
     if args.command == "qc":
