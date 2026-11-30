@@ -1,0 +1,56 @@
+# requirements.lock - Pickleball Analysis 1.0.0: every package pba needs, pinned, for Python 3.10 on Windows x64
+# (Linux x64 resolves the same pins; CI installs from it). torch and torchvision are left out: install.ps1 installs
+# torch 2.6.0 / torchvision 0.21.0 first (+cu124 when nvidia-smi answers, else +cpu); the pins of torch's own
+# dependencies (sympy, networkx, ...) are the ones torch 2.6.0 needs. The engine's other libraries (numpy, numba,
+# scipy, opencv-python, pandas, pyarrow, ultralytics, polars, pillow, matplotlib, jsonschema and their kin) are held to
+# the builder .venv's versions the 1.0.0 numbers were measured with; that .venv's torch is 2.14.1+cu126, not 2.6.0
+# (Question 91). To make it again, keeping every pin but the ones you change:
+#   printf 'torch==2.6.0\ntorchvision==0.21.0\n' > torch.in
+#   uv pip compile pyproject.toml torch.in -c requirements.lock --python-version 3.10
+#     --python-platform x86_64-pc-windows-msvc --extra-index-url https://download.pytorch.org/whl/cpu
+#     --index-strategy unsafe-best-match --no-emit-package torch --no-emit-package torchvision --no-header
+#     --no-annotate --no-emit-index-url -o requirements.new   (then put this header back on top)
+attrs==26.1.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+contourpy==1.3.2
+cycler==0.12.1
+filelock==4.1.0
+fonttools==4.65.0
+fsspec==2026.9.0
+idna==3.20
+jinja2==3.1.6
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+kiwisolver==1.5.1
+llvmlite==0.46.0
+markupsafe==3.0.4
+matplotlib==3.10.9
+mpmath==1.3.0
+networkx==3.4.2
+numba==0.63.1
+numpy==2.2.6
+nvidia-ml-py==13.615.71
+opencv-python==5.0.0.93
+packaging==26.4
+pandas==2.3.3
+pillow==12.3.0
+polars==2.0.0
+polars-runtime-32==2.0.0
+psutil==7.2.2
+pyarrow==25.0.1
+pyparsing==3.3.3
+python-dateutil==3.0.0
+pytz==2026.6
+pyyaml==6.0.3
+referencing==0.37.0
+requests==2.34.2
+rpds-py==0.30.0
+scipy==1.15.3
+six==1.17.0
+sympy==1.13.1
+typing-extensions==4.16.0
+tzdata==2026.6
+ultralytics==8.4.203
+ultralytics-thop==2.2.5
+urllib3==2.8.0

@@ -13,8 +13,11 @@ NO_SCORE = "drills without serves: no point segmentation (sets rally.points fals
 
 
 def _build_parser() -> argparse.ArgumentParser:
+    from . import __version__
+
     parser = argparse.ArgumentParser(prog="pba", description="Pickleball performance analytics")
     parser.add_argument("-v", "--verbose", action="store_true", help="debug logging")
+    parser.add_argument("--version", action="version", version=f"pba {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     a = sub.add_parser("analyze", help="analyse a video into tables + metrics.json")

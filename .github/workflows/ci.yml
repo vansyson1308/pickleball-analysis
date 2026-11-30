@@ -1,0 +1,62 @@
+# SPEC v2.24: on pull requests to main, ruff, the unit tests and QC's test_m7.py / test_app.py, on CPU torch with
+# ffmpeg and Playwright's Chromium. The packages come from requirements.lock (as install.ps1 installs them); the tools
+# are pinned to the builder's versions so that the format check means the same thing here and on the PC.
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash  # bash -eo pipefail: a failing pytest piped into tee fails its step
+    env:
+      VIRTUAL_ENV: ${{ github.workspace }}/.venv
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: requirements.lock
+
+      - name: ffmpeg
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+
+      - name: Python 3.10, CPU torch, the locked packages, the package
+        run: |
+          uv venv --python 3.10 .venv
+          echo "${{ github.workspace }}/.venv/bin" >> "$GITHUB_PATH"
+          uv pip install --no-deps --index-url https://download.pytorch.org/whl/cpu torch==2.6.0+cpu torchvision==0.21.0+cpu
+          uv pip install -r requirements.lock
+          uv pip install --no-deps -e .
+          uv pip install ruff==0.17.4 pytest==9.2.0 pytest-xdist==3.8.0 hypothesis==6.168.5 playwright==1.58.0
+
+      - name: Playwright Chromium
+        run: python -m playwright install --with-deps chromium
+
+      - name: ruff
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: unit tests
+        run: python -m pytest -q -p no:cacheprovider -n auto tests/unit
+
+      - name: QC acceptance (M7, the app), none skipped
+        run: |
+          python -m pytest -q -p no:cacheprovider -rs tests/acceptance/test_m7.py tests/acceptance/test_app.py | tee acceptance.txt
+          if grep -qE "[0-9]+ skipped" acceptance.txt; then echo "::error::an acceptance test was skipped"; exit 1; fi

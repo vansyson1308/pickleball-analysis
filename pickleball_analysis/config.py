@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import copy
+import os
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -10,7 +12,21 @@ from typing import Any
 import yaml
 
 PACKAGE_ROOT = Path(__file__).resolve().parent
-REPO_ROOT = PACKAGE_ROOT.parent
+
+
+def _home() -> Path:
+    """The folder holding config/, models/ and schemas/: $PBA_HOME when set; else the checkout this package runs from
+    (editable or in place); else the install folder around the .venv that runs it (install.ps1 installs the package
+    non-editable into <folder>/.venv and puts those folders next to it, SPEC v2.24)."""
+    if os.environ.get("PBA_HOME"):
+        return Path(os.environ["PBA_HOME"]).expanduser().resolve()
+    for root in (PACKAGE_ROOT.parent, Path(sys.prefix).resolve().parent):
+        if (root / "config" / "default.yaml").is_file():
+            return root
+    return PACKAGE_ROOT.parent
+
+
+REPO_ROOT = _home()
 DEFAULT_CONFIG_PATH = REPO_ROOT / "config" / "default.yaml"
 
 

@@ -1,75 +1,109 @@
-# Pickleball Performance Analytics
+# Pickleball Analysis 1.0.0
 
-Công cụ nội bộ phân tích video pickleball **đánh đôi** quay bằng camera cố định của CLB: bảng vị trí người chơi,
-bóng, pha bóng, chỉ số (KPI) và báo cáo tiếng Việt. Fork từ [sumanblack666/pickleball-analysis](https://github.com/sumanblack666/pickleball-analysis)
-(mã nguồn MIT; hai model Ultralytics đi kèm theo AGPL — chỉ dùng nội bộ).
+Phần mềm nội bộ của CLB: phân tích video một trận pickleball **đánh đôi** quay bằng một camera đặt cố định, rồi
+làm một trang báo cáo tiếng Việt cho trận — 3 điều cần sửa (bấm vào là xem đúng lúc trong video), điều đang làm tốt,
+thẻ chỉ số của từng người chơi — cùng phim cả trận có lớp phủ và các clip dọc để chia sẻ. Chạy trên máy tính của CLB,
+không gửi video đi đâu. Hướng dẫn từng màn hình: [`docs/USER_GUIDE_VI.md`](docs/USER_GUIDE_VI.md).
 
-![Preview](outputs/preview.jpg)
+## 1. Cài đặt (một lần)
 
-## Bắt đầu nhanh (Windows, Python 3.10, dùng `uv`)
+Cần: Windows 10 / 11 64-bit, ổ đĩa trống ít nhất 20 GB (`pba doctor` nhắc khi ít hơn), mạng Internet khi cài.
+Card NVIDIA (ví dụ GTX 1650) giúp phân tích nhanh hơn nhiều; không có card thì phần mềm vẫn chạy, chỉ chậm hơn.
+
+1. Tải mã nguồn: trên trang GitHub bấm **Code → Download ZIP** rồi giải nén (hoặc `git clone`).
+2. Mở thư mục vừa giải nén, bấm vào thanh địa chỉ, gõ `powershell` rồi Enter. Trong cửa sổ hiện ra, chạy:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File install.ps1
+   ```
+
+3. Chờ: lần đầu tải khoảng 3 GB (chủ yếu là torch), nên mất từ vài phút tới nửa giờ tuỳ mạng. Trình cài tự làm: cài
+   `uv` và Python 3.10, cài torch (bản CUDA khi máy có card NVIDIA), các gói đã ghim phiên bản (`requirements.lock`),
+   tải và kiểm tra các mô hình nhận diện, cài `ffmpeg` nếu thiếu, tạo lối tắt **Pickleball Analysis** trên Desktop.
+   Cuối cùng nó chạy `pba doctor` và in kết quả kiểm tra máy: "Kết quả: sẵn sàng." là đã cài xong; các dòng
+   "Cảnh báo" (ví dụ không có GPU) không chặn việc dùng; các dòng "LỖI" (chữ đỏ ở cuối) phải sửa rồi chạy lại.
+
+Phần mềm nằm ở `%LOCALAPPDATA%\PickleballAnalysis`; các trận đã phân tích nằm ở `Documents\Pickleball\tran`. Thư mục
+đã giải nén ở bước 1 có thể xoá sau khi cài.
+
+## 2. Quay sân
+
+Đặt camera cố định **sau một đầu sân, chính giữa, cao 3,5–5 m**, nhìn thấy cả bốn góc sân và lưới; quay ngang 1080p
+30 hoặc 60 khung/giây, khoá phơi sáng, tắt chống rung, không zoom, không di chuyển camera trong trận. Chi tiết và cách
+kiểm tra: [`docs/CAMERA_SETUP.md`](docs/CAMERA_SETUP.md).
+
+## 3. Phân tích một trận
+
+1. Mở lối tắt **Pickleball Analysis** trên Desktop. Trình duyệt mở trang **Thư viện trận** (một cửa sổ nhỏ thu gọn
+   dưới thanh tác vụ giữ ứng dụng chạy; đóng nó là tắt ứng dụng).
+2. Bấm **Trận mới**:
+   1. **Video trận đấu** — bấm **Chọn video…** (hoặc dán đường dẫn rồi bấm **Mở**).
+   2. **Sân** — kéo thanh trượt tới một khung hình thấy rõ sân, bấm **Dùng khung này**, rồi bấm lên ảnh các điểm sân
+      theo tên trong danh sách (ít nhất 6 điểm ở nhiều phía, có đỉnh cột lưới nếu thấy), bấm **Giải sân**. Phần mềm vẽ
+      lại đường sân lên ảnh và ghi sai số; khi đường vẽ trùng vạch sân, bấm **Dùng sân này**.
+   3. **Tên người chơi** — không bắt buộc. Đội A là đội ở đầu sân gần camera trong pha đầu tiên có đủ bốn người; số 1
+      là người ở ô bên phải của chính đội mình khi nhìn về lưới — trên hình: A1 bên phải, A2 bên trái; B1 bên trái, B2
+      bên phải.
+   4. Bấm **Phân tích**.
+3. Trang **Đang chạy** hiện từng bước, thời gian đã chạy và ước tính (theo lần chạy trước trên máy này). Có thể đóng
+   trình duyệt: phân tích vẫn chạy, và máy không tự ngủ trong lúc chạy. Mở lại lối tắt để xem tiến độ.
+
+## 4. Đọc trang báo cáo
+
+Trong **Thư viện trận**, mỗi trận có các nút:
+
+- **Mở báo cáo** — trang của trận. Trên cùng là độ tin cậy của lần phân tích; rồi **3 điều cần sửa** (mỗi thẻ ghi
+  người chơi; nút **Xem lỗi** mở đúng những lúc đó trong video, có lớp phủ: vòng và mã người chơi, đường bóng, điểm
+  rơi) và **Điều đang làm tốt**; rồi tỉ số và thẻ chỉ số của từng người; các phần chi tiết mở khi bấm. In ra A4 thì mọi
+  phần đều mở. Tên đặt ở bước "Tên người chơi" hiện thay cho mã A1 … B2.
+- **Xem cả trận** — phim `xem_ca_tran.mp4`: các pha bóng nối liền, có lớp phủ và mục từng pha.
+- **Clip chia sẻ** — các clip dọc 9:16 của những pha có nhiều cú đánh nhất.
+- **Mở thư mục** — mở thư mục của trận trong File Explorer.
+- **Tiếp tục** — khi lần chạy dừng: vì lỗi thì chạy tiếp từ chỗ dừng; vì chưa nhận ra sân thì mở lại bước bấm sân
+  của chính trận đó (phần nhận diện đã xong được dùng lại).
+
+## 5. Chia sẻ
+
+Clip dọc nằm trong thư mục `share\` của trận (nút **Clip chia sẻ** hoặc **Mở thư mục**): mỗi clip là một pha, khung dọc
+1080 × 1920 đi theo pha bóng, có lớp phủ và nhãn "Pha N" ở góc dưới bên trái — gửi được qua Zalo, Messenger. Trang
+báo cáo (`report.html`) mở được trên máy khác nếu gửi kèm cả thư mục của trận.
+
+Trước khi chia sẻ video có người khác trong hình, hãy hỏi họ.
+
+## 6. Cập nhật
+
+Đóng cửa sổ Pickleball Analysis và chờ các trận đang phân tích chạy xong (trình cài từ chối khi còn gì đang chạy). Tải
+bản mới (Download ZIP, giải nén) rồi chạy lại `install.ps1` như ở bước cài đặt. Trình cài thay chương trình (kể cả
+`config\default.yaml` của nó), giữ nguyên các trận trong `Documents\Pickleball\tran`. Xem thay đổi trong
+[`CHANGELOG.md`](CHANGELOG.md).
+
+## 7. Gỡ cài đặt
+
+Xoá thư mục `%LOCALAPPDATA%\PickleballAnalysis` và lối tắt **Pickleball Analysis** trên Desktop. Các trận đã phân tích
+ở `Documents\Pickleball\tran` là của bạn: xoá hay giữ tuỳ ý. (`uv` và `ffmpeg` gỡ trong Settings → Apps nếu muốn.)
+
+## Khi có lỗi
+
+Mở PowerShell và chạy `& "$env:LOCALAPPDATA\PickleballAnalysis\.venv\Scripts\pba.exe" doctor`: phần mềm kiểm tra
+Python, GPU (và nhiệt độ: ≥ 85 °C là máy cần làm mát), ffmpeg, các mô hình và ổ đĩa, rồi nói điều cần sửa. Nhật ký
+của mỗi lần chạy nằm ở `run.log` trong thư mục của trận.
+
+## Giấy phép
+
+Mã nguồn: MIT (xem `LICENSE`), fork từ [sumanblack666/pickleball-analysis](https://github.com/sumanblack666/pickleball-analysis).
+Thư viện `ultralytics` và các mô hình của nó (kể cả hai mô hình đi kèm trong `models/`) theo giấy phép **AGPL-3.0**:
+phần mềm này chỉ dùng nội bộ trong CLB; phân phối ra ngoài là quyết định của chủ dự án.
+
+## Dành cho người phát triển
 
 ```powershell
-# 1. Cài uv (một lần):  https://docs.astral.sh/uv/
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-
-# 2. Lấy mã nguồn và tạo môi trường ảo
-git clone https://github.com/vansyson1308/pickleball-analysis.git
-cd pickleball-analysis
 uv venv --python 3.10 .venv
-.venv\Scripts\activate
-
-# 3. Card NVIDIA (GTX 1650...): cài torch bản CUDA trước, rồi cài gói
-uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
-uv pip install -e .[dev]
-
-# 4. Phân tích một video (60 giây đầu), kết quả vào runs\bcast
-pba analyze data\test.mp4 --out runs\bcast --start 0 --end 60 --device auto
-
-# 5. Kiểm tra nhanh kết quả và mở báo cáo
-pba qc runs\bcast
-start runs\bcast\report.html
+uv pip install --python .venv\Scripts\python.exe torch==2.6.0+cu124 torchvision==0.21.0+cu124 --index-url https://download.pytorch.org/whl/cu124
+uv pip install --python .venv\Scripts\python.exe -r requirements.lock -e .[dev]
+.venv\Scripts\python.exe -m pytest -q tests/unit
+.venv\Scripts\ruff.exe check . ; .venv\Scripts\ruff.exe format --check .
 ```
 
-Linux/macOS: giống hệt, thay `.venv\Scripts\activate` bằng `source .venv/bin/activate` và bỏ bước torch CUDA nếu chỉ chạy CPU.
-
-Lần chạy đầu tiên tự tải model nhận diện người COCO `yolo26s.pt` vào `models/pretrained/` (được kiểm tra SHA-256 và
-quét an toàn trước khi nạp). Không có mạng: đặt `persons: {source: object_model}` trong file cấu hình riêng.
-
-## Lệnh
-
-| Lệnh | Việc làm |
-|---|---|
-| `pba run VIDEO --out DIR [--config cfg.yaml] [--roster roster.json] [--points points.json \| --calib calib.json] [--device auto]` | **Một lệnh cho cả trận:** phân tích → tư thế → kỹ thuật → video từng pha → phim `xem_ca_tran.mp4` (các pha có lớp phủ nối liền, có mục từng pha) → `report.html` → kiểm tra. Thời gian từng bước ghi trong `DIR/run_summary.json`. Nếu chưa khóa được sân, lệnh dừng (mã 3) và nói bước tiếp: `pba review DIR`, mục "0. Sân", lưu `points.json`, chạy lại với `--points`; lần chạy lại dùng lại phần đã xong (không nhận diện lại) |
-| `pba analyze VIDEO --out DIR [--config cfg.yaml] [--device auto\|cpu\|0] [--singles] [--start S --end S] [--stride N]` | Phân tích video → bảng Parquet/CSV + `metrics.json` + `report.html` |
-| `pba report DIR [--config cfg.yaml] [--history DIR ...]` | Dựng lại `report.html` từ bảng trong DIR: màn hình đầu là độ tin cậy, 3 điều cần sửa (nút mở video đúng lúc) và điều đang làm tốt, rồi thẻ cầu thủ; các phần chi tiết mở khi bấm, in ra A4 thì mở hết; tên trong `roster.json` hiện trên trang. Với `--history` (các trận trước), cầu thủ có tên được so với trung bình của chính mình ở ≥ 3 trận trước |
-| `pba clips DIR` | Cắt video từng pha bóng (`clips/<pha>.mp4`, bản có lớp phủ `_ov.mp4`, `clips/index.json`) để báo cáo mở đúng lúc |
-| `pba trends DIR DIR ... --out DIR [--config cfg.yaml]` | So sánh các trận: `trends.csv` + `trends.html` theo tên cầu thủ (`roster.json`) |
-| `pba reanalyze DIR` | Phân tích lại từ `detections.jsonl.gz` (không chạy model) |
-| `pba review DIR` | Trang xem lại: đặt tên cầu thủ, sửa nhận diện |
-| `pba qc DIR` | Kiểm tra hợp lệ (tốc độ, số người mỗi bên, schema) → `DIR/qc.json` |
-| `pba label VIDEO` | Công cụ gán nhãn bằng bàn phím (dành cho kiểm thử) |
-| `pba gui` | Giao diện desktop cũ (cần `pip install -e .[gui]`) |
-
-Mọi ngưỡng nằm trong `config/default.yaml`; file `--config` chỉ cần ghi những khoá muốn đổi.
-
-## Đầu ra (`DIR/`)
-
-`players`, `ball`, `events`, `shots`, `rallies`, `pose`, `technique` (mỗi bảng có `.parquet` và `.csv`),
-`metrics.json`, `report.html`, `run.json` (thời gian chạy, fps xử lý), `detections.jsonl.gz` (kết quả nhận diện thô). Định nghĩa cột: `docs/SPEC.md` §4.2.
-Với `pba run` thêm: `keyframes/`, `clips/`, `xem_ca_tran.mp4` + `xem_ca_tran.json` (mục từng pha trong phim), `run_summary.json`.
-
-## Tài liệu
-
-- Đặc tả kỹ thuật: [`docs/SPEC.md`](docs/SPEC.md) · Tiêu chí nghiệm thu: [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md)
-- Tiến độ: [`docs/STATUS.md`](docs/STATUS.md) · Lắp camera ở sân: [`docs/CAMERA_SETUP.md`](docs/CAMERA_SETUP.md)
-- Luật & huấn luyện: [`docs/domain/RULES_DIGEST.md`](docs/domain/RULES_DIGEST.md), [`docs/domain/COACHING_DIGEST.md`](docs/domain/COACHING_DIGEST.md)
-
-## Phát triển
-
-```bash
-pip install -e .[dev]
-pytest -q
-ruff check . && ruff format --check .
-```
-
-Giấy phép: MIT (mã nguồn), xem `LICENSE`. Model Ultralytics: AGPL-3.0.
+Các lệnh dòng lệnh (`pba run`, `pba app`, `pba doctor`, `pba report`, `pba clips`, `pba share`, `pba trends`,
+`pba reanalyze`, `pba review`, `pba qc`): `pba <lệnh> --help` và [`docs/SPEC.md`](docs/SPEC.md) §8. Mọi ngưỡng ở
+`config/default.yaml`. Đặc tả: [`docs/SPEC.md`](docs/SPEC.md) · nghiệm thu: [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md).

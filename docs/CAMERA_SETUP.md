@@ -1,7 +1,8 @@
 # Camera setup at the club court (fixed camera) — v2, 2026-11-08
 
 **Supported vs recommended (DECISIONS D17, 2026-11-10).** The app works with any *fixed* camera that sees the court — tripod or
-fence height, behind the baseline or at a corner — after a one-time manual calibration of that camera position (review page "0. Sân").
+fence height, behind the baseline or at a corner — after a one-time manual calibration of that camera position (since 1.0.0: step
+2 "Sân" of the app's **Trận mới**, the court points clicked on one frame; on the command line, the review page's "0. Sân").
 What a low or oblique view costs is stated per video in the report: far-side players are partly hidden by the net and by near
 players, far-court positions are coarser (few pixels per metre), ball depth is less certain. The table below is the
 **recommendation** for the club's own mount, where technique-level detail is the goal.
