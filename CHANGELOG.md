@@ -13,9 +13,10 @@ orchestration left the code the tables are keyed on, Answer 90); its detections 
   bóng, Kỹ thuật (with its keyframes) and Chất lượng dữ liệu. Every section is open; nothing hides in a closed box.
 - The prototype's colours, cards, bars, the rally strip "Diễn biến" and Open Sans (OFL, inlined: the report is still
   one file that opens offline); every text keeps WCAG AA contrast.
-- Printing from Chrome or Edge ("Lưu dưới dạng PDF", "Đầu trang và chân trang" off) gives 960 × 540 pt pages: the
+- Printing from Chrome ("Lưu dưới dạng PDF", "Đầu trang và chân trang" off; Edge has the same engine) gives 960 × 540 pt pages: the
   cover, then each section from a new page, long tables under their repeated header, "Báo cáo rematch Pick" and the
-  page number on every page after the cover, the colours printed (also with "Đồ họa nền" off).
+  page number on every page after the cover, the colours printed (also with "Đồ họa nền" off; measured with
+  Chromium's own PDF printing, the dialogs themselves not tried).
 - The numbers, the evidence links, the player and every check of 1.0.0 are unchanged; `trends.html` takes the same
   style.
 
