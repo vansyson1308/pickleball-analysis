@@ -152,13 +152,41 @@ def _library(arg: str | None) -> Path:
     return Path(arg or load_config().app.library).expanduser()
 
 
-def _cmd_app(args: argparse.Namespace) -> int:
-    from .app import serve
-    from .config import load_config
+def _hold() -> None:
+    """The console stays open on an error until Enter (EOF-safe: with no console or no stdin it does not wait)."""
+    try:
+        input("Nhấn Enter để đóng.")
+    except (EOFError, OSError, RuntimeError):
+        pass
 
-    cfg = load_config().app
-    port = int(cfg.port if args.port is None else args.port)
-    return serve(_library(args.library), port, bool(cfg.open_browser) and not args.no_browser)
+
+def _cmd_app(args: argparse.Namespace) -> int:
+    """`pba app`; an error before or while it serves keeps the console open with its traceback, also written to the
+    library's app.log when the library is known (SPEC v2.25, Answer 92)."""
+    library = Path(args.library).expanduser() if args.library else None
+    try:
+        from .app import serve
+        from .config import load_config
+
+        cfg = load_config().app
+        library = _library(args.library)
+        port = int(cfg.port if args.port is None else args.port)
+        return serve(library, port, bool(cfg.open_browser) and not args.no_browser)
+    except Exception as exc:  # noqa: BLE001 - the coach must see why it did not start
+        import traceback
+
+        traceback.print_exc()
+        if library is not None and not getattr(exc, "pba_logged", False):
+            try:
+                from .app import app_log
+
+                library.mkdir(parents=True, exist_ok=True)
+                app_log(library).error("start failed", exc_info=exc)
+            except Exception:  # noqa: BLE001 - no log possible: the console still shows it
+                pass
+        print("Pickleball Analysis không khởi động được (chi tiết ở trên và trong app.log của thư viện).")
+        _hold()
+        return 1
 
 
 def _cmd_doctor(args: argparse.Namespace) -> int:
@@ -229,7 +257,8 @@ def _needs_calibration(match, directory: str) -> bool:
 
 def _cmd_run(args: argparse.Namespace) -> int:
     from .report.clips import ClipsError
-    from .stages import Job, run_job
+    from .runner import run_job
+    from .stages import Job
 
     try:
         return run_job(Job(Path(args.video), Path(args.out), args.config, args.roster, args.points, args.calib,
@@ -520,8 +549,6 @@ def _dispatch(args: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    from .calib.solve import CalibrationError
-
     for stream in (sys.stdout, sys.stderr):  # Vietnamese on a Windows pipe (a cp1252 code page) never raises
         if stream is not None and (getattr(stream, "encoding", "") or "").lower().replace("-", "") != "utf8":
             try:
@@ -532,6 +559,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO, format="%(levelname)s %(name)s: %(message)s"
     )
+    if args.command == "app":  # before any engine import: its own errors keep the console open (Answer 92)
+        return _cmd_app(args)
+    from .calib.solve import CalibrationError
+
     try:
         return _dispatch(args)
     except (CalibrationError, ValueError, KeyError, OSError, NotImplementedError) as exc:

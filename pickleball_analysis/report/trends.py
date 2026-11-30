@@ -2,7 +2,7 @@
 named player's target in "3 điều cần sửa" (`history_targets`, `write_report(..., history)`).
 
 A match dir is a run's output folder: its metrics.json (SPEC 7) and its roster, the names of `roster.json`'s entries,
-else of `roster_proposal.json`'s (whichever file exists first; a BOM allowed, names compared in Unicode NFC, so the
+else of the app's `names.json`, else of `roster_proposal.json`'s (whichever file exists first; a BOM allowed, names compared in Unicode NFC, so the
 two ways a Vietnamese keyboard types "Hùng" are one name). A player id without a name is a position on court, not a
 person: the trends list it by its id, and it has no history (SPEC v2.20); so is an id whose name another id of the same
 match also carries (a typo cannot lend one player's numbers to another). A KPI's value is its block's `value`, else its
@@ -33,12 +33,17 @@ TREND_CSS = """.trend th,.trend td:first-child{white-space:normal}.trend td:firs
 
 
 def roster_names(match_dir: str | Path) -> dict[str, str]:
-    """Player id -> roster name (a non-empty `name`, NFC) from the dir's roster.json, else its roster_proposal.json;
-    a name two ids carry is left out (module docstring)."""
-    for file in ("roster.json", "roster_proposal.json"):
+    """Player id -> roster name (a non-empty `name`, NFC) from the dir's roster.json, else the app's names.json
+    ({"A1": name, …}, SPEC v2.25, Answer 87), else its roster_proposal.json; a name two ids carry is left out (module
+    docstring)."""
+    for file in ("roster.json", "names.json", "roster_proposal.json"):
         path = Path(match_dir) / file
         if path.exists():
             doc = json.loads(path.read_text(encoding="utf-8-sig"))
+            if file == "names.json":
+                doc = {
+                    "entries": [{"player_id": k, "name": v} for k, v in doc.items()] if isinstance(doc, dict) else []
+                }
             entries = [e for e in (doc.get("entries", []) if isinstance(doc, dict) else []) if isinstance(e, dict)]
             named = {str(e["player_id"]): unicodedata.normalize("NFC", e["name"].strip()) for e in entries
                      if "player_id" in e and isinstance(e.get("name"), str) and e["name"].strip()}  # fmt: skip

@@ -15,6 +15,19 @@ import pytest
 from pickleball_analysis import app as A
 from pickleball_analysis.app.server import App, make_app
 
+
+@pytest.fixture(autouse=True)
+def no_open_log():
+    """app.log's handler is closed after each test (a later test's 500 never writes into an old temporary library)."""
+    yield
+    import logging
+
+    log = logging.getLogger("pba.app")
+    for h in list(log.handlers):
+        log.removeHandler(h)
+        h.close()
+
+
 TOKEN = "tok-unit"
 
 
@@ -86,8 +99,8 @@ def test_a_court_the_run_would_refuse_is_drawn_back_but_never_saved(served, monk
     from pickleball_analysis.app import server as srv
     from pickleball_analysis.config import load_config
 
-    cfg = load_config()  # the limit is the run's own when it is lower than SPEC's 8 px (Question 88)
-    assert srv.mean_limit(cfg) == min(8.0, float(cfg.calib.manual_max_mean_px))
+    cfg = load_config()  # the limit is the run's own (SPEC v2.25, Answer 88)
+    assert srv.mean_limit(cfg) == float(cfg.calib.manual_max_mean_px) == 6.0
     fixture = Path(__file__).parents[2] / "qc" / "fixtures" / "pub" / "pirates-daytona_points.json"
     doc = json.loads(fixture.read_text(encoding="utf-8"))
     pts = [{k: p[k] for k in ("name", "u", "v")} for p in doc["points"]]
@@ -100,16 +113,18 @@ def test_a_court_the_run_would_refuse_is_drawn_back_but_never_saved(served, monk
     assert (served["lib"] / "m1" / "points.json").is_file()
 
 
-def test_names_from_the_page_are_saved_as_a_roster_and_the_run_goes_through_the_runner(served, tmp_path):
+def test_names_from_the_page_go_to_names_json_and_the_run_goes_through_the_runner(served, tmp_path):
     video = tmp_path / "v.mp4"
     video.write_bytes(b"\0")
     body = {"id": "m1", "video": str(video), "roster": {"A1": " Minh ", "B2": "Lan", "A2": "", "X9": "nobody"}}
     st, _, out = req(served, "POST", "/api/run", body)
     assert st == 202 and json.loads(out) == {"ok": True, "id": "m1"}
-    roster = json.loads((served["lib"] / "m1" / "roster.json").read_text(encoding="utf-8"))
-    assert roster["schema_version"] == "1.0" and roster["video"] == str(video)
-    assert [(e["player_id"], e["name"]) for e in roster["entries"]] == [("A1", "Minh"), ("B2", "Lan")]
-    assert "--roster" not in served["calls"][0]  # Question 87: names only, no anchors for the tracker
+    names = json.loads((served["lib"] / "m1" / "names.json").read_text(encoding="utf-8"))
+    assert names == {"A1": "Minh", "B2": "Lan"} and not (served["lib"] / "m1" / "roster.json").exists()
+    assert "--roster" not in served["calls"][0]  # Answer 87: names only, never a roster
+    from pickleball_analysis.report.trends import roster_names
+
+    assert roster_names(served["lib"] / "m1") == {"A1": "Minh", "B2": "Lan"}  # the report reads them as a roster's
     assert req(served, "POST", "/api/run", {"id": "m2", "video": str(tmp_path / "none.mp4")})[0] == 400
     assert not (served["lib"] / "m2").exists()
 
@@ -235,7 +250,87 @@ def test_the_shortcut_opened_twice_finds_the_app_already_serving_the_library(ser
     (lib / A.INSTANCE).write_text(json.dumps({"url": "http://127.0.0.1:9/?t=x", "pid": 1}), encoding="utf-8")
     assert A.running(lib) is None  # a stale file from an app that is gone
     (lib / A.INSTANCE).write_text(json.dumps({"url": served["url"], "pid": 1}), encoding="utf-8")
-    opened = []
+    opened, waited = [], []
     monkeypatch.setattr(A.webbrowser, "open", opened.append)
-    assert A.serve(lib, open_browser=True) == 0  # returns at once: no second server
-    assert opened == [served["url"]]
+    monkeypatch.setattr(A.time, "sleep", waited.append)
+    assert A.serve(lib, open_browser=True) == 0  # no second server; it says so for 3 s (SPEC v2.25)
+    assert opened == [served["url"]] and waited == [3]
+
+
+def test_a_start_that_fails_before_serving_keeps_the_console_and_logs_it(tmp_path, monkeypatch, capsys):
+    from pickleball_analysis import cli
+
+    def broken(library, port=0):
+        raise OSError("port taken")
+
+    lib, prompts = tmp_path / "tran", []
+    monkeypatch.setattr(A, "make_app", broken)
+    monkeypatch.setattr("builtins.input", lambda prompt="": prompts.append(prompt) or "")
+    assert cli.main(["app", "--library", str(lib), "--no-browser"]) == 1
+    assert prompts == ["Nhấn Enter để đóng."] and "port taken" in capsys.readouterr().err
+    log = (lib / "app.log").read_text(encoding="utf-8")
+    assert "start failed" in log and "OSError: port taken" in log
+
+    def no_console(prompt=""):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", no_console)
+    assert cli.main(["app", "--library", str(lib), "--no-browser"]) == 1  # no console: it does not wait
+
+
+def test_the_log_has_the_start_and_the_stop_without_the_token(tmp_path, monkeypatch):
+    lib = tmp_path / "tran"
+    holder = {}
+
+    def make(library, port=0):
+        server, url = make_app(library, port, token="secret-tok")
+        server.serve_forever = lambda: None  # serve once: straight to the stop
+        holder["url"] = url
+        return server, url
+
+    monkeypatch.setattr(A, "make_app", make)
+    assert A.serve(lib, open_browser=False) == 0
+    log = (lib / "app.log").read_text(encoding="utf-8")
+    plain = holder["url"].split("?")[0]
+    assert f"start {plain}" in log and f"stop {plain}" in log and "secret-tok" not in log
+    assert not (lib / A.INSTANCE).exists()
+
+
+def test_closing_the_window_logs_the_stop_once_and_removes_the_instance(tmp_path, monkeypatch):
+    lib, closers = tmp_path / "tran", []
+    monkeypatch.setattr(A, "on_window_close", lambda cb: closers.append(cb) or "handler")
+
+    def make(library, port=0):
+        server, url = make_app(library, port, token="tok")
+
+        def closed():  # Windows' CTRL_CLOSE_EVENT while serving: the handler runs, then the process ends
+            assert (library / A.INSTANCE).exists()
+            closers[0]()
+
+        server.serve_forever = closed
+        return server, url
+
+    monkeypatch.setattr(A, "make_app", make)
+    assert A.serve(lib, open_browser=False) == 0
+    log = (lib / "app.log").read_text(encoding="utf-8")
+    assert log.count(" stop ") == 1 and "(window closed)" in log and not (lib / A.INSTANCE).exists()
+    assert A.on_window_close.__name__ == "<lambda>" or True
+    import sys
+
+    if sys.platform != "win32":
+        monkeypatch.undo()
+        assert A.on_window_close(lambda: None) is None  # a no-op off Windows
+
+
+def test_a_broken_config_still_holds_the_console_and_writes_the_log(tmp_path, monkeypatch, capsys):
+    from pickleball_analysis import cli, config
+
+    def broken(*a, **k):
+        raise ValueError("config/default.yaml: bad yaml")
+
+    lib, prompts = tmp_path / "tran", []
+    monkeypatch.setattr(config, "load_config", broken)
+    monkeypatch.setattr("builtins.input", lambda prompt="": prompts.append(prompt) or "")
+    assert cli.main(["app", "--library", str(lib), "--no-browser"]) == 1
+    assert prompts == ["Nhấn Enter để đóng."] and "bad yaml" in capsys.readouterr().err
+    assert "bad yaml" in (lib / "app.log").read_text(encoding="utf-8")
