@@ -131,8 +131,37 @@ def _build_parser() -> argparse.ArgumentParser:
     ev.add_argument("run", help="analysis directory with events.parquet (and contacts.parquet)")
     ev.add_argument("--json", dest="json_out", help="also write the numbers to this JSON file")
 
+    ap = sub.add_parser("app", help="the local app (SPEC v2.24): library of matches, a new match, progress")
+    ap.add_argument("--library", default=None, help="the library folder (default: the config's app.library)")
+    ap.add_argument("--port", type=int, default=None, help="the port on 127.0.0.1 (default: the config's app.port)")
+    ap.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    dr = sub.add_parser("doctor", help="check this machine: GPU, ffmpeg, models, disk (exit 0 when no error)")
+    dr.add_argument("--library", default=None, help="the library folder whose free disk is checked")
+    dr.add_argument("--json", dest="json_out", default=None, help="also write the findings to this JSON file")
+
     sub.add_parser("gui", help="launch the optional desktop GUI (legacy, needs the [gui] extra)")
     return parser
+
+
+def _library(arg: str | None) -> Path:
+    from .config import load_config
+
+    return Path(arg or load_config().app.library).expanduser()
+
+
+def _cmd_app(args: argparse.Namespace) -> int:
+    from .app import serve
+    from .config import load_config
+
+    cfg = load_config().app
+    port = int(cfg.port if args.port is None else args.port)
+    return serve(_library(args.library), port, bool(cfg.open_browser) and not args.no_browser)
+
+
+def _cmd_doctor(args: argparse.Namespace) -> int:
+    from .doctor import main as doctor
+
+    return doctor(_library(args.library), args.json_out)
 
 
 def _cmd_analyze(args: argparse.Namespace) -> int:
@@ -480,12 +509,22 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_eval_events(args)
     if args.command == "trends":
         return _cmd_trends(args)
+    if args.command == "app":
+        return _cmd_app(args)
+    if args.command == "doctor":
+        return _cmd_doctor(args)
     raise NotImplementedError(f"no handler for {args.command!r}")  # every subcommand has one (argparse refuses others)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     from .calib.solve import CalibrationError
 
+    for stream in (sys.stdout, sys.stderr):  # Vietnamese on a Windows pipe (a cp1252 code page) never raises
+        if stream is not None and (getattr(stream, "encoding", "") or "").lower().replace("-", "") != "utf8":
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (AttributeError, ValueError):
+                pass
     args = _build_parser().parse_args(argv)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO, format="%(levelname)s %(name)s: %(message)s"

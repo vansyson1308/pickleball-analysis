@@ -285,3 +285,127 @@ def test_pba_runs_pose_stage_poses_the_technique_frames_again_where_pba_pose_add
     assert asked == [[12], [10, 12]] and len(added) == 3 and record["pose_technique_targets"] == 2
     rows = sorted(zip(fresh.frame, fresh.source, strict=True))
     assert rows == [(10, "yolo" + tag), (11, "yolo"), (12, "yolo" + tag)]
+
+
+def progress(out: Path) -> dict:
+    return json.loads((out / S.PROGRESS).read_text(encoding="utf-8"))
+
+
+def test_the_progress_file_follows_every_stage_and_the_version_is_recorded(tmp_path, monkeypatch):
+    """SPEC v2.24: run_progress.json at every stage's start and end (replaced whole, never half written), "done" at the
+    end; run_summary.json and run_progress.json carry the package's version; the summary exists from the start."""
+    import pickleball_analysis
+
+    job, calls, seen = S.Job(video(tmp_path / "v.mp4"), tmp_path / "out"), [], []
+    stages = plan(job.out, calls)
+
+    def spy(name, step):
+        def run():
+            seen.append((name, progress(job.out), json.loads((job.out / S.SUMMARY).read_text(encoding="utf-8"))))
+            step()
+
+        return name, run
+
+    assert S.run_job(job, [spy(n, s) for n, s in stages]) == 0
+    first_name, first, first_summary = seen[0]
+    assert first_name == "analyze" and (first["status"], first["stage"], first["index"], first["of"]) == (
+        "running", "analyze", 1, len(ORDER)) and first["done"] == []  # fmt: skip
+    assert first_summary["status"] == "running" and first_summary["video"] == str(job.video.resolve())
+    name, mid, _ = seen[3]
+    assert (mid["stage"], mid["index"], mid["done"]) == (name, ORDER.index(name) + 1, ORDER[: ORDER.index(name)])
+    end = progress(job.out)
+    assert (end["status"], end["done"], end["version"]) == ("done", ORDER, pickleball_analysis.__version__)
+    keys = {"version", "status", "stage", "index", "of", "done", "started", "elapsed_s", "message", "pid"}
+    assert set(end) == keys and end["started"][-6] in "+-"  # an ISO time with its offset (Question 88: "pid")
+    assert summary(job.out)["version"] == pickleball_analysis.__version__
+    assert not list(job.out.glob("*.tmp"))
+
+
+def test_a_failed_stage_and_a_stop_for_the_court_say_so_in_the_progress(tmp_path):
+    job = S.Job(video(tmp_path / "v.mp4"), tmp_path / "out")
+    with pytest.raises(OSError, match="clips broke"):
+        S.run_job(job, plan(job.out, [], fail="clips"))
+    p = progress(job.out)
+    assert (p["status"], p["stage"]) == ("failed", "clips") and "clips broke" in p["message"]
+    stop = S.Job(video(tmp_path / "w.mp4"), tmp_path / "court")
+    assert S.run_job(stop, plan(stop.out, [], calibration="failed")) == S.NEEDS_CALIBRATION
+    p = progress(stop.out)
+    assert p["status"] == "needs_court" and "Chưa khóa được sân" in p["message"] and p["done"] == ["analyze", "tables"]
+
+
+def test_a_failure_before_the_first_stage_is_in_the_progress(tmp_path, monkeypatch):
+    def unreadable(job, cfg, run):
+        raise ValueError("points.json unreadable")
+
+    monkeypatch.setattr(S, "camera", unreadable)
+    job = S.Job(video(tmp_path / "v.mp4"), tmp_path / "new")
+    job.out.mkdir()  # as the app makes it before the run
+    with pytest.raises(ValueError, match="unreadable"):
+        S.run_job(job, plan(job.out, []))
+    p = progress(job.out)  # a new match's folder shows in the library, failed, with «Tiếp tục»
+    assert (p["status"], p["stage"]) == ("failed", None) and "unreadable" in p["message"]
+
+
+def test_another_videos_folder_is_refused_and_its_progress_left_as_it_was(tmp_path):
+    job = S.Job(video(tmp_path / "v.mp4"), tmp_path / "out")
+    assert S.run_job(job, plan(job.out, [])) == 0
+    other = tmp_path / "w.mp4"
+    other.write_bytes(job.video.read_bytes() + b"\0")  # another video: another digest
+    with pytest.raises(S.ForeignOutput):
+        S.run_job(S.Job(other, job.out), plan(job.out, []))
+    assert progress(job.out)["status"] == "done"
+    bad = tmp_path / "bad.yaml"  # a mistyped --config on a finished match: refused, the match still done
+    bad.write_text("report:\n  targets:\n    K10_popup_rate: {target: 0.1, better: high, scale: 0.1}\n", "utf-8")
+    with pytest.raises(ValueError, match="K10_popup_rate"):
+        S.run_job(S.Job(job.video, job.out, config=str(bad)), plan(job.out, []))
+    assert progress(job.out)["status"] == "done"
+    job.video.write_bytes(job.video.read_bytes() + b"\0")  # this match's own video, re-saved: its failure, said
+    with pytest.raises(S.ForeignOutput) as refused:
+        S.run_job(job, plan(job.out, []))
+    p = progress(job.out)
+    assert refused.value.same_video and p["status"] == "failed" and "phần phát hiện" in p["message"]
+
+
+def test_a_progress_line_the_disk_refuses_never_stops_the_run(tmp_path, monkeypatch, caplog):
+    real, tries = S.os.replace, []
+
+    def held(src, dst):  # Windows refuses the replace while the app reads the file
+        tries.append(dst)
+        if len(tries) < 3:
+            raise PermissionError("held by a reader")
+        real(src, dst)
+
+    monkeypatch.setattr(S.os, "replace", held)
+    monkeypatch.setattr(S.time, "sleep", lambda s: None)
+    p = S.Progress(tmp_path)
+    p.write("running", "analyze", 1)
+    assert len(tries) == 3 and progress(tmp_path)["stage"] == "analyze"
+    tries.clear()
+    monkeypatch.setattr(
+        S.os, "replace", lambda src, dst: (tries.append(dst), (_ for _ in ()).throw(OSError("full")))[1]
+    )
+    p.write("running", "tables", 2)  # no exception: the line is skipped, the run goes on
+    assert len(tries) == S.Progress.TRIES and progress(tmp_path)["stage"] == "analyze" and "not written" in caplog.text
+
+
+def test_the_run_keeps_the_pc_awake_and_lets_go_on_every_way_out(tmp_path, monkeypatch):
+    import contextlib
+
+    import pickleball_analysis.awake as A
+
+    held = []
+
+    @contextlib.contextmanager
+    def fake():
+        held.append("on")
+        try:
+            yield True
+        finally:
+            held.append("off")
+
+    monkeypatch.setattr(A, "keep_awake", fake)
+    job = S.Job(video(tmp_path / "v.mp4"), tmp_path / "out")
+    S.run_job(job, plan(job.out, []))
+    with pytest.raises(OSError):
+        S.run_job(S.Job(job.video, tmp_path / "bad"), plan(tmp_path / "bad", [], fail="reel"))
+    assert held == ["on", "off", "on", "off"]

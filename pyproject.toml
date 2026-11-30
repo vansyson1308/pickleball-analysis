@@ -19,6 +19,7 @@ dependencies = [
     "PyYAML>=6.0",
     "jsonschema>=4.18",
     "ultralytics>=8.4,<8.5",
+    "psutil>=5.9",  # pba app: whether a run's process still works
 ]
 
 [project.optional-dependencies]
@@ -34,6 +35,7 @@ include = ["pickleball_analysis*"]
 
 [tool.setuptools.package-data]
 "pickleball_analysis.report" = ["*.html", "*.js", "*.css"]
+"pickleball_analysis.app" = ["*.html", "*.js", "*.css"]
 "pickleball_analysis.events" = ["scorer_model.json"]
 
 [tool.pytest.ini_options]

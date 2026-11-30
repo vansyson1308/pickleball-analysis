@@ -53,6 +53,7 @@ __pycache__/
 models/*
 !models/court_best.pt
 !models/ball,person,paddle.pt
+!models/MANIFEST.json
 *.pt.part
 !schemas/*.json
 !qc/fixtures/**/*.json

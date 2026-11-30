@@ -272,6 +272,11 @@ share:  # `pba share` (SPEC v2.23): 9:16 clips of the rallies with the most shot
   pan_px_per_s: 600     # the window moves at most this far a second, in pixels of a 1920-wide frame (no jerk)
   smooth_s: 0.5         # the ball's u is smoothed by a centred median over this long before the window follows it
 
+app:  # `pba app` (SPEC v2.24): the local web app
+  library: ~/Documents/Pickleball/tran   # one folder per match (YYYY-MM-DD_<video stem>)
+  port: 0               # 0: any free port on 127.0.0.1 (the url carries the session's token)
+  open_browser: true    # open the default browser on the app's page
+
 label:
   interval_s: 5.0       # sparse identity samples inside rallies
   step_s: 1.0           # coarse frame-step for other label modes
