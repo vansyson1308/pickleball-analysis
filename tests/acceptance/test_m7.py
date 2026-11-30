@@ -112,7 +112,9 @@ def expected_fixes(metrics: dict, cfg: dict) -> list[tuple[str, str]]:
         block = metrics["players"][pid]
         for k, t in rep["targets"].items():
             v, n = _block_value(block.get(k))
-            if v is None or n < rep["min_n"]:
+            if (
+                v is None or n < rep["min_n"] or t.get("verified") is False
+            ):  # SPEC v2.23: an unverified row is never a fix
                 continue
             d = (t["target"] - v) / t["scale"] if t["better"] == "higher" else (v - t["target"]) / t["scale"]
             d = round(d, 6)  # SPEC v2.20: d rounded to 6 decimals before d > 0 (a mean equal to the value is no gap)
@@ -580,7 +582,7 @@ def expected_strengths(metrics: dict, cfg: dict) -> list[tuple[str, str]]:
     for pid in sorted(metrics["players"]):
         for k, t in rep["targets"].items():
             v, n = _block_value(metrics["players"][pid].get(k))
-            if v is None or n < rep["min_n"]:
+            if v is None or n < rep["min_n"] or t.get("verified") is False or t.get("strength") is False:
                 continue
             d = _d(v, t)
             if d < 0:
@@ -628,8 +630,9 @@ def test_ac_7_1_cards_status_and_bullets(run_dir, doc):
         for k, r in rows.items():
             v, n = _block_value(md.metrics["players"][pid].get(k))
             want = "na" if v is None or n < rep["min_n"] else ("gap" if _d(v, rep["targets"][k]) > 0 else "ok")
+            want = "unverified" if rep["targets"][k].get("verified") is False else want  # SPEC v2.23
             assert r["attrs"].get("data-status") == want, (pid, k, r["attrs"], v, n)
-            assert r["bullet"] == (want != "na"), (pid, k, r)
+            assert r["bullet"] == (want in ("ok", "gap")), (pid, k, r)
     titled = [a for t, a, s in doc.tags if s == "cau-thu" and t in ("tr", "abbr", "span", "td") and a.get("title")]
     assert len(titled) >= len(rep["targets"]), "every KPI name carries its one-line definition (title)"
 
@@ -717,15 +720,42 @@ EVENT_DOUBT = {"identity_doubt", "inferred", "calibration_unlocked", "uncertain_
 
 
 def test_ac_7_1_default_targets_after_exit_rule():
-    """D35: K20 is out of the default `report.targets` until D-OWN measures it; K12 stays a target with
-    `strength: false` (it never appears in "Điều đang làm tốt")."""
+    """D35 as Answer 80 (b) words it (SPEC v2.23): K20 stays a row of the default `report.targets` with
+    `verified: false` (shown in the cards, labelled, never a fix or a strength) until D-OWN measures it; K12 carries
+    `strength: false`."""
     from pickleball_analysis.config import load_config
 
     tg = load_config().report.targets
     tg = tg if isinstance(tg, dict) else dict(tg)
-    assert "K20_set_at_contact_rate" not in tg, list(tg)
-    k12 = tg["K12_unforced_error_rate"]
-    assert (k12.get("strength") if isinstance(k12, dict) else getattr(k12, "strength", None)) is False, k12
+
+    def get(row, key):
+        return row.get(key) if isinstance(row, dict) else getattr(row, key, None)
+
+    assert get(tg["K20_set_at_contact_rate"], "verified") is False, tg.get("K20_set_at_contact_rate")
+    assert get(tg["K12_unforced_error_rate"], "strength") is False, tg["K12_unforced_error_rate"]
+    assert all(get(r, "verified") is not False for k, r in tg.items() if k != "K20_set_at_contact_rate"), list(tg)
+
+
+def test_ac_7_1_unverified_row(tmp_path):
+    """SPEC v2.23: a target row with `verified: false` is never a fix or a strength; each card shows it with
+    data-status "unverified", no bullet, the words "chưa kiểm chứng"."""
+    rep = require("pickleball_analysis.report", "write_report")
+    cfg = json.loads(json.dumps(CONFIG))
+    cfg["report"]["targets"]["K20_set_at_contact_rate"]["verified"] = False
+    d = _match_dir(tmp_path, "unverified", None, names=False)
+    doc = _Doc()
+    doc.feed(Path(rep.write_report(d, cfg)).read_text(encoding="utf-8"))
+    md = json.loads((d / "metrics.json").read_text(encoding="utf-8"))
+    fixes = [
+        (a.get("data-player"), a.get("data-kpi"))
+        for t, a, s in doc.tags
+        if s == "can-sua" and "fix" in a.get("class", "").split()
+    ]
+    assert fixes == expected_fixes(md, cfg) and all(k != "K20_set_at_contact_rate" for _, k in fixes), fixes
+    for pid, rows in _cards(doc).items():
+        r = rows["K20_set_at_contact_rate"]
+        assert r["attrs"].get("data-status") == "unverified" and not r["bullet"], (pid, r)
+    assert "chưa kiểm chứng" in doc.text_by_section.get("cau-thu", ""), "label the unverified rows"
 
 
 def test_ac_7_1_strength_flag(tmp_path):
@@ -758,17 +788,25 @@ def test_ac_7_1_strength_flag(tmp_path):
     assert fixes == expected_fixes(md, cfg), fixes
 
 
-def test_ac_7_1_trust_two_numbers(tmp_path):
-    """Answer 79 (c): `#trust` carries data-total, data-clear (rallies with none of identity_doubt, inferred,
-    calibration_unlocked, uncertain_line_call) and data-identity (rallies with neither identity_doubt nor
-    low_identity_conf), and says both in words. Fixture: rally 0 low_identity_conf, rally 1 score_mismatch -> 2 / 2
-    clear, 1 / 2 identity sure."""
+@pytest.mark.parametrize(
+    "flags,want",
+    [
+        ({0: ["low_identity_conf"], 1: ["score_mismatch"]}, ("2", "2", "1")),
+        (
+            {0: ["low_identity_conf"], 1: ["inferred"]},
+            ("2", "1", "0"),
+        ),  # Answer 81 (b): an inferred rally is not "sure"
+    ],
+)
+def test_ac_7_1_trust_two_numbers(tmp_path, flags, want):
+    """Answer 79 (c) and 81 (b): `#trust` carries data-total, data-clear (rallies with none of identity_doubt, inferred,
+    calibration_unlocked, uncertain_line_call) and data-identity (rallies with none of identity_doubt,
+    low_identity_conf, inferred), and says both in words."""
     import pandas as pd
 
     rep = require("pickleball_analysis.report", "write_report")
     d = _match_dir(tmp_path, "trust", None, names=False)
     ra = pd.read_parquet(d / "rallies.parquet")
-    flags = {0: ["low_identity_conf"], 1: ["score_mismatch"]}
     ra["review_flags"] = [json.dumps(flags[int(r)]) for r in ra.rally_id]
     ra.to_parquet(d / "rallies.parquet", index=False)
     doc = _Doc()
@@ -776,7 +814,7 @@ def test_ac_7_1_trust_two_numbers(tmp_path):
     tr = [a for t, a, s in doc.tags if a.get("id") == "trust"]
     assert tr, "no #trust"
     a = tr[0]
-    assert (a.get("data-total"), a.get("data-clear"), a.get("data-identity")) == ("2", "2", "1"), a
+    assert (a.get("data-total"), a.get("data-clear"), a.get("data-identity")) == want, a
 
 
 # ---------- SPEC v2.22: the reel ("Xem cả trận đã phân tích"), on synthetic clips -----------------------------------
@@ -839,3 +877,156 @@ def test_v2_22_report_links_the_reel(reel_dir):
     for rid, t0 in want.items():
         got = [h for h in hrefs if h.startswith("xem_ca_tran.mp4#t=")]
         assert any(abs(float(h.split("=")[1]) - t0) <= 0.1 for h in got), (rid, got)
+
+
+# ---------- SPEC v2.23 (after M7, round 2; DECISIONS D37) -------------------------------------------------------------
+def test_v2_23_trail_limits_in_config():
+    """Answer 83 (b): the trail's joins are config, counted in processed frames: overlay.trail_max_gap_frames 3,
+    overlay.trail_max_jump_px 150."""
+    from pickleball_analysis.config import load_config
+
+    ov = load_config().overlay
+    gap = ov.get("trail_max_gap_frames") if isinstance(ov, dict) else getattr(ov, "trail_max_gap_frames", None)
+    jump = ov.get("trail_max_jump_px") if isinstance(ov, dict) else getattr(ov, "trail_max_jump_px", None)
+    assert (gap, float(jump)) == (3, 150.0), (gap, jump)
+
+
+def test_v2_23_trail_counts_processed_frames():
+    """Answer 83 (b): `trail_joins(ball_uv, f, fps, max_gap_frames=3, max_jump_px=150.0, stride=1)` joins two rows at
+    most max_gap_frames x stride source frames and max_jump_px pixels apart: a ball read every 4th frame keeps its
+    trail at stride 4, and a 4-processed-frame hole or a 151 px jump still breaks it."""
+    ov = require("pickleball_analysis.report.overlay", "trail_joins")
+    uv = {g: (100.0 + 10 * g, 200.0) for g in range(0, 33, 4)}  # every 4th source frame, 40 px apart
+    assert (
+        ov.trail_joins(uv, 32, 30.0, max_gap_frames=3, max_jump_px=150.0, stride=1) == []
+    )  # stride 1: 4 frames apart is a gap
+    assert (
+        len(ov.trail_joins(uv, 32, 30.0, max_gap_frames=3, max_jump_px=150.0, stride=4)) == 4
+    )  # stride 4: the last 0.6 s (rows 16..32) joined
+    hole = {g: v for g, v in uv.items() if g != 24}  # 16 -> 20 -> 28 -> 32: 28 - 20 = 8 source = 2 processed frames
+    assert len(ov.trail_joins(hole, 32, 30.0, max_gap_frames=3, max_jump_px=150.0, stride=4)) == 3
+    far = {g: (100.0 + 10 * g, 200.0) for g in (0, 4, 8, 12, 28)}  # 12 -> 28: 16 source = 4 processed frames
+    assert ov.trail_joins(far, 28, 30.0, max_gap_frames=3, max_jump_px=150.0, stride=4) == []
+    jump = {16: (100.0, 200.0), 20: (251.0, 200.0), 24: (261.0, 200.0)}
+    assert (
+        len(ov.trail_joins(jump, 24, 30.0, max_gap_frames=3, max_jump_px=150.0, stride=4)) == 1
+    )  # 151 px breaks, 10 px joins
+
+
+@pytest.fixture(scope="module")
+def player_dir(tmp_path_factory):
+    """The fixture match with a playable 7 s clip per rally (synthetic, H.264) and its report."""
+    rep = require("pickleball_analysis.report", "write_report")
+    d = _match_dir(tmp_path_factory.mktemp("m7_player"), "player", None, names=False)
+    index = json.loads((d / "clips" / "index.json").read_text(encoding="utf-8"))
+    for c in index["clips"]:
+        c["overlay"] = f"clips/{c['rally_id']}_ov.mp4"
+        _synthetic_clip(d / c["file"], 7.0)
+        _synthetic_clip(d / c["overlay"], 7.0)
+    (d / "clips" / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    return d, Path(rep.write_report(d, CONFIG))
+
+
+def test_v2_23_moments_json(player_dir):
+    """SPEC v2.23: `script#moments` (application/json) holds, per fix in page order, its player, KPI and moments
+    [{rally_id, clip, s}] — the same clips and offsets as the fix's links."""
+    d, path = player_dir
+    html = path.read_text(encoding="utf-8")
+    m = re.search(r'<script[^>]*id="moments"[^>]*>(.*?)</script>', html, re.S)
+    assert m and "application/json" in m.group(0)[:80], "no script#moments"
+    data = json.loads(m.group(1))
+    doc = _Doc()
+    doc.feed(html)
+    fixes = _fix_links(doc)
+    assert [(f["player"], f["kpi"]) for f in data["fixes"]] == [(a["data-player"], a["data-kpi"]) for a, _ in fixes]
+    for f, (_, hrefs) in zip(data["fixes"], fixes, strict=True):
+        got = [f"{mo['clip']}#t={float(mo['s']):.1f}" for mo in f["moments"]]
+        assert got == hrefs, (got, hrefs)
+
+
+def test_v2_23_guided_review(player_dir):
+    """SPEC v2.23 "Xem lỗi": a fix's `button.review` opens `#review-player` playing its first moment from about 1.5 s
+    before it; ArrowRight moves to the next moment's clip; Escape closes the player."""
+    pw = pytest.importorskip("playwright.sync_api")
+    _, path = player_dir
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch()
+        page = b.new_page(viewport={"width": 1440, "height": 900})
+        page.goto(path.resolve().as_uri())
+        moments = json.loads(page.eval_on_selector("script#moments", "e => e.textContent"))
+        k = next(i for i, f in enumerate(moments["fixes"]) if len(f["moments"]) >= 2)
+        first, second = moments["fixes"][k]["moments"][:2]
+        page.locator("#can-sua li.fix").nth(k).locator("button.review").click()
+        page.wait_for_timeout(1500)
+        st = page.evaluate("""() => { const v = document.querySelector('#review-player video');
+            return v && {src: v.currentSrc || v.src, t: v.currentTime, open: !!document.querySelector('#review-player[open], #review-player.open')}; }""")
+        assert st and st["open"] and st["src"].endswith(first["clip"]), st
+        assert float(first["s"]) - 1.7 <= st["t"] <= float(first["s"]) + 1.7, (st, first)
+        page.keyboard.press("ArrowRight")
+        page.wait_for_timeout(1200)
+        st2 = page.evaluate(
+            "() => { const v = document.querySelector('#review-player video'); return {src: v.currentSrc || v.src, t: v.currentTime}; }"
+        )
+        assert (
+            st2["src"].endswith(second["clip"]) and float(second["s"]) - 1.7 <= st2["t"] <= float(second["s"]) + 1.7
+        ), (st2, second)
+        cap = page.evaluate("() => (document.querySelector('#review-player .caption') || {}).textContent || ''")
+        page.locator("#review-player button.slow").click()
+        rate = page.evaluate("() => document.querySelector('#review-player video').playbackRate")
+        assert cap.strip() and rate == 0.5, (cap, rate)  # a caption per moment; 0.5x on demand
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(300)
+        closed = page.evaluate("() => !document.querySelector('#review-player[open], #review-player.open')")
+        b.close()
+    assert closed
+
+
+def test_v2_23_follow_x():
+    """SPEC v2.23 share clips: `follow_x(target_u, frame_w, crop_w, max_step)` gives the 9:16 crop's left edge per
+    frame. Its aim is clamp(u - crop_w / 2, 0, frame_w - crop_w); each frame the edge moves toward the aim by at most
+    max_step px; a NaN target keeps the last finite one; before the first finite target the edge is at that target's
+    aim; with no finite target the crop is centred."""
+    sh = require("pickleball_analysis.report.share", "follow_x")
+    import numpy as np
+
+    tgt = np.r_[np.full(10, np.nan), np.full(60, 900.0), np.linspace(900, 1500, 120), np.full(20, np.nan),
+                np.full(40, 1500.0), np.full(70, 100.0)]  # fmt: skip
+    x = np.asarray(sh.follow_x(tgt, 1920, 608, 20.0), float)
+    assert x.shape == tgt.shape and np.isfinite(x).all()
+    assert np.allclose(x[:70], 900 - 304), x[:12]  # framed from the first frame, still while the target is still
+    assert (x >= 0).all() and (x <= 1920 - 608).all()
+    assert np.abs(np.diff(x)).max() <= 20.0 + 1e-6
+    assert np.allclose(x[189:250], 1500 - 304), x[185:195]  # a 5 px/frame pan is followed; NaN holds it
+    assert abs(x[250] - (1196 - 20)) < 1e-6 and abs(x[-1] - 0.0) < 1e-6  # a cut is panned at max_step, clamped at 0
+    assert np.allclose(np.asarray(sh.follow_x(np.full(5, np.nan), 1920, 608, 20.0), float), (1920 - 608) / 2)
+
+
+def test_v2_23_share_clips(player_dir, tmp_path):
+    """SPEC v2.23: `write_share(out_dir, top=None) -> list[Path]` writes `share/<rally_id>_9x16.mp4` (H.264, 1080 x 1920)
+    for the `share.top` rallies (default 5) with the most shots (ties: longer first by t_end - t_start rounded to 0.01 s, then the lower rally id), cut from
+    the overlay clips, in that order, and `share/index.json` listing them in the same order."""
+    import shutil
+    import subprocess
+
+    import pandas as pd
+
+    sh = require("pickleball_analysis.report.share", "write_share")
+    d = tmp_path / "run"
+    shutil.copytree(player_dir[0], d)
+    ra = pd.read_parquet(d / "rallies.parquet")
+    assert (
+        ra.n_shots.tolist() == [5, 5] and (ra.t_end - ra.t_start).round(2).nunique() == 1
+    )  # a tie (4.3 s vs 4.300000000000001 s)
+    assert [p.name for p in map(Path, sh.write_share(d, top=1))] == ["0_9x16.mp4"]  # a tie goes to the lower id
+    ra.loc[ra.rally_id == 1, "n_shots"] = 7
+    ra.to_parquet(d / "rallies.parquet", index=False)
+    shutil.rmtree(d / "share")
+    paths = [Path(p) for p in sh.write_share(d)]
+    assert [p.name for p in paths] == ["1_9x16.mp4", "0_9x16.mp4"], paths
+    for p in paths:
+        info = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                               "stream=codec_name,width,height", "-of", "csv=p=0", str(p)],
+                              capture_output=True, text=True).stdout.strip()  # fmt: skip
+        assert info == "h264,1080,1920", (p, info)
+    idx = json.loads((d / "share" / "index.json").read_text(encoding="utf-8"))
+    assert [int(c["rally_id"]) for c in idx["clips"]] == [1, 0], idx

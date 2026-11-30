@@ -85,6 +85,13 @@ write_report(out_dir, config: dict | None = None, history: list | None = None) -
 from pickleball_analysis.report import write_trends   # M7 round 3, AC-7.3, SPEC v2.20
 from pickleball_analysis.report.reel import write_reel   # after M7 (SPEC v2.22): DIR/xem_ca_tran.mp4 + xem_ca_tran.json
 write_reel(out_dir) -> Path
+from pickleball_analysis.report.share import write_share, follow_x   # after M7 round 2 (SPEC v2.23)
+write_share(out_dir, top: int | None = None) -> list[Path]   # out_dir/share/<rally_id>_9x16.mp4 (H.264 1080x1920) + share/index.json
+follow_x(target_u, frame_w: int, crop_w: int, max_step: float) -> np.ndarray   # the 9:16 window's left edge per frame (SPEC v2.23)
+# report.html (SPEC v2.23): <script type="application/json" id="moments"> {"fixes": [{"player", "kpi",
+#   "moments": [{"rally_id", "clip", "s", "caption"}]}]}; li.fix > button.review opens dialog#review-player
+from pickleball_analysis.report.overlay import trail_joins   # SPEC v2.23 (Answer 83 b)
+trail_joins(ball_uv: dict, f: int, fps: float, max_gap_frames: int = 3, max_jump_px: float = 150.0, stride: int = 1) -> list[tuple]
 write_trends(match_dirs: list, out_dir, config: dict | None = None) -> Path   # out_dir/trends.html (+ trends.csv)
 
 # clips (M7 round 1, added 2026-11-28, SPEC §5.10, AC-7.0)

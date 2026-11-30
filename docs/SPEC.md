@@ -602,6 +602,42 @@ Event semantics:
     the video (QC's run: the estimate disagrees with the broadcast's scoreboard in the same frame; winners right on 25 of
     41 points). The ball's trail joins only rows ≤ 3 frames apart and ≤ 150 px apart; a gap starts a new segment (QC saw
     straight lines drawn across the court through a track gap).
+- **[v2.23, 2026-11-30] Video first (after M7, round 2; DECISIONS D37; QC research `qc/research/top_tier_2026-11.md` §4 items 1
+  and 4).** The coach checks a fix by watching it, the player shares a rally; Answers 80–83.
+  - **Unverified rows (Answer 80 b).** A `report.targets` row may carry `verified: false` (default true; any other value is
+    refused, as `strength`). Such a row is never a fix and never a strength; its card row shows the value with
+    `data-status="unverified"`, no `svg.bullet` and the words "chưa kiểm chứng"; `trends.csv` / `trends.html` keep it with
+    the same label. Default config: K20 returns as `{target: 0.8, better: higher, scale: 0.2, verified: false}` (F-v2-72,
+    D35: the coach sees the number and that it is not yet checked).
+  - **Identity sure (Answer 81 b).** `data-identity` (and the "Người" column of "Chất lượng dữ liệu") also needs no `inferred`.
+  - **The reel's audio (Answer 82 a).** The reel copies the clips' video, each clip read from its own time 0, and re-encodes
+    the audio (AAC 128 kb/s) — no shift, overlap or hole (replaces v2.22's "joined without re-encoding").
+  - **The trail (Answer 83 b).** `overlay.trail_max_gap_frames` (3) and `overlay.trail_max_jump_px` (150) in config, counted in
+    processed frames: two rows join when at most `trail_max_gap_frames × video.frame_stride` source frames and
+    `trail_max_jump_px` apart (`trail_joins(ball_uv, f, fps, max_gap_frames=3, max_jump_px=150.0, stride=1)`); a tracker
+    `interp` row no physics fit replaced stays out (as built in `45d17d4`).
+  - **"Xem lỗi" — guided review (`report/player.py`, ≤ 300 lines with its script).** Each `li.fix` gets `button.review`
+    ("Xem lỗi", with its count of moments). The page carries `<script type="application/json" id="moments">`:
+    `{"fixes": [{"player", "kpi", "moments": [{"rally_id", "clip", "s", "caption"}]}]}`, one entry per fix in page order,
+    each moment the same clip and offset as the fix's link (`clip#t=s`, s to one decimal), caption = what the link says.
+    The button opens `#review-player` (a `<dialog>`, `open` while shown) with one `<video>`: moment i plays from
+    max(0, s − 1.5) to s + 1.5, that window twice, then moment i + 1; after the last it stops. Inside: `.caption`
+    ("i / N · <caption>"), buttons previous / next / `button.slow` (0.5× ↔ 1×, kept across moments) / close; keys ←, →,
+    space (pause / play), Esc (close). Offline (relative clip paths, no network), keyboard-reachable, hidden in print.
+    Decision it changes: the coach confirms or rejects each fix in about a minute before the session.
+  - **Vertical clips (`report/share.py`, ≤ 250 lines; `pba share DIR [--top N]`; `pba run` runs it after the reel, cached
+    as the other stages).** `write_share(out_dir, top=None) -> list[Path]` writes `share/<rally_id>_9x16.mp4` (H.264
+    yuv420p, 1080 × 1920, the clip's audio as AAC when it has one) for the `share.top` (5) rallies with an overlay clip and the most shots,
+    ties by t_end − t_start rounded to 0.01 s (longer first), then the lower rally id; and `share/index.json`
+    `{"clips": [{"rally_id", "file", "n_shots", "duration_s"}]}` in that order. Each is its overlay clip cropped to a 9:16
+    window (crop width = clip height × 9 / 16, even) that follows the play: the target per clip frame is the ball's `u`
+    (rows `det` or fitted, not `interp`; source pixels scaled to the clip) smoothed by a centred median over
+    `share.smooth_s` (0.5 s), else the mean `u` of the players seen, else none; `follow_x(target_u, frame_w, crop_w,
+    max_step)` gives the window's left edge (aim clamp(u − crop_w / 2, 0, frame_w − crop_w); each frame at most `max_step`
+    toward the aim; a NaN target keeps the last finite one; before the first finite target the edge starts at its aim;
+    no finite target: centred), max_step = `share.pan_px_per_s` (600, in 1920-wide pixels, scaled to the clip) / fps.
+    Nothing is burned in beyond the overlay itself (no score, no claim). Decision it changes: none for the coach — it is
+    what a player shares.
 - `annotated.mp4`: original video with boxes, IDs, ball trail, court overlay, minimap, current score (after clips; lowest priority).
 - `pba trends <match_dirs…>`: aggregates metrics across matches per player into `trends.html` + `trends.csv`.
 
@@ -721,6 +757,8 @@ pba review DIR                  # [v2] offline review page: roster confirm/assig
 pba clips DIR                   # [v2] cut clips/<rally_id>.mp4 + clips/index.json (also run by analyze unless --no-video)
 pba report DIR                  # (re)build report.html from DIR tables
 pba trends DIR [DIR ...] --out DIR
+pba run VIDEO --out DIR [--points P | --calib C] [--roster R] …   # [v2.22] every stage in one command, run_summary.json
+pba share DIR [--top N]         # [v2.23] share/<rally_id>_9x16.mp4 for the rallies with the most shots
 pba qc DIR                      # runs sanity checks, writes qc.json (see docs/ACCEPTANCE.md §QC)
 pba label VIDEO --out labels.json   # labelling tool for QC ground truth: identity (sparse), rally boundaries, hits, bounces, ball centres
 pba calibrate VIDEO --points points.json --out calib.json   # manual point calibration (M1)

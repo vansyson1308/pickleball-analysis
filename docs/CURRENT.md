@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-29 (QC: **M7 closed (D35); QC's first customer run of `pirates-daytona` from the raw file: 3 h 24 min, seven commands, one manual calibration step; page + 7:40 film delivered on the owner's PC → after-M7 round 1 current: `pba run`, the film as a product, overlay fixes, D35's config (D36)**)
+Updated: 2026-11-30 (QC: **after-M7 round 1 accepted (`pba run`, the film, overlay fixes); Answers 80–83; winners decomposed — 7 of 16 misses are rallies cut at their last contact with the ball still seen → after-M7 round 2 current: "Xem lỗi" guided review, vertical share clips, the winners confirmed on frames (D37)**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -32,20 +32,26 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M7 round 3 (D33): evidence, line margins, K20, cut band, layout (A0); trends (A) | **A0, A ACCEPTED (QC 2026-11-29, D34)** | `test_m7` 17 / 17 on L; L = W; fixes by eye: Daytona 3 / 3, women 2 / 3, Orlando 1 / 3 (K6 without a margin, QC's gap) |
 | M7 round 4 (D34): K3 / K6 rules (A0); the coach's page v1 (A) | **A0, A ACCEPTED; M7 CLOSED (QC 2026-11-29, D35)** | `test_m7` 26 / 26 on L; first screen, AA contrast, A4; fixes by eye: Daytona 3 / 3, Orlando 1 / 3, women 1 / 3 → K20 out of the default targets, K12 out of the strengths |
 | QC's customer run (D36): `pirates-daytona` from the raw file | **done 2026-11-29** | 3 h 24 min, 7 commands + manual calibration; fixes A1 / B1 pop-ups, B2 kitchen arrival; film 7:40 (`runs/stage`, private) |
-| **After M7, round 1 (D36): D35 config, trust line (A0); `pba run`, the film, overlay fixes (A)** | **current** | ACCEPTANCE "After M7, round 1"; `test_m7.py` 26 passed, 3 failed, 2 skipped (baseline) |
+| After M7, round 1 (D36): D35 config, trust line (A0); `pba run`, the film, overlay fixes (A) | **A0, A ACCEPTED (QC 2026-11-30, D37)** | `test_m7` 31 / 31 on L; film 52 chapters, 10 by eye: "Pha N" only, no trail across a gap; page links 52 / 52; one command 12,236 s, re-run 2.2 s; winners 25 / 41: 7 of 16 misses `last_flight` |
+| **After M7, round 2 (D37): Answers 80–83 (A0); "Xem lỗi" (A); vertical clips `pba share` (B); winners on frames (measure)** | **current** | ACCEPTANCE "After M7, round 2"; `test_m7.py` 30 passed, 7 failed, 2 skipped (baseline) |
 
-`qc/CURRENT_MILESTONE` = 7. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
+`qc/CURRENT_MILESTONE` = 7. Earlier state/logs: [`archive/`](archive/) (`CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
-## QC verdict — M7 round 4 (`6e0c0ac`, `8879d60`, `19bc76b`): A0, A ACCEPTED → M7 CLOSED (D35)
-Review `qc/audits/m7_round4_review.json`; answers 78–79 and the close in ACCEPTANCE M7.
+## QC verdict — after M7, round 1 (`7aab8cd`, `c9cc01c`, `45d17d4`, `07a93f0`): A0, A ACCEPTED (D37)
+Review `qc/audits/after_m7_round1_review.json`; the verdict, the winner decomposition and Answers 80–83 in ACCEPTANCE M7 › "After M7, round 1".
 
-| M7 round 4 | Value | Gate | Reading |
+| After M7, round 1 | Value | Gate | Reading |
 |---|---|---|---|
-| `test_m7.py` on L · `test_metrics` (K6 test updated, Answer 78) | 26 / 26 · 34 / 34 | all | **PASS** |
-| The page: first screen · contrast · length · print | fixes end at 458 / 900 px (1440), 518 / 844 (390) · 0 under AA · 3.1 k px · A4 0.3 MB | SPEC v2.21 | **PASS** |
-| Fixes by eye (final) | Daytona 3 / 3; Orlando 1 / 3; women 1 / 3 | ≥ 2 / 3 | exit rule: K20 out of the default targets (3 of its 6 items read a still ready stance as moving); K12 out of the strengths |
+| `test_m7.py` on L · `test_metrics` + `test_m6` | 31 / 31 (Playwright, none skipped) · 105 passed, 1 skipped [OWN] | all | **PASS** |
+| The film (`r1run`, 459 s, 52 chapters), 10 chapters by eye | "Pha N" only, matches the chapter; no score panel; no trail across a gap | SPEC v2.22 | **PASS** |
+| The page | `a#xem-ca-tran`; 52 / 52 rally links within 0.05 s; `#trust` 52 / 30 / 9 | SPEC v2.22 | **PASS** |
+| One command (builder's) | 12,236 s; re-run 2.2 s, all stages reused; exit 3 without points | reported | thermally bound GPU (92 °C) → a club machine |
+| Winners on Daytona (QC probe, tables) | 25 / 41; misses: 7 last flight, 5 end call, 4 other | measure | round 2 confirms on frames, round 3 attacks |
 
 ## Open QC findings
+- **F-v2-73 the last flight is never judged (after M7 round 1, QC's decomposition; round 2 confirms on frames, round 3 fixes):** on Daytona
+  `r1run` 7 of the 16 wrong winners are rallies whose `t_end` is the last contact (`end_gap` 0, `end_reason` unknown) while the detector
+  still sees the ball 18–68 times in the next 2.5 s; and 3 of 4 double-bounce calls credit the wrong team. `qc/probes/m3/pub_winner_causes.py`.
 - **F-v2-72 K20 reads a still ready stance as "not set" (M7 rounds 3–4; out of the default targets, D35; D-OWN decides):** also Orlando B2 (fixed camera, far) and women A2 (near) in round 4; women B2 standing still at the kitchen line
   at 8.1 and 9.5 s read 1.11 and 0.83 m/s by the pose; the women's camera pans. K20 passes on Orlando (5 / 5) and women A1 (4 / 5). Checked
   on D-OWN's fixed camera with the coach (AC-7.5).
@@ -145,31 +151,7 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-### After M7, round 1 (builder, 2026-11-29) — A0 `7aab8cd`, A `c9cc01c` + fixes `45d17d4`, `07a93f0`; evidence [`AFTER_M7_ROUND1_EVIDENCE.md`](AFTER_M7_ROUND1_EVIDENCE.md)
-M7 round 4's log and questions 78–79: [`archive/CURRENT_m7_round4_2026-11-29.md`](archive/CURRENT_m7_round4_2026-11-29.md).
-- **Hypothesis:** one command takes a customer's video to the page and one film, stops clearly for the court, never
-  detects twice; the film shows nothing a viewer could take for fact.
-- **A0:** targets without K20, K12 `strength: false`, `#trust` data-total / data-clear / data-identity. D-PUB pages:
-  events read clearly 36 / 60, 30 / 52, 28 / 35; identity sure 8 / 60, 9 / 52, 5 / 35 (Q81). Fixes → Orlando B1 K10,
-  B2 K10, B1 K3; Daytona A1 K10, B1 K10, B2 K3; women none (28 of 36 player KPIs under `min_n`). Strengths: K1, K6.
-- **`pba run` on `pirates-daytona` from the raw file** (`runs/r1run`): no points → exit 3 after analyze 9,152 s, the
-  Vietnamese message naming `pba review` → "0. Sân" → the next command; with `--points`: detections reused, exit 0.
-  `run_summary.json` (final code): tables 256, pose 977, reanalyze 276, keyframes 727, clips 813, reel 20, report 2,
-  qc 13; total 12,236 s for 932 s of video (QC's seven commands 12,220; commit A's run 11,747). A re-run: all nine
-  reused in 2.2 s. Tables value-identical to QC's customer run (events 570, rallies 52); `pub_score` .854 / .879,
-  25 / 41, as QC's.
-- **Film** 459.0 s (7:39), 52 chapters; page links it before the first section and each rally at its chapter.
-  Sampled 11 moments: panel "Pha N" only. Trail runs > 150 px through the tracker's fill: 27 in 20 rallies with A's
-  rule → 0 with `45d17d4` (rally 16's 410-px line gone; Q83). Page 1440: fixes end 476 px; 390: first fix 550 px;
-  nothing hidden; 0 / 1,736 texts under AA.
-- **Measure only:** analyze = persons 46 %, ball / paddle 43 %, appearance 8 %; decoding overlapped (software AV1 59.8
-  frames/s alone). Hardware decoding decodes slower (40.8) and slowed the segment 10.9 → 6.9 frames/s: no saving.
-  The GPU sat at 92 °C, 737 MHz mean: thermally bound (64 ms a frame at 1 GHz vs 91 ms at 762 MHz).
-- **Guards:** D-PUB reanalyze + keyframes byte-identical to M7 round 4, 21 / 21 tables; `pub_score` Daytona .878 /
-  .879, 21 / 41; budgets OK (clips 427 / 500, report 872 / 900, 3 keys). Unit 693 passed;
-  acceptance 353 passed, 15 skip, 5 fail = test_m4's carried values; test_m7 24 passed + 7 Playwright skips; ruff clean.
-- **Questions 80–83:** K20 in the cards; inferred rallies as identity-sure; the film's audio re-encoded; the trail's fill.
-- **Not verified here:** Playwright on L (7 skip); the film by eye beyond 11 frames; a corrected score on real footage.
+_(after M7, round 2 — builder writes here; after-M7 round 1's log and questions 80–83: [`archive/CURRENT_after_m7_round1_2026-11-30.md`](archive/CURRENT_after_m7_round1_2026-11-30.md))_
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -227,32 +209,15 @@ M7 round 4's log and questions 78–79: [`archive/CURRENT_m7_round4_2026-11-29.m
    never-arrived their own list; (b) K6 margin 0.5 m on both edges (SPEC v2.21).
 78–79. Answered 2026-11-29 in ACCEPTANCE M7 › "Answers (Questions 78–79)": (a) QC updated `test_K6_transition`; (c) the trust line shows
    events read clearly and identity sure as two numbers.
-80. **K20 is gone from the player cards and the trends page, not only from the fixes (after M7 round 1 A0, `7aab8cd`).**
-   The round-4 verdict says K20 "stays in the cards' tables, labelled"; SPEC v2.22 drops K20 from `report.targets`, and
-   since v2.21 a card holds one row per target KPI (`sections.card_row`), as `trends.csv` / `trends.html` do. As built
-   (QC's `test_ac_7_1_default_targets_after_exit_rule` passes), K20 shows only as the "Chân đứng yên" column of "Vị trí
-   đội hình", with nothing saying it is unverified (F-v2-72). (a) As built. (b) A labelled K20 row in each card outside
-   the targets ("chưa kiểm chứng", no status, no bullet, never a fix): that needs a SPEC line saying which KPIs and how
-   they are labelled.
-81. **"Nhận diện người chắc" counts a rally nobody saw.** An `inferred` rally (not in the video) carries no identity
-   flag, so Answer 79's identity rule passes it: Daytona rally 52, 1 of its 9 identity-sure rallies. (a) As SPEC v2.22
-   words it. (b) Identity sure also needs no `inferred`.
-82. **The film re-encodes its audio (SPEC v2.22: "joined without re-encoding").** The overlay clips copy the source's
-   audio from a seek, so each starts with up to 1 s of audio packets before its time 0 (Daytona trial: −0.78 s, −1.00 s)
-   that a player skips. A plain stream-copy join shifted each clip's video by that much and overlapped the clips (trial
-   film: video from 0.779 s, the second clip's first frames inside the first's last). As built, `write_reel` reads each
-   clip from its time 0 (`inpoint 0`), copies the video and re-encodes only the audio (AAC 128 kb/s): no shift, overlap
-   or hole (`tests/unit/test_reel.py` fails without it). (a) As built. (b) No audio in the film. (c) The overlay clips'
-   own audio re-encoded at the cut (every clip changes; the AAC encoder's 23-ms lead still makes a copied join
-   imperfect).
-83. **The trail's rule reads "rows ≤ 3 frames apart", and the ball table's rows include the tracker's fill.** As SPEC
-   v2.22 is worded, the tracker's `interp` rows (one frame apart, 45 px at a time) still drew straight lines across the
-   court through a gap: 27 runs over 150 px in 20 of the film's 52 rallies (`runs/r1run_logs/trail_rules.log`). As
-   built (`45d17d4`), the trail leaves out an `interp` row no physics fit replaced (a fitted flight's projected points
-   stay): 0 such runs. A run with a frame stride over 3 then draws no trail at all (its rows are further apart). (a) As
-   built. (b) Count the 3 frames in processed frames (× `video.frame_stride`).
+80–83. Answered 2026-11-30 in ACCEPTANCE M7 › "Answers (Questions 80–83)": (b) K20 back in the cards with `verified: false`, "chưa kiểm
+   chứng", never a fix or strength; (b) identity-sure needs no `inferred`; (a) the film's audio re-encode approved; (b) the trail's limits
+   to config, counted in processed frames (SPEC v2.23).
 
 ## QC log / backlog
+2026-11-30: after-M7 round 1 verdict — accepted; review `after_m7_round1_review` (test_m7 31 / 31 on L, the film by eye at 10 chapters,
+the page's links and trust line); winners decomposed (`pub_winner_causes.py`, F-v2-73); SPEC v2.23; API_CONTRACT `write_share`, `follow_x`,
+`trail_joins`; `test_m7.py` +8 tests (unverified row, trust with inferred, trail config and stride, moments, guided review, follow_x, share
+clips); `keys.py` player / share / overlay budgets; DECISIONS D37; ACCEPTANCE "After M7, round 2".
 2026-11-29 (3): QC's customer run — `pirates-daytona` from the raw file on the owner's PC (`runs/stage`, audit `stage_run_daytona`):
 timings, calibration stop, score probe vs the frozen run, the page's fixes by eye, a chip click in Chromium, the 52 overlay clips joined
 into a 7:40 film; SPEC v2.22; API_CONTRACT `write_reel`; `test_m7.py` +5 tests (D35 config, strength flag, trust two numbers, reel x2);

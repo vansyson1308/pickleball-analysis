@@ -54,6 +54,11 @@ REPORT_LINES, REPORT_KEYS = (
 )  # M7 round 2 (D32): report/html.py + report/sections*.py; `report:` keys (min_n, targets, max_clips); 900 lines from
 # M7 round 4 (D34: strengths, cards with bullet graphs, detail on demand, print; SPEC v2.21)
 TRENDS_LINES = 300  # M7 round 3 (DECISIONS D33): report/trends*.py (AC-7.3); its keys count with `report:`
+PLAYER_LINES = (
+    300  # after M7 round 2 (DECISIONS D37, SPEC v2.23): report/player.py + report/player.js / .css ("Xem lỗi")
+)
+SHARE_LINES, SHARE_KEYS = 250, 3  # after M7 round 2 (D37): report/share.py; `share:` keys (top, pan_px_per_s, smooth_s)
+OVERLAY_KEYS = 2  # after M7 round 2 (D37, Answer 83 b): `overlay:` keys (trail_max_gap_frames, trail_max_jump_px)
 
 
 def count_keys(d) -> int:
@@ -112,11 +117,22 @@ def main() -> int:
     print(f"clips lines (report/clips.py + overlay.py) = {n_clips} (cap {CLIPS_LINES})")
     n_trends = sum(code_lines(p) for p in sorted(rep.glob("trends*.py")))
     print(f"trends lines (report/trends*.py) = {n_trends} (cap {TRENDS_LINES})")
+    n_player = sum(code_lines(p) for p in (rep / "player.py", rep / "player.js", rep / "player.css") if p.exists())
+    n_share = code_lines(rep / "share.py") if (rep / "share.py").exists() else 0
+    k_share, k_ov = count_keys(cfg.get("share", {})), count_keys(cfg.get("overlay", {}))
+    print(f"player lines (report/player.py + .js + .css) = {n_player} (cap {PLAYER_LINES})")
+    print(
+        f"share lines (report/share.py) = {n_share} (cap {SHARE_LINES}); share keys {k_share} (<= {SHARE_KEYS}); overlay keys {k_ov} (<= {OVERLAY_KEYS})"
+    )
     print(
         f"report lines (report/html.py + sections*.py) = {n_rep} (cap {REPORT_LINES}); report keys {k_rep} (<= {REPORT_KEYS})"
     )
     ok = (
         n_clips <= CLIPS_LINES
+        and n_player <= PLAYER_LINES
+        and n_share <= SHARE_LINES
+        and k_share <= SHARE_KEYS
+        and k_ov <= OVERLAY_KEYS
         and n_trends <= TRENDS_LINES
         and n_rep <= REPORT_LINES
         and k_rep <= REPORT_KEYS

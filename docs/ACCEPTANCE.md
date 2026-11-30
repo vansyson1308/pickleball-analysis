@@ -1291,6 +1291,46 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
   - **Guards:** D-PUB events, contacts, players, rallies, ball, shots, technique byte-identical to M7 round 4 (`reanalyze`
     path); `pub_score` Daytona .878 / .879, 21 of 41 on the frozen run; budgets (`keys.py`); `test_m4`'s five carried
     values unchanged.
+  - **Verdict (QC, 2026-11-30; `qc/audits/after_m7_round1_review.json`): A0, A ACCEPTED.** On L: `test_m7.py` 31 / 31
+    (Playwright, none skipped); `test_m7` + `test_metrics` + `test_m6` 105 passed, 1 skipped (AC-6.3 [OWN]); ruff clean.
+    The film of the builder's `pba run` (`runs/r1run`, 459.0 s, 52 chapters), checked by eye at 10 chapters (rallies 1, 15,
+    20, 23, 24, 29, 35, 37, 43, 45): the panel shows "Pha N" only and matches the chapter, no score panel, no trail drawn
+    across a gap. The page: `a#xem-ca-tran` before the first section; 52 / 52 `pha-bong` links within 0.05 s of
+    `xem_ca_tran.json`; `#trust` 52 / 30 / 9; fixes A1 K10 .64, B2 K3 4.45 s, B1 K10 .33; strengths B2 K1, A2 K6, A1 K6.
+    Reported by the builder, not re-run by QC: `run_summary.json` total 12,236 s, a re-run reuses every stage in 2.2 s,
+    exit 3 without points; D-PUB tables byte-identical to M7 round 4 (21 / 21); `pub_score` frozen .878 / .879, 21 / 41.
+    **Measure (kept as a finding):** detection is thermally bound on the owner's laptop GPU (92 °C, 737 MHz mean);
+    hardware decoding is slower (10.9 → 6.9 frames/s) — the time is a hardware choice for the club (D37), not code.
+    **Winners, decomposed by QC (`qc/probes/m3/pub_winner_causes.py`, Daytona `r1run`, tables only):** right 25 / 41; of
+    the 16 wrong, **7 `last_flight`** (the rally is cut at its last contact, `end_gap` 0, while the detector still sees the
+    ball 18–68 times in the next 2.5 s: the last flight is never judged — points 137.0, 259.1, 462.0, 478.1, 565.7, 580.7,
+    804.8 s), 5 `end_call` (3 of 4 double bounces credit the wrong team; one net; one service fault), 1 `ball_lost`, 1
+    `no_rally`, 1 `inferred`, 1 other. By end reason: out 4 / 4, net 6 / 7, double bounce 1 / 4, service fault 1 / 2,
+    unknown 13 / 23.
+  - **Answers (Questions 80–83), 2026-11-30:**
+    - **80 → (b):** K20 returns to the default targets with `verified: false` (SPEC v2.23): its card row shows the value,
+      `data-status="unverified"`, no bullet, "chưa kiểm chứng"; never a fix or a strength; trends keep it, labelled. The
+      round-4 verdict said it stays in the cards labelled; QC's v2.22 config line dropped the row instead — QC's gap.
+    - **81 → (b):** identity-sure also needs no `inferred` (a rally nobody saw has no identity to be sure of).
+    - **82 → (a):** approved: video copied from each clip's time 0, audio re-encoded AAC 128 kb/s; SPEC v2.23 words it.
+    - **83 → (b):** the limits are config (`overlay.trail_max_gap_frames` 3, `overlay.trail_max_jump_px` 150) and the gap
+      counts processed frames (× `video.frame_stride`); `interp` rows no fit replaced stay out, as built.
+- **After M7, round 2 (2026-11-30, DECISIONS D37) — video first. Two commits (A0 + A, B), each measured.**
+  - **A0 — Answers 80–83 (SPEC v2.23).**
+  - **A — "Xem lỗi", the guided review (SPEC v2.23, `report/player.py`).**
+  - **B — vertical clips `pba share` (SPEC v2.23, `report/share.py`), a stage of `pba run`.**
+  - **Measure only (no gate):** confirm QC's 16 wrong Daytona winners on the frames (`pub_winner_causes.py` on `runs/r1run`):
+    per point, the cause as you see it, and for each `last_flight` point where the ball went after the last contact (net /
+    out / landed in and not returned / unclear) and whether the ball table holds that bounce or net. This aims round 3.
+  - **Gates:** QC's `test_m7.py` 39 / 39 on L, none skipped (QC's baseline on `bf8887e` + this commit: 30 passed, 7
+    failed, 2 skipped — the new tests); every other test that passes now; budgets (`keys.py`: player ≤ 300, share ≤ 250 /
+    3 keys, overlay 2 keys, report ≤ 900 / 3). On the owner's PC on `runs/r1run` (no new detection: `pba run` reuses the
+    stages): `report.html` with the player, `share/` with five clips, the times of the report and share stages in the
+    hand-back; QC checks the player in Chromium on 3 fixes and the five vertical clips by eye (the play inside the window,
+    no jerk, nothing burned in but the overlay).
+  - **Guards:** D-PUB events, contacts, players, rallies, ball, shots, technique byte-identical to M7 round 4 (`reanalyze`
+    path); `pub_score` Daytona .878 / .879, 21 of 41 on the frozen run; `test_m4`'s five carried values unchanged; at
+    `video.frame_stride` 1 the trail joins exactly what `45d17d4` joins (the film need not be re-rendered).
 - AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.
 - AC-7.1 `pba report` produces a single offline-viewable `report.html` (no external network requests), Vietnamese labels, all sections of SPEC §5.10 v2 in that order, "3 điều cần sửa" with evidence clips; QC screenshot review at 1440 px and 390 px widths shows no broken layout.
 - AC-7.2 `annotated.mp4` plays, overlays correct IDs/score (QC frame review) — lowest priority, after AC-7.1.
