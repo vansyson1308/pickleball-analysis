@@ -147,7 +147,7 @@ class App:
         return {"matches": rows, "rate": max(finished)[1] if finished else None, "version": __version__}
 
     def new_id(self, video: str) -> str:
-        stem = re.sub(r"[^\w.-]+", "-", Path(video).stem)[:STEM_CHARS].strip("-.") or "tran"
+        stem = re.sub(r"[^\w.-]+", "-", Path(video.replace("\\", "/")).stem)[:STEM_CHARS].strip("-.") or "tran"
         base, n = f"{date.today().isoformat()}_{stem}", 1
         while (self.library / (base if n == 1 else f"{base}-{n}")).exists():
             n += 1
