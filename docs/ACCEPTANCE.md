@@ -1379,7 +1379,8 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     `events/`, `physics/`, `metrics/`, `technique/`, `calib/`); D-PUB tables byte-identical to M7 round 4 (21 / 21);
     `pub_score` Daytona .878 / .879, 21 / 41 on the frozen run; `test_m4`'s five carried values unchanged.
   - **Verdict (QC, 2026-12-01; `qc/audits/after_m7_round3_review.json`): A0, A, B, C ACCEPTED — version 1.0.0; the pull
-    request #1 `v2` → `main` merged by QC at its green head with a merge commit (D39).** On L: `test_m7.py` + `test_app.py`
+    request #1 `v2` → `main` merged by QC at its green head `a00d14a` with the merge commit `0eb7ca8`
+    (2026-12-01; `main`'s tree equals `a00d14a`) (D39).** On L: `test_m7.py` + `test_app.py`
     48 / 48 (Playwright, none skipped); ruff clean; `keys.py` OK (app 700 / 700, doctor 112 / 150, share 187 / 320, player
     173 / 300, report 896 / 900); `pba --version` "pba 1.0.0". CI on the pull request's head `5ca4aad` (Ubuntu 24.04, CPU
     torch): ruff, 735 unit tests, QC's 48 acceptance tests, none skipped — green after two builder fixes (the runner pinned
@@ -1414,6 +1415,28 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
       stop, any traceback; rotated at 1 MB); an error before serving keeps the console open ("Nhấn Enter để đóng"); a
       start that finds the app running says so and waits 3 s. QC's cold start from the real desktop worked (above).
     - **93 → accept the cookie** (`pba_t_<port>`, HttpOnly, SameSite=Strict, Path=/; pages and files only, never the API).
+- **After M7, round 4 (2026-12-01, DECISIONS D39) — the report on the owner's design. Commits: A0, A, B; then a pull request.**
+  - **Hypothesis:** the coach and the club get the owner's report — the prototype `qc/design/report_v2_prototype.pdf` on
+    screen and printed — with every number, link and check of 1.0.0 unchanged.
+  - **A0 — Answers 87–93 (SPEC v2.25):** `names.json`; the 6 px court limit; `pid` in the contract; the orchestration out
+    of the tables' digest; `app.log`, the console that stays, the reuse message.
+  - **A — the report's look (SPEC v2.25):** order, cover, tokens, Open Sans embedded (from `@fontsource/open-sans` 5.x,
+    OFL, the WOFF2 subsets latin / latin-ext / vietnamese), components, print pages 960 × 540 pt with the running header;
+    `report/report.css`, `report/cover.svg`, `report/fonts/`; `trends.html` on the same style.
+  - **B — the app:** the same tokens and font; the court step as SPEC v2.25 (F-v2-75); the clip labels.
+  - **Measure only (Answer 91):** detections of Daytona's first 3 minutes (the source already on the PC) under the
+    installed `.venv` (torch 2.6.0 + cu124) against the saved ones: boxes paired, the largest corner difference, events.
+  - **Then:** a pull request `v2` → `main` "Pickleball Analysis 1.1.0" (the version, the CHANGELOG), CI green; QC merges
+    it after the verdict with a merge commit.
+  - **Gates:** QC's `test_m7.py` (42) and `test_app.py` (11) all pass on L, none skipped (baseline on `a00d14a` + this
+    commit: test_m7 35 passed, 7 failed; test_app 8 passed, 3 failed); unit tests; ruff; `keys.py` (report ≤ 1,000 / 3,
+    `report.css` ≤ 600, app ≤ 800, the rest as before); CI green, with `pypdf` among its test tools. **The look, by QC's
+    eye:** the builder's Daytona report (`runs/r1run`, re-rendered) printed to PDF by Chromium, page by page beside the
+    prototype's 19 pages; and on screen at 1440 and 390 px. The page stays one offline file (fonts inlined; its size in
+    the hand-back).
+  - **Guards:** no engine file changes; D-PUB tables byte-identical to M7 round 4 (21 / 21); `pub_score` Daytona .878 /
+    .879, 21 / 41; `test_m4`'s five carried values; every v2.19–v2.24 report test unchanged except the three v2.25 replaces
+    (the order, the first screen, the closed details).
 - AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.
 - AC-7.1 `pba report` produces a single offline-viewable `report.html` (no external network requests), Vietnamese labels, all sections of SPEC §5.10 v2 in that order, "3 điều cần sửa" with evidence clips; QC screenshot review at 1440 px and 390 px widths shows no broken layout.
 - AC-7.2 `annotated.mp4` plays, overlays correct IDs/score (QC frame review) — lowest priority, after AC-7.1.

@@ -101,7 +101,9 @@ make_app(library: Path, port: int = 0, token: str | None = None, runner=None) ->
 #        GET /files/<path>?t=  (SPEC v2.24); header X-PBA-Token on /api/*
 # pba doctor --json PATH: {"version","python","torch","cuda","gpu","gpu_temp_c","ffmpeg","ffprobe","h264",
 #   "models":[{"path","sha256","ok"}],"disk_free_gb","errors":[],"warnings":[]}; exit 0 iff errors == []
-# run_progress.json: {"version","status","stage","index","of","done","started","elapsed_s","message"}
+# run_progress.json: {"version","status","stage","index","of","done","started","elapsed_s","message","pid"}  (pid: v2.25, Answer 89)
+# <library>/<id>/names.json: {"A1": name, ...} (v2.25, Answer 87); <library>/app.log (v2.25, Answer 92)
+# report.html (v2.25): header.cover (h1, .meta, nav.toc) first; .strip > [data-winner] one per rally; report/report.css, report/cover.svg, report/fonts/
 # report.html script#moments: each moment {"rally_id","clip","s","caption","overlay"}  (v2.24 adds "overlay")
 write_trends(match_dirs: list, out_dir, config: dict | None = None) -> Path   # out_dir/trends.html (+ trends.csv)
 

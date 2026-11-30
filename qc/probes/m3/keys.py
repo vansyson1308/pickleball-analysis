@@ -49,10 +49,12 @@ TECHNIQUE_LINES, TECHNIQUE_KEYS = (
 # until 2026-11-28 (M7 round 1 A0, DECISIONS D31: SPEC v2.18's depth_tan_min)
 CLIPS_LINES = 500  # M7 round 1 (DECISIONS D32, Answer 65): report/clips.py + report/overlay.py, no config key
 REPORT_LINES, REPORT_KEYS = (
-    900,
+    1000,
     3,
 )  # M7 round 2 (D32): report/html.py + report/sections*.py; `report:` keys (min_n, targets, max_clips); 900 lines from
-# M7 round 4 (D34: strengths, cards with bullet graphs, detail on demand, print; SPEC v2.21)
+# M7 round 4 (D34: strengths, cards with bullet graphs, detail on demand, print; SPEC v2.21); 1,000 from after-M7 round 4
+# (D39, SPEC v2.25: the owner's design; its style in report/report.css, capped below)
+REPORT_CSS_LINES = 600  # after M7 round 4 (D39): report/report.css (the fonts and cover.svg are assets, not counted)
 TRENDS_LINES = 300  # M7 round 3 (DECISIONS D33): report/trends*.py (AC-7.3); its keys count with `report:`
 PLAYER_LINES = (
     300  # after M7 round 2 (DECISIONS D37, SPEC v2.23): report/player.py + report/player.js / .css ("Xem lỗi")
@@ -62,9 +64,9 @@ SHARE_LINES, SHARE_KEYS = (
     3,
 )  # after M7 round 2 (D37), 320 in round 3 (D38, Answer 85 b): report/share.py; `share:` keys
 APP_LINES, APP_KEYS = (
-    700,
+    800,
     3,
-)  # after M7 round 3 (D38, SPEC v2.24): pickleball_analysis/app/ (.py .js .html .css); `app:` keys
+)  # after M7 round 3 (D38, SPEC v2.24): pickleball_analysis/app/ (.py .js .html .css); `app:` keys; 800 from round 4 (D39)
 DOCTOR_LINES = 150  # after M7 round 3 (D38): pickleball_analysis/doctor.py
 OVERLAY_KEYS = 2  # after M7 round 2 (D37, Answer 83 b): `overlay:` keys (trail_max_gap_frames, trail_max_jump_px)
 
@@ -146,6 +148,9 @@ def main() -> int:
     print(
         f"report lines (report/html.py + sections*.py) = {n_rep} (cap {REPORT_LINES}); report keys {k_rep} (<= {REPORT_KEYS})"
     )
+    css = rep / "report.css"
+    n_css = code_lines(css) if css.exists() else 0
+    print(f"report css lines (report/report.css) = {n_css} (cap {REPORT_CSS_LINES})")
     ok = (
         n_clips <= CLIPS_LINES
         and n_player <= PLAYER_LINES
@@ -157,6 +162,7 @@ def main() -> int:
         and n_doctor <= DOCTOR_LINES
         and n_trends <= TRENDS_LINES
         and n_rep <= REPORT_LINES
+        and n_css <= REPORT_CSS_LINES
         and k_rep <= REPORT_KEYS
         and n_tech <= TECHNIQUE_LINES
         and k_tech <= TECHNIQUE_KEYS

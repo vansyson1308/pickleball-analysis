@@ -48,8 +48,9 @@ background on sub-steps. Read `AGENTS.md` first.
    line margins, the layout (A0), trends and the rolling mean (A) → M7 round 4 (accepted, D35) K3 / K6 rules, the coach's
    page v1; **M7 CLOSED (D35)** → QC's customer run (D36) → after-M7 round 1 (accepted, D37) `pba run`, the film,
    overlay fixes, D35's config → after-M7 round 2 (accepted, D38) Answers 80–83, "Xem lỗi" guided review, vertical
-   share clips, the wrong winners confirmed on frames → **after-M7 round 3 (current, D38): version 1.0.0** — `pba app`,
-   `pba doctor`, installer, README, CI, the pull request `v2` → `main` → one club match (D-OWN) and the coach's AC-7.5
+   share clips, the wrong winners confirmed on frames → after-M7 round 3 (accepted, D39): version 1.0.0 — `pba app`,
+   `pba doctor`, installer, README, CI, PR #1 merged → **after-M7 round 4 (current, D39): the report on the owner's design**
+   (`qc/design/report_v2_prototype.pdf`), Answers 87–93, the app's court step, PR → 1.1.0 → one club match (D-OWN) and the coach's AC-7.5
    form → engine rounds on D-OWN: the rally's end (missed contacts, dead-ball touches), then the last flight (F-v2-73) →
    `scripts/train_ball.py` only if the ledger says so (F-v2-25, women's green court). Frames that do not show the court
    (inserts) are handled in M4.

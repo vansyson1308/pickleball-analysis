@@ -24,14 +24,24 @@ TEST_VIDEO = ROOT / "data" / "test.mp4"  # tracked in the repo (640 x 360)
 POINTS = ROOT / "qc" / "fixtures" / "pub" / "pirates-daytona_points.json"  # QC's hand-read court points, 1920 x 1080
 
 
+def _release() -> str:
+    """The release: the top entry of CHANGELOG.md ("## 1.1.0 — date")."""
+    m = re.search(r"^## (\d+\.\d+\.\d+)\b", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.M)
+    assert m, "CHANGELOG.md has no release heading"
+    return m.group(1)
+
+
 def test_v2_24_version():
-    """SPEC v2.24: version 1.0.0 in pyproject.toml, the package and `pba --version`."""
+    """SPEC v2.24 (v2.25: the release after 1.0.0 is 1.1.0): one version in pyproject.toml, the package, `pba --version`
+    and the top of CHANGELOG.md, at least 1.0.0."""
     import pickleball_analysis
 
+    rel = _release()
     meta = re.search(r'^version\s*=\s*"([^"]+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M)
     out = subprocess.run([sys.executable, "-m", "pickleball_analysis.cli", "--version"], capture_output=True, text=True)
-    assert (meta and meta.group(1), pickleball_analysis.__version__) == ("1.0.0", "1.0.0")
-    assert (out.stdout + out.stderr).strip() == "pba 1.0.0", out
+    assert (meta and meta.group(1), pickleball_analysis.__version__) == (rel, rel)
+    assert (out.stdout + out.stderr).strip() == f"pba {rel}", out
+    assert tuple(map(int, rel.split("."))) >= (1, 0, 0), rel
 
 
 def test_v2_24_doctor(tmp_path):
@@ -46,7 +56,7 @@ def test_v2_24_doctor(tmp_path):
     keys = {"version", "python", "torch", "cuda", "gpu", "gpu_temp_c", "ffmpeg", "ffprobe", "h264", "models",
             "disk_free_gb", "errors", "warnings"}  # fmt: skip
     assert keys <= set(d), sorted(keys - set(d))
-    assert d["version"] == "1.0.0" and (rc == 0) == (d["errors"] == []), (rc, d["errors"])
+    assert d["version"] == _release() and (rc == 0) == (d["errors"] == []), (rc, d["errors"])
     want = {}
     for rel, sha in manifest.items():
         p = ROOT / rel
@@ -240,3 +250,91 @@ def test_v2_24_install_script_static():
     pinned = [ln.strip() for ln in lock.splitlines() if ln.strip() and not ln.strip().startswith(("#", "-"))]
     assert pinned and all("==" in ln for ln in pinned), [ln for ln in pinned if "==" not in ln][:5]
     assert not any(ln.lower().startswith(("torch==", "torchvision==")) for ln in pinned)
+
+
+# ---------- SPEC v2.25 (after M7, round 4; DECISIONS D39) ---------------------------------------------------------------
+def test_v2_25_names_not_roster(app):
+    """Answer 87: names from the page are saved as `<id>/names.json` ({"A1": name, ...}) and never passed as `--roster`;
+    no `roster.json` is written for them."""
+    doc = json.loads(POINTS.read_text(encoding="utf-8"))
+    pts = [{"name": p["name"], "u": p["u"], "v": p["v"]} for p in doc["points"]]
+    body = {
+        "id": "2026-12-02_names",
+        "video": str(TEST_VIDEO),
+        "t": 10.0,
+        "image_size": doc["image_size"],
+        "points": pts,
+    }
+    assert _req(app, "POST", "/api/court", body)[0] == 200
+    names = {"A1": "Minh", "B2": "Lan"}
+    st, _, _ = _req(app, "POST", "/api/run", {"id": "2026-12-02_names", "video": str(TEST_VIDEO), "roster": names})
+    assert st in (200, 202), st
+    d = app["lib"] / "2026-12-02_names"
+    saved = json.loads((d / "names.json").read_text(encoding="utf-8"))
+    assert {k: saved[k] for k in names} == names and not (d / "roster.json").exists(), (saved, list(d.iterdir()))
+    assert "--roster" not in app["calls"][-1], app["calls"][-1]
+
+
+def test_v2_25_app_log_and_reuse(tmp_path):
+    """Answer 92: `pba app` writes `<library>/app.log` with its start and its url without the token; a second start on
+    the same library finds it, says "Ứng dụng đang chạy" and exits 0."""
+    import os
+    import time
+
+    lib = tmp_path / "tran"
+    lib.mkdir()
+    env = {**os.environ, "PYTHONUTF8": "1"}
+    cmd = [sys.executable, "-m", "pickleball_analysis.cli", "app", "--library", str(lib), "--no-browser", "--port", "0"]
+    first = subprocess.Popen(
+        cmd, cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+    )
+    try:
+        for _ in range(100):
+            if (lib / ".pba_app.json").exists():
+                break
+            time.sleep(0.2)
+        inst = json.loads((lib / ".pba_app.json").read_text(encoding="utf-8"))
+        token = inst["url"].split("t=", 1)[1]
+        log = (lib / "app.log").read_text(encoding="utf-8")
+        assert inst["url"].split("?")[0] in log and token not in log, log[-400:]
+        second = subprocess.run(
+            cmd, cwd=ROOT, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30
+        )
+        assert second.returncode == 0 and "Ứng dụng đang chạy" in second.stdout, (
+            second.returncode,
+            second.stdout[-300:],
+        )
+        assert token not in (lib / "app.log").read_text(encoding="utf-8")
+    finally:
+        first.terminate()
+        first.wait(timeout=20)
+
+
+def test_v2_25_court_step_and_clip_labels(app):
+    """SPEC v2.25 (F-v2-75): the library row labels its share clips "Clip chia sẻ:" then "1" …; after a pasted path
+    (`input#video-path`, `button#video-open`) the new match shows one frame picker and the court clicker — no visible
+    file box, no review-page wording."""
+    pw = pytest.importorskip("playwright.sync_api")
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch()
+        page = b.new_page(viewport={"width": 1280, "height": 900})
+        page.goto(app["url"])
+        page.wait_for_timeout(800)
+        library = page.inner_text("body")
+        share_links = page.eval_on_selector_all(
+            "a[href*='2026-11-30_daytona/share/']", "els => els.map(e => e.textContent.trim())"
+        )
+        page.get_by_text("Trận mới", exact=True).first.click()
+        page.fill("input#video-path", str(TEST_VIDEO))
+        page.click("button#video-open")
+        page.wait_for_timeout(2500)
+        files = page.eval_on_selector_all(
+            "input[type=file]",
+            "els => els.filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').length",
+        )
+        text = page.inner_text("body")
+        b.close()
+    assert "Clip chia sẻ:" in library and share_links == ["1"], share_links
+    assert files == 0, files
+    for words in ("points.json", "Mở video gốc", "Camera được giải khi chạy lại"):
+        assert words not in text, words

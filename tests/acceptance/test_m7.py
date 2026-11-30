@@ -24,10 +24,10 @@ import pytest
 
 from qc.acc import require
 
-SECTIONS = [  # SPEC §5.10 v2.19 (+ diem-manh v2.21): id, exact <h2> title, in this order
+SECTIONS = [  # SPEC §5.10 v2.19 (+ diem-manh v2.21; v2.25: the owner's design puts the summary first): id, <h2>, in order
+    ("tom-tat", "Tóm tắt trận đấu"),
     ("can-sua", "3 điều cần sửa"),
     ("diem-manh", "Điều đang làm tốt"),  # SPEC v2.21 (M7 round 4)
-    ("tom-tat", "Tóm tắt trận đấu"),
     ("cau-thu", "Thẻ cầu thủ"),
     ("doi-hinh", "Vị trí đội hình"),
     ("cu-danh", "Cú đánh và kết quả"),
@@ -637,49 +637,51 @@ def test_ac_7_1_cards_status_and_bullets(run_dir, doc):
     assert len(titled) >= len(rep["targets"]), "every KPI name carries its one-line definition (title)"
 
 
-def test_ac_7_1_progressive_disclosure(doc):
-    """The detail sections open on demand: each holds a closed `<details>` whose `<summary>` holds its `<h2>`; the
-    method note under the fixes is a closed `details.method`; the page's own words carry no "bậc"."""
-    state = {}
-    in_summary = False
-    for t, a, s in doc.tags:
-        if t == "details" and s in DETAIL:
-            state.setdefault(s, []).append("open" in a)
-        if t == "summary":
-            in_summary = True
-        if t == "h2" and s in DETAIL:
-            assert in_summary, (s, "its h2 sits in the details' summary")
-            in_summary = False
-    assert sorted(state) == sorted(DETAIL) and not any(v[0] for v in state.values()), state
-    method = [a for t, a, s in doc.tags if s == "can-sua" and t == "details" and "method" in a.get("class", "").split()]
-    assert method and "open" not in method[0], method
+def test_v2_25_every_section_visible(doc):
+    """SPEC v2.25 (replaces v2.21's closed detail sections): every section is visible on load — no `<details>` without
+    `open` — and "Cách chọn 3 điều này" is shown under the fixes; the page's own words carry no "bậc"."""
+    closed = [(s, a) for t, a, s in doc.tags if t == "details" and "open" not in a]
+    assert not closed, closed[:5]
+    assert "Cách chọn 3 điều này" in doc.text_by_section.get("can-sua", ""), "the method note is shown under the fixes"
     assert "bậc" not in doc.text_by_section.get("can-sua", ""), "say the gap in the KPI's own unit, not in scale steps"
 
 
 def test_ac_7_1_trust_line(doc):
-    """One line before the first section says how far to trust the page: `#trust` (reliable rallies, the score an
-    estimate)."""
-    first = next(i for i, (t, a, s) in enumerate(doc.tags) if t == "section")
-    trust = [i for i, (t, a, s) in enumerate(doc.tags) if a.get("id") == "trust"]
-    assert trust and trust[0] < first, trust
+    """One line says how far to trust the page: `#trust` (reliable rallies, the score an estimate) — SPEC v2.25: the
+    first block of the first section, `tom-tat`, before its tables and cards."""
+    tags = doc.tags
+    trust = [i for i, (t, a, s) in enumerate(tags) if a.get("id") == "trust"]
+    assert trust and tags[trust[0]][2] == "tom-tat", trust
+    later = [
+        i
+        for i, (t, a, s) in enumerate(tags)
+        if s == "tom-tat" and (t == "table" or "card" in a.get("class", "").split())
+    ]
+    assert not later or trust[0] < later[0], (trust, later[:1])
 
 
-@pytest.mark.parametrize("width,height", [(390, 844), (1440, 900)])
-def test_ac_7_1_first_screen(run_dir, width, height):
-    """The coach sees what to work on without scrolling: the first fix (390 x 844) / all three fixes (1440 x 900)
-    end inside the first screen."""
+def test_v2_25_cover_first(run_dir, doc):
+    """SPEC v2.25 (replaces v2.21's fixes on the first screen): the page opens on `header.cover` — the h1 "Báo cáo
+    rematch Pick", `.meta` with the format and both teams' players, `nav.toc` linking every section in order — then
+    `tom-tat`; on screen the cover is at most 420 px tall at 1440 px wide."""
     pw = pytest.importorskip("playwright.sync_api")
-    _, path, _ = run_dir
+    _, path, md = run_dir
+    tags = doc.tags
+    first_section = next(i for i, (t, a, s) in enumerate(tags) if t == "section")
+    cover = [i for i, (t, a, s) in enumerate(tags) if t == "header" and "cover" in a.get("class", "").split()]
+    assert cover and cover[0] < first_section, cover
     with pw.sync_playwright() as p:
         b = p.chromium.launch()
-        page = b.new_page(viewport={"width": width, "height": height})
+        page = b.new_page(viewport={"width": 1440, "height": 900})
         page.goto(path.resolve().as_uri())
-        bottoms = page.evaluate(
-            "[...document.querySelectorAll('#can-sua li.fix')].map(e => e.getBoundingClientRect().bottom)"
-        )
+        got = page.evaluate("""() => { const c = document.querySelector('header.cover');
+            return {h1: c.querySelector('h1').textContent.replace(/\\s+/g, ' ').trim(), meta: c.querySelector('.meta').textContent,
+                    toc: [...c.querySelectorAll('nav.toc a')].map(a => a.getAttribute('href')), height: c.getBoundingClientRect().height}; }""")
         b.close()
-    k = 1 if width < 600 else 3
-    assert len(bottoms) >= k and max(bottoms[:k]) <= height, (width, bottoms)
+    assert got["h1"] == "Báo cáo rematch Pick", got["h1"]
+    assert "đánh đôi" in got["meta"] and "Đội A" in got["meta"] and "Đội B" in got["meta"], got["meta"]
+    assert got["toc"] == [f"#{sid}" for sid, _ in SECTIONS], got["toc"]
+    assert got["height"] <= 420, got["height"]
 
 
 CONTRAST_JS = """() => {
@@ -1082,3 +1084,99 @@ def test_v2_24_fix_without_evidence(tmp_path):
     m = re.search(r'<script[^>]*id="moments"[^>]*>(.*?)</script>', html, re.S)
     for f, (_, hrefs) in zip(json.loads(m.group(1))["fixes"], fixes, strict=True):
         assert [f"{mo['clip']}#t={float(mo['s']):.1f}" for mo in f["moments"]] == hrefs
+
+
+# ---------- SPEC v2.25 (after M7, round 4; DECISIONS D39): the owner's design -------------------------------------------
+TOKENS_JS = """async () => {
+  await document.fonts.ready;
+  const st = (sel, prop) => { const e = document.querySelector(sel); return e ? getComputedStyle(e)[prop] : null; };
+  return {
+    font: getComputedStyle(document.body).fontFamily,
+    loaded: ['400 16px "Open Sans"', '600 16px "Open Sans"', '700 16px "Open Sans"', '800 48px "Open Sans"']
+      .map(f => document.fonts.check(f, 'Đội ạ')),
+    faces: [...document.fonts].filter(f => /open sans/i.test(f.family) && f.status === 'loaded').map(f => f.weight),
+    body: getComputedStyle(document.body).color, bg: getComputedStyle(document.body).backgroundColor,
+    h2: st('section h2', 'color'), fixTop: st('#can-sua li.fix', 'borderTopColor'),
+    strengthTop: st('#diem-manh .strength', 'borderTopColor'), teamA: st('.a', 'color'), teamB: st('.b', 'color'),
+    miss: st('.gaptext', 'color'),
+  };
+}"""
+
+
+def test_v2_25_tokens_and_font_offline(run_dir):
+    """SPEC v2.25: Open Sans 400 / 600 / 700 / 800 embedded in the page (no request leaves the file, yet every weight
+    loads, with the Vietnamese letters), and the prototype's colours: text #172747 on #fbfdff, section titles #1b3cbc,
+    fix cards topped #3d67eb, strengths #008001, team A #2346d8, team B's text #006d8c, misses #b42318."""
+    pw = pytest.importorskip("playwright.sync_api")
+    _, path, _ = run_dir
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch()
+        page = b.new_page(viewport={"width": 1440, "height": 900})
+        outside = []
+        page.route(
+            "**/*",
+            lambda r: (
+                (outside.append(r.request.url), r.abort())
+                if not r.request.url.startswith(("file:", "data:"))
+                else r.continue_()
+            ),
+        )
+        page.goto(path.resolve().as_uri())
+        got = page.evaluate(TOKENS_JS)
+        b.close()
+    assert not outside, outside[:3]
+    assert got["font"].strip().strip("'\"").lower().startswith("open sans"), got["font"]
+    assert all(got["loaded"]) and {"400", "600", "700", "800"} <= set(got["faces"]), (got["loaded"], got["faces"])
+    want = {"body": "rgb(23, 39, 71)", "bg": "rgb(251, 253, 255)", "h2": "rgb(27, 60, 188)", "fixTop": "rgb(61, 103, 235)",
+            "strengthTop": "rgb(0, 128, 1)", "teamA": "rgb(35, 70, 216)", "teamB": "rgb(0, 109, 140)", "miss": "rgb(180, 35, 24)"}  # fmt: skip
+    assert {k: got[k] for k in want} == want, {k: got[k] for k in want}
+
+
+def test_v2_25_rally_strip(run_dir, doc):
+    """SPEC v2.25 "Diễn biến": `.strip` in `tom-tat`, one cell per rally in time order, `data-winner` the rally's
+    winning team (A / B) or none, titled "Pha N" with the rally's number as the page shows it."""
+    _, _, md = run_dir
+    ra = md.rallies.sort_values("t_start")
+    cells, inside = [], False
+    for _t, a, s in doc.tags:
+        if s == "tom-tat" and "strip" in a.get("class", "").split():
+            inside = True
+        elif inside and s == "tom-tat" and "data-winner" in a:
+            cells.append(a)
+    want = [w if w in ("A", "B") else "none" for w in ra.winner_team]
+    assert [c["data-winner"] for c in cells] == want, ([c["data-winner"] for c in cells], want)
+    assert all(re.fullmatch(r"Pha \d+", c.get("title", "")) for c in cells), [c.get("title") for c in cells]
+
+
+def test_v2_25_print_pages(run_dir, tmp_path):
+    """SPEC v2.25 print: Chromium's PDF of the page has 960 x 540 pt pages, the cover first; every later page carries the
+    running header "Báo cáo rematch Pick" and its two-digit number; each section starts a page (its title among the
+    first lines under the header)."""
+    pw = pytest.importorskip("playwright.sync_api")
+    pypdf = pytest.importorskip("pypdf")
+    _, path, _ = run_dir
+    out = tmp_path / "report.pdf"
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch()
+        page = b.new_page()
+        page.goto(path.resolve().as_uri())
+        page.emulate_media(media="print")
+        page.pdf(path=str(out), prefer_css_page_size=True, print_background=True)
+        b.close()
+    pages = pypdf.PdfReader(str(out)).pages
+    assert len(pages) >= len(SECTIONS) + 1, len(pages)
+    for i, pg in enumerate(pages):
+        assert (round(float(pg.mediabox.width)), round(float(pg.mediabox.height))) == (960, 540), (i, pg.mediabox)
+    import unicodedata
+
+    def bare(x: str) -> str:  # pypdf splits Vietnamese letters with spaces: compare without any whitespace
+        return re.sub(r"\s+", "", unicodedata.normalize("NFC", x))
+
+    lines = [[bare(ln) for ln in pg.extract_text().splitlines() if ln.strip()] for pg in pages]
+    head = bare("Báo cáo rematch Pick")
+    assert head in "".join(lines[0]), lines[0][:3]
+    for i, ls in enumerate(lines[1:], start=2):
+        top = "\n".join(ls[:2])  # the running header: the brand and the page's two-digit number
+        assert head in top and re.search(rf"(?<!\d){i:02d}(?!\d)", top.replace(head, " ")), (i, ls[:2])
+    for _, title in SECTIONS:
+        assert any(any(re.sub(r"^\W+", "", ln).startswith(bare(title)) for ln in ls[:5]) for ls in lines[1:]), title
