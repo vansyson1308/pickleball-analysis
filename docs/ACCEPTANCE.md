@@ -1331,6 +1331,53 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
   - **Guards:** D-PUB events, contacts, players, rallies, ball, shots, technique byte-identical to M7 round 4 (`reanalyze`
     path); `pub_score` Daytona .878 / .879, 21 of 41 on the frozen run; `test_m4`'s five carried values unchanged; at
     `video.frame_stride` 1 the trail joins exactly what `45d17d4` joins (the film need not be re-rendered).
+  - **Verdict (QC, 2026-11-30; `qc/audits/after_m7_round2_review.json`): A0 + A, B ACCEPTED.** On L: `test_m7.py` 39 / 39
+    (Playwright, none skipped); unit 707 passed; `test_m7` + `test_metrics` + `test_m6` 113
+    passed, 1 skipped (AC-6.3 [OWN]; the full acceptance suite is the builder's, 360 passed, 5 carried `test_m4` failures); ruff clean; `keys.py` OK (player 162 / 300, share
+    166 / 250, report 888 / 900). **The player on the real page** (`runs/r1run`, the builder's gate run; Chromium on L):
+    three `button.review` (5 / 5 / 4 moments); the first fix played its five moments in order, each window s ± 1.5 s
+    twice (2.mp4 7.8 → 10.8 s, twice; then 7.mp4, 26.mp4, 31.mp4, 36.mp4), and stopped after the last; ← / → and 0.5×
+    (kept across clips and fixes); Esc closes and pauses; no console error; at 390 px the dialog is 354 px wide, no
+    page-wide scroll. **The five vertical clips** (rallies 43, 7, 44, 31, 30; H.264 1080 × 1920 59.94 fps + AAC, 22.6 /
+    22.1 / 23.0 / 17.2 / 11.9 s, each 8 frames by eye): the ball and the players near it inside the window, the
+    overlay's trail, rings, ids and landing marks drawn; the overlay's minimap and "Pha N" panel cut at the right edge
+    (seen in 43, 44, 31, 30 — Question 85); the broadcast's own scoreboard at the top left in some frames (the source's,
+    as in the clips). Reported by the builder, not re-run by QC: D-PUB tables byte-identical, 21 / 21; `pub_score`
+    .878 / .879, 21 / 41; trust 52 / 30 / 8 (rally 52 inferred, Answer 81); gate run report 1.6 s, share 122.3 s.
+    **QC finding F-v2-74:** the player plays the plain clips, so on a frame with four players the coach cannot tell
+    which one is "A1", and the dialog never says whose fault it is (caption "1 / 5 · pha 2 · 0:28") — round 3.
+    **The winners on the frames** (the builder's table, `docs/AFTER_M7_ROUND2_EVIDENCE.md`): of QC's 7 `last_flight`
+    points only 3 are a last flight nobody judged (137.0, 478.1, 565.7); a missed contact or a dead-ball touch decides 7
+    of the 16; QC's table-only cause overstated the last flight — F-v2-73 is re-aimed at the rally's end.
+  - **Answers (Questions 84–86), 2026-11-30:**
+    - **84 → (b):** a fix without evidence moments links each rally's clip at the rally's start (`#t=` t_start − the
+      clip's start) and its moments equal those links (SPEC v2.24; `test_v2_24_fix_without_evidence`).
+    - **85 → (b):** a share clip is drawn from the plain clip with the overlay's marks inside the window and no minimap,
+      "Pha N" inside the window (bottom left); `report/share.py` ≤ 320 lines, reusing `overlay.Scene` (no copy).
+    - **86 → (b), later:** engine work waits for the club's footage (D38); when it resumes it starts with the rally's end
+      (contacts after the table's last one, dead-ball touches), then the last flight, measured on D-PUB and D-OWN.
+- **After M7, round 3 — version 1.0.0, the app (2026-11-30, DECISIONS D38). Commits: A0, A, B, then the pull request.**
+  - **Hypothesis:** a coach installs the product once and analyses a match without a terminal: pick the video, click
+    the court on one frame, start, come back to the page, the film and the clips. The engine is unchanged.
+  - **A0 — Answers 84–85 and F-v2-74 (SPEC v2.24).**
+  - **A — the app:** `run_progress.json` and keep-awake in `pba run`; `pba doctor`; `pba app` (`pickleball_analysis/app/`).
+  - **B — packaging:** version 1.0.0 and `pba --version`; `models/MANIFEST.json`; `requirements.lock`; `install.ps1`;
+    `README.md` and `docs/USER_GUIDE_VI.md` in Vietnamese for the club; `CHANGELOG.md`; `.github/workflows/ci.yml`.
+  - **C — the pull request `v2` → `main`** ("Pickleball Analysis 1.0.0"; body: the CHANGELOG, the gates below, the
+    evidence doc), opened by the builder with `gh` when it is installed and signed in on the PC, else by QC; its CI green.
+    QC merges it after the verdict with a merge commit (never squash or rebase); no tag.
+  - **Gates:** QC's `test_m7.py` (40) and `test_app.py` (8) all pass on L, none skipped (baseline on `b8f52b1` + this
+    commit: test_m7 36 passed, 4 failed; test_app 3 failed — version, doctor, installer — and 5 skipped until the app
+    exists); unit tests and ruff clean; `keys.py` (app ≤ 700 lines / 3 `app:` keys, doctor ≤ 150, share ≤
+    320, report ≤ 900 / 3); CI green on the pull request. **On the owner's PC**, before anything else: free disk
+    reported (≥ 15 GB needed, else stop and ask). Then `install.ps1` into a fresh folder from a fresh clone of `v2`
+    (the uv cache may be reused): its time and `pba doctor`'s lines; from the desktop shortcut only, a new match on
+    `data/test.mp4` (pick the video, click the court, start, close the browser, reopen, open the page, the film, the
+    share clips): the clicks and the times. `pba app` left running on that library for QC's check in Chrome; QC then
+    stops it and deletes the install folder and the test library (logs kept).
+  - **Guards:** no file of the engine changes (`git diff --stat b8f52b1..` touches none of `detect/`, `track/`,
+    `events/`, `physics/`, `metrics/`, `technique/`, `calib/`); D-PUB tables byte-identical to M7 round 4 (21 / 21);
+    `pub_score` Daytona .878 / .879, 21 / 41 on the frozen run; `test_m4`'s five carried values unchanged.
 - AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.
 - AC-7.1 `pba report` produces a single offline-viewable `report.html` (no external network requests), Vietnamese labels, all sections of SPEC §5.10 v2 in that order, "3 điều cần sửa" with evidence clips; QC screenshot review at 1440 px and 390 px widths shows no broken layout.
 - AC-7.2 `annotated.mp4` plays, overlays correct IDs/score (QC frame review) — lowest priority, after AC-7.1.

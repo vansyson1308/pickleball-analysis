@@ -942,11 +942,18 @@ def test_v2_23_moments_json(player_dir):
     for f, (_, hrefs) in zip(data["fixes"], fixes, strict=True):
         got = [f"{mo['clip']}#t={float(mo['s']):.1f}" for mo in f["moments"]]
         assert got == hrefs, (got, hrefs)
+    index = {
+        int(c["rally_id"]): c for c in json.loads((d / "clips" / "index.json").read_text(encoding="utf-8"))["clips"]
+    }
+    for f in data["fixes"]:  # SPEC v2.24 (F-v2-74): each moment names its overlay clip, null without one
+        for mo in f["moments"]:
+            assert "overlay" in mo and mo["overlay"] == index[int(mo["rally_id"])].get("overlay"), mo
 
 
 def test_v2_23_guided_review(player_dir):
     """SPEC v2.23 "Xem lỗi": a fix's `button.review` opens `#review-player` playing its first moment from about 1.5 s
-    before it; ArrowRight moves to the next moment's clip; Escape closes the player."""
+    before it — its overlay clip when the index has one (v2.24) — under a `.title` naming the fix; ArrowRight moves to
+    the next moment's clip; Escape closes the player."""
     pw = pytest.importorskip("playwright.sync_api")
     _, path = player_dir
     with pw.sync_playwright() as p:
@@ -960,7 +967,7 @@ def test_v2_23_guided_review(player_dir):
         page.wait_for_timeout(1500)
         st = page.evaluate("""() => { const v = document.querySelector('#review-player video');
             return v && {src: v.currentSrc || v.src, t: v.currentTime, open: !!document.querySelector('#review-player[open], #review-player.open')}; }""")
-        assert st and st["open"] and st["src"].endswith(first["clip"]), st
+        assert st and st["open"] and st["src"].endswith(first.get("overlay") or first["clip"]), st  # v2.24: overlay
         assert float(first["s"]) - 1.7 <= st["t"] <= float(first["s"]) + 1.7, (st, first)
         page.keyboard.press("ArrowRight")
         page.wait_for_timeout(1200)
@@ -968,9 +975,14 @@ def test_v2_23_guided_review(player_dir):
             "() => { const v = document.querySelector('#review-player video'); return {src: v.currentSrc || v.src, t: v.currentTime}; }"
         )
         assert (
-            st2["src"].endswith(second["clip"]) and float(second["s"]) - 1.7 <= st2["t"] <= float(second["s"]) + 1.7
+            st2["src"].endswith(second.get("overlay") or second["clip"])
+            and float(second["s"]) - 1.7 <= st2["t"] <= float(second["s"]) + 1.7
         ), (st2, second)
         cap = page.evaluate("() => (document.querySelector('#review-player .caption') || {}).textContent || ''")
+        title = page.evaluate("() => (document.querySelector('#review-player .title') || {}).textContent || ''")
+        fix = page.locator("#can-sua li.fix").nth(k)
+        who, what = fix.locator(".who").inner_text().split(" · ")[0].strip(), fix.locator(".what").inner_text().strip()
+        assert who in title and what in title, (title, who, what)  # SPEC v2.24 (F-v2-74): the dialog names the fix
         page.locator("#review-player button.slow").click()
         rate = page.evaluate("() => document.querySelector('#review-player video').playbackRate")
         assert cap.strip() and rate == 0.5, (cap, rate)  # a caption per moment; 0.5x on demand
@@ -1030,3 +1042,43 @@ def test_v2_23_share_clips(player_dir, tmp_path):
         assert info == "h264,1080,1920", (p, info)
     idx = json.loads((d / "share" / "index.json").read_text(encoding="utf-8"))
     assert [int(c["rally_id"]) for c in idx["clips"]] == [1, 0], idx
+    # SPEC v2.24 (Answer 85 b): drawn from the plain clip, so a run without overlay clips still shares
+    ci = json.loads((d / "clips" / "index.json").read_text(encoding="utf-8"))
+    for c in ci["clips"]:
+        (d / c["overlay"]).unlink()
+        c["overlay"] = None
+    (d / "clips" / "index.json").write_text(json.dumps(ci), encoding="utf-8")
+    shutil.rmtree(d / "share")
+    assert [p.name for p in map(Path, sh.write_share(d))] == ["1_9x16.mp4", "0_9x16.mp4"]
+
+
+# ---------- SPEC v2.24 (after M7, round 3; DECISIONS D38) -------------------------------------------------------------
+def test_v2_24_fix_without_evidence(tmp_path):
+    """Answer 84 (b): a fix whose KPI has no evidence moments (K21, a coach's target) links each of its first
+    `max_clips` rallies' clips at the rally's start — t_start minus the clip's start, one decimal — and its moments are
+    those links."""
+    rep = require("pickleball_analysis.report", "write_report")
+    d = _match_dir(tmp_path, "noev", None, names=False)
+    cfg = {
+        "report": {"min_n": 1, "targets": {"K21_center_recovery_m": {"target": 0.0, "better": "lower", "scale": 0.1}}}
+    }
+    html = Path(rep.write_report(d, cfg)).read_text(encoding="utf-8")
+    doc = _Doc()
+    doc.feed(html)
+    fixes = _fix_links(doc)
+    md = json.loads((d / "metrics.json").read_text(encoding="utf-8"))
+    index = {
+        int(c["rally_id"]): c for c in json.loads((d / "clips" / "index.json").read_text(encoding="utf-8"))["clips"]
+    }
+    assert fixes and all(a["data-kpi"] == "K21_center_recovery_m" for a, _ in fixes)
+    for a, hrefs in fixes:
+        rids = sorted(md["players"][a["data-player"]]["rally_ids"]["K21_center_recovery_m"])[:5]
+        want = []
+        for r in rids:
+            c = index[r]
+            start = c.get("clip_start", max(0.0, float(c["t_start"]) - 1.0))
+            want.append(f"{c['file']}#t={float(c['t_start']) - start:.1f}")
+        assert hrefs == want, (a["data-player"], hrefs, want)
+    m = re.search(r'<script[^>]*id="moments"[^>]*>(.*?)</script>', html, re.S)
+    for f, (_, hrefs) in zip(json.loads(m.group(1))["fixes"], fixes, strict=True):
+        assert [f"{mo['clip']}#t={float(mo['s']):.1f}" for mo in f["moments"]] == hrefs

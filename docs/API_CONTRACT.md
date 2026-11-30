@@ -92,6 +92,17 @@ follow_x(target_u, frame_w: int, crop_w: int, max_step: float) -> np.ndarray   #
 #   "moments": [{"rally_id", "clip", "s", "caption"}]}]}; li.fix > button.review opens dialog#review-player
 from pickleball_analysis.report.overlay import trail_joins   # SPEC v2.23 (Answer 83 b)
 trail_joins(ball_uv: dict, f: int, fps: float, max_gap_frames: int = 3, max_jump_px: float = 150.0, stride: int = 1) -> list[tuple]
+# Version 1.0.0 (SPEC v2.24, DECISIONS D38)
+pickleball_analysis.__version__ == "1.0.0"                       # `pba --version` -> "pba 1.0.0"
+from pickleball_analysis.app import make_app
+make_app(library: Path, port: int = 0, token: str | None = None, runner=None) -> tuple[ThreadingHTTPServer, str]
+#   url "http://127.0.0.1:<port>/?t=<token>"; runner(argv: list[str]) -> process with .poll()
+#   API: GET /api/matches, GET /api/frame?video=&t=, POST /api/court, POST /api/run, POST /api/open, POST /api/pick-video,
+#        GET /files/<path>?t=  (SPEC v2.24); header X-PBA-Token on /api/*
+# pba doctor --json PATH: {"version","python","torch","cuda","gpu","gpu_temp_c","ffmpeg","ffprobe","h264",
+#   "models":[{"path","sha256","ok"}],"disk_free_gb","errors":[],"warnings":[]}; exit 0 iff errors == []
+# run_progress.json: {"version","status","stage","index","of","done","started","elapsed_s","message"}
+# report.html script#moments: each moment {"rally_id","clip","s","caption","overlay"}  (v2.24 adds "overlay")
 write_trends(match_dirs: list, out_dir, config: dict | None = None) -> Path   # out_dir/trends.html (+ trends.csv)
 
 # clips (M7 round 1, added 2026-11-28, SPEC §5.10, AC-7.0)

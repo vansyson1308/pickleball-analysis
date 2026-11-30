@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-30 (QC: **after-M7 round 1 accepted (`pba run`, the film, overlay fixes); Answers 80–83; winners decomposed — 7 of 16 misses are rallies cut at their last contact with the ball still seen → after-M7 round 2 current: "Xem lỗi" guided review, vertical share clips, the winners confirmed on frames (D37)**)
+Updated: 2026-11-30 (QC: **after-M7 round 2 accepted ("Xem lỗi", vertical clips); Answers 84–86; the winners on the frames re-aim F-v2-73 at the rally's end → after-M7 round 3 current: version 1.0.0 — `pba app`, `pba doctor`, installer, README, CI, then the pull request `v2` → `main` merged by QC (D38)**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -33,23 +33,27 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M7 round 4 (D34): K3 / K6 rules (A0); the coach's page v1 (A) | **A0, A ACCEPTED; M7 CLOSED (QC 2026-11-29, D35)** | `test_m7` 26 / 26 on L; first screen, AA contrast, A4; fixes by eye: Daytona 3 / 3, Orlando 1 / 3, women 1 / 3 → K20 out of the default targets, K12 out of the strengths |
 | QC's customer run (D36): `pirates-daytona` from the raw file | **done 2026-11-29** | 3 h 24 min, 7 commands + manual calibration; fixes A1 / B1 pop-ups, B2 kitchen arrival; film 7:40 (`runs/stage`, private) |
 | After M7, round 1 (D36): D35 config, trust line (A0); `pba run`, the film, overlay fixes (A) | **A0, A ACCEPTED (QC 2026-11-30, D37)** | `test_m7` 31 / 31 on L; film 52 chapters, 10 by eye: "Pha N" only, no trail across a gap; page links 52 / 52; one command 12,236 s, re-run 2.2 s; winners 25 / 41: 7 of 16 misses `last_flight` |
-| **After M7, round 2 (D37): Answers 80–83 (A0); "Xem lỗi" (A); vertical clips `pba share` (B); winners on frames (measure)** | **current** | ACCEPTANCE "After M7, round 2"; `test_m7.py` 30 passed, 7 failed, 2 skipped (baseline) |
+| After M7, round 2 (D37): Answers 80–83 (A0); "Xem lỗi" (A); vertical clips `pba share` (B); winners on frames (measure) | **A0 + A, B ACCEPTED (QC 2026-11-30, D38)** | `test_m7` 39 / 39 on L; the player on the real page in Chromium (5 moments, each window twice, keys, 0.5×, 390 px); 5 vertical clips by eye; F-v2-74 (plain clips, no name); winners on frames: 7 of 16 a missed contact / dead-ball touch |
+| **After M7, round 3 (D38): version 1.0.0 — Answers 84–85 + F-v2-74 (A0); `pba app`, `pba doctor`, progress (A); installer, README, CI (B); PR `v2` → `main` (C)** | **current** | ACCEPTANCE "After M7, round 3"; `test_m7.py` 36 passed, 4 failed; `test_app.py` 3 failed, 5 skipped (baseline) |
 
-`qc/CURRENT_MILESTONE` = 7. Earlier state/logs: [`archive/`](archive/) (`CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
+`qc/CURRENT_MILESTONE` = 7. Earlier state/logs: [`archive/`](archive/) (`CURRENT_after_m7_round2_2026-11-30.md` = the builder's after-M7 round-2 log and questions 84–86, verbatim; `CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
-## QC verdict — after M7, round 1 (`7aab8cd`, `c9cc01c`, `45d17d4`, `07a93f0`): A0, A ACCEPTED (D37)
-Review `qc/audits/after_m7_round1_review.json`; the verdict, the winner decomposition and Answers 80–83 in ACCEPTANCE M7 › "After M7, round 1".
+## QC verdict — after M7, round 2 (`3c28ca7`, `1861370`, `b8f52b1`): A0 + A, B ACCEPTED (D38)
+Review `qc/audits/after_m7_round2_review.json`; the verdict and Answers 84–86 in ACCEPTANCE M7 › "After M7, round 2".
 
-| After M7, round 1 | Value | Gate | Reading |
+| After M7, round 2 | Value | Gate | Reading |
 |---|---|---|---|
-| `test_m7.py` on L · `test_metrics` + `test_m6` | 31 / 31 (Playwright, none skipped) · 105 passed, 1 skipped [OWN] | all | **PASS** |
-| The film (`r1run`, 459 s, 52 chapters), 10 chapters by eye | "Pha N" only, matches the chapter; no score panel; no trail across a gap | SPEC v2.22 | **PASS** |
-| The page | `a#xem-ca-tran`; 52 / 52 rally links within 0.05 s; `#trust` 52 / 30 / 9 | SPEC v2.22 | **PASS** |
-| One command (builder's) | 12,236 s; re-run 2.2 s, all stages reused; exit 3 without points | reported | thermally bound GPU (92 °C) → a club machine |
-| Winners on Daytona (QC probe, tables) | 25 / 41; misses: 7 last flight, 5 end call, 4 other | measure | round 2 confirms on frames, round 3 attacks |
+| `test_m7.py` on L · unit · acceptance | 39 / 39 (Playwright) · 707 passed · subset 113 passed, 1 skipped [OWN] | all | **PASS** |
+| "Xem lỗi" on the real page (Chromium on L) | 3 buttons (5 / 5 / 4); each window s ± 1.5 s twice, in order, stops after the last; keys, 0.5×, Esc; 390 px fits | SPEC v2.23 | **PASS**; F-v2-74: plain clips, the fix not named |
+| Vertical clips (5, by eye) | 1080 × 1920 H.264 + AAC; the play inside the window; minimap and "Pha N" cut at the right edge | SPEC v2.23 | **PASS**; Q85 → (b) |
+| Winners on the frames (builder) | 7 of 16 a missed contact / dead-ball touch; 3 an unjudged last flight | measure | engine work later, the rally's end first (Q86) |
 
 ## Open QC findings
-- **F-v2-73 the last flight is never judged (after M7 round 1, QC's decomposition; round 2 confirms on frames, round 3 fixes):** on Daytona
+- **F-v2-74 the guided review shows unmarked players (after M7 round 2, QC; round 3 A0):** "Xem lỗi" plays the plain clips, so the
+  coach cannot tell which of four players is the fix's; the dialog never names the fix. Round 3: the overlay clip and a title.
+- **F-v2-73 (re-aimed after the frames, round 2):** of the 16 wrong Daytona winners a missed contact or a dead-ball touch decides 7, an
+  unjudged last flight 3 (QC's table-only reading said 7). Engine work later, the rally's end first (Answer 86, D38). Was:
+  **the last flight is never judged (after M7 round 1, QC's decomposition):** on Daytona
   `r1run` 7 of the 16 wrong winners are rallies whose `t_end` is the last contact (`end_gap` 0, `end_reason` unknown) while the detector
   still sees the ball 18–68 times in the next 2.5 s; and 3 of 4 double-bounce calls credit the wrong team. `qc/probes/m3/pub_winner_causes.py`.
 - **F-v2-72 K20 reads a still ready stance as "not set" (M7 rounds 3–4; out of the default targets, D35; D-OWN decides):** also Orlando B2 (fixed camera, far) and women A2 (near) in round 4; women B2 standing still at the kitchen line
@@ -151,31 +155,7 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-### After M7, round 2 (builder, 2026-11-30) — A0 + A `3c28ca7`, B `1861370`; evidence [`AFTER_M7_ROUND2_EVIDENCE.md`](AFTER_M7_ROUND2_EVIDENCE.md)
-After-M7 round 1's log and questions 80–83: [`archive/CURRENT_after_m7_round1_2026-11-30.md`](archive/CURRENT_after_m7_round1_2026-11-30.md).
-- **Hypothesis:** a coach confirms or rejects each fix by watching it in about a minute, a player shares a rally; no
-  engine change.
-- **A0:** `verified: false` rows (K20 back, unverified in the cards, labelled in trends, never a fix / strength);
-  identity-sure without `inferred` (Daytona 9 → 8 / 52); trail limits in config, counted in processed frames — at stride 1
-  on runs/r1run 0 of 27,478 clip frames join differently from `45d17d4`. `write_clips` and `write_share` gained an optional
-  `config=None` (beyond API_CONTRACT's arguments), `pba share` a `--config`.
-- **A, «Xem lỗi»** (player 162 / 300 lines; report 888 / 900, 3 keys): button per fix, `script#moments` = the links, the
-  dialog plays each moment s ± 1.5 s twice then the next; checked by hand and in headless Chromium (the window twice, the
-  end of a clip, speed across clips, keys, the close). Daytona's page: fixes end at 512 px (1440) / 587 px (390).
-- **B, vertical clips** (share 166 / 250, 3 keys): 5 Daytona clips 1080 × 1920 (rallies 43, 7, 44, 31, 30), the seen ball
-  inside the window on 92–100 % of frames, steps ≤ the 600 px/s cap. `pba run`'s share stage runs last (after qc).
-- **Gate run** (runs/r1run, same inputs, no detection): exit 0, report **1.6 s**, share **122.3 s**, this run 2,777 s,
-  total 11,927 s; again: all 10 reused in 2.2 s. Tables value-identical to QC's customer run.
-- **Measure only (16 wrong winners on the frames):** a missed contact or a dead-ball touch decides 7; an unjudged last
-  flight 3 (137.0, 478.1, 565.7) of QC's 7 `last_flight` (3 have later contacts, 1 unclear); double bounces: 2 of 3 a
-  missed contact, 1 the net's foot read across; 1 service fault misread, 1 lost out, 2 unsegmented, 1 unclear (Q86).
-- **Guards:** D-PUB reanalyze + keyframes byte-identical to M7 round 4, 21 / 21 tables; `pub_score` Daytona frozen .878 /
-  .879, 21 / 41; the three pages' fixes and strengths round 1's, K20 never a fix; test_m4's five carried values unchanged.
-- **Tests:** QC's test_m7 39 / 39 (Playwright pointed by a local, uncommitted pytest plugin at the installed headless
-  Chromium, no download); unit 707 passed;
-  acceptance 360 passed, 16 skip, 5 fail = test_m4's carried values; ruff clean; keys.py OK.
-- **Questions 84–86:** no-evidence moments from 0; the window cuts the minimap; round 3's aim.
-- **Not verified:** QC's Chromium on L; the share clips' audio by ear; the player on a phone.
+_(after M7, round 3 — builder writes here; after-M7 round 2's log and questions 84–86: [`archive/CURRENT_after_m7_round2_2026-11-30.md`](archive/CURRENT_after_m7_round2_2026-11-30.md))_
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -236,27 +216,14 @@ After-M7 round 1's log and questions 80–83: [`archive/CURRENT_after_m7_round1_
 80–83. Answered 2026-11-30 in ACCEPTANCE M7 › "Answers (Questions 80–83)": (b) K20 back in the cards with `verified: false`, "chưa kiểm
    chứng", never a fix or strength; (b) identity-sure needs no `inferred`; (a) the film's audio re-encode approved; (b) the trail's limits
    to config, counted in processed frames (SPEC v2.23).
-84. **«Xem lỗi» on a fix whose KPI has no evidence moments (a coach's target outside SPEC v2.20's ten).** Its links are its
-   rallies' clips with no offset (`clips/3.mp4`); as built its moments are those clips at s 0, so the player plays each clip's
-   0–1.5 s (1 s of padding, then the rally's first 0.5 s), twice. QC's `test_v2_23_moments_json` compares `clip#t=s` with the
-   link and cannot hold for such a fix (none of the default targets is one; the fixture passes). (a) As built. (b) Link and moment
-   at the rally's start (`#t=` the padding, 1.0): the window 0–2.5 s, the rally's first 1.5 s. (c) No button for such a fix.
-85. **The 9:16 window cuts the overlay's minimap and "Pha N" panel.** They sit at the source frame's top right; the window shows
-   them only when it reaches the right edge, then part-way (seen on a strip of 8 frames of Daytona rally 43; the five clips by eye
-   are QC's check). (a) As built (SPEC v2.23: nothing beyond
-   the overlay). (b) Share clips drawn from the plain clip with the overlay's marks inside the window and no minimap (the share stage
-   then reads the tables and the camera as the clips stage does; more code than 250 lines may allow). (c) The panel only, redrawn
-   inside the window.
-86. **Round 3's aim, against the 16 wrong Daytona winners on the frames (`docs/AFTER_M7_ROUND2_EVIDENCE.md`).** Judging the last
-   flight can reach at most the 3 points whose table's last contact is the rally's last (137.0, 478.1, 565.7; 908.5 too once B's
-   third shot is found) — and the ball table holds none of their landings (the detector loses the ball in the air, or it lands out
-   of view). A missed contact after the table's last one, or a dead-ball touch read as a contact, decides 7 (259.1, 419.3, 462.0,
-   626.0, 804.8, 843.2, 908.5); a ball at the net read on the wrong side 1 (319.1), a good serve and an out return read as a
-   service fault 1 (612.8), an out shot the detector lost outside the court 1 (171.7), segmentation 2 (642.9, 869.7), unclear 1
-   (580.7). (a) Round 3 as planned (the last flight). (b) Round 3
-   on the rally's end first: contacts after the table's last one and dead-ball touches, then the last flight.
+84–86. Answered 2026-11-30 in ACCEPTANCE M7 › "Answers (Questions 84–86)": (b) a fix without evidence links its rallies at their start;
+   (b) share clips from the plain clip, the overlay's marks inside the window, no minimap; (b) later — engine work waits for D-OWN and
+   starts with the rally's end (D38).
 
 ## QC log / backlog
+2026-11-30: after-M7 round 2 verdict — accepted; review `after_m7_round2_review` (the player driven in Chromium on the real page, the five
+vertical clips by eye, F-v2-74); Answers 84–86; SPEC v2.24 (version 1.0.0: the app, doctor, progress, installer, CI, pull request);
+API_CONTRACT `make_app`; `test_app.py` (8 tests, the app checked against a QC prototype first); `test_m7.py` 40 tests; DECISIONS D38.
 2026-11-30: after-M7 round 1 verdict — accepted; review `after_m7_round1_review` (test_m7 31 / 31 on L, the film by eye at 10 chapters,
 the page's links and trust line); winners decomposed (`pub_winner_causes.py`, F-v2-73); SPEC v2.23; API_CONTRACT `write_share`, `follow_x`,
 `trail_joins`; `test_m7.py` +8 tests (unverified row, trust with inferred, trail config and stride, moments, guided review, follow_x, share

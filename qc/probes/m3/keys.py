@@ -57,7 +57,15 @@ TRENDS_LINES = 300  # M7 round 3 (DECISIONS D33): report/trends*.py (AC-7.3); it
 PLAYER_LINES = (
     300  # after M7 round 2 (DECISIONS D37, SPEC v2.23): report/player.py + report/player.js / .css ("Xem lỗi")
 )
-SHARE_LINES, SHARE_KEYS = 250, 3  # after M7 round 2 (D37): report/share.py; `share:` keys (top, pan_px_per_s, smooth_s)
+SHARE_LINES, SHARE_KEYS = (
+    320,
+    3,
+)  # after M7 round 2 (D37), 320 in round 3 (D38, Answer 85 b): report/share.py; `share:` keys
+APP_LINES, APP_KEYS = (
+    700,
+    3,
+)  # after M7 round 3 (D38, SPEC v2.24): pickleball_analysis/app/ (.py .js .html .css); `app:` keys
+DOCTOR_LINES = 150  # after M7 round 3 (D38): pickleball_analysis/doctor.py
 OVERLAY_KEYS = 2  # after M7 round 2 (D37, Answer 83 b): `overlay:` keys (trail_max_gap_frames, trail_max_jump_px)
 
 
@@ -120,6 +128,17 @@ def main() -> int:
     n_player = sum(code_lines(p) for p in (rep / "player.py", rep / "player.js", rep / "player.css") if p.exists())
     n_share = code_lines(rep / "share.py") if (rep / "share.py").exists() else 0
     k_share, k_ov = count_keys(cfg.get("share", {})), count_keys(cfg.get("overlay", {}))
+    app_dir, doctor = pkg / "app", pkg / "doctor.py"
+    n_app = (
+        sum(code_lines(p) for p in sorted(app_dir.glob("*")) if p.suffix in (".py", ".js", ".html", ".css"))
+        if app_dir.is_dir()
+        else 0
+    )
+    n_doctor = code_lines(doctor) if doctor.exists() else 0
+    k_app = count_keys(cfg.get("app", {}))
+    print(
+        f"app lines (app/ .py .js .html .css) = {n_app} (cap {APP_LINES}); app keys {k_app} (<= {APP_KEYS}); doctor lines {n_doctor} (cap {DOCTOR_LINES})"
+    )
     print(f"player lines (report/player.py + .js + .css) = {n_player} (cap {PLAYER_LINES})")
     print(
         f"share lines (report/share.py) = {n_share} (cap {SHARE_LINES}); share keys {k_share} (<= {SHARE_KEYS}); overlay keys {k_ov} (<= {OVERLAY_KEYS})"
@@ -133,6 +152,9 @@ def main() -> int:
         and n_share <= SHARE_LINES
         and k_share <= SHARE_KEYS
         and k_ov <= OVERLAY_KEYS
+        and n_app <= APP_LINES
+        and k_app <= APP_KEYS
+        and n_doctor <= DOCTOR_LINES
         and n_trends <= TRENDS_LINES
         and n_rep <= REPORT_LINES
         and k_rep <= REPORT_KEYS

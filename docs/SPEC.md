@@ -638,6 +638,68 @@ Event semantics:
     no finite target: centred), max_step = `share.pan_px_per_s` (600, in 1920-wide pixels, scaled to the clip) / fps.
     Nothing is burned in beyond the overlay itself (no score, no claim). Decision it changes: none for the coach — it is
     what a player shares.
+- **[v2.24, 2026-11-30] Version 1.0.0 — the app (after M7, round 3; DECISIONS D38).** A coach installs it once and
+  analyses a match without a terminal; the engine is unchanged (its next round waits for the club's own footage, D-OWN).
+  - **Answer 84 (b).** A fix whose KPI has no evidence moments links each rally's clip at the rally's start
+    (`#t=` t_start − the clip's start, one decimal) and its moments equal those links.
+  - **Answer 85 (b).** A share clip is drawn from the plain clip: the same window (`follow_x`), the overlay's marks
+    (trail, rings, ids, landing marks) drawn by `overlay.Scene` without its minimap, and a "Pha N" panel inside the
+    window (bottom left, never under the window's edge); nothing else burned in. The rallies are chosen among those with
+    a plain clip (v2.23's order). `report/share.py` ≤ 320 lines.
+  - **F-v2-74 (QC).** "Xem lỗi" plays a moment's overlay clip when the index has one (same span, same offset; the
+    moment carries `"overlay"`, the clip path or null), so the coach sees who the player is; the dialog's `.title` names
+    the fix ("A1 · <the fix's title as on its card>", the roster's name when there is one). Links stay on the plain clips.
+  - **Progress.** `pba run` writes `run_progress.json` (atomic replace) at every stage start and end:
+    `{"version", "status": "running" | "done" | "failed" | "needs_court", "stage", "index", "of", "done": [stages],
+    "started": ISO time, "elapsed_s", "message"}`; exit 3 writes `needs_court`. While it runs on Windows it keeps the PC
+    from sleeping (`SetThreadExecutionState`, released at the end, also on a failure); a no-op elsewhere.
+  - **`pba doctor [--library DIR] [--json PATH]`** (`pickleball_analysis/doctor.py`, ≤ 150 lines) checks the machine and prints Vietnamese lines: Python, the package
+    version, torch and the GPU (name, memory; a CPU-only machine is a warning, not an error), `nvidia-smi`'s temperature
+    (≥ 85 °C a warning: a club PC needs cooling, D37), ffmpeg / ffprobe and an H.264 encoder, every model in
+    `models/MANIFEST.json` (`{"models/…": sha256}`: every model a run loads, `models/pretrained/yolo26s.pt` included) present with its SHA-256, free disk at the library (< 20 GB a warning). The JSON:
+    `{"version", "python", "torch", "cuda", "gpu", "gpu_temp_c", "ffmpeg", "ffprobe", "h264", "models": [{"path",
+    "sha256", "ok"}], "disk_free_gb", "errors": [], "warnings": []}`; exit 0 exactly when `errors` is empty.
+  - **`pba app [--library DIR] [--port N] [--no-browser]`** — a local web app (stdlib HTTP server in
+    `pickleball_analysis/app/`, ≤ 700 lines with its page, script and style; `app:` keys `library`, `port`, `open_browser`).
+    It serves only 127.0.0.1, refuses a request whose Host is not `127.0.0.1:<port>` or `localhost:<port>` and every
+    request without the session's random token (query `t` on a page or file, header `X-PBA-Token` on the API) with 403,
+    and never serves a path outside the library (403). The default library is `Documents/Pickleball/tran` in the user's
+    home. Pages, in Vietnamese:
+    1. **Thư viện trận** — one row per folder of the library with `run_summary.json` or `run_progress.json`: date,
+       video, status, and buttons "Mở báo cáo" (`report.html`), "Xem cả trận" (`xem_ca_tran.mp4`), "Clip chia sẻ"
+       (`share/`), "Mở thư mục" (the OS file browser), "Tiếp tục" on `needs_court` or `failed`.
+    2. **Trận mới** — (1) the video: the OS file dialog on the PC, or a pasted path; (2) the court: one frame of the video
+       (chosen by a slider), the coach clicks the named court points with the review page's court clicker
+       (`report/court.js`), the app solves them (`calibrate_from_points`) and draws the court lines back on the frame with
+       the mean / max error; "Dùng sân này" needs ≥ `court.min_kps` points and a mean error ≤ 8 px; (3) the players'
+       names (optional, A1 … B2 — names can also be set after the run); (4) "Phân tích": `pba run VIDEO --out
+       <library>/<id> --points <library>/<id>/points.json [--roster …]` in its own process (it goes on if the browser is
+       closed; the id is `YYYY-MM-DD_<video stem>` with `-2`, `-3` … when taken).
+    3. **Đang chạy** — the stage list from `run_progress.json` (done / running / waiting), the elapsed time, the
+       estimate from the last finished run on this PC (`run_summary.json`, seconds per video second), and on `done` the
+       buttons of the library row.
+    API (JSON): `GET /api/matches` → `{"matches": [{"id", "video", "status", "started", "elapsed_s", "report",
+    "film", "share": [paths]}]}` (paths relative to the library, null when absent); `GET /api/frame?video=&t=` →
+    JPEG; `POST /api/court {"id", "video", "t", "image_size", "points"}` → saves `<id>/points.json` (the `pba run
+    --points` format: `image_size`, `frame`, `points`) and returns `{"ok", "mean_px", "max_px", "n", "warnings"}`
+    from `calibrate_from_points` (`ok` = n ≥ `court.min_kps` and mean ≤ 8 px; 400 with a Vietnamese `message` when it
+    cannot solve); `POST /api/run {"id", "video", "roster"?}` → starts the run (a roster `{"A1": name, …}` saved as `<id>/roster.json`
+    in the format `pba review` writes, passed as `--roster`), 409 if that id runs already; "Tiếp tục" posts it again;
+    `POST /api/open {"id"}` → the match's folder in the OS file browser;
+    `POST /api/pick-video` → the OS dialog's path or null; `GET /files/<path in the library>?t=` serves a match's
+    files (HTML, videos with byte ranges, 206, so they seek). `make_app(library, port=0, token=None, runner=None) ->
+    (server, url)` builds it without serving (url = `http://127.0.0.1:<port>/?t=<token>`); `runner(argv) ->
+    process` defaults to `subprocess.Popen` of `[sys.executable, "-m", "pickleball_analysis.cli", *argv]`.
+  - **Packaging.** Version `1.0.0` (`pyproject.toml`, `pickleball_analysis.__version__`, `pba --version` prints
+    `pba 1.0.0`, `run_summary.json` and `run_progress.json` record it). `install.ps1` (Windows 10 / 11 x64, ≤ 200 lines,
+    re-runnable as an update): `uv` from winget, else Astral's installer after asking; Python 3.10 in `.venv` of the
+    install folder; torch CUDA 12.4 when `nvidia-smi` answers, else CPU; the models of the manifest it lacks, checked by SHA-256; the package from `requirements.lock` (pinned,
+    torch excluded) and the checkout (not editable); ffmpeg from winget when missing; a desktop shortcut "Pickleball
+    Analysis" → `pba app`; ends with `pba doctor`. `README.md` for the club (Vietnamese: install, film the court
+    — `docs/CAMERA_SETUP.md`, analyse, read the page, share, update, uninstall), `docs/USER_GUIDE_VI.md`,
+    `CHANGELOG.md` (1.0.0), the licences stated (the `ultralytics` library and its models are AGPL-3.0: internal use; distribution is the owner's
+    decision). `.github/workflows/ci.yml` on pull requests to `main`: ruff, unit tests, `tests/acceptance/test_m7.py`
+    and `test_app.py` (CPU torch, ffmpeg, Playwright's Chromium). `pba gui` stays as legacy, out of the README.
 - `annotated.mp4`: original video with boxes, IDs, ball trail, court overlay, minimap, current score (after clips; lowest priority).
 - `pba trends <match_dirs…>`: aggregates metrics across matches per player into `trends.html` + `trends.csv`.
 
@@ -759,6 +821,9 @@ pba report DIR                  # (re)build report.html from DIR tables
 pba trends DIR [DIR ...] --out DIR
 pba run VIDEO --out DIR [--points P | --calib C] [--roster R] …   # [v2.22] every stage in one command, run_summary.json
 pba share DIR [--top N]         # [v2.23] share/<rally_id>_9x16.mp4 for the rallies with the most shots
+pba app [--library DIR] [--port N] [--no-browser]   # [v2.24] the local app: library, new match, progress
+pba doctor [--library DIR] [--json PATH]          # [v2.24] machine check; exit 0 when no errors
+pba --version                                    # [v2.24] pba 1.0.0
 pba qc DIR                      # runs sanity checks, writes qc.json (see docs/ACCEPTANCE.md §QC)
 pba label VIDEO --out labels.json   # labelling tool for QC ground truth: identity (sparse), rally boundaries, hits, bounces, ball centres
 pba calibrate VIDEO --points points.json --out calib.json   # manual point calibration (M1)
