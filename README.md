@@ -1,4 +1,4 @@
-# Pickleball Analysis 1.0.0
+# Pickleball Analysis 1.1.0
 
 Phần mềm nội bộ của CLB: phân tích video một trận pickleball **đánh đôi** quay bằng một camera đặt cố định, rồi
 làm một trang báo cáo tiếng Việt cho trận — 3 điều cần sửa (bấm vào là xem đúng lúc trong video), điều đang làm tốt,
@@ -52,19 +52,21 @@ kiểm tra: [`docs/CAMERA_SETUP.md`](docs/CAMERA_SETUP.md).
 
 Trong **Thư viện trận**, mỗi trận có các nút:
 
-- **Mở báo cáo** — trang của trận. Trên cùng là độ tin cậy của lần phân tích; rồi **3 điều cần sửa** (mỗi thẻ ghi
-  người chơi; nút **Xem lỗi** mở đúng những lúc đó trong video, có lớp phủ: vòng và mã người chơi, đường bóng, điểm
-  rơi) và **Điều đang làm tốt**; rồi tỉ số và thẻ chỉ số của từng người; các phần chi tiết mở khi bấm. In ra A4 thì mọi
-  phần đều mở. Tên đặt ở bước "Tên người chơi" hiện thay cho mã A1 … B2.
+- **Mở báo cáo** — trang của trận. Trang bìa ghi video, hai đội và mục lục; rồi **Tóm tắt trận đấu** (độ tin cậy của
+  lần phân tích, tỉ số ước tính, diễn biến từng pha); **3 điều cần sửa** (mỗi thẻ ghi người chơi; nút **Xem lỗi** mở
+  đúng những lúc đó trong video, có lớp phủ: vòng và mã người chơi, đường bóng, điểm rơi) và **Điều đang làm tốt**; thẻ
+  chỉ số của từng người; rồi các phần chi tiết. Mọi phần đều mở sẵn. In từ Chrome hoặc Edge (Ctrl+P, "Lưu dưới dạng
+  PDF", bỏ chọn "Đầu trang và chân trang") ra các trang ngang 960 × 540 pt, mỗi phần từ một trang mới. Tên đặt ở bước
+  "Tên người chơi" hiện thay cho mã A1 … B2.
 - **Xem cả trận** — phim `xem_ca_tran.mp4`: các pha bóng nối liền, có lớp phủ và mục từng pha.
-- **Clip chia sẻ** — các clip dọc 9:16 của những pha có nhiều cú đánh nhất.
+- **Clip chia sẻ: 1 … 5** — các clip dọc 9:16 của những pha có nhiều cú đánh nhất, mỗi số một clip.
 - **Mở thư mục** — mở thư mục của trận trong File Explorer.
 - **Tiếp tục** — khi lần chạy dừng: vì lỗi thì chạy tiếp từ chỗ dừng; vì chưa nhận ra sân thì mở lại bước bấm sân
   của chính trận đó (phần nhận diện đã xong được dùng lại).
 
 ## 5. Chia sẻ
 
-Clip dọc nằm trong thư mục `share\` của trận (nút **Clip chia sẻ** hoặc **Mở thư mục**): mỗi clip là một pha, khung dọc
+Clip dọc nằm trong thư mục `share\` của trận (các số sau **Clip chia sẻ:** hoặc **Mở thư mục**): mỗi clip là một pha, khung dọc
 1080 × 1920 đi theo pha bóng, có lớp phủ và nhãn "Pha N" ở góc dưới bên trái — gửi được qua Zalo, Messenger. Trang
 báo cáo (`report.html`) mở được trên máy khác nếu gửi kèm cả thư mục của trận.
 
@@ -86,7 +88,8 @@ Xoá thư mục `%LOCALAPPDATA%\PickleballAnalysis` và lối tắt **Pickleball
 
 Mở PowerShell và chạy `& "$env:LOCALAPPDATA\PickleballAnalysis\.venv\Scripts\pba.exe" doctor`: phần mềm kiểm tra
 Python, GPU (và nhiệt độ: ≥ 85 °C là máy cần làm mát), ffmpeg, các mô hình và ổ đĩa, rồi nói điều cần sửa. Nhật ký
-của mỗi lần chạy nằm ở `run.log` trong thư mục của trận.
+của mỗi lần chạy nằm ở `run.log` trong thư mục của trận; nhật ký của ứng dụng (mở, đóng, mọi lỗi) ở
+`Documents\Pickleball\tran\app.log`.
 
 ## Giấy phép
 

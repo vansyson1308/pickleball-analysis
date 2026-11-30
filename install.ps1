@@ -1,4 +1,4 @@
-﻿# install.ps1 - Pickleball Analysis 1.0.0 for Windows 10 / 11 x64 (SPEC v2.24).
+﻿# install.ps1 - Pickleball Analysis 1.1.0 for Windows 10 / 11 x64 (SPEC v2.24, v2.25).
 # Run it from the folder you downloaded (git clone or the zip):  powershell -ExecutionPolicy Bypass -File install.ps1
 # Run it again from a newer copy to update: the library of matches stays, the program is replaced (config\default.yaml
 # too). Close the app and let running analyses finish first: the script refuses while anything runs from its .venv.
