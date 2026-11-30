@@ -16,8 +16,10 @@ from pickleball_analysis.report import html as H
 from pickleball_analysis.report import render_report, write_report
 from pickleball_analysis.report.sections import fixes
 
-SECTION_IDS = ["can-sua", "diem-manh", "tom-tat", "cau-thu", "doi-hinh", "cu-danh", "giao-tra", "loi",
+# SPEC v2.25: the summary first, then the prototype's pages in order
+SECTION_IDS = ["tom-tat", "can-sua", "diem-manh", "cau-thu", "doi-hinh", "cu-danh", "giao-tra", "loi",
                "bong-bong-tang-toc", "ban-do-nhiet", "pha-bong", "ky-thuat", "chat-luong"]  # fmt: skip
+OFFLINE = r"""(?:src|href)\s*=\s*["']\s*(?:https?:|//)|url\(\s*["']?\s*(?:https?:|//)|@import|<script[^>]+src"""
 TARGETS = {
     "K20_set_at_contact_rate": {"target": 0.8, "better": "higher", "scale": 0.2},
     "K10_popup_rate": {"target": 0.1, "better": "lower", "scale": 0.1},
@@ -230,12 +232,17 @@ def test_the_player_cards_fit_their_box_and_other_tables_wrap_at_a_desktops_widt
     part = page.split('<section id="cau-thu">')[1].split("</section>")[0]
     assert 'class="scroll"' not in part and part.count('<table class="kpi">') == 1 and "<colgroup>" in part
     assert '<td class="v">40 %</td>' in part  # the default targets' K10 row holds its value
-    wide, phone = H.CSS.split("@media screen and (max-width:760px)")
-    assert [m.group(0) for m in re.finditer(r"[^{}]+\{[^}]*nowrap", wide)] == [
-        "\n.kpi td.v{text-align:right;white-space:nowrap"]  # fmt: skip
-    assert "th,td{white-space:nowrap}.kpi td{white-space:normal}" in phone
-    printed = phone.split("@media print")[1]  # A4 (~700 px) is no phone: its tables wrap and nothing scrolls away
-    assert ".scroll{overflow:visible}" in printed and "nowrap" not in printed
+    css = re.sub(r"\s+", " ", re.sub(r"/\*.*?\*/", "", H.style().split("@font-face")[-1], flags=re.S))
+    wide, phone = re.split(r"@media screen and \(max-width: ?760px\)", css)
+
+    def nowrap(part: str) -> set[str]:
+        return {m.group(1).strip() for m in re.finditer(r"([^{};]+)\{[^}]*white-space: ?nowrap", part)}
+
+    # on a wide screen only a card's value, a bar's value and the score keep one line; no other table cell
+    assert nowrap(wide) == {".kpi td.v", ".bars .val", ".score .big"}
+    assert "th, td { white-space: nowrap; } .kpi td { white-space: normal; }" in phone
+    printed = phone.split("@media print")[1]  # a printed page is no phone: its tables wrap and nothing scrolls away
+    assert ".scroll { overflow: visible; }" in printed and nowrap(printed) == {".cover h1 span"}
 
 
 def test_the_technique_section_reads_k23_by_its_median_and_a_card_holds_only_target_kpis():
@@ -260,8 +267,8 @@ def test_a_run_with_no_rally_renders_every_section():
 def test_every_section_in_order_offline_and_one_row_per_rally_even_with_no_tables():
     page = render_report(metrics({}), rallies())
     assert re.findall(r'<section id="([^"]+)">', page) == SECTION_IDS and '<html lang="vi">' in page
-    assert not re.search(r"""(?:src|href)\s*=\s*["']\s*(?:https?:|//)|url\(|@import|<script[^>]+src""", page, re.I)
-    assert page.count("<script>") == 2  # the guided review's and the print script, inline (SPEC v2.21, v2.23)
+    assert not re.search(OFFLINE, page, re.I)  # the fonts are data: URLs in the page (SPEC v2.25)
+    assert page.count("<script>") == 2  # the guided review's and the fonts' loader, inline (SPEC v2.21, v2.25)
     for sid in ("pha-bong", "chat-luong"):
         part = page.split(f'<section id="{sid}">')[1].split("</section>")[0]
         assert re.findall(r'data-rally-id="(\d+)"', part) == ["1", "2"], sid
@@ -411,7 +418,7 @@ def test_a_fix_says_its_gap_in_the_kpis_own_unit_with_its_bullet_and_the_players
     assert 'class="g2" width="47.6"' in k6 and 'class="bar" x="0.0" y="5" width="100.0"' in k6  # 1.0, 2.1 / 2.52
     k20 = re.search(r'data-kpi="K20_set_at_contact_rate".*?</svg>', can, re.S).group(0)  # higher: the dark band left
     assert 'class="g1" width="96.0"' in k20 and 'class="bar" x="0.0" y="5" width="46.8"' in k20  # 0-100 %: .8, .39
-    assert '<details class="method"><summary>' in can and '<details class="method" open' not in can
+    assert '<div class="card method"><h3>Cách chọn 3 điều này</h3>' in can and "<details" not in can  # SPEC v2.25
 
 
 def test_the_cards_hold_one_row_per_target_with_its_status_and_a_dash_under_min_n():
@@ -430,10 +437,10 @@ def test_the_cards_hold_one_row_per_target_with_its_status_and_a_dash_under_min_
     assert "clips/" not in part and "K23" not in part  # no rally links, no KPI outside the targets
 
 
-def test_the_trust_line_counts_events_read_clearly_and_identity_sure_before_the_first_section():
+def test_the_trust_line_counts_events_read_clearly_and_identity_sure_first_in_the_summary():
     """SPEC v2.22 `#trust` (Answer 79 c): events read clearly = none of identity_doubt, inferred, calibration_unlocked,
     uncertain_line_call; identity sure = none of identity_doubt, low_identity_conf, inferred (Answer 81 b: nobody saw
-    an inferred rally); both numbers in words."""
+    an inferred rally); both numbers in words; SPEC v2.25: the first block of `tom-tat`, the first section."""
     flags = ['["score_mismatch"]', "[]", '["identity_doubt"]', '["low_identity_conf", "start_from_flight"]',
              '["inferred"]', '["uncertain_line_call", "manual_correction"]', '["calibration_unlocked"]']  # fmt: skip
     flagged = [{**rallies()[1], "rally_id": i + 1, "review_flags": f} for i, f in enumerate(flags)]
@@ -441,7 +448,10 @@ def test_the_trust_line_counts_events_read_clearly_and_identity_sure_before_the_
     trust = re.search(r'<p id="trust"([^>]*)>(.*?)</p>', page, re.S)
     assert 'data-total="7" data-clear="3" data-identity="4"' in trust.group(1)
     assert "3 / 7 pha đọc rõ sự kiện" in trust.group(2) and "nhận diện người chắc ở 4 / 7 pha" in trust.group(2)
-    assert page.index('id="trust"') < page.index("<section") and "ước tính" in trust.group(2)
+    summary = page.split('<section id="tom-tat">')[1]
+    assert page.index('<section id="tom-tat">') == page.index("<section") and "ước tính" in trust.group(2)
+    assert re.match(r'<div class="head"><h2>Tóm tắt trận đấu</h2>(?:<span class="sub">[^<]*</span>)?</div>\s*<p id="trust"',
+                    summary)  # fmt: skip
     part = page.split('<section id="chat-luong">')[1].split("</section>")[0]  # the same two rules, rally by rally
     assert (
         part.count("<td>rõ</td>") == 3 and part.count("<td>chắc</td>") == 4 and part.count("<td>cần xem lại</td>") == 7
@@ -486,15 +496,66 @@ def test_an_empty_or_short_fix_list_says_which_reason_holds():
     assert "Chỉ 1 chỉ số lệch khỏi mục tiêu" in one and "2 chỉ số đạt mục tiêu, 3 chỉ số có dưới 5 lần đo" in one
 
 
-def test_detail_sections_open_on_demand_and_printing_opens_them():
+def test_every_section_is_open_under_its_title_bar_and_prints_from_a_new_960_by_540_page():
+    """SPEC v2.25 (it replaces v2.21's closed details): every section visible on load, its title in `.head`; printed,
+    960 x 540 pt pages, each section from a new page, the running header and its two-digit page number."""
     page = render_report(metrics({}), rallies())
-    for sid in ("doi-hinh", "cu-danh", "giao-tra", "loi", "bong-bong-tang-toc", "ban-do-nhiet", "pha-bong",
-                "ky-thuat", "chat-luong"):  # fmt: skip
-        part = page.split(f'<section id="{sid}">')[1]
-        assert part.startswith('<details class="detail"><summary><h2>'), sid
-    for sid in ("can-sua", "diem-manh", "tom-tat", "cau-thu"):
-        assert page.split(f'<section id="{sid}">')[1].startswith("<h2>"), sid
-    assert 'addEventListener("beforeprint"' in page and "@media print" in page and "@page{size:A4" in page
+    for sid in SECTION_IDS:
+        assert page.split(f'<section id="{sid}">')[1].startswith('<div class="head"><h2>'), sid
+    assert "<details" not in page and "beforeprint" not in page
+    css = re.sub(r"\s+", " ", H.style())
+    assert "@page { size: 960pt 540pt;" in css and "counter(page, decimal-leading-zero)" in css
+    assert 'content: "Báo cáo rematch Pick"' in css and "section { margin: 0; break-before: page; }" in css
+    assert page.count("font/woff2;base64,") == 13 and "@media print" in page  # the fonts and the print rules inline
+
+
+def test_the_bars_clip_to_their_track_mark_the_target_and_share_one_scale():
+    """SPEC v2.25's bar charts: a share 0-1 clipped to the track (none: an empty bar), B's gradient for team B, the
+    target's red tick; stacked bars as shares of their sum; `share` puts the values and the target on one scale."""
+    card = H.bars("Lên vạch bếp", [("A1", 0.5, "<b>2,5 s</b>", "A"), ("B1", 1.7, "<b>9 s</b>", "B"),
+                                    ("B2", None, "—", "B")], foot="Mục tiêu ≤ 2,0 s", target=0.4)  # fmt: skip
+    rows = re.findall(r'<i class="(a|b)" style="width:([\d.]+)%"></i><b class="tgt" style="left:([\d.]+)%"></b>', card)
+    assert rows == [("a", "50.0", "40.0"), ("b", "100.0", "40.0"), ("b", "0.0", "40.0")]
+    assert card.startswith('<div class="card bars"><h3>Lên vạch bếp</h3>') and "Mục tiêu ≤ 2,0 s</p></div>" in card
+    assert "tgt" not in H.bars("x", [("A1", 0.2, "1", "A")]) and "hint" not in H.bars("x", [("A1", 0.2, "1", "A")])
+    stack = H.stacked("Đứng vững", [("A1", [3, 1, 0], "<b>3 / 1 / 0</b>"), ("A2", [0, 0, 0], "<b>0 / 0 / 0</b>")])
+    assert re.findall(r'<i class="(s2|s3|)" style="left:([\d.]+)%;width:([\d.]+)%"></i>', stack) == [
+        ("", "0.0", "75.0"), ("s2", "75.0", "25.0"), ("s3", "100.0", "0.0"),
+        ("", "0.0", "0.0"), ("s2", "0.0", "0.0"), ("s3", "0.0", "0.0")]  # fmt: skip
+    assert H.share([2.0, None, 4.0], target=1.0) == [0.4, None, 0.8] and H.share([1.0], target=8.0) == [0.1]
+    assert H.share([None]) == [0.0]  # nothing to scale: an empty bar, never a division by zero
+
+
+def test_the_cover_names_the_video_and_the_players_and_links_every_section_in_order(tmp_path):
+    """SPEC v2.25 page 1: the title ("Pick" in the green), the subtitle, the video's name and length, the format, both
+    teams by the names the app saved (names.json, Answer 87), no film link without the film, the drawing inline."""
+    meta = {"video": "C:\\Users\\owner\\tran 1.mp4", "duration_s": 932.0, "mode": "doubles",
+            "teams": {"A": ["A1", "A2"], "B": ["B1", "B2"]}}  # fmt: skip
+    write_json({**metrics({}), "meta": meta}, tmp_path / "metrics.json")
+    write_table(pd.DataFrame(rallies()), "rallies", tmp_path)
+    write_json({"A1": "Minh", "B2": "Lan"}, tmp_path / "names.json")
+    page = write_report(tmp_path, {}).read_text(encoding="utf-8")
+    cover = page.split('<header class="cover">')[1].split("</header>")[0]
+    assert "<h1><span>Báo cáo</span> <span>rematch <em>Pick</em></span></h1>" in cover and "subtitle" in cover
+    assert ('Video: tran 1.mp4 · Thời lượng: 15:32 · đánh đôi · Đội <b class="a">A</b>: Minh, A2 — Đội <b class="b">B'
+            "</b>: B1, Lan") in cover and "owner" not in cover  # fmt: skip
+    assert re.findall(r'<a href="#([^"]+)">', cover.split('<nav class="toc"')[1]) == SECTION_IDS
+    assert 'id="xem-ca-tran"' not in cover and "<svg viewBox" in cover and "xmlns" not in cover
+
+
+def test_the_technique_charts_show_only_checks_someone_was_measured_on():
+    """A check whose counts are null for every player (no technique table) gets no chart, only its table's «—»;
+    the two most decided checks are charted, the legend's third dot the bars' third colour."""
+    from pickleball_analysis.technique.keyframes import NAMES, VERDICTS
+
+    first, second = list(NAMES)[:2]
+    counts = dict(zip(VERDICTS, (3, 1, 2), strict=True))
+    players = {"A1": {"K22_technique": {first: {"counts": counts}, second: {"counts": None}}}, "B1": {}}
+    part = render_report(metrics(players), rallies()).split('<section id="ky-thuat">')[1].split("</section>")[0]
+    assert re.findall(r'<div class="card bars"><h3>([^<]+)</h3>', part) == [NAMES[first]]
+    assert '<i class="s3"></i>' in part and "<b>0 / 0 / 0</b>" in part  # B1 measured on nothing: its empty bar
+    none = render_report(metrics({"A1": {}, "B1": {}}), rallies()).split('<section id="ky-thuat">')[1]
+    assert 'class="card bars"' not in none.split("</section>")[0]
 
 
 def test_an_unverified_target_is_never_a_fix_nor_a_strength_and_its_card_row_says_so():

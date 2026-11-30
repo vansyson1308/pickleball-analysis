@@ -13,14 +13,30 @@ from ..geometry import CENTER_X_M, COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, NVZ_F
 from ..metrics.kpis import ERRORS
 from ..metrics.shot_kpis import zone
 from ..technique.keyframes import NAMES, VERDICTS, caption
-from .html import Run, clip_link, clock, detail, esc, evidence, missing, num, pct, table, team_of, tr
+from .html import (
+    Run,
+    bars,
+    clip_link,
+    clock,
+    detail,
+    esc,
+    evidence,
+    missing,
+    num,
+    pct,
+    share,
+    stacked,
+    table,
+    team_of,
+    tr,
+)
 from .sections import corrected, fmt, name
 
 VIEW = (-2.0, -1.5, COURT_LENGTH_M + 4.0, COURT_WIDTH_M + 3.0)  # the court along x (its length), metres
 CELL_M = 0.5  # a heatmap cell
 MAX_FRAMES = 24  # technique keyframes shown (flagged shots first)
 TYPES = {"net": "lưới", "out": "ra ngoài", "two_bounce": "hai lần nảy", "nvz": "vùng bếp"}
-TYPE_COLOUR = {"net": "var(--gap)", "out": "var(--b)", "two_bounce": "var(--a)", "nvz": "var(--ok)"}
+TYPE_COLOUR = {"net": "var(--gap)", "out": "var(--bm)", "two_bounce": "var(--a)", "nvz": "var(--ok)"}
 ZONES = {"line": "vạch bếp", "transition": "vùng chuyển tiếp", "baseline": "cuối sân"}
 END = {"net": "vào lưới", "out": "ra ngoài", "double_bounce": "nảy hai lần", "service_fault": "lỗi giao bóng",
        "fault_nvz": "lỗi vùng bếp", "fault_two_bounce": "lỗi luật hai lần nảy", "winner": "điểm thắng",
@@ -51,7 +67,7 @@ def dot(x: float, y: float, colour: str, title: str, r: float = 0.16) -> str:
 
 
 def team_colour(team) -> str:
-    return {"A": "var(--a)", "B": "var(--b)"}.get(team_of(team), "var(--muted)")
+    return {"A": "var(--a)", "B": "var(--bm)"}.get(team_of(team), "var(--muted)")
 
 
 def landings(shots: pd.DataFrame, idx: int) -> str:
@@ -73,7 +89,7 @@ def giao_tra(run: Run) -> str:
                         fmt("K1_server_back_at_return_rate", back),
                         f"{fmt('K2_return_depth_m', ret.get('mean'))} (n = {num(ret.get('n'))})",
                         evidence(b.get("rally_ids", {}).get("K1_serve_depth_m"), run.clips, k)]))  # fmt: skip
-    body = (f'<div class="grid">{maps}</div><p class="muted">Màu: <span class="a">đội A</span>, <span class="b">đội B'
+    body = (f'<div class="two">{maps}</div><p class="hint">Màu: <span class="a">đội A</span>, <span class="b">đội B'
             "</span>. Độ sâu = khoảng cách từ điểm rơi tới vạch cuối sân bên nhận (càng nhỏ càng sâu). Người giao "
             f"«còn sau vạch cuối» khi chân không vào quá {num(float(run.cfg.metrics.server_back_margin_m), 1, 'm')} "
             "trong vạch (sai số của vị trí chân).</p>")  # fmt: skip
@@ -98,18 +114,24 @@ def loi(run: Run) -> str:
             here = mine[mine.zone == z] if len(mine) else mine
             rows.append(tr([esc(pid), zname, *[str(int((here.kind == t).sum())) if len(here) else "0" for t in TYPES]]))
         unforced, ids = b.get("K12_unforced_error_rate", {}), b.get("rally_ids", {})
-        share = f"{pct(unforced.get('value'))} ({num(unforced.get('num'))}/{num(unforced.get('den'))})"
-        own.append(tr([esc(pid), share, evidence(ids.get("K11_error_counts"), run.clips, k)]))
-    body = (f'<div class="map">{court(marks, "Bản đồ lỗi")}</div><p class="muted">Điểm chạm bóng của các cú lỗi: '
-            f"{legend}. Vùng theo vị trí chạm bóng (cú lỗi không rõ vị trí không vào bảng).</p>")  # fmt: skip
-    body += table(["Người chơi", "Vùng", *TYPES.values()], rows)
-    body += table(["Người chơi", "Lỗi tự mắc (sau bóng nhẹ)", "Video (lỗi)"], own)
-    return detail("loi", "Bản đồ lỗi", "lỗi theo vùng và loại, lỗi tự mắc", body)
+        rate = f"{pct(unforced.get('value'))} ({num(unforced.get('num'))}/{num(unforced.get('den'))})"
+        own.append(tr([esc(pid), rate, evidence(ids.get("K11_error_counts"), run.clips, k)]))
+    left = (f'<div class="card"><div class="map">{court(marks, "Bản đồ lỗi")}</div><p class="hint">Điểm chạm bóng của '
+            f"các cú lỗi: {legend}. Vùng theo vị trí chạm bóng (cú lỗi không rõ vị trí không vào bảng).</p>"
+            + table(["Người chơi", "Lỗi tự mắc (sau bóng nhẹ)", "Video (lỗi)"], own) + "</div>")  # fmt: skip
+    right = f'<div class="card">{table(["Người chơi", "Vùng", *TYPES.values()], rows)}</div>'
+    return detail("loi", "Bản đồ lỗi", "lỗi theo vùng và loại, lỗi tự mắc", f'<div class="two">{left}{right}</div>')
 
 
 def bong_bong(run: Run) -> str:
-    k, rows = run.k, []
-    for pid, b in sorted(run.metrics.get("players", {}).items()):
+    k, rows, players = run.k, [], sorted(run.metrics.get("players", {}).items())
+    pops = [(pid, (b.get("K10_popup_rate") or {})) for pid, b in players]
+    nets = [((b.get("K14_net_clearance_m") or {}).get("soft") or {}).get("mean") for _, b in players]
+    cards = (bars("Bóng bổng / cú nhẹ", [(pid, p.get("value"), f"<b>{pct(p.get('value'))} ({num(p.get('num'))}/"
+                                          f"{num(p.get('den'))})</b>", pid[:1]) for pid, p in pops])
+             + bars("Qua lưới (cú nhẹ)", [(pid, s, f"<b>{num(v, 2, 'm')}</b>", pid[:1]) for (pid, _), v, s in
+                                         zip(players, nets, share(nets), strict=True)]))  # fmt: skip
+    for pid, b in players:
         pop, conv, win = (b.get(x, {}) for x in ("K10_popup_rate", "K10_popup_converted_rate", "K8_speedup_win_rate"))
         height = (b.get("K8_speedup_by_height") or {}).get("counts", {})
         clear = b.get("K14_net_clearance_m") or {}
@@ -120,11 +142,12 @@ def bong_bong(run: Run) -> str:
                         f"{pct(win.get('value'))} ({num(win.get('num'))}/{num(win.get('den'))})",
                         evidence(b.get("rally_ids", {}).get("K8_speedup_count"), run.clips, k),
                         num((clear.get("soft") or {}).get("mean"), 2, "m")]))  # fmt: skip
-    body = table(["Người chơi", "Bóng bổng / cú nhẹ", "Bị tấn công thành điểm", "Video (bóng bổng)", "Tăng tốc",
-                  "Trên / dưới mép lưới", "Thắng khi tăng tốc", "Video (tăng tốc)", "Qua lưới (cú nhẹ)"],
-                 rows)  # fmt: skip
+    body = f'<div class="two">{cards}</div>' + table(["Người chơi", "Bóng bổng / cú nhẹ", "Bị tấn công thành điểm",
+                                                      "Video (bóng bổng)", "Tăng tốc", "Trên / dưới mép lưới",
+                                                      "Thắng khi tăng tốc", "Video (tăng tốc)", "Qua lưới (cú nhẹ)"],
+                                                     rows)  # fmt: skip
     h, mg = float(run.cfg.shots.popup_height_m), float(run.cfg.shots.popup_margin_m)
-    body += ('<p class="muted">Bóng bổng: bóng tới đối thủ đủ cao để tấn công, kể cả cú dink nảy cao (AoP tr. 57, 87): '
+    body += ('<p class="hint">Bóng bổng: bóng tới đối thủ đủ cao để tấn công, kể cả cú dink nảy cao (AoP tr. 57, 87): '
              f"cao từ {num(h + mg, 1, 'm')} trên phần sân đối thủ; dưới {num(h - mg, 1, 'm')} là không bổng; ở giữa "
              "là chưa rõ (trong sai số của đường bay) và không tính. Chỉ tăng tốc bóng cao hơn mép lưới (AoP tr. 46, "
              "89).</p>")  # fmt: skip
@@ -157,8 +180,8 @@ def ban_do_nhiet(run: Run) -> str:
             team = g.team.iloc[0] if "team" in g else None
             drawn = court(heat(pts, team_colour(team)), f"Bản đồ nhiệt {pid}")
             cards.append(f'<div class="card"><h3>{esc(pid)}</h3>{drawn}'
-                         f'<p class="muted">{len(pts)} khung hình trong pha bóng.</p></div>')  # fmt: skip
-    body = f'<div class="grid">{"".join(cards)}</div>' if cards else '<p class="muted">Không có dữ liệu.</p>'
+                         f'<p class="hint">{len(pts)} khung hình trong pha bóng.</p></div>')  # fmt: skip
+    body = f'<div class="two">{"".join(cards)}</div>' if cards else '<p class="muted">Không có dữ liệu.</p>'
     return detail("ban-do-nhiet", "Bản đồ nhiệt", "nơi mỗi người đứng trong các pha bóng", body + '<p class="muted">Màu đậm: nơi người chơi đứng nhiều nhất '
                    f"trong các pha bóng (ô {num(CELL_M, 1)} m).</p>")  # fmt: skip
 
@@ -186,14 +209,25 @@ def pha_bong(run: Run) -> str:
 
 
 def ky_thuat(run: Run) -> str:
-    t, rows = run.technique, []
-    for pid, b in sorted(run.metrics.get("players", {}).items()):
+    t, rows, players = run.technique, [], sorted(run.metrics.get("players", {}).items())
+    for pid, b in players:
         checks = b.get("K22_technique") or {}
         counts = [(checks.get(x) or {}).get("counts") or {} for x in NAMES]  # null counts: no technique table
         cells = [" / ".join(num(c.get(v)) for v in VERDICTS) for c in counts]
         rows.append(tr([esc(pid), *cells, fmt("K23_prep_lead_ms", (b.get("K23_prep_lead_ms") or {}).get("median"))]))
-    body = (table(["Người chơi", *NAMES.values(), name("K23_prep_lead_ms")], rows)
-            + f'<p class="muted">Mỗi ô: {" / ".join(VERDICTS.values())} (số cú).</p>')  # fmt: skip
+    raw = {x: [((b.get("K22_technique") or {}).get(x) or {}).get("counts") or {} for _, b in players] for x in NAMES}
+    known = [x for x in NAMES if any(c.get(v) is not None for c in raw[x] for v in VERDICTS)]  # null: no chart
+    got = {x: [[int(c.get(v) or 0) for v in VERDICTS] for c in raw[x]] for x in known}
+    top = sorted(known, key=lambda x: -sum(c[0] + c[1] for c in got[x]))[:2]  # the two most decided checks
+    charts = "".join(stacked(NAMES[x], [(pid, c, f"<b>{' / '.join(map(str, c))}</b>") for (pid, _), c in
+                                        zip(players, got[x], strict=True)]) for x in top)  # fmt: skip
+    legend = "".join(
+        f'<span><i class="{c}"></i>{esc(v)}</span>'
+        for c, v in zip(("ok", "flag", "s3"), VERDICTS.values(), strict=True)
+    )
+    body = f'<div class="two">{charts}</div><p class="legend">{legend}</p>' if charts else ""
+    body += (table(["Người chơi", *NAMES.values(), name("K23_prep_lead_ms")], rows)
+             + f'<p class="hint">Mỗi ô: {" / ".join(VERDICTS.values())} (số cú).</p>')  # fmt: skip
     shown = t.dropna(subset=["keyframe_path"]) if len(t) and "keyframe_path" in t else t.iloc[:0]
     figures = []
     if len(shown) and len(run.shots):
@@ -208,28 +242,32 @@ def ky_thuat(run: Run) -> str:
             img = f'<img src="{esc(rows_of.keyframe_path.iloc[0])}" loading="lazy" alt="{esc(lines[0])}">'
             rid = None if shot is None or missing(shot.rally_id) else int(shot.rally_id)
             link = img if rid is None or rid not in run.clips else f'<a href="{esc(run.clips[rid]["file"])}">{img}</a>'
-            figures.append(f"<figure>{link}<figcaption>{'<br>'.join(esc(x) for x in lines)}</figcaption></figure>")
-    body += (f'<h3>Khung hình kỹ thuật ({len(figures)} cú; cú cần sửa trước)</h3>'
-             f'<div class="grid">{"".join(figures)}</div>'
-             if figures else '<p class="muted">Chưa có khung hình (<code>pba keyframes</code>).</p>')  # fmt: skip
-    body += ('<p class="muted">«chưa rõ»: camera không thấy đủ để kết luận (ví dụ góc camera thấp không đọc được độ '
+            figures.append(f'<figure class="card">{link}<figcaption><b>{esc(lines[0])}</b>'
+                           f"{'<br>'.join(esc(x) for x in lines[1:])}</figcaption></figure>")  # fmt: skip
+    body += ('<p class="hint">«chưa rõ»: camera không thấy đủ để kết luận (ví dụ góc camera thấp không đọc được độ '
              "gập gối); «—»: giá trị ngoài khoảng cơ thể làm được.</p>")  # fmt: skip
+    body += (f'<div class="part"><h3 class="title">Khung hình kỹ thuật ({len(figures)} cú; cú cần sửa trước)</h3>'
+             f'<div class="grid">{"".join(figures)}</div></div>'
+             if figures else '<p class="muted">Chưa có khung hình (<code>pba keyframes</code>).</p>')  # fmt: skip
     return detail("ky-thuat", "Kỹ thuật", f"kiểm tra kỹ thuật từng người, {len(figures)} khung hình", body)
 
 
 def chat_luong(run: Run) -> str:
     m, t, fixed = run.metrics, run.technique, corrected(run)
     cal = m.get("calibration") or {}
-    share = (t.verdict == "uncertain").mean() if len(t) else float("nan")
+    unclear = (t.verdict == "uncertain").mean() if len(t) else float("nan")
     per = t.groupby("check").verdict.apply(lambda v: (v == "uncertain").mean()) if len(t) else pd.Series(dtype=float)
     ops = pd.Series([op.get("op") for op in run.corrections], dtype=object).value_counts().to_dict()
     applied = ", ".join(f"{esc(k)} {v}" for k, v in ops.items()) or "không có"
     unseen = ", ".join(f"{esc(NAMES.get(c, c))} {pct(v)}" for c, v in per.items())
     body = (f"<p>Hiệu chỉnh camera: {esc(cal.get('status') or '—')} (sai số {num(cal.get('reproj_err_px'), 1, 'px')})"
-            f" · Sửa tay đã áp dụng: {applied} · Kỹ thuật «chưa rõ»: {pct(share)} ({unseen})</p>")  # fmt: skip
+            f" · Sửa tay đã áp dụng: {applied} · Kỹ thuật «chưa rõ»: {pct(unclear)} ({unseen})</p>")  # fmt: skip
     body += ('<p class="note warn">Tỉ số ở mọi nơi trong báo cáo là ước tính (xem phần Tóm tắt). Pha có cột «Sự kiện» '
              "hoặc «Người» là «cần xem lại» nên xem lại video trước khi dùng số liệu của pha đó: sự kiện (chạm bóng, "
              "nảy, lỗi) đọc chưa chắc, hoặc chưa chắc ai là ai.</p>")  # fmt: skip
+    if len(per):
+        body += ('<div class="two">' + bars("Kỹ thuật «chưa rõ»", [(NAMES.get(c, c), v, f"<b>{pct(v)}</b>", "A")
+                                                                for c, v in per.items()]) + "</div>")  # fmt: skip
     rows = []
     for x in run.rallies.itertuples():
         rid = int(x.rally_id)

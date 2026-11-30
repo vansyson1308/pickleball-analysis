@@ -1,19 +1,23 @@
-"""The match report (SPEC 5.10 v2.19, v2.21 — the coach's page; AC-7.1, API_CONTRACT `write_report`): one offline
-`report.html`, Vietnamese, its sections in SPEC's order (`sections.FIRST`, `sections_maps.LATER`), each a `<section id>`
-with one `<h2>`; how far to trust the page in one line (`#trust`) before them; what to work on, what goes well and the
-player cards open, the detail sections in a closed `<details>` each (printing opens them). Everything shown is read
-from the run's tables, `metrics.json` and `clips/index.json` (never recomputed as a KPI; the heatmaps, the maps and the
-error map's zones are the tables' own points): inline CSS, SVG and one inline script (print), no external URL;
-keyframes and clips are relative links beside it. A number from rallies links its clips (DECISIONS D6), the first
-`report.max_clips` of its sorted rally ids; an item of "3 điều cần sửa" links its KPI's first `report.max_clips`
-evidence moments, each at its moment of the clip (SPEC v2.20). Colours: grays, one accent for a gap, green for ok, the
-two team colours, every text at WCAG 2.1 AA contrast on white (QC's reference page, `qc/design/`)."""
+"""The match report (SPEC 5.10 v2.19–v2.25 — the coach's page on the owner's design; AC-7.1, API_CONTRACT
+`write_report`): one offline `report.html`, Vietnamese. It opens on the cover (`header.cover`: the title, the match,
+the film, the table of contents), then the sections in SPEC's order (`sections.FIRST`, `sections_maps.LATER`), each a
+`<section id>` with one `<h2>` and every one visible; how far to trust the page (`#trust`) is the summary's first block.
+Everything shown is read from the run's tables, `metrics.json` and `clips/index.json` (never recomputed as a KPI; the
+heatmaps, the maps and the error map's zones are the tables' own points): the style (`report.css`, the Open Sans
+subsets inlined), SVG and two inline scripts (the guided review's and the fonts' loader), no external URL; keyframes
+and clips are relative links beside it. A number
+from rallies links its clips (DECISIONS D6), the first `report.max_clips` of its sorted rally ids; an item of "3 điều cần
+sửa" links its KPI's first `report.max_clips` evidence moments, each at its moment of the clip (SPEC v2.20). Colours and
+print pages (960 x 540 pt) are the prototype's, every text at WCAG 2.1 AA contrast (`qc/design/`)."""
 
 from __future__ import annotations
 
+import base64
+import functools
 import html
 import json
 import math
+import re
 from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 from typing import Any
@@ -25,66 +29,35 @@ from ..io.tables import conform
 from ..io.writers import read_table
 from .clips import PADDING_S, tables_digest
 
-CSS = """
-:root{--ink:#111827;--ink-2:#374151;--muted:#4b5563;--line:#e5e7eb;--panel:#f9fafb;--gap:#b42318;--ok:#15803d;
---a:#1d4ed8;--b:#b45309;--link:#1d4ed8;--band-1:#d1d5db;--band-2:#f3f4f6;--bar:#111827;--court:#e8f1ea}
-*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--ink);overflow-wrap:anywhere;
-font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
-main{max-width:1120px;margin:0 auto;padding:16px 16px 40px}h1{font-size:1.35rem;line-height:1.3;margin:0 0 4px}
-h2{font-size:1.15rem;margin:0 0 .6rem}h3{font-size:1rem;margin:.9rem 0 .4rem}section{margin:0 0 26px}
-.muted,.hint{color:var(--muted)}.hint{font-size:.87rem}a{color:var(--link)}code{font-size:.9em}
-#trust{margin:8px 0 16px;padding:7px 12px;border-left:4px solid var(--muted);background:var(--panel);font-size:.87rem;
-color:var(--ink-2)}.note{border-left:3px solid var(--line);padding:4px 10px;background:var(--panel)}
-.film{margin:-6px 0 16px;font-size:.87rem}.film a{font-weight:700;margin-right:6px}
-.warn{border-left-color:var(--gap)}.a{color:var(--a)}.b{color:var(--b)}.okc{color:var(--ok)}.gapc{color:var(--gap)}
-.fixes,.strengths{list-style:none;padding:0;margin:0;display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
-.fix,.strength{border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
-.fix{border-top:4px solid var(--gap)}.strength{border-top:4px solid var(--ok)}
-.who{font-size:.8rem;font-weight:700;letter-spacing:.02em;text-transform:uppercase}.what{font-weight:700;margin:2px 0 4px}
-.num{font-size:.9rem;color:var(--ink-2)}.num b{font-size:1.4rem;color:var(--ink);margin-right:4px}
-.gaptext{color:var(--gap);font-weight:600}.moments{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:.8rem}
-.moments a,.moments span{border:1px solid #c7d2fe;border-radius:999px;padding:1px 8px;background:#eef2ff;
-text-decoration:none}.moments span{border-color:var(--line);background:var(--panel);color:var(--ink-2)}
-.fix .hint{margin:6px 0 0;font-size:.8rem}a:focus-visible,summary:focus-visible{outline:2px solid var(--link);
-outline-offset:2px}details.method{margin-top:10px;font-size:.87rem;color:var(--ink-2)}
-details.method summary{cursor:pointer;color:var(--muted)}
-svg{display:block;width:100%;height:auto}svg.bullet{width:120px;height:16px}
-.fix svg.bullet{width:100%;max-width:260px;height:14px;margin-top:6px}
-.bullet .g1{fill:var(--band-1)}.bullet .g2{fill:var(--band-2)}.bullet .bar{fill:var(--bar)}.bullet .tk{fill:var(--gap)}
-.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
-.cards{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
-.card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}.card h3{margin:0 0 2px}
-.scroll{overflow-x:auto;max-width:100%}table{border-collapse:collapse;min-width:100%}
-th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-table.kpi{table-layout:fixed;width:100%;min-width:0;font-size:.9rem}.kpi td{padding:5px 4px;vertical-align:middle}
-.kpi col.g{width:128px}.kpi col.v{width:64px}.kpi col.n{width:84px}.kpi small{display:block}
-.kpi td.v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.kpi td.n{text-align:right;color:var(--muted);font-size:.8rem}
-.kpi tr[data-status=gap] td.v{color:var(--gap);font-weight:700}.kpi tr[data-status=na] td{color:var(--muted)}
-.mark{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;border:1px solid transparent}
-tr[data-status=ok] .mark{background:var(--ok)}tr[data-status=gap] .mark{background:var(--gap)}
-tr[data-status=na] .mark{border-color:var(--muted)}.kpi tr[data-status=unverified] td{color:var(--muted)}
-tr[data-status=unverified] .mark{border-color:var(--muted);border-style:dashed}.kpi .unv{font-size:.8em;font-style:italic}
-details.detail{border-top:1px solid var(--line);padding-top:8px}
-details.detail>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
-details.detail>summary::-webkit-details-marker{display:none}details.detail>summary::before{content:"▸";color:var(--muted)}
-details.detail[open]>summary::before{content:"▾"}details.detail>summary h2{margin:0}details.detail[open]>summary{margin-bottom:8px}
-figure{margin:0}figure img{width:100%;height:auto;border-radius:6px}figcaption{font-size:.85rem;color:var(--muted)}
-.map{max-width:720px}
-@media screen and (max-width:760px){main{padding:12px 12px 32px}th,td{white-space:nowrap}.kpi td{white-space:normal}
-.fixes,.strengths,.cards{grid-template-columns:1fr}.kpi col.g{width:76px}.kpi svg.bullet{width:68px}
-.kpi col.v{width:60px}.kpi col.n{width:68px}}
-@page{size:A4;margin:12mm}
-@media print{body{font-size:10pt}main{max-width:none;padding:0}details.detail>summary::before{content:none}
-.scroll{overflow:visible}th,td{padding:3px 4px}.cards{grid-template-columns:1fr}a{color:var(--ink)}
-.moments a{border:0;padding:0;background:none}.fix,.strength,.card,figure,tr{break-inside:avoid}}
-"""
-PRINT = (
-    '<script>addEventListener("beforeprint",()=>document.querySelectorAll("details").forEach(d=>{d.open=true}));'
-    'addEventListener("click",e=>{const a=e.target.closest(\'a[href^="#"]\');'
-    'const d=a&&document.querySelector(a.getAttribute("href")+" details");if(d)d.open=true})</script>'
-)
-# printing opens every detail section (SPEC v2.21); a link to a section (the trust line's) opens it too
+HERE = Path(__file__).resolve().parent
+UNICODE = {  # the @fontsource subsets' unicode-range (5.x)
+    "latin": "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,"
+             "U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD",
+    "latin-ext": "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,"
+                 "U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF",
+    "vietnamese": "U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,"
+                  "U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB",
+}  # fmt: skip
+TOC = (("tom-tat", "Tóm tắt"), ("can-sua", "3 điều cần sửa"), ("diem-manh", "Điều đang làm tốt"),
+       ("cau-thu", "Thẻ cầu thủ"), ("doi-hinh", "Đội hình"), ("cu-danh", "Cú đánh"), ("giao-tra", "Giao và trả giao"),
+       ("loi", "Bản đồ lỗi"), ("bong-bong-tang-toc", "Bóng bổng, tăng tốc"), ("ban-do-nhiet", "Bản đồ nhiệt"),
+       ("pha-bong", "Pha bóng"), ("ky-thuat", "Kỹ thuật"), ("chat-luong", "Chất lượng dữ liệu"))  # fmt: skip
+FONTS = "<script>for(const w of [400,600,700,800])document.fonts.load(w+' 16px \"Open Sans\"','Aa Đđ ạ Ā')</script>"
+# every weight's three subsets load at once (screen and print alike), not only those the visible text has reached
+
+
+@functools.cache
+def style() -> str:
+    """The page's style: Open Sans 400 / 600 / 700 / 800 and Noto Sans Mono, their WOFF2 subsets inlined (SPEC v2.25:
+    one offline file; report/fonts/, OFL), then report.css."""
+    rules = []
+    for f in sorted((HERE / "fonts").glob("*.woff2")):
+        m = re.fullmatch(r"(open-sans|noto-sans-mono)-(latin-ext|latin|vietnamese)-(\d+)-normal", f.stem)
+        family, data = ("Open Sans" if m[1] == "open-sans" else "Noto Sans Mono"), base64.b64encode(f.read_bytes())
+        rules.append(f"@font-face{{font-family:'{family}';font-style:normal;font-weight:{m[3]};font-display:swap;src:"
+                     f"url(data:font/woff2;base64,{data.decode()}) format('woff2');unicode-range:{UNICODE[m[2]]}}}")  # fmt: skip
+    css = re.sub(r"/\*.*?\*/\n?", "", (HERE / "report.css").read_text(encoding="utf-8"), flags=re.S)  # notes stay home
+    return "\n".join(rules) + "\n" + css
 
 
 @dataclass(frozen=True)
@@ -145,20 +118,55 @@ def clock(t: Any) -> str:
     return "—" if missing(t) else f"{int(t) // 60}:{int(t) % 60:02d}"
 
 
-def section(sid: str, title: str, body: str) -> str:
-    return f'<section id="{sid}"><h2>{esc(title)}</h2>\n{body}\n</section>\n'
+def section(sid: str, title: str, body: str, sub: str = "") -> str:
+    """A section (SPEC v2.25): its `<h2>` with a green bar and, beside it, a muted subtitle; always shown (a page in
+    print)."""
+    sub = f'<span class="sub">{esc(sub)}</span>' if sub else ""
+    return f'<section id="{sid}"><div class="head"><h2>{esc(title)}</h2>{sub}</div>\n{body}\n</section>\n'
 
 
 def detail(sid: str, title: str, hint: str, body: str) -> str:
-    """A detail section (SPEC v2.21): its body in a closed `<details>` whose `<summary>` holds the `<h2>` and a hint."""
-    return (f'<section id="{sid}"><details class="detail"><summary><h2>{esc(title)}</h2><span class="hint">{esc(hint)}'
-            f"</span></summary>\n{body}\n</details></section>\n")  # fmt: skip
+    """A detail section: since v2.25 as any other (`section`), its hint the subtitle."""
+    return section(sid, title, body, hint)
+
+
+def bars(title: str, rows: list[tuple], foot: str = "", target: float | None = None) -> str:
+    """A card of horizontal bars (SPEC v2.25, the prototype's pages 2, 6, 10, 17): rows (label, share 0–1 or None,
+    the value shown, its team: "B" the B gradient, else A's), the target's red tick at its share."""
+    tick = (
+        "" if target is None or missing(target) else f'<b class="tgt" style="left:{100 * min(1.0, target):.1f}%"></b>'
+    )
+    lines = [f'<div class="row"><span class="lbl">{esc(label)}</span><span class="track"><i class="{"b" if team == "B" else "a"}" '
+             f'style="width:{0.0 if missing(s) else 100 * max(0.0, min(1.0, float(s))):.1f}%"></i>{tick}</span>'
+             f'<span class="val">{value}</span></div>' for label, s, value, team in rows]  # fmt: skip
+    note = f'<p class="hint">{foot}</p>' if foot else ""
+    return f'<div class="card bars"><h3>{esc(title)}</h3>{"".join(lines)}{note}</div>'
+
+
+def stacked(title: str, rows: list[tuple]) -> str:
+    """A card of stacked bars: rows (label, [three counts], the value shown) as shares of their sum (ok, flag,
+    uncertain: `.track i`, `i.s2`, `i.s3`)."""
+    out = []
+    for label, counts, value in rows:
+        total, left, segs = sum(counts) or 1, 0.0, []
+        for cls, c in zip(("", "s2", "s3"), counts, strict=True):
+            segs.append(f'<i class="{cls}" style="left:{left:.1f}%;width:{100 * c / total:.1f}%"></i>')
+            left += 100 * c / total
+        out.append(f'<div class="row"><span class="lbl">{esc(label)}</span><span class="track">{"".join(segs)}</span>'
+                   f'<span class="val">{value}</span></div>')  # fmt: skip
+    return f'<div class="card bars"><h3>{esc(title)}</h3>{"".join(out)}</div>'
+
+
+def share(values: list, target: float | None = None) -> list:
+    """Each value as a share of the scale its bars use: 1.25 x the largest of the values and the target."""
+    top = max([float(v) for v in values if not missing(v)] + ([float(target)] if target is not None else []) + [0.0])
+    return [None if missing(v) else float(v) / (1.25 * top) for v in values] if top > 0 else [0.0 for _ in values]
 
 
 def table(head: list[str], rows: list[str]) -> str:
-    """A table; `rows` are whole `<tr>` strings. Its cells wrap, so it fits the page at a desktop's width and on A4;
-    on a phone's screen a wide one scrolls inside its scroller (never the page). The player cards' fixed-width `kpi`
-    tables are `sections.cau_thu`'s own."""
+    """A table; `rows` are whole `<tr>` strings. Its cells wrap, so it fits the page at a desktop's width and on a
+    printed 960 x 540 pt page (its header repeated on the next); on a phone's screen a wide one scrolls inside its
+    scroller (never the page). The player cards' fixed-width `kpi` tables are `sections.cau_thu`'s own."""
     if not rows:
         return '<p class="muted">Không có dữ liệu.</p>'
     th = "".join(f"<th>{esc(h)}</th>" for h in head)
@@ -274,12 +282,34 @@ def current_film(out: Path, clips: dict) -> dict:
 
 
 def film_link(run: Run) -> str:
-    """`a#xem-ca-tran` before the first section: the reel and its length."""
+    """`a#xem-ca-tran` on the cover: the reel and its length."""
     if not run.film:
         return ""
-    return (f'<p class="film"><a id="xem-ca-tran" href="xem_ca_tran.mp4">▶ Xem cả trận đã phân tích</a> '
+    return (f'<p class="film"><a id="xem-ca-tran" href="xem_ca_tran.mp4">▶ Xem cả trận</a> '
             f'<span class="muted">{clock(run.film["duration_s"])} · {len(run.film["t"])} pha nối liền, có lớp phủ; '
             "mỗi pha ở «Danh sách pha bóng» mở phim đúng chỗ</span></p>")  # fmt: skip
+
+
+@functools.cache
+def drawing() -> str:
+    """report/cover.svg inline: HTML needs no namespace, and the page's body names no address."""
+    return (HERE / "cover.svg").read_text(encoding="utf-8").replace(' xmlns="http://www.w3.org/2000/svg"', "", 1)
+
+
+def cover(run: Run) -> str:
+    """`header.cover` (SPEC v2.25, the prototype's page 1): the title, the subtitle, `.meta` (the video, its length,
+    the format, both teams' players by their roster names), the film, the court drawing, `nav.toc`."""
+    meta = run.metrics.get("meta", {})
+    video = PureWindowsPath(str(meta.get("video") or "")).name or "—"  # a Windows or a POSIX path, on any system
+    teams = " — ".join(f'Đội <b class="{t.lower()}">{t}</b>: ' + ", ".join(esc(run.names.get(p, p)) for p in ids)
+                       for t, ids in sorted((meta.get("teams") or {}).items()) if t in ("A", "B") and ids)  # fmt: skip
+    toc = "".join(f'<a href="#{sid}">{esc(t)}</a>' for sid, t in TOC)
+    return (f'<header class="cover"><div><h1><span>Báo cáo</span> <span>rematch <em>Pick</em></span></h1>'
+            f'<p class="subtitle">Báo cáo trận đấu pickleball</p><p class="meta">Video: {esc(video)} · Thời lượng: '
+            f'{clock(meta.get("duration_s"))} · {"đánh đôi" if meta.get("mode") == "doubles" else "đánh đơn"}'
+            f'{" · " + teams if teams else ""}</p>{film_link(run)}</div><div class="art" aria-hidden="true">'
+            f'{drawing()}</div><nav class="toc" aria-label="Mục lục">{toc}</nav>'
+            "</header>")  # fmt: skip
 
 
 def own_clips(rallies: pd.DataFrame, clips: dict) -> dict[int, dict]:
@@ -300,24 +330,15 @@ def _table(out: Path, name: str) -> pd.DataFrame:
 
 
 def render(run: Run) -> str:
-    """The whole page: the header with the teams (roster names where given) and the trust line (SPEC v2.21), the
-    sections, the print script."""
+    """The whole page: the cover, the sections (the trust line the summary's first block, SPEC v2.25), the player."""
     from . import player, sections, sections_maps
 
-    meta = run.metrics.get("meta", {})
     body = "".join(build(run) for build in (*sections.FIRST, *sections_maps.LATER))
-    video = PureWindowsPath(str(meta.get("video") or "")).name or "—"  # a Windows or a POSIX path, on any system
-    teams = " — ".join(f'Đội <b class="{t.lower()}">{t}</b>: ' + ", ".join(esc(run.names.get(p, p)) for p in ids)
-                       for t, ids in sorted((meta.get("teams") or {}).items()) if t in ("A", "B") and ids)  # fmt: skip
     return f"""<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Báo cáo trận đấu</title><style>{CSS}</style></head>
-<body><main><header>
-<h1>Báo cáo trận đấu pickleball</h1>
-<p class="muted">Video: {esc(video)} · Thời lượng: {clock(meta.get("duration_s"))} ·
-{"đánh đôi" if meta.get("mode") == "doubles" else "đánh đơn"}{" · " + teams if teams else ""}</p>
-{sections_maps.trust(run)}{film_link(run)}</header>
-{body}</main>{player.page(run)}{PRINT}</body></html>
+<title>Báo cáo rematch Pick</title><style>{style()}</style></head>
+<body>{cover(run)}<main>
+{body}</main>{player.page(run)}{FONTS}</body></html>
 """
 
 

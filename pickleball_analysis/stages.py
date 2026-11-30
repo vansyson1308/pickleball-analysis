@@ -13,6 +13,7 @@ summary and the progress are `runner.run_job` (outside the tables' code digest, 
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import json
 from collections.abc import Callable
@@ -42,9 +43,11 @@ STAGE_CODE = {
         "report/trends.py",
         "report/player.py",
         "report/player.js",
-        "report/player.css",
+        "report/*.css",
+        "report/*.svg",
+        "report/fonts/*.woff2",
     ),
-}  # fmt: skip  (the tables' code: every other file, a new one too)
+}  # fmt: skip  (a pattern owns each file it matches; the tables' code: every other file, a new one too)
 NEEDS = {"tables": ("analyze",), "pose": ("tables",), "reanalyze": ("pose",), "keyframes": ("reanalyze",),
          "clips": ("reanalyze",), "reel": ("clips",), "share": ("clips",), "report": ("reel", "keyframes"),
          "qc": ("reanalyze",)}  # fmt: skip
@@ -80,11 +83,12 @@ def video_digest(path: Path) -> str:
 
 def code_digest(cfg, stage: str = "tables") -> str:
     """The code a stage runs (line ends read as "\\n": a checkout's CRLF is no change): the clips', the reel's and the
-    report's own modules (STAGE_CODE); the tables' every other file of the package (identity flags and the review page
-    in report/ too) with its model files and the contact scorer's model wherever it is. The command line, the run's
-    orchestration (`runner`), the app, the machine check, the keep-awake, the package's root `__init__` (its version:
-    a release alone remakes nothing), the desktop GUI and the labelling tool make no output here. An update makes its
-    stage, and those reading it, again."""
+    report's own files (STAGE_CODE: the report's modules, its styles, its drawing and the fonts it inlines, by
+    pattern, so that a new one is the report's alone); the tables' every other file of the package (identity flags
+    and the review page in report/ too) with its model files and the contact scorer's model wherever it is. The
+    command line, the run's orchestration (`runner`), the app, the machine check, the keep-awake, the package's root
+    `__init__` (its version: a release alone remakes nothing), the desktop GUI and the labelling tool make no output
+    here. An update makes its stage, and those reading it, again."""
     from .events import scorer
 
     root, h = Path(__file__).parent, hashlib.sha256()
@@ -92,13 +96,16 @@ def code_digest(cfg, stage: str = "tables") -> str:
     for q in root.rglob("*"):
         rel = q.relative_to(root)
         outside = {"__pycache__", "gui", "label", "app"} & set(rel.parts)
-        if q.suffix in (".py", ".html", ".js", ".css", ".json") and not outside:
+        if q.suffix in (".py", ".html", ".js", ".css", ".json", ".svg", ".woff2") and not outside:
             files[rel.as_posix()] = q
     for name in ("cli.py", "runner.py", "doctor.py", "awake.py", "__init__.py"):
         files.pop(name, None)
-    owned = {f for fs in STAGE_CODE.values() for f in fs}
+    claimed = {
+        s: [f for p in pats for f in sorted(files) if fnmatch.fnmatchcase(f, p)] for s, pats in STAGE_CODE.items()
+    }
+    owned = {f for fs in claimed.values() for f in fs}
     if stage in STAGE_CODE:
-        named = [(f, files[f]) for f in STAGE_CODE[stage]]
+        named = [(f, files[f]) for f in claimed[stage]]
     else:
         named = [(f, p) for f, p in sorted(files.items()) if f not in owned]
         model = Path(cfg.scorer.model) if cfg.get("scorer", {}).get("model") else None

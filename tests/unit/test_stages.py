@@ -5,6 +5,7 @@ the court's points are a stand-in camera too (solving them is `calib`'s)."""
 
 from __future__ import annotations
 
+import fnmatch
 import json
 from pathlib import Path
 
@@ -243,6 +244,8 @@ def test_each_file_of_the_package_counts_in_the_digest_of_the_stage_that_runs_it
                         ("reel.py", {"reel"}), ("sections.py", {"report"}), ("kpis.py", {"tables"}), ("cli.py", set()),
                         ("pickleball_analysis/runner.py", set()),  # Answer 90 (detect/runner.py is the tables')
                         ("player.py", {"report"}), ("player.js", {"report"}), ("player.css", {"report"}),
+                        ("report.css", {"report"}), ("cover.svg", {"report"}),  # SPEC v2.25: the page's look
+                        ("open-sans-vietnamese-700-normal.woff2", {"report"}), ("court.js", {"tables"}),
                         ("share.py", {"share"})):  # fmt: skip
         hit = (lambda p, n=name: p.as_posix().endswith("/" + n)) if "/" in name else (lambda p, n=name: p.name == n)
         monkeypatch.setattr(Path, "read_bytes", lambda p, h=hit: real(p) + (b"#" if h(p) else b""))
@@ -250,6 +253,10 @@ def test_each_file_of_the_package_counts_in_the_digest_of_the_stage_that_runs_it
         assert {s for s in before if after[s] != before[s]} == moved, name
     monkeypatch.setattr(Path, "read_bytes", lambda p: real(p).replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
     assert {s: S.code_digest(cfg, s) for s in before} == before
+    pkg = Path(S.__file__).parent  # every entry of STAGE_CODE names a file that is there
+    for pattern in (p for pats in S.STAGE_CODE.values() for p in pats):
+        assert any(f.relative_to(pkg).as_posix() == pattern or fnmatch.fnmatchcase(f.relative_to(pkg).as_posix(), pattern)
+                   for f in pkg.rglob("*") if f.is_file()), pattern  # fmt: skip
 
 
 def test_a_stage_made_again_makes_again_what_reads_it():

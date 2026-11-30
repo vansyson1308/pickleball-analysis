@@ -1,7 +1,7 @@
-"""The report's first sections (SPEC 5.10 v2.19, v2.21 — the coach's page): "3 điều cần sửa" as cards on the first
-screen, "Điều đang làm tốt", the match summary and score, the player cards (a status, a bullet graph and a definition
-per target KPI), then team positioning and shots as detail on demand. Each reads metrics.json's blocks (SPEC 7) and
-the tables as they are."""
+"""The report's first sections (SPEC 5.10 v2.19, v2.21, v2.25 — the owner's design): the match summary (the trust
+line first, the score, the rally strip, the teams' bars), "3 điều cần sửa" as cards with "Cách chọn 3 điều này",
+"Điều đang làm tốt", the player cards (a status, a bullet graph and a definition per target KPI, then "Cách đo"), team
+positioning and shots. Each reads metrics.json's blocks (SPEC 7) and the tables as they are."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import pandas as pd
 from ..metrics.shot_kpis import SOFT_BEFORE
 from ..technique.keyframes import SHOT_TYPES
 from . import player
-from .html import Run, detail, esc, evidence, missing, moment_link, num, pct, section, table, team_of, tr
+from .html import Run, bars, detail, esc, evidence, missing, moment_link, num, pct, section, share, table, team_of, tr
 
 KPI = {  # a player KPI's Vietnamese name and how its value reads
     "K3_kitchen_arrival_s": ("thời gian lên vạch bếp", "s"),
@@ -231,7 +231,7 @@ def can_sua(run: Run) -> str:
                f"đạt mục tiêu, {len(blocks) - enough} chỉ số có dưới {min_n} lần đo trong trận này (chưa đủ để kết luận).")  # fmt: skip
     body = f'<ol class="fixes">{"".join(items)}</ol>' if items else ""
     body += f'<p class="hint">{why}</p>' if why else ""
-    body += f'<details class="method"><summary>Cách chọn 3 điều này</summary>{METHOD.format(min_n=min_n)}</details>'
+    body += f'<div class="card method"><h3>Cách chọn 3 điều này</h3><p>{METHOD.format(min_n=min_n)}</p></div>'
     return section("can-sua", "3 điều cần sửa", body)
 
 
@@ -259,43 +259,45 @@ def corrected(run: Run) -> set[int]:
 
 
 def tom_tat(run: Run) -> str:
+    """SPEC v2.25 (the prototype's page 2): the trust line first, the score card and the rally strip, by team."""
+    from .sections_maps import trust
+
     score, match = run.metrics.get("score", {}), run.metrics.get("match", {})
     final = score.get("final") or [None, None]
-    r = run.rallies
+    r = run.rallies.sort_values("t_start", kind="stable") if len(run.rallies) else run.rallies
     flags = [json.loads(f) if isinstance(f, str) else [] for f in r.get("review_flags", pd.Series(dtype=object))]
-    mismatch = sum("score_mismatch" in f for f in flags)
-    fixed = corrected(run)
-    body = (f'<p>Số pha bóng: <strong>{num((match.get("n_rallies") or {}).get("count"))}</strong> · Tỉ số cuối '
-            f'(ước tính): <strong><span class="a">A {num(final[0])}</span> – <span class="b">{num(final[1])} B'
-            "</span></strong></p>")  # fmt: skip
-    body += (f'<p id="score-note" class="note warn">Tỉ số là <strong>ước tính</strong> từ video, chưa phải tỉ số chính '
-             f"thức: nó có thể lệch bảng điểm thật; {mismatch} / {len(r)} pha bị đánh dấu tỉ số không khớp. Pha có tỉ "
-             f"số đã sửa tay ghi «đã sửa» ({len(fixed)} pha).</p>")  # fmt: skip
-    if len(r):
-        w, n = 100.0 / len(r), len(r)
-        cells = "".join(
-            f'<rect x="{i * w:.3f}" y="0" width="{w * 0.9:.3f}" height="10" style="fill:var(--{side(x.winner_team)})">'
-            f"<title>Pha {int(x.rally_id)}: tỉ số sau {'—' if missing(x.score_after) else esc(x.score_after)} "
-            f"({'đã sửa' if int(x.rally_id) in fixed else 'ước tính'})</title></rect>"
-            for i, x in enumerate(r.itertuples())
-        )
-        body += (f'<h3>Diễn biến ({n} pha; màu = đội thắng pha, xám = chưa rõ)</h3><svg viewBox="0 0 100 10" '
-                 'preserveAspectRatio="none" style="height:24px" role="img" aria-label="Đội thắng từng pha">'
-                 f"{cells}</svg>")  # fmt: skip
-        steps = [x for i, x in enumerate(r.itertuples()) if (i + 1) % 10 == 0 or i == n - 1]  # every 10th, the last
-        body += ('<p class="muted">Tỉ số (ước tính) sau pha ' + " · ".join(f"{int(x.rally_id)}: "
-                 f"{'—' if missing(x.score_after) else esc(x.score_after)}" for x in steps)
-                 + '; từng pha ở <a href="#pha-bong">Danh sách pha bóng</a>.</p>')  # fmt: skip
+    mismatch, fixed = sum("score_mismatch" in f for f in flags), corrected(run)
     games = [tr([str(i + 1), f"{num(g['final'].get('A'))} – {num(g['final'].get('B'))}",
                  "xong" if g.get("complete") else "chưa xong", esc(g.get("winner") or "—")])
              for i, g in enumerate(score.get("games") or [])]  # fmt: skip
-    body += table(["Ván", "Tỉ số (ước tính)", "Trạng thái", "Đội thắng"], games)
+    left = (f'<div class="card"><p class="score">Số pha bóng: <strong>{num((match.get("n_rallies") or {}).get("count"))}'
+            f'</strong> · Tỉ số cuối (ước tính): <span class="big"><span class="a">A {num(final[0])}</span> – <span '
+            f'class="b">{num(final[1])} B</span></span></p><p id="score-note" class="note warn">Tỉ số là <strong>ước '
+            f"tính</strong> từ video, chưa phải tỉ số chính thức: nó có thể lệch bảng điểm thật; {mismatch} / {len(r)} "
+            f"pha bị đánh dấu tỉ số không khớp. Pha có tỉ số đã sửa tay ghi «đã sửa» ({len(fixed)} pha).</p>"
+            + table(["Ván", "Tỉ số (ước tính)", "Trạng thái", "Đội thắng"], games) + "</div>")  # fmt: skip
+    right = ""
+    if len(r):
+        cells = "".join(f'<span data-winner="{team_of(x.winner_team) or "none"}" title="Pha {int(x.rally_id)}"></span>'
+                        for x in r.itertuples())  # fmt: skip
+        steps = [
+            x for i, x in enumerate(r.itertuples()) if (i + 1) % 10 == 0 or i == len(r) - 1
+        ]  # every 10th, the last
+        right = (f'<div class="card"><h3>Diễn biến ({len(r)} pha; màu = đội thắng pha, xám = chưa rõ)</h3><div '
+                 f'class="strip" role="img" aria-label="Đội thắng từng pha">{cells}</div><p class="legend"><span><i '
+                 'class="a"></i>Đội A</span><span><i class="b"></i>Đội B</span><span><i></i>chưa rõ</span></p><p '
+                 'class="hint">Tỉ số (ước tính) sau pha ' + " · ".join(f"{int(x.rally_id)}: "
+                 f"{'—' if missing(x.score_after) else esc(x.score_after)}" for x in steps)
+                 + '; từng pha ở <a href="#pha-bong">Danh sách pha bóng</a>.</p></div>')  # fmt: skip
+    teams = sorted(run.metrics.get("teams", {}).items())
     rows = [tr([f"Đội {esc(t)}", pct(b.get("K24_points_won_on_serve", {}).get("value")),
                 pct(b.get("K24_points_won_on_return", {}).get("value")), num(b.get("K24_side_outs", {}).get("count")),
-                num(b.get("K7_dinks_per_rally", {}).get("mean"), 1)])
-            for t, b in run.metrics.get("teams", {}).items()]  # fmt: skip
-    body += "<h3>Theo đội</h3>" + table(["Đội", "Thắng điểm khi giao", "Thắng điểm khi trả giao", "Mất giao",
-                                          "Dink mỗi pha"], rows)  # fmt: skip
+                num(b.get("K7_dinks_per_rally", {}).get("mean"), 1)]) for t, b in teams]  # fmt: skip
+    won = [bars(title, [(f"Đội {t}", (b.get(key) or {}).get("value"), pct((b.get(key) or {}).get("value")), t)
+                        for t, b in teams]) for title, key in (("Thắng điểm khi giao", "K24_points_won_on_serve"),
+                                                                ("Thắng điểm khi trả giao", "K24_points_won_on_return"))]  # fmt: skip
+    body = (f'{trust(run)}<div class="two">{left}{right}</div><h3>Theo đội</h3><div class="two">{"".join(won)}</div>'
+            + table(["Đội", "Thắng điểm khi giao", "Thắng điểm khi trả giao", "Mất giao", "Dink mỗi pha"], rows))  # fmt: skip
     return section("tom-tat", "Tóm tắt trận đấu", body)
 
 
@@ -345,8 +347,11 @@ def cau_thu(run: Run) -> str:
         trend += " «chưa kiểm chứng»: cách đo chưa được đối chiếu trên video, không tính vào điều cần sửa hay làm tốt."
     legend = (f'<p class="hint"><span class="okc">●</span> đạt mục tiêu · <span class="gapc">●</span> chưa đạt · ○ chưa '
               f"đủ {int(run.rep.min_n)} lần đo («—»). Thanh: vạch đỏ là mục tiêu, thanh đen là số của trận; cột phải: "
-              f"mục tiêu và số lần đo. Rê chuột lên tên chỉ số để xem cách đo.{trend}</p>")  # fmt: skip
-    return section("cau-thu", "Thẻ cầu thủ", legend + f'<div class="cards">{"".join(cards)}</div>')
+              f"mục tiêu và số lần đo.{trend}</p>")  # fmt: skip
+    defs = "".join(f'<div class="card"><h4>{esc(cap(name(k)))}</h4><p>{esc(define(run, k))}</p></div>' for k in targets)
+    how = (f'<div class="part"><h3 class="title">Cách đo<span class="sub">Thẻ cầu thủ</span></h3><div class="defs">{defs}'
+           "</div></div>" if defs else "")  # fmt: skip
+    return section("cau-thu", "Thẻ cầu thủ", legend + f'<div class="cards">{"".join(cards)}</div>{how}')
 
 
 def doi_hinh(run: Run) -> str:
@@ -380,14 +385,27 @@ def doi_hinh(run: Run) -> str:
     body += "<h3>Từng người chơi</h3>" + table(["Người chơi", "Lên vạch bếp", "Ở vùng chuyển tiếp mỗi pha",
                                                  "Ở vùng chuyển tiếp khi đối thủ chạm bóng", "Chân đứng yên",
                                                  "Cách tâm phần sân", "Video (lên vạch)"], rows)  # fmt: skip
+    players, cards = sorted(run.metrics.get("players", {}).items()), []
+    for key, title in (
+        ("K3_kitchen_arrival_s", "Lên vạch bếp"),
+        ("K6_transition_dwell_s", "Ở vùng chuyển tiếp mỗi pha"),
+    ):
+        t = dict(run.rep.targets).get(key)
+        vals = [(b.get(key) or {}).get("mean") for _, b in players]
+        goal = None if t is None else float(t["target"])
+        scaled = share(vals, goal)
+        tick = None if goal is None else share([*vals, goal], goal)[-1]  # the target on its bars' own scale
+        cards.append(bars(title, [(pid, s, f"<b>{fmt(key, v)}</b>", pid[:1]) for (pid, _), v, s in
+                                  zip(players, vals, scaled, strict=True)],
+                          f"Mục tiêu {aim(key, goal, t['better'])}" if t else "", tick))  # fmt: skip
     hint = "lên vạch bếp trước đối thủ, khoảng cách đồng đội, vùng chuyển tiếp"
-    return detail("doi-hinh", "Vị trí đội hình", hint, body)
+    return detail("doi-hinh", "Vị trí đội hình", hint, f'<div class="two">{"".join(cards)}</div>' + body)
 
 
 def mix(block: dict) -> str:
     """A third-shot mix: each known type's share and count."""
-    counts, share = block.get("counts", {}), block.get("pct", {})
-    shown = [f"{THIRD[t]} {pct(share.get(t))} ({num(counts.get(t, 0))})" for t in THIRD if counts.get(t)]
+    counts, part = block.get("counts", {}), block.get("pct", {})
+    shown = [f"{THIRD[t]} {pct(part.get(t))} ({num(counts.get(t, 0))})" for t in THIRD if counts.get(t)]
     unknown = counts.get("unknown", 0)
     return ", ".join(shown) + (f"; chưa rõ {num(unknown)}" if unknown else "") if shown or unknown else "—"
 
@@ -420,4 +438,4 @@ def cu_danh(run: Run) -> str:
     return detail("cu-danh", "Cú đánh và kết quả", "loại cú đánh, kết quả, cú thứ ba", body)
 
 
-FIRST = (can_sua, diem_manh, tom_tat, cau_thu, doi_hinh, cu_danh)
+FIRST = (tom_tat, can_sua, diem_manh, cau_thu, doi_hinh, cu_danh)  # SPEC v2.25: the summary first

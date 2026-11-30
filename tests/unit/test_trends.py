@@ -67,7 +67,8 @@ def test_the_csv_has_one_row_per_match_player_and_kpi_in_the_order_given(tmp_pat
     html = path.read_text(encoding="utf-8")
     assert '<html lang="vi">' in html and html.index("z-late") < html.index("a-early")
     assert "B1 <small>(chưa có tên)</small>" in html and html.index("Minh") < html.index("B1 <small>")  # named first
-    assert not re.search(r"""(?:src|href)\s*=\s*["']\s*(?:https?:|//)|url\(|@import|<script""", html, re.I)
+    offline = r"""(?:src|href)\s*=\s*["']\s*(?:https?:|//)|url\(\s*["']?\s*(?:https?:|//)|@import|<script"""
+    assert not re.search(offline, html, re.I) and "font/woff2;base64," in html  # report.css and its fonts (v2.25)
 
 
 def test_two_dirs_with_one_name_keep_their_own_columns(tmp_path):

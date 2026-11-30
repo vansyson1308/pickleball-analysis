@@ -18,7 +18,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from .html import CSS, esc, missing, report_config, section, table, tr
+from .html import esc, missing, report_config, section, style, table, tr
 from .sections import block_value, fmt, name
 
 COLUMNS = ("match", "player", "player_id", "kpi", "value", "n", "note")
@@ -29,7 +29,9 @@ TREND_CSS = """.trend th,.trend td:first-child{white-space:normal}.trend td:firs
 .trend small{display:block;color:var(--muted)}svg.spark{width:120px;height:24px}.spark polyline{fill:none;stroke:var(--link);stroke-width:1.5}
 .spark .full{fill:var(--link)}.spark .hollow{fill:#fff;stroke:var(--link);stroke-width:1.2}
 .spark .aim{stroke:var(--gap);stroke-width:1;stroke-dasharray:3 2}
-@media (max-width:760px){.trend th:last-child,.trend td:last-child{display:none}}"""
+@media (max-width:760px){.trend th:last-child,.trend td:last-child{display:none}}
+h1{color:var(--h2);font-weight:800;letter-spacing:-.02em}@page{@top-left{content:"Xu hướng chỉ số"}}
+@media print{main>h1+section{break-before:auto}}"""  # printed: the title and the first KPI share page 1
 
 
 def roster_names(match_dir: str | Path) -> dict[str, str]:
@@ -156,7 +158,7 @@ def page(rows: list[dict], matches: list[str], targets: dict, min_n: int) -> str
     body = section("xu-huong", "Xu hướng qua các trận", note + "".join(cards))
     return f"""<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Xu hướng qua các trận</title><style>{CSS}{TREND_CSS}</style></head>
+<title>Xu hướng qua các trận</title><style>{style()}{TREND_CSS}</style></head>
 <body><main>
 <h1>Xu hướng chỉ số qua {len(matches)} trận</h1>
 {body}</main></body></html>
