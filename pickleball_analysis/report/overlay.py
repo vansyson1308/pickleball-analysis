@@ -3,8 +3,9 @@ landing marks, the player ids, the score and a minimap, drawn from the run's tab
 
 What is drawn is what the tables say, never a new estimate: the trail is the ball table's image track (`u`, `v`) over
 the last TRAIL_S without the 2-D tracker's fill (a FILLED row no physics fit replaced, `x` empty: a straight line
-across a gap, so the gap, not the ball), two rows joined only when at most GAP_FRAMES and GAP_PX apart (a gap starts
-a new segment, SPEC v2.22), the ball's ring on such a row only; a landing mark is a bounce event's floor point (`x`, `y`) from its frame on; a player's id sits on his ground
+across a gap, so the gap, not the ball), two rows joined only when at most `overlay.trail_max_gap_frames` processed
+frames and `overlay.trail_max_jump_px` pixels apart (a gap starts a new segment, SPEC v2.22, v2.23 `trail_joins`), the
+ball's ring on such a row only; a landing mark is a bounce event's floor point (`x`, `y`) from its frame on; a player's id sits on his ground
 point (`players.x`, `y` through the camera, else his foot pixel; an interpolated row's ring is thinner), from his row at
 the frame or the nearest within PLAYERS_S (a run with a frame stride); the panel names the rally, and shows a score only
 where the owner corrected it (`score_after` once the rally has ended: the decoded score is an estimate, said in the
@@ -29,7 +30,6 @@ from ..geometry import CENTER_X_M, COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, NVZ_F
 
 log = logging.getLogger(__name__)
 TRAIL_S = 0.6  # the ball trail's length
-GAP_FRAMES, GAP_PX = 3, 150.0  # a trail segment joins two of its rows at most this many frames and pixels apart
 FILLED = "interp"  # the ball table's `source` of a row interpolated across missing detections (a fitted flight's
 # such rows carry the fit's x, y, z and its projected u, v instead)
 PLAYERS_S = 0.1  # a frame without a players row shows the nearest within this
@@ -53,7 +53,8 @@ def seek(frame: int, fps: float, offset: float) -> float:
 
 @dataclass(frozen=True)
 class Scene:
-    """The run's tables by frame: the ball's pixel and fitted ground point, the players, the bounces; the camera."""
+    """The run's tables by frame: the ball's pixel and fitted ground point, the players, the bounces; the camera; the
+    trail's limits (`trail_joins`' max_gap_frames, max_jump_px, stride)."""
 
     ball_uv: dict
     ball_xy: dict
@@ -61,6 +62,7 @@ class Scene:
     player_frames: np.ndarray  # the players' frames, sorted
     bounces: tuple
     camera_at: object  # frame -> Camera | None
+    trail: tuple = (3, 150.0, 1)
 
     def people(self, f: int, fps: float) -> list:
         """The players rows of frame `f`, else of the nearest frame within PLAYERS_S."""
@@ -72,8 +74,9 @@ class Scene:
         return self.players[g] if abs(g - f) <= PLAYERS_S * fps else []
 
 
-def scene(ball: pd.DataFrame, players: pd.DataFrame, events: pd.DataFrame, camera_at) -> Scene:
-    """The overlay's data from the run's ball, players and events tables and a frame's camera."""
+def scene(ball: pd.DataFrame, players: pd.DataFrame, events: pd.DataFrame, camera_at,
+          trail: tuple = (3, 150.0, 1)) -> Scene:  # fmt: skip
+    """The overlay's data from the run's ball, players and events tables, a frame's camera and the trail's limits."""
     seen = ball.dropna(subset=["u", "v"])
     if "source" in seen.columns:  # the tracker's straight fill out, a fitted flight's projected points kept
         fill = seen.source.astype(str) == FILLED
@@ -87,7 +90,7 @@ def scene(ball: pd.DataFrame, players: pd.DataFrame, events: pd.DataFrame, camer
         by_frame.setdefault(int(f), []).append((str(pid), team if team in TEAM_BGR else None, u, v, x, y, bool(interp)))
     b = events[(events.type == "bounce")].dropna(subset=["x", "y"]).sort_values("frame")
     bounces = tuple(zip(b.frame.astype(int), b.x.astype(float), b.y.astype(float), strict=True))
-    return Scene(uv, xy, by_frame, np.array(sorted(by_frame), dtype=np.int64), bounces, camera_at)
+    return Scene(uv, xy, by_frame, np.array(sorted(by_frame), dtype=np.int64), bounces, camera_at, tuple(trail))
 
 
 def ring(cam, xy, radius: float) -> np.ndarray | None:
@@ -200,12 +203,15 @@ def label_at(x: float, below: float, above: float, shape: tuple, thick: int) -> 
     return min(max(round(x) - 12 * thick, 0), w - 40 * thick), min(max(y, 20 * thick), h - 4 * thick)
 
 
-def trail_joins(ball_uv: dict, f: int, fps: float) -> list[tuple]:
-    """The trail's lines at frame `f`: consecutive rows of the last TRAIL_S at most GAP_FRAMES frames and GAP_PX pixels
-    apart, ((frame, uv), (frame, uv)) each; a pair further apart is a gap, where a new segment starts."""
+def trail_joins(ball_uv: dict, f: int, fps: float, max_gap_frames: int = 3, max_jump_px: float = 150.0,
+                stride: int = 1) -> list[tuple]:  # fmt: skip
+    """The trail's lines at source frame `f`: consecutive rows of the last TRAIL_S at most `max_gap_frames` processed
+    frames (x `stride` source frames, SPEC v2.23) and `max_jump_px` pixels apart, ((frame, uv), (frame, uv)) each; a
+    pair further apart is a gap, where a new segment starts."""
     rows = [(g, ball_uv[g]) for g in range(f - round(TRAIL_S * fps), f + 1) if g in ball_uv]
+    most = max_gap_frames * max(1, int(stride))
     return [(a, b) for a, b in zip(rows, rows[1:], strict=False)
-            if b[0] - a[0] <= GAP_FRAMES and float(np.hypot(*np.subtract(b[1], a[1]))) <= GAP_PX]  # fmt: skip
+            if b[0] - a[0] <= most and float(np.hypot(*np.subtract(b[1], a[1]))) <= max_jump_px]  # fmt: skip
 
 
 def draw(img: np.ndarray, f: int, sc: Scene, rally: Rally, fps: float, minimap: Minimap) -> None:
@@ -216,7 +222,7 @@ def draw(img: np.ndarray, f: int, sc: Scene, rally: Rally, fps: float, minimap: 
         poly = ring(cam, (x, y), RING_M[1])
         if poly is not None:
             cv2.polylines(img, [poly], True, MARK_BGR, thick + 1, cv2.LINE_AA)
-    for (_, p0), (g1, p1) in trail_joins(sc.ball_uv, f, fps):
+    for (_, p0), (g1, p1) in trail_joins(sc.ball_uv, f, fps, *sc.trail):
         w = 1 + round(3 * (1.0 - (f - g1) / (TRAIL_S * fps)) * thick)
         cv2.line(img, np.round(p0).astype(int).tolist(), np.round(p1).astype(int).tolist(), BALL_BGR, w, cv2.LINE_AA)
     if f in sc.ball_uv:

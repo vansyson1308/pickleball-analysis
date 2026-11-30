@@ -1,0 +1,15 @@
+.fix button.review{display:inline-block;margin-top:8px;padding:3px 10px;font:inherit;font-size:.85rem;font-weight:600;
+color:var(--link);background:#fff;border:1px solid var(--link);border-radius:6px;cursor:pointer}
+.fix button.review:disabled{color:var(--muted);border-color:var(--line);cursor:default}
+#review-player{width:min(960px,96vw);max-height:96vh;padding:12px;border:0;border-radius:10px;background:#111827;
+color:#fff}
+#review-player::backdrop{background:rgba(0,0,0,.65)}
+#review-player video{display:block;width:100%;max-height:72vh;background:#000;border-radius:6px}
+#review-player .caption{margin:8px 0 6px;font-weight:600;min-height:1.5em}
+#review-player .ctl{display:flex;flex-wrap:wrap;gap:8px}
+#review-player button{font:inherit;padding:5px 12px;color:#111827;background:#fff;border:0;border-radius:6px;
+cursor:pointer}
+#review-player button.slow[aria-pressed=true]{background:#fde68a}
+#review-player .keys{margin:8px 0 0;font-size:.8rem;color:#d1d5db}
+button.review:focus-visible,#review-player button:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}
+@media print{#review-player,button.review{display:none!important}}

@@ -63,7 +63,8 @@ table.kpi{table-layout:fixed;width:100%;min-width:0;font-size:.9rem}.kpi td{padd
 .kpi tr[data-status=gap] td.v{color:var(--gap);font-weight:700}.kpi tr[data-status=na] td{color:var(--muted)}
 .mark{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;border:1px solid transparent}
 tr[data-status=ok] .mark{background:var(--ok)}tr[data-status=gap] .mark{background:var(--gap)}
-tr[data-status=na] .mark{border-color:var(--muted)}
+tr[data-status=na] .mark{border-color:var(--muted)}.kpi tr[data-status=unverified] td{color:var(--muted)}
+tr[data-status=unverified] .mark{border-color:var(--muted);border-style:dashed}.kpi .unv{font-size:.8em;font-style:italic}
 details.detail{border-top:1px solid var(--line);padding-top:8px}
 details.detail>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
 details.detail>summary::-webkit-details-marker{display:none}details.detail>summary::before{content:"▸";color:var(--muted)}
@@ -185,17 +186,22 @@ def evidence(ids: Any, clips: dict, k: int) -> str:
     return "pha " + ", ".join(clip_link(i, clips) for i in ids[:k]) + more
 
 
-def moment_link(m: dict, clips: dict, value: str = "") -> str:
-    """An evidence moment (SPEC v2.20) named by its rally and video time, linked to its rally's clip at the moment
-    (`clips/<id>.mp4#t=<s>`, s from the clip's start: the index's t_start - padding_s, >= 0, one decimal); a chip
-    (SPEC v2.21), a plain one where the index has no clip."""
+def moment_at(m: dict, clips: dict, value: str = "") -> tuple[str, str | None, float]:
+    """An evidence moment (SPEC v2.20): its label (its rally and video time), its rally's clip (None where the index
+    has none) and its time from the clip's start (the index's t_start - padding_s, >= 0), to one decimal."""
     rid, t = int(m["rally_id"]), float(m["t"])
-    label = f"pha {rid} · {clock(t)}{f' ({value})' if value else ''}"
-    c = clips.get(rid)
+    label, c = f"pha {rid} · {clock(t)}{f' ({value})' if value else ''}", clips.get(rid)
     if c is None or not c.get("file"):
-        return f"<span>{label}</span>"
+        return label, None, 0.0
     s = max(0.0, t - c.get("clip_start", max(0.0, float(c["t_start"]) - PADDING_S)))
-    return f'<a href="{esc(c["file"])}#t={s:.1f}">{label}</a>'
+    return label, c["file"], float(f"{s:.1f}")
+
+
+def moment_link(m: dict, clips: dict, value: str = "") -> str:
+    """A moment (`moment_at`) linked to its rally's clip at the moment (`clips/<id>.mp4#t=<s>`); a chip (SPEC v2.21),
+    a plain one where the index has no clip."""
+    label, clip, s = moment_at(m, clips, value)
+    return f'<a href="{esc(clip)}#t={s:.1f}">{label}</a>' if clip else f"<span>{label}</span>"
 
 
 def report_config(config: Any) -> Config:
@@ -220,10 +226,12 @@ def report_config(config: Any) -> Config:
         if not (all(isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v) for v in nums)
                 and nums[1] > 0 and t.get("better") in ("higher", "lower")):  # fmt: skip
             raise ValueError(f"report.targets.{key} needs target (a number), better (higher / lower), scale > 0: {t}")
-        if extra := set(t) - {"target", "better", "scale", "strength"}:  # a mistyped key is no silent default
-            raise ValueError(f"report.targets.{key} has unknown keys {sorted(extra)}: target, better, scale, strength")
-        if not isinstance(t.get("strength", True), bool):  # SPEC v2.22: false = never a strength
-            raise ValueError(f"report.targets.{key}.strength must be true or false, got {t['strength']!r}")
+        if extra := set(t) - {"target", "better", "scale", "strength", "verified"}:  # a mistyped key: no silent default
+            raise ValueError(f"report.targets.{key} has unknown keys {sorted(extra)}: target, better, scale, strength, "
+                             "verified")  # fmt: skip
+        for flag in ("strength", "verified"):  # SPEC v2.22 / v2.23: false = never a strength / never a fix nor strength
+            if not isinstance(t.get(flag, True), bool):
+                raise ValueError(f"report.targets.{key}.{flag} must be true or false, got {t[flag]!r}")
     return cfg
 
 
@@ -284,7 +292,7 @@ def _table(out: Path, name: str) -> pd.DataFrame:
 def render(run: Run) -> str:
     """The whole page: the header with the teams (roster names where given) and the trust line (SPEC v2.21), the
     sections, the print script."""
-    from . import sections, sections_maps
+    from . import player, sections, sections_maps
 
     meta = run.metrics.get("meta", {})
     body = "".join(build(run) for build in (*sections.FIRST, *sections_maps.LATER))
@@ -299,7 +307,7 @@ def render(run: Run) -> str:
 <p class="muted">Video: {esc(video)} · Thời lượng: {clock(meta.get("duration_s"))} ·
 {"đánh đôi" if meta.get("mode") == "doubles" else "đánh đơn"}{" · " + teams if teams else ""}</p>
 {sections_maps.trust(run)}{film_link(run)}</header>
-{body}</main>{PRINT}</body></html>
+{body}</main>{player.page(run)}{PRINT}</body></html>
 """
 
 

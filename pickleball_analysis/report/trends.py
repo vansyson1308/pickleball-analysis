@@ -21,7 +21,8 @@ from typing import Any
 from .html import CSS, esc, missing, report_config, section, table, tr
 from .sections import block_value, fmt, name
 
-COLUMNS = ("match", "player", "player_id", "kpi", "value", "n")
+COLUMNS = ("match", "player", "player_id", "kpi", "value", "n", "note")
+UNVERIFIED = "chưa kiểm chứng"  # SPEC v2.23: a `verified: false` row's label, in the csv's `note` and on the page
 MIN_HISTORY = 3  # SPEC v2.20: a rolling mean needs this many earlier matches with the KPI measured
 # a phone: the KPI's name wraps, the line column goes, the values stay in view
 TREND_CSS = """.trend th,.trend td:first-child{white-space:normal}.trend td:first-child{min-width:7.5rem}
@@ -55,15 +56,17 @@ def players_of(match_dir: str | Path) -> dict[str, dict]:
 
 
 def trend_rows(match_dirs: list, targets: dict) -> list[dict[str, Any]]:
-    """One row per match x player x target KPI, matches in the order given (SPEC v2.20 trends.csv)."""
+    """One row per match x player x target KPI, matches in the order given (SPEC v2.20 trends.csv; v2.23: an
+    unverified row's `note` UNVERIFIED)."""
     rows = []
     for i, d in enumerate(match_dirs):  # `i`: the match's place (two dirs may share a name), not a csv column
         names, players = roster_names(d), players_of(d)
         for pid in sorted(players):
-            for kpi in targets:
+            for kpi, t in targets.items():
                 v, n = block_value(players[pid].get(kpi))
                 rows.append(dict(match=Path(d).name, player=names.get(pid, pid), player_id=pid, kpi=kpi,
-                                 value=None if missing(v) else float(v), n=n, i=i, named=pid in names))  # fmt: skip
+                                 value=None if missing(v) else float(v), n=n, i=i, named=pid in names,
+                                 note=UNVERIFIED if t.get("verified") is False else ""))  # fmt: skip
     return rows
 
 
@@ -133,7 +136,9 @@ def page(rows: list[dict], matches: list[str], targets: dict, min_n: int) -> str
             cells = [people[(unnamed, who)].get(kpi, {}).get(i) for i in range(len(matches))]
             shown = ["—" if c is None or c["value"] is None else f"{fmt(kpi, c['value'])} <small>(n = {c['n']})</small>"
                      for c in cells]  # fmt: skip
-            body.append(tr([esc(name(kpi)), *shown, spark(cells, min_n, float(targets[kpi]["target"]))]))
+            unverified = targets[kpi].get("verified") is False
+            kpi_name = esc(name(kpi)) + (f" <small>({UNVERIFIED})</small>" if unverified else "")
+            body.append(tr([kpi_name, *shown, spark(cells, min_n, float(targets[kpi]["target"]))]))
         label = f"{esc(who)} <small>(chưa có tên)</small>" if unnamed else esc(who)
         head = ["Chỉ số", *matches, "Xu hướng"]  # `table` escapes the header
         cards.append(f'<div class="card trend"><h3>{label}</h3>' + table(head, body) + "</div>")

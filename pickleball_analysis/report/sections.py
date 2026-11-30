@@ -11,6 +11,7 @@ import pandas as pd
 
 from ..metrics.shot_kpis import SOFT_BEFORE
 from ..technique.keyframes import SHOT_TYPES
+from . import player
 from .html import Run, detail, esc, evidence, missing, moment_link, num, pct, section, table, team_of, tr
 
 KPI = {  # a player KPI's Vietnamese name and how its value reads
@@ -130,9 +131,14 @@ def ranked(players: dict, targets: dict, min_n: int, trend: dict | None = None, 
     return [(s if best else -s, pid, key, v, n, goal) for s, _, pid, key, v, n, goal in sorted(found)[:3]]
 
 
+def checked(targets: dict) -> dict:
+    """The target rows that may be a fix or a strength: a `verified: false` one never is (SPEC v2.23)."""
+    return {k: t for k, t in targets.items() if t.get("verified", True) is not False}
+
+
 def fixes(players: dict, targets: dict, min_n: int, trend: dict | None = None) -> list[tuple]:
-    """The fixes of "3 điều cần sửa" (`ranked`)."""
-    return ranked(players, targets, min_n, trend)
+    """The fixes of "3 điều cần sửa" (`ranked` over the `checked` rows)."""
+    return ranked(players, checked(targets), min_n, trend)
 
 
 def aim(key: str, goal: float, better: str) -> str:
@@ -212,13 +218,13 @@ def can_sua(run: Run) -> str:
             f'data-basis="{basis}" data-n="{n}" data-d="{d!r}">{who(run, pid)}<div class="what">{esc(words(key)[0])}'
             f'</div><div class="num"><b>{fmt(key, v)}</b> mục tiêu {aim(key, goal, better)}{whose} · '
             f'<span class="gaptext">{gap(key, v, goal, better)}</span> · {n} {words(key)[2]}</div>'
-            f"{bullet(key, v, goal, better)}{moments(run, pid, key)}</li>"
+            f"{bullet(key, v, goal, better)}{moments(run, pid, key)}{player.button(run, pid, key)}</li>"
         )
     why = ""
     if not targets:
         why = "Chưa có mục tiêu nào (cấu hình <code>report.targets</code>)."
     elif len(items) < 3:  # which of the two reasons, counted per player and target KPI
-        blocks = [block_value(b.get(k)) for b in run.metrics.get("players", {}).values() for k in targets]
+        blocks = [block_value(b.get(k)) for b in run.metrics.get("players", {}).values() for k in checked(targets)]
         enough = sum(not missing(v) and n >= min_n for v, n in blocks)
         lead = "Không có chỉ số nào" if not items else f"Chỉ {len(items)} chỉ số"
         why = (f"{lead} lệch khỏi mục tiêu với ít nhất {min_n} lần đo. Theo từng cầu thủ: {enough - len(items)} chỉ số "
@@ -231,9 +237,10 @@ def can_sua(run: Run) -> str:
 
 def diem_manh(run: Run) -> str:
     """SPEC v2.21: the three most negative d (better than the target: his rolling mean where he has one, as in the
-    fixes), over the fixes' blocks, targets and n; a row with `strength: false` is never one (v2.22)."""
+    fixes), over the fixes' blocks, targets and n; a row with `strength: false` (v2.22) or `verified: false` (v2.23)
+    is never one."""
     targets, min_n, items = dict(run.rep.targets), int(run.rep.min_n), []
-    able = {k: t for k, t in targets.items() if t.get("strength", True) is not False}
+    able = {k: t for k, t in checked(targets).items() if t.get("strength", True) is not False}
     for d, pid, key, v, n, goal in ranked(run.metrics.get("players", {}), able, min_n, run.trend, True):
         mean = " (TB các trận trước)" if (pid, key) in run.trend else ""
         items.append(
@@ -305,13 +312,16 @@ def define(run: Run, key: str) -> str:
 
 
 def card_row(run: Run, pid: str, key: str, t: dict, block: dict) -> str:
-    """SPEC v2.21: a target KPI's row — ok (meets the target), gap (d > 0), na (no value or n < min_n, shown "—") —
-    with its mark, a bullet graph on ok and gap rows, the value, the target and n, the definition as its title."""
+    """SPEC v2.21: a target KPI's row — ok (meets the target), gap (d > 0), na (no value or n < min_n, shown "—"),
+    unverified (v2.23: a `verified: false` row, "chưa kiểm chứng" where the graph goes) — with its mark, a bullet graph
+    on ok and gap rows, the value, the target and n, the definition as its title."""
     v, n = block_value(block.get(key))
     goal = float(run.trend.get((pid, key), t["target"]))
     na = missing(v) or n < int(run.rep.min_n)
     status = "na" if na else "gap" if deviation(float(v), goal, t) > 0 else "ok"
-    graph = "" if na else bullet(key, float(v), goal, t["better"])
+    status = "unverified" if t.get("verified") is False else status
+    graph = bullet(key, float(v), goal, t["better"]) if status in ("ok", "gap") else ""
+    graph = '<span class="unv">chưa kiểm chứng</span>' if status == "unverified" else graph
     mean = " TB" if (pid, key) in run.trend else ""
     return (f'<tr data-kpi="{esc(key)}" data-status="{status}" title="{esc(define(run, key))}"><td><span class="mark">'
             f'</span>{esc(cap(name(key)))}</td><td class="g">{graph}</td><td class="v">{"—" if na else fmt(key, v)}</td>'
@@ -331,6 +341,8 @@ def cau_thu(run: Run) -> str:
         cards.append(f'<div class="card" data-player="{esc(pid)}"><h3>{head}</h3><p class="hint">Lỗi: {errors} · '
                      f'Điểm thắng trực tiếp: {num((b.get("K13_winners") or {}).get("count"))}</p>{grid}</div>')  # fmt: skip
     trend = " «TB»: trung bình của chính cầu thủ ở các trận trước." if run.trend else ""
+    if len(checked(targets)) < len(targets):  # SPEC v2.23: an unverified row, said once
+        trend += " «chưa kiểm chứng»: cách đo chưa được đối chiếu trên video, không tính vào điều cần sửa hay làm tốt."
     legend = (f'<p class="hint"><span class="okc">●</span> đạt mục tiêu · <span class="gapc">●</span> chưa đạt · ○ chưa '
               f"đủ {int(run.rep.min_n)} lần đo («—»). Thanh: vạch đỏ là mục tiêu, thanh đen là số của trận; cột phải: "
               f"mục tiêu và số lần đo. Rê chuột lên tên chỉ số để xem cách đo.{trend}</p>")  # fmt: skip

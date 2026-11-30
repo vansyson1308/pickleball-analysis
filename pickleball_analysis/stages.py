@@ -23,7 +23,8 @@ import pandas as pd
 SUMMARY = "run_summary.json"
 NEEDS_CALIBRATION = 3  # the exit code of a run stopped for the court's points
 DETECTION = ("video", "detect", "court", "calib", "persons", "objects", "appearance")  # the config the detections read
-AFTER = ("report", "label")  # the config only the report and the labelling tool read (qc's bound is the KPIs' too)
+AFTER = ("report", "label", "overlay")  # the config only the report, the labelling tool and the overlay clips read
+# (qc's bounds are the KPIs' too)
 SAMPLE = 4 << 20  # the bytes read at each end of the video for its digest (its size is in it too)
 OUTPUT = {"analyze": "detections.jsonl.gz", "tables": "rallies.parquet", "pose": "pose.parquet",
           "reanalyze": "technique.parquet", "keyframes": "keyframes", "clips": "clips/index.json",
@@ -37,6 +38,9 @@ STAGE_CODE = {
         "report/sections.py",
         "report/sections_maps.py",
         "report/trends.py",
+        "report/player.py",
+        "report/player.js",
+        "report/player.css",
     ),
 }  # fmt: skip  (the tables' code: every other file, a new one too)
 NEEDS = {"tables": ("analyze",), "pose": ("tables",), "reanalyze": ("pose",), "keyframes": ("reanalyze",),
@@ -82,7 +86,8 @@ def code_digest(cfg, stage: str = "tables") -> str:
     files = {}
     for q in root.rglob("*"):
         rel = q.relative_to(root)
-        if q.suffix in (".py", ".html", ".js", ".json") and not {"__pycache__", "gui", "label"} & set(rel.parts):
+        outside = {"__pycache__", "gui", "label"} & set(rel.parts)
+        if q.suffix in (".py", ".html", ".js", ".css", ".json") and not outside:
             files[rel.as_posix()] = q
     files.pop("cli.py", None)
     owned = {f for fs in STAGE_CODE.values() for f in fs}
@@ -101,7 +106,7 @@ def code_digest(cfg, stage: str = "tables") -> str:
 def stage_keys(job: Job, cfg, cam, run: dict) -> dict[str, str]:
     """Each stage's inputs: its own (the video and the detection config; the analysis config, the code, the camera, the
     roster and the corrections the tables are made with; the clips', the reel's and the report's own code, the
-    report's and the checks' config) and the keys of the stages it reads."""
+    overlay's, the report's and the checks' config) and the keys of the stages it reads."""
     from .io.roster import roster_dict
 
     plain = json.loads(json.dumps(cfg, default=str))
@@ -110,7 +115,7 @@ def stage_keys(job: Job, cfg, cam, run: dict) -> dict[str, str]:
     roster = match_meta(job, cfg, run).roster  # --roster, else the run's
     made_with = (camera_used, roster_dict(roster) if roster is not None else None, run.get("corrections") or [])
     own = {"analyze": (video_digest(job.video), {s: plain.get(s) for s in DETECTION}),
-           "tables": (analysis, code_digest(cfg), *made_with), "clips": (code_digest(cfg, "clips"),),
+           "tables": (analysis, code_digest(cfg), *made_with), "clips": (code_digest(cfg, "clips"), plain.get("overlay")),
            "reel": (code_digest(cfg, "reel"),), "report": (plain.get("report"), code_digest(cfg, "report")),
            "qc": (plain.get("qc"),)}  # fmt: skip
     k: dict[str, str] = {}
@@ -229,7 +234,7 @@ def steps(job: Job, cfg, cam) -> list[tuple[str, Callable[[], object]]]:
 
     return [("analyze", lambda: analyze(job, cfg, cam)), ("tables", lambda: tables(job, cfg, cam)),
             ("pose", lambda: pose(job, cfg)), ("reanalyze", lambda: reanalyze(job, cfg)),
-            ("keyframes", lambda: keyframes(job, cfg)), ("clips", lambda: write_clips(job.out, job.video)),
+            ("keyframes", lambda: keyframes(job, cfg)), ("clips", lambda: write_clips(job.out, job.video, config=cfg)),
             ("reel", lambda: write_reel(job.out)), ("report", lambda: write_report(job.out, cfg)),
             ("qc", lambda: run_checks(job.out, cfg))]  # fmt: skip
 

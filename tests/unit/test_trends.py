@@ -58,7 +58,8 @@ def test_the_csv_has_one_row_per_match_player_and_kpi_in_the_order_given(tmp_pat
     path = write_trends([late, early], tmp_path / "out", CONFIG)
     with (tmp_path / "out" / "trends.csv").open(encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
-    assert list(rows[0]) == ["match", "player", "player_id", "kpi", "value", "n"]
+    assert list(rows[0]) == ["match", "player", "player_id", "kpi", "value", "n", "note"]
+    assert {r["note"] for r in rows} == {""}
     assert [(r["match"], r["player"], r["kpi"], r["value"], r["n"]) for r in rows] == [
         ("z-late", "Minh", K12, "0.4", "10"), ("z-late", "Minh", K10, "0.5", "10"),
         ("z-late", "B1", K12, "", "0"), ("z-late", "B1", K10, "0.5", "10"),
@@ -175,3 +176,15 @@ def test_the_line_leaves_out_values_under_min_n_drawn_hollow_and_draws_the_targe
     one = spark([{"value": 0.5, "n": 1}], 5, 0.2)  # one hollow point: no line, the target still drawn
     assert "polyline" not in one and 'class="hollow"' in one and 'y1="18.0"' in one  # the target at the bottom
     assert spark([None, {"value": None, "n": 0}], 5, 0.2) == ""
+
+
+def test_an_unverified_target_stays_in_the_trends_labelled(tmp_path):
+    """SPEC v2.23 (Answer 80 b): a `verified: false` row is kept in trends.csv (its `note`) and trends.html, labelled
+    «chưa kiểm chứng»; the other rows carry no note."""
+    d = match(tmp_path, "m1", {"A1": (0.3, 10)}, names={"A1": "Minh"})
+    cfg = {"report": {"min_n": 5, "targets": {**TARGETS, K10: {**TARGETS[K10], "verified": False}}}}
+    html = write_trends([d], tmp_path / "out", cfg).read_text(encoding="utf-8")
+    with (tmp_path / "out" / "trends.csv").open(encoding="utf-8") as fh:
+        notes = {r["kpi"]: r["note"] for r in csv.DictReader(fh)}
+    assert notes == {K12: "", K10: "chưa kiểm chứng"}
+    assert "tỉ lệ bóng bổng <small>(chưa kiểm chứng)</small>" in html and html.count("chưa kiểm chứng") == 1

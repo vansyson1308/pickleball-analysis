@@ -151,6 +151,27 @@ def test_the_trail_joins_rows_at_most_3_frames_and_150_px_apart():
     assert ov.trail_joins(uv, 21, 10.0) == [((20, uv[20]), (21, uv[21]))]  # 0.6 s at 10 fps: frames 15-21
 
 
+def test_the_trails_limits_are_config_counted_in_processed_frames():
+    """SPEC v2.23 (Answer 83 b): `overlay.trail_max_gap_frames` x the run's frame stride source frames and
+    `overlay.trail_max_jump_px`; at stride 1 the defaults join what v2.22's 3 frames / 150 px joined."""
+    from pickleball_analysis.config import load_config
+    from pickleball_analysis.report.clips import trail_limits
+
+    cfg = load_config()
+    assert trail_limits(cfg, {}) == (3, 150.0, 1) and trail_limits(cfg, {"frame_stride": 4}) == (3, 150.0, 4)
+    assert trail_limits(load_config(overrides={"overlay": {"trail_max_jump_px": 90}}), {"frame_stride": 2}) == (
+        3,
+        90.0,
+        2,
+    )
+    uv = {g: (10.0 * g, 0.0) for g in range(0, 25, 4)}  # a ball read every 4th frame, 40 px apart
+    assert ov.trail_joins(uv, 24, 30.0) == [] and len(ov.trail_joins(uv, 24, 30.0, 3, 150.0, 4)) == 4
+    assert ov.trail_joins(uv, 24, 30.0, 3, 39.0, 4) == []  # 40 px > 39
+    t = tables()
+    sc = ov.scene(t["ball"], t["players"], t["events"], lambda frame: None, (3, 150.0, 4))
+    assert sc.trail == (3, 150.0, 4) and ov.scene(t["ball"], t["players"], t["events"], None).trail == (3, 150.0, 1)
+
+
 # ---------- write_clips on a video ----------
 def synthetic_run(root: Path) -> tuple[Path, Path]:
     """The run and its video: MPEG-4 Part 2 with one keyframe (frame 0), so no cut but rally 1's is on a keyframe and
@@ -217,6 +238,19 @@ def stream(path: Path) -> tuple[str, str, int]:
 def seconds(path: Path) -> float:
     cmd = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)]
     return float(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout)
+
+
+@needs_ffmpeg
+def test_write_clips_hands_the_configs_trail_limits_and_the_runs_stride_to_the_overlay(tmp_path, monkeypatch):
+    """SPEC v2.23 (Answer 83 b): the overlay's Scene carries `overlay:`'s limits and run.json's frame_stride."""
+    video, out = synthetic_run(tmp_path)
+    run = json.loads((out / "run.json").read_text(encoding="utf-8"))
+    write_json({**run, "frame_stride": 2}, out / "run.json")
+    seen = []
+    monkeypatch.setattr(ov, "render", lambda *a, **k: seen.append(a[5].trail) or 1)
+    write_clips(out, video, config={"overlay": {"trail_max_gap_frames": 4, "trail_max_jump_px": 90}})
+    write_clips(out, video)
+    assert seen[0] == (4, 90.0, 2) and seen[-1] == (3, 150.0, 2), seen
 
 
 @needs_ffmpeg
@@ -292,7 +326,7 @@ def test_a_failed_run_leaves_no_index_and_no_partial_file(tmp_path, monkeypatch)
 def test_analyze_keeps_its_analysis_when_the_clips_fail(tmp_path, monkeypatch, caplog):
     from pickleball_analysis import cli
 
-    def broken(directory, video):
+    def broken(directory, video, config=None):
         raise C.ClipsError("ffmpeg could not cut 1.mp4: no encoder")
 
     monkeypatch.setattr("pickleball_analysis.report.write_clips", broken)

@@ -246,7 +246,7 @@ def chat_luong(run: Run) -> str:
 
 
 EVENT_DOUBT = frozenset({"identity_doubt", "inferred", "calibration_unlocked", "uncertain_line_call"})  # Answer 79
-IDENTITY_DOUBT = frozenset({"identity_doubt", "low_identity_conf"})
+IDENTITY_DOUBT = frozenset({"identity_doubt", "low_identity_conf", "inferred"})  # Answer 81 (b): nobody saw it
 
 
 def flags_of(x) -> list[str]:
@@ -261,7 +261,7 @@ def read_clearly(x) -> bool:
 
 
 def identity_sure(x) -> bool:
-    """Answer 79 (c): who is who is sure in a rally with no flag of IDENTITY_DOUBT."""
+    """Answers 79 (c), 81 (b): who is who is sure in a rally with no flag of IDENTITY_DOUBT (an inferred one too)."""
     return not set(flags_of(x)) & IDENTITY_DOUBT
 
 

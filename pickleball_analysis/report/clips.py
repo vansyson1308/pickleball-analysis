@@ -146,10 +146,19 @@ def remove(*paths: Path) -> None:
             log.warning("could not remove %s", path)
 
 
-def write_clips(out_dir: str | Path, video_path: str | Path, overlay: bool = True) -> Path:
+def trail_limits(cfg, run: dict) -> tuple[int, float, int]:
+    """The overlay trail's (max_gap_frames, max_jump_px, stride): the `overlay:` config's limits (SPEC v2.23) and the
+    frame stride the run's tables were made at (run.json, else `video.frame_stride`)."""
+    stride = run.get("frame_stride", cfg.video.frame_stride)
+    return int(cfg.overlay.trail_max_gap_frames), float(cfg.overlay.trail_max_jump_px), max(1, int(stride))
+
+
+def write_clips(out_dir: str | Path, video_path: str | Path, overlay: bool = True, config=None) -> Path:
     """Write out_dir/clips/ (a clip and, with `overlay`, its overlay variant for every rally) and its index.json, last;
     the stage's seconds and the tables' digest go to run.json. Returns the index's path. FileNotFoundError without
-    ffmpeg (nothing touched), ClipsError when ffmpeg fails (no index left)."""
+    ffmpeg (nothing touched), ClipsError when ffmpeg fails (no index left). `config`: the trail's `overlay:` limits
+    (None: the defaults)."""
+    from ..config import ensure_config
     from ..io.reader import probe
 
     out, video, started = Path(out_dir), Path(video_path), time.perf_counter()
@@ -167,7 +176,8 @@ def write_clips(out_dir: str | Path, video_path: str | Path, overlay: bool = Tru
     sc = None
     if overlay and len(rallies):
         tables = {name: read_table(out, name) for name in ("ball", "players", "events")}
-        sc = ov.scene(tables["ball"], tables["players"], tables["events"], run_camera(out, run))
+        limits = trail_limits(ensure_config(config), run)
+        sc = ov.scene(tables["ball"], tables["players"], tables["events"], run_camera(out, run), limits)
     counted = shots.groupby("rally_id").size().to_dict() if len(shots) else {}
     fixed = {op["rally_id"] for op in run.get("corrections") or [] if op.get("op") == "score"}  # the owner's scores
     seconds, entries, written = {"cut": 0.0, "overlay": 0.0}, [], set()

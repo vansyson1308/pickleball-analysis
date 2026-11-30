@@ -119,6 +119,12 @@ def test_a_rerun_redoes_only_the_stages_whose_inputs_changed(tmp_path, monkeypat
     calls.clear()  # chapters without their film: the reel again
     S.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, calls))
     assert calls == ["reel", "report"]
+    cfg.write_text("report:\n  min_n: 4\noverlay:\n  trail_max_jump_px: 120\n", encoding="utf-8")
+    calls.clear()  # the trail's limits (SPEC v2.23): the overlay clips and what reads them, never the tables
+    S.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, calls))
+    assert calls == ["clips", "reel", "report"]
+    cfg.write_text("report:\n  min_n: 4\n", encoding="utf-8")
+    S.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, []))
     versions = dict.fromkeys(("tables", "clips", "reel", "report"), 1)
     monkeypatch.setattr(S, "code_digest", lambda c, stage="tables": versions[stage])
     S.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, []))
@@ -229,7 +235,8 @@ def test_each_file_of_the_package_counts_in_the_digest_of_the_stage_that_runs_it
     cfg, real = load_config(), Path.read_bytes
     before = {s: S.code_digest(cfg, s) for s in ("tables", "clips", "reel", "report")}
     for name, moved in (("identity.py", {"tables"}), ("review.py", {"tables"}), ("overlay.py", {"clips"}),
-                        ("reel.py", {"reel"}), ("sections.py", {"report"}), ("kpis.py", {"tables"}), ("cli.py", set())):  # fmt: skip
+                        ("reel.py", {"reel"}), ("sections.py", {"report"}), ("kpis.py", {"tables"}), ("cli.py", set()),
+                        ("player.py", {"report"}), ("player.js", {"report"}), ("player.css", {"report"})):  # fmt: skip
         monkeypatch.setattr(Path, "read_bytes", lambda p, n=name: real(p) + (b"#" if p.name == n else b""))
         after = {s: S.code_digest(cfg, s) for s in before}
         assert {s for s in before if after[s] != before[s]} == moved, name

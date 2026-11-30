@@ -133,8 +133,9 @@ def test_pba_clips_checks_its_config_first_and_the_report_keeps_it(tmp_path, mon
 
     cut = []
 
-    def fake_clips(out, video, overlay=True):  # the stage's own work is test_clips'; here only what the CLI hands on
-        cut.append(out)
+    def fake_clips(out, video, overlay=True, config=None):  # the stage's own work is test_clips'; here only what the
+        cut.append(out)  # CLI hands on
+        assert config.report.targets["K20_set_at_contact_rate"]["target"] == 0.9  # the checked config (trail limits)
         write_json({"clips_seconds": {"clips": 0, "total": 0.0}}, out / "run.json")
         return out / "clips" / "index.json"
 
@@ -259,7 +260,7 @@ def test_every_section_in_order_offline_and_one_row_per_rally_even_with_no_table
     page = render_report(metrics({}), rallies())
     assert re.findall(r'<section id="([^"]+)">', page) == SECTION_IDS and '<html lang="vi">' in page
     assert not re.search(r"""(?:src|href)\s*=\s*["']\s*(?:https?:|//)|url\(|@import|<script[^>]+src""", page, re.I)
-    assert page.count("<script>") == 1  # the print script, inline (SPEC v2.21)
+    assert page.count("<script>") == 2  # the guided review's and the print script, inline (SPEC v2.21, v2.23)
     for sid in ("pha-bong", "chat-luong"):
         part = page.split(f'<section id="{sid}">')[1].split("</section>")[0]
         assert re.findall(r'data-rally-id="(\d+)"', part) == ["1", "2"], sid
@@ -430,23 +431,24 @@ def test_the_cards_hold_one_row_per_target_with_its_status_and_a_dash_under_min_
 
 def test_the_trust_line_counts_events_read_clearly_and_identity_sure_before_the_first_section():
     """SPEC v2.22 `#trust` (Answer 79 c): events read clearly = none of identity_doubt, inferred, calibration_unlocked,
-    uncertain_line_call; identity sure = neither identity_doubt nor low_identity_conf; both numbers in words."""
+    uncertain_line_call; identity sure = none of identity_doubt, low_identity_conf, inferred (Answer 81 b: nobody saw
+    an inferred rally); both numbers in words."""
     flags = ['["score_mismatch"]', "[]", '["identity_doubt"]', '["low_identity_conf", "start_from_flight"]',
              '["inferred"]', '["uncertain_line_call", "manual_correction"]', '["calibration_unlocked"]']  # fmt: skip
     flagged = [{**rallies()[1], "rally_id": i + 1, "review_flags": f} for i, f in enumerate(flags)]
     page = render_report(metrics({}), flagged)
     trust = re.search(r'<p id="trust"([^>]*)>(.*?)</p>', page, re.S)
-    assert 'data-total="7" data-clear="3" data-identity="5"' in trust.group(1)
-    assert "3 / 7 pha đọc rõ sự kiện" in trust.group(2) and "nhận diện người chắc ở 5 / 7 pha" in trust.group(2)
+    assert 'data-total="7" data-clear="3" data-identity="4"' in trust.group(1)
+    assert "3 / 7 pha đọc rõ sự kiện" in trust.group(2) and "nhận diện người chắc ở 4 / 7 pha" in trust.group(2)
     assert page.index('id="trust"') < page.index("<section") and "ước tính" in trust.group(2)
     part = page.split('<section id="chat-luong">')[1].split("</section>")[0]  # the same two rules, rally by rally
     assert (
-        part.count("<td>rõ</td>") == 3 and part.count("<td>chắc</td>") == 5 and part.count("<td>cần xem lại</td>") == 6
+        part.count("<td>rõ</td>") == 3 and part.count("<td>chắc</td>") == 4 and part.count("<td>cần xem lại</td>") == 7
     )
 
 
 def test_a_target_with_strength_false_is_never_a_strength_but_still_a_fix():
-    """SPEC v2.22 (D35): K12's row carries `strength: false`; the default targets have no K20."""
+    """SPEC v2.22 (D35): K12's row carries `strength: false`; K20 is in the default targets unverified (v2.23)."""
     targets = {**TARGETS, "K10_popup_rate": {**TARGETS["K10_popup_rate"], "strength": False}}
     players = {"A1": {"K20_set_at_contact_rate": rate(1.0, 10), "K10_popup_rate": rate(0.0, 10)},
                "B1": {"K10_popup_rate": rate(0.4, 10)}}  # fmt: skip
@@ -456,8 +458,13 @@ def test_a_target_with_strength_false_is_never_a_strength_but_still_a_fix():
     fixes_part = page.split('<section id="can-sua">')[1].split("</section>")[0]
     assert 'data-player="B1" data-kpi="K10_popup_rate"' in fixes_part
     default = load_config().report.targets
-    assert "K20_set_at_contact_rate" not in default and default["K12_unforced_error_rate"]["strength"] is False
-    for row, said in (({"strength": "no"}, "strength must be true or false"), ({"strenght": False}, "unknown keys")):
+    assert (
+        default["K20_set_at_contact_rate"]["verified"] is False
+        and default["K12_unforced_error_rate"]["strength"] is False
+    )
+    assert [k for k, t in default.items() if t.get("verified") is False] == ["K20_set_at_contact_rate"]
+    for row, said in (({"strength": "no"}, "strength must be true or false"), ({"strenght": False}, "unknown keys"),
+                      ({"verified": 0}, "verified must be true or false"), ({"verified": None}, "verified must be")):  # fmt: skip
         try:
             H.report_config({"report": {"targets": {"K10_popup_rate": {**TARGETS["K10_popup_rate"], **row}}}})
             raise AssertionError(f"{row} must be refused")
@@ -487,3 +494,75 @@ def test_detail_sections_open_on_demand_and_printing_opens_them():
     for sid in ("can-sua", "diem-manh", "tom-tat", "cau-thu"):
         assert page.split(f'<section id="{sid}">')[1].startswith("<h2>"), sid
     assert 'addEventListener("beforeprint"' in page and "@media print" in page and "@page{size:A4" in page
+
+
+def test_an_unverified_target_is_never_a_fix_nor_a_strength_and_its_card_row_says_so():
+    """SPEC v2.23 (Answer 80 b): a `verified: false` row is shown in each card with its value, data-status
+    "unverified", no bullet and "chưa kiểm chứng"; it never enters the fixes, the strengths or their counts."""
+    targets = {**TARGETS, "K20_set_at_contact_rate": {**TARGETS["K20_set_at_contact_rate"], "verified": False}}
+    players = {
+        "A1": {"K20_set_at_contact_rate": rate(0.1, 10), "K10_popup_rate": rate(0.3, 10)},  # K20 d 3.5
+        "B1": {"K20_set_at_contact_rate": rate(1.0, 10), "K10_popup_rate": rate(0.2, 3)},
+    }  # K20 d -1.0; fmt: skip
+    page = render_report(metrics(players), rallies(), config={"report": {"targets": targets, "min_n": 5}})
+    can = page.split('<section id="can-sua">')[1].split("</section>")[0]
+    assert re.findall(r'<li class="fix" data-player="(\w+)" data-kpi="(\w+)"', can) == [("A1", "K10_popup_rate")]
+    assert "Chỉ 1 chỉ số lệch khỏi mục tiêu" in can and "0 chỉ số đạt mục tiêu, 1 chỉ số có dưới 5 lần đo" in can
+    assert "K20" not in page.split('<section id="diem-manh">')[1].split("</section>")[0]
+    cards = page.split('<section id="cau-thu">')[1].split("</section>")[0]
+    rows = re.findall(r'<tr data-kpi="K20_set_at_contact_rate" data-status="(\w+)"[^>]*>(.*?)</tr>', cards)
+    assert [s for s, _ in rows] == ["unverified", "unverified"] and all("bullet" not in r for _, r in rows)
+    assert all("chưa kiểm chứng" in r for _, r in rows) and '<td class="v">10 %</td>' in rows[0][1]
+    assert "«chưa kiểm chứng»" in cards  # the legend says it once
+    assert "«chưa kiểm chứng»" not in render_report(
+        metrics(players), rallies(), config={"report": {"targets": TARGETS}}
+    )
+
+
+def player_page(clips: dict) -> str:
+    moments = [{"rally_id": 2, "t": 7.25, "value": 4.0}, {"rally_id": 1, "t": 1.5, "value": 3.0},
+               {"rally_id": 3, "t": 20.0, "value": 3.5}]  # fmt: skip
+    k3 = {"K3_kitchen_arrival_s": {"target": 2.0, "better": "lower", "scale": 1.0}}
+    players = {"A1": {"K3_kitchen_arrival_s": {"mean": 3.5, "n": 12}, "evidence": {"K3_kitchen_arrival_s": moments}},
+               "B1": {"K20_set_at_contact_rate": rate(0.4, 10), "rally_ids": {"K20_set_at_contact_rate": [2, 1]}},
+               "B2": {"K20_set_at_contact_rate": rate(0.5, 10)}}  # fmt: skip
+    return render_report(metrics(players), rallies(), clips, config={"report": {"targets": {**TARGETS, **k3},
+                                                                                "min_n": 5}})  # fmt: skip
+
+
+def test_the_moments_json_is_each_fixs_links_in_page_order_and_its_button_counts_them():
+    """SPEC v2.23 «Xem lỗi»: `script#moments` per fix (page order) holds the clip and offset of each of its links and
+    what the link says; a KPI without evidence its rallies' clips from 0; a moment without a clip is not one."""
+    clips = {1: {"t_start": 1.0, "t_end": 4.0, "file": "clips/1.mp4", "overlay": None},
+             2: {"t_start": 6.0, "t_end": 9.0, "file": "clips/2.mp4", "overlay": None}}  # fmt: skip
+    page = player_page(clips)
+    data = json.loads(re.search(r'<script type="application/json" id="moments">(.*?)</script>', page, re.S).group(1))
+    lis = re.findall(r'<li class="fix" data-player="(\w+)" data-kpi="(\w+)".*?</li>', page, re.S)
+    assert [(f["player"], f["kpi"]) for f in data["fixes"]] == lis == [
+        ("B1", "K20_set_at_contact_rate"), ("B2", "K20_set_at_contact_rate"), ("A1", "K3_kitchen_arrival_s")]  # fmt: skip
+    b1, b2, a1 = data["fixes"]
+    assert b1["moments"] == [{"rally_id": 1, "clip": "clips/1.mp4", "s": 0.0, "caption": "pha 1"},
+                             {"rally_id": 2, "clip": "clips/2.mp4", "s": 0.0, "caption": "pha 2"}]  # fmt: skip
+    assert a1["moments"] == [{"rally_id": 2, "clip": "clips/2.mp4", "s": 2.2, "caption": "pha 2 · 0:07 (4,0 s)"},
+                             {"rally_id": 1, "clip": "clips/1.mp4", "s": 1.5, "caption": "pha 1 · 0:01 (3,0 s)"}]  # fmt: skip
+    assert b2["moments"] == []  # no rally ids: nothing to play
+    fix = dict(re.findall(r'<li class="fix" data-player="(\w+)"(.*?)</li>', page, re.S))
+    hrefs = re.findall(r'href="([^"]+)"', fix["A1"])
+    assert hrefs == [f"{m['clip']}#t={m['s']:.1f}" for m in a1["moments"]]  # the links the moments are
+    assert '<button type="button" class="review" aria-haspopup="dialog">▶ Xem lỗi · 2 lần</button>' in fix["A1"]
+    assert 'class="review" disabled' in fix["B2"] and "· 0 lần" in fix["B2"]
+
+
+def test_the_player_is_offline_hidden_in_print_and_its_json_never_closes_its_script():
+    clips = {1: {"t_start": 1.0, "t_end": 4.0, "file": "clips/1.mp4</script><b>", "overlay": None}}
+    page = player_page(clips)
+    raw = re.search(r'<script type="application/json" id="moments">(.*?)</script>', page, re.S).group(1)
+    assert "<" not in raw and json.loads(raw)["fixes"][0]["moments"][0]["clip"] == "clips/1.mp4</script><b>"
+    dialog = re.search(r'<dialog id="review-player".*?</dialog>', page, re.S).group(0)
+    assert dialog.count("<video") == 1
+    assert all(f'class="{c}"' in dialog for c in ("caption", "prev", "next", "slow", "close"))
+    assert "@media print{#review-player,button.review{display:none!important}}" in page
+    assert not re.findall(r"""(?:src|href)\s*=\s*["']\s*(?:https?:|//)""", page, re.I), "offline"
+    for key in ("ArrowRight", "ArrowLeft", '" "', "Escape", 'data-lead-s="1.5"', "dataset.leadS", "!video.ended",
+                "defaultPlaybackRate"):  # fmt: skip
+        assert key in page, key

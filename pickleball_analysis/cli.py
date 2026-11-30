@@ -161,7 +161,7 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
         corrections=load_corrections(args.corrections) if args.corrections else None,
     )
     if not args.no_video and match.info.get("calibration", {}).get("status") != "failed":
-        _clips(args.out, args.video)
+        _clips(args.out, args.video, cfg)
     if not args.no_report:
         write_report(args.out, cfg)
     if _needs_calibration(match, args.out):
@@ -262,14 +262,14 @@ def _cmd_reanalyze(args: argparse.Namespace) -> int:
     return 0
 
 
-def _clips(directory: str, video: str) -> None:
+def _clips(directory: str, video: str, cfg=None) -> None:
     """`analyze`'s clips (SPEC 8: unless --no-video). Without ffmpeg, or when it fails, the analysis and its report
     stand and the log says why (`write_clips` leaves no index, so the report links no clip)."""
     from .report import write_clips
     from .report.clips import ClipsError
 
     try:
-        write_clips(directory, video)
+        write_clips(directory, video, config=cfg)
     except (OSError, ClipsError) as exc:
         logging.getLogger(__name__).warning("no clips: %s (then `pba clips %s`)", exc, directory)
 
@@ -285,7 +285,7 @@ def _cmd_clips(args: argparse.Namespace) -> int:
     if not video or not Path(video).is_file():
         raise FileNotFoundError(f"video not found: {video} (give --video)")
     try:
-        index = write_clips(out, video, overlay=not args.no_overlay)
+        index = write_clips(out, video, overlay=not args.no_overlay, config=cfg)
     except ClipsError as exc:
         print(f"pba clips: {exc}", file=sys.stderr)
         return 1

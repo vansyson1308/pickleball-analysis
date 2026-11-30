@@ -247,11 +247,13 @@ report:  # SPEC 5.10 v2.19 "3 điều cần sửa": d = (target - v) / scale (hi
   # The builder's starting targets (project choices: the books give the behaviour, not these numbers; COACHING_DIGEST
   # header). QC reviews them; the coach owns them (AC-7.5). `scale` is one step of deviation that a coach would act on.
   # Order = SPEC 7's MVP order (ties go to the earlier KPI). A coach's own `report.targets` replaces this whole list.
-  # `strength: false`: the row is never a strength ("Điều đang làm tốt"), still a fix (SPEC v2.22). D35: K20 (set at the
-  # opponent's contact, target 0.8, scale 0.2; AoP p.62, 94) is out until D-OWN measures it with the coach: on D-PUB it
-  # read players still in a wide ready stance as moving; K12's 0 % are outcomes the decoder missed, never a strength.
+  # `strength: false`: the row is never a strength ("Điều đang làm tốt"), still a fix (SPEC v2.22). `verified: false`: never
+  # a fix nor a strength, shown in the cards and trends as "chưa kiểm chứng" (SPEC v2.23, Answer 80 b). D35: K20 is
+  # unverified until D-OWN measures it with the coach: on D-PUB it read players still in a wide ready stance as moving;
+  # K12's 0 % are outcomes the decoder missed, never a strength.
   targets:
     K3_kitchen_arrival_s: {target: 2.0, better: lower, scale: 1.0}            # reach the NVZ line right after the return / third shot: AoP p.69-71, 93 (digest 2)
+    K20_set_at_contact_rate: {target: 0.8, better: higher, scale: 0.2, verified: false}  # set, not moving, when the opponent hits ("stopping isn't enough"): AoP p.62, 94 (digest 2-3)
     K12_unforced_error_rate: {target: 0.10, better: lower, scale: 0.05, strength: false}  # "limiting your errors is the most important strategy": AoP p.95-96 (digest 2)
     K10_popup_rate: {target: 0.15, better: lower, scale: 0.10}                # the pop-up is "the main thing to avoid", a too-high dink gets smashed: AoP p.57, 87; MP p.17 (digest 1)
     K8_speedup_win_rate: {target: 0.5, better: higher, scale: 0.25}           # speed up only balls above the net, win % matters: AoP p.46, 89-90 (digest 1-2)
@@ -260,6 +262,10 @@ report:  # SPEC 5.10 v2.19 "3 điều cần sửa": d = (target - v) / scale (hi
     K1_server_back_at_return_rate: {target: 0.9, better: higher, scale: 0.1}  # the server stays behind the baseline until the return: AoP p.70, 86, 93 (digest 2)
     K2_return_depth_m: {target: 1.5, better: lower, scale: 0.75}              # return deep, then advance: AoP p.87-88 (digest 1)
     K6_transition_dwell_s: {target: 1.0, better: lower, scale: 0.5}           # minimise time in the transition zone: AoP p.56, 62, 94 (digest 2)
+
+overlay:  # the overlay clips' ball trail (SPEC v2.23, Answer 83 b): two of its rows join only this close, a gap starts a new segment
+  trail_max_gap_frames: 3   # processed frames apart (x video.frame_stride source frames)
+  trail_max_jump_px: 150    # source pixels apart
 
 label:
   interval_s: 5.0       # sparse identity samples inside rallies

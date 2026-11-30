@@ -1,0 +1,111 @@
+// «Xem lỗi» (SPEC v2.23): a fix's moments, each from LEAD s before it to LEAD s after it, that window twice, then the
+// next; it stops after the last. One <video>; its speed (0.5x / 1x) is kept across moments and clips.
+(() => {
+  const dlg = document.getElementById("review-player");
+  const doc = document.getElementById("moments");
+  if (!dlg || !doc) return;
+  const LEAD = Number(dlg.dataset.leadS) || 1.5;  // player.py's LEAD_S
+  const fixes = JSON.parse(doc.textContent).fixes || [];
+  const video = dlg.querySelector("video");
+  const caption = dlg.querySelector(".caption");
+  const slow = dlg.querySelector("button.slow");
+  let list = [], i = 0, pass = 0, rate = 1, done = false;
+
+  const span = () => [Math.max(0, list[i].s - LEAD), list[i].s + LEAD];
+
+  function play() {
+    if (!dlg.open) return;  // a clip that finishes loading after the close stays still
+    video.playbackRate = rate;
+    const p = video.play();
+    if (p) p.catch(() => {});
+  }
+
+  function begin() {  // the moment's window from its start, at the kept speed
+    if (!list.length) return;
+    video.currentTime = span()[0];
+    play();
+  }
+
+  function show(k) {
+    if (!list.length) return;
+    i = Math.min(Math.max(k, 0), list.length - 1);
+    pass = 0;
+    done = false;
+    const m = list[i];
+    caption.textContent = `${i + 1} / ${list.length} · ${m.caption}`;
+    if (video.getAttribute("src") !== m.clip) {
+      video.defaultPlaybackRate = rate;  // a new source resets the speed to this
+      video.src = m.clip;
+      video.currentTime = span()[0];  // before its metadata: where the new clip starts
+      video.addEventListener("loadedmetadata", begin, { once: true });
+      play();
+    } else {
+      begin();
+    }
+  }
+
+  function next() {  // the window's end: again once, then the next moment, or stop after the last
+    if (!list.length || done) return;
+    if (pass === 0) {
+      pass = 1;
+      begin();
+    } else if (i + 1 < list.length) {
+      show(i + 1);
+    } else {
+      done = true;
+      video.pause();
+    }
+  }
+
+  function toggle() {
+    if (done) show(i);
+    else if (video.paused) play();
+    else video.pause();
+  }
+
+  function setRate(r) {
+    rate = r;
+    video.defaultPlaybackRate = r;
+    video.playbackRate = r;
+    slow.setAttribute("aria-pressed", String(r !== 1));
+    slow.textContent = r === 1 ? "Chậm 0,5×" : "Tốc độ 1×";
+  }
+
+  function open(fix) {
+    list = (fix && fix.moments) || [];
+    if (!list.length) return;
+    if (!dlg.open) dlg.showModal();
+    show(0);
+  }
+
+  video.addEventListener("timeupdate", () => {
+    // at the clip's end its last timeupdate and `ended` come together: `ended` alone counts there
+    if (list.length && !done && !video.ended && video.currentTime >= span()[1]) next();
+  });
+  video.addEventListener("ended", next);
+  dlg.addEventListener("close", () => {
+    if (dlg.open) return;  // opened again before this event came
+    list = [];
+    video.pause();
+  });
+  dlg.querySelector("button.prev").addEventListener("click", () => show(i - 1));
+  dlg.querySelector("button.next").addEventListener("click", () => show(i + 1));
+  dlg.querySelector("button.close").addEventListener("click", () => dlg.close());
+  slow.addEventListener("click", () => setRate(rate === 1 ? 0.5 : 1));
+
+  document.addEventListener("keydown", (e) => {
+    if (!dlg.open) return;
+    const act = { ArrowRight: () => show(i + 1), ArrowLeft: () => show(i - 1), " ": toggle,
+                  Escape: () => dlg.close() }[e.key];
+    if (act) {
+      e.preventDefault();
+      act();
+    }
+  });
+
+  document.querySelectorAll("#can-sua li.fix").forEach((li) => {
+    const b = li.querySelector("button.review");
+    const fix = fixes.find((f) => f.player === li.dataset.player && f.kpi === li.dataset.kpi);
+    if (b) b.addEventListener("click", () => open(fix));
+  });
+})();
