@@ -177,13 +177,23 @@ def clip_link(rid: int, clips: dict, overlay: bool = False, text: str | None = N
     return f'<a href="{esc(path)}">{label}</a>' if path else label
 
 
-def evidence(ids: Any, clips: dict, k: int) -> str:
-    """The first k of the sorted rally ids, linked to their clips ("pha 3, 7, 12 +4")."""
+def evidence(ids: Any, clips: dict, k: int, start: bool = False) -> str:
+    """The first k of the sorted rally ids, linked to their clips ("pha 3, 7, 12 +4"); `start`: each at its rally's
+    start (`rally_start`; a fix without evidence moments, SPEC v2.24 Answer 84 b)."""
     ids = sorted(int(i) for i in (ids or []))
     if not ids:
         return ""
     more = f" +{len(ids) - k}" if len(ids) > k else ""
-    return "pha " + ", ".join(clip_link(i, clips) for i in ids[:k]) + more
+    return "pha " + ", ".join(rally_start(i, clips) if start else clip_link(i, clips) for i in ids[:k]) + more
+
+
+def rally_start(rid: int, clips: dict) -> str:
+    """The rally's clip linked at the rally's start (`#t=` t_start minus the clip's start, as `moment_at`)."""
+    c = clips.get(int(rid))
+    if c is None or not c.get("file"):
+        return str(int(rid))
+    _, clip, s = moment_at({"rally_id": rid, "t": c["t_start"]}, clips)
+    return f'<a href="{esc(clip)}#t={s:.1f}">{int(rid)}</a>'
 
 
 def moment_at(m: dict, clips: dict, value: str = "") -> tuple[str, str | None, float]:

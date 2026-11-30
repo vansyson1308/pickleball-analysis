@@ -302,7 +302,8 @@ def _cmd_clips(args: argparse.Namespace) -> int:
 
 
 def _cmd_share(args: argparse.Namespace) -> int:
-    """`pba share DIR [--top N]` (SPEC v2.23): the vertical clips from the run's overlay clips."""
+    """`pba share DIR [--top N]` (SPEC v2.23, v2.24): the vertical clips from the run's plain clips, the overlay's
+    marks drawn on them."""
     from .config import load_config
     from .report.clips import ClipsError
     from .report.share import write_share

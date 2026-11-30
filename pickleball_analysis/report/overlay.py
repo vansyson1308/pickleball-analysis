@@ -215,7 +215,17 @@ def trail_joins(ball_uv: dict, f: int, fps: float, max_gap_frames: int = 3, max_
 
 
 def draw(img: np.ndarray, f: int, sc: Scene, rally: Rally, fps: float, minimap: Minimap) -> None:
-    """The overlay of source frame `f` on its image."""
+    """The overlay of source frame `f` on its image: the marks (`draw_marks`), the rally's panel, the minimap."""
+    people, marks = draw_marks(img, f, sc, rally, fps)
+    # the score under the minimap (top right): a broadcast's own scoreboard is top left or top centre on D-PUB
+    panel = rally.during if f <= rally.end_frame else rally.after
+    paste(img, panel, minimap.left + minimap.w - panel.shape[1], minimap.top + minimap.h + img.shape[0] // 60)
+    minimap.draw(img, people, marks, sc.ball_xy.get(f))
+
+
+def draw_marks(img: np.ndarray, f: int, sc: Scene, rally: Rally, fps: float) -> tuple[list, list]:
+    """The overlay's marks on source frame `f`'s image — landing marks, the ball's trail and ring, the players' rings
+    and ids (the share clips' too, SPEC v2.24) — and the frame's (players, landing marks) for the minimap."""
     cam, thick = sc.camera_at(f), max(1, round(img.shape[0] / 540))
     marks = [(x, y) for g, x, y in rally.bounces if g <= f]  # a landing mark from its frame on
     for x, y in marks:
@@ -240,10 +250,7 @@ def draw(img: np.ndarray, f: int, sc: Scene, rally: Rally, fps: float, minimap: 
             continue
         cv2.putText(img, pid, org, cv2.FONT_HERSHEY_SIMPLEX, 0.6 * thick, (0, 0, 0), 3 * thick, cv2.LINE_AA)
         cv2.putText(img, pid, org, cv2.FONT_HERSHEY_SIMPLEX, 0.6 * thick, color, thick, cv2.LINE_AA)
-    # the score under the minimap (top right): a broadcast's own scoreboard is top left or top centre on D-PUB
-    panel = rally.during if f <= rally.end_frame else rally.after
-    paste(img, panel, minimap.left + minimap.w - panel.shape[1], minimap.top + minimap.h + img.shape[0] // 60)
-    minimap.draw(img, people, marks, sc.ball_xy.get(f))
+    return people, marks
 
 
 def read_exact(stream, n: int) -> bytearray | None:

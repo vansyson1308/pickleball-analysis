@@ -38,8 +38,8 @@ def dot_clip(path: Path, us: list[float]) -> None:
 
 
 def run_dir(root: Path, shots: dict[int, float]) -> Path:
-    """Rallies 1.0-2.0 s (rally 1), 4.0-5.0 s (rally 2), ... each with an overlay clip (padding 1 s, 91 frames) of a
-    dot moving right 2 px a frame, and the ball table's det rows on it."""
+    """Rallies 1.0-2.0 s (rally 1), 4.0-5.0 s (rally 2), ... each with a plain clip (padding 1 s, 91 frames) of a dot
+    moving right 2 px a frame, and the ball table's det rows on it (no players, no events, no camera)."""
     out = root / "run"
     (out / "clips").mkdir(parents=True)
     write_json({"fps_source": FPS, "image_size": [W, H]}, out / "run.json")
@@ -48,26 +48,36 @@ def run_dir(root: Path, shots: dict[int, float]) -> Path:
         t0 = 1.0 + 3.0 * i
         rallies.append(dict(rally_id=rid, t_start=t0, t_end=t0 + 1.0, n_shots=n))
         us = [60.0 + 2.0 * j for j in range(91)]
-        dot_clip(out / "clips" / f"{rid}_ov.mp4", us)
+        dot_clip(out / "clips" / f"{rid}.mp4", us)
         k0 = round((t0 - 1.0) * FPS)
         balls += [dict(frame=k0 + j, t=(k0 + j) / FPS, u=u, v=90.0, conf=0.9, source="det", x=np.nan, y=np.nan,
                        z=np.nan, segment_id=0) for j, u in enumerate(us)]  # fmt: skip
-        entries.append(dict(rally_id=rid, t_start=t0, t_end=t0 + 1.0, file=f"clips/{rid}.mp4",
-                            overlay=f"clips/{rid}_ov.mp4"))  # fmt: skip
+        entries.append(dict(rally_id=rid, t_start=t0, t_end=t0 + 1.0, file=f"clips/{rid}.mp4", overlay=None))
     write_table(pd.DataFrame(rallies), "rallies", out)
     write_table(pd.DataFrame(balls), "ball", out)
-    write_table(pd.DataFrame(columns=["frame", "player_id", "u", "v"]), "players", out)
+    write_table(
+        pd.DataFrame(columns=["frame", "player_id", "team", "u", "v", "x", "y", "interpolated"]), "players", out
+    )
+    write_table(pd.DataFrame(columns=["event_id", "type", "frame", "t", "player_id", "x", "y", "z", "conf"]), "events",
+                out)  # fmt: skip
     write_json({"padding_s": 1.0, "clips": entries}, out / "clips" / "index.json")
     return out
 
 
 def dot_x(path: Path) -> list[float]:
-    """The dot's column in each frame of a 1080 x 1920 clip (its brightest columns' centre)."""
+    """The dot's column in each frame of a 1080 x 1920 clip (its brightest columns' centre, in the dot's rows: y 90 of
+    180 is 960 of 1920; the "Pha N" panel's white text sits at the bottom)."""
     cmd = ["ffmpeg", "-v", "error", "-i", str(path), "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"]
     frames = np.frombuffer(subprocess.run(cmd, capture_output=True, check=True).stdout, np.uint8).reshape(
         -1, 1920, 1080
     )
-    return [float(np.mean(np.nonzero(f.max(axis=0) > 128)[0])) for f in frames]
+    return [float(np.mean(np.nonzero(f[900:1020].max(axis=0) > 128)[0])) for f in frames]
+
+
+def frame_bgr(path: Path, i: int) -> np.ndarray:
+    cmd = ["ffmpeg", "-v", "error", "-i", str(path), "-vf", f"select=eq(n\\,{i})", "-frames:v", "1", "-f", "rawvideo",
+           "-pix_fmt", "bgr24", "pipe:1"]  # fmt: skip
+    return np.frombuffer(subprocess.run(cmd, capture_output=True, check=True).stdout, np.uint8).reshape(1920, 1080, 3)
 
 
 def test_follow_x_holds_a_lost_target_and_centres_without_one():
@@ -91,15 +101,17 @@ def test_the_target_is_the_balls_det_or_fitted_rows_smoothed_else_the_players():
     assert list(smooth) == [200.0, 102.0, 201.0]  # a centred median over 3 frames (2 at the ends)
 
 
-def test_the_order_is_shots_then_length_to_the_centisecond_then_id_and_needs_an_overlay_clip(tmp_path):
+def test_the_order_is_shots_then_length_to_the_centisecond_then_id_and_needs_a_plain_clip(tmp_path):
+    """SPEC v2.24 (Answer 85 b): chosen among the rallies with a plain clip (an overlay clip is not needed)."""
     rallies = pd.DataFrame(dict(rally_id=[1, 2, 3, 4, 5], t_start=[0.0] * 5, t_end=[4.304, 4.3, 5.0, 9.0, 9.0],
                                 n_shots=[5, 5, 5, np.nan, 7]))  # fmt: skip
     (tmp_path / "clips").mkdir()
     for rid in (1, 2, 3, 4):
-        (tmp_path / "clips" / f"{rid}_ov.mp4").write_bytes(b"")
-    index = {"clips": [{"rally_id": r, "overlay": f"clips/{r}_ov.mp4" if r != 3 else None} for r in range(1, 6)]}
+        (tmp_path / "clips" / f"{rid}.mp4").write_bytes(b"")
+    index = {"clips": [{"rally_id": r, "file": f"clips/{r}.mp4" if r != 3 else None, "overlay": None}
+                       for r in range(1, 6)]}  # fmt: skip
     got = [(rid, n) for rid, n, _ in S.ranked(rallies, index, tmp_path, 4)]
-    assert got == [(1, 5), (2, 5), (4, 0)]  # 5 has no file, 3 no overlay; 4.304 and 4.3 tie, the lower id first
+    assert got == [(1, 5), (2, 5), (4, 0)]  # 5 has no file, 3 no clip; 4.304 and 4.3 tie, the lower id first
 
 
 @needs_ffmpeg
@@ -115,15 +127,20 @@ def test_the_window_follows_the_ball_and_stale_clips_go(tmp_path):
     xs = dot_x(paths[0])
     assert len(xs) == 91 and max(abs(x - 540) for x in xs[8:-8]) < 15, xs[::10]  # the dot in the window's middle
     assert max(abs(x - 540) for x in xs) < 127  # the median's shorter window at the clip's ends: under 12 clip px
+    img = frame_bgr(paths[0], 45)
+    ring = (img[:, :, 2] > 150) & (img[:, :, 0] < 120) & (img[:, :, 1] < 120)  # the overlay's ball ring and trail: red
+    assert ring[900:1020, 470:610].sum() > 200, ring.sum()  # drawn on the plain clip around the ball, on this frame
+    panel = img[1920 - S.MARGIN_PX - 90 : 1920 - S.MARGIN_PX, S.MARGIN_PX : S.MARGIN_PX + 260]
+    assert (panel.min(axis=2) > 200).sum() > 100  # "Pha 2" in white, bottom left inside the window
     idx = json.loads((out / "share" / "index.json").read_text(encoding="utf-8"))
     assert idx == {"clips": [{"rally_id": 2, "file": "share/2_9x16.mp4", "n_shots": 9, "duration_s": 3.03}]}
 
 
 @needs_ffmpeg
 def test_a_clip_whose_audio_ends_early_keeps_every_frame(tmp_path):
-    """The overlay clip's audio is the source's: one shorter than the video never cuts the shared clip."""
+    """The plain clip's audio is the source's: one shorter than the video never cuts the shared clip."""
     out = run_dir(tmp_path, {1: 3})
-    clip, silent = out / "clips" / "1_ov.mp4", out / "clips" / "silent.mp4"
+    clip, silent = out / "clips" / "1.mp4", out / "clips" / "silent.mp4"
     clip.rename(silent)
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(silent), "-f", "lavfi", "-i", "sine=duration=2.0",
                     "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", str(clip)], check=True)  # fmt: skip

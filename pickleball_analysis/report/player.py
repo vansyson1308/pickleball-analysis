@@ -2,12 +2,14 @@
 "3 điều cần sửa" by watching its moments before the session.
 
 Each `li.fix` gets `button.review` with its count of moments. The page carries `script#moments` (application/json):
-{"fixes": [{"player", "kpi", "moments": [{"rally_id", "clip", "s", "caption"}]}]}, one entry per fix in page order,
-each moment the clip and offset its link opens (`clip#t=s`, s to one decimal: `html.moment_at`) and what the link says;
-a KPI without evidence moments links its rallies' clips, from their start (s 0). `dialog#review-player` (player.js,
-player.css) plays a fix's moments in one `<video>`: from LEAD_S before each to LEAD_S after it, that window twice, then
-the next, stopping after the last; previous / next, 0.5x and close buttons, keys ←, →, space, Esc. Offline (the clips'
-relative paths, the script and style inline), hidden in print.
+{"fixes": [{"player", "kpi", "moments": [{"rally_id", "clip", "s", "caption", "overlay"}]}]}, one entry per fix in page
+order, each moment the clip and offset its link opens (`clip#t=s`, s to one decimal: `html.moment_at`), what the link
+says and the rally's overlay clip (the index's, else null; v2.24, F-v2-74); a KPI without evidence moments links its
+rallies' clips at the rally's start (`html.rally_start`, Answer 84 b). `dialog#review-player` (player.js, player.css)
+plays a fix's moments in one `<video>` — the overlay clip when there is one (the same span, so the same offset), so the
+coach sees who is who — under a `.title` naming the fix (its player and what its card says): from LEAD_S before each to
+LEAD_S after it, that window twice, then the next, stopping after the last; previous / next, 0.5x and close buttons,
+keys ←, →, space, Esc. Offline (the clips' relative paths, the script and style inline), hidden in print.
 """
 
 from __future__ import annotations
@@ -23,19 +25,21 @@ LEAD_S = 1.5  # a moment plays from this long before it to this long after it (S
 
 def fix_moments(run: Run, pid: str, key: str) -> list[dict]:
     """The moments a fix's links open, in their order (`sections.moments`' links): its first `report.max_clips`
-    evidence moments with a clip, else its first rallies with a clip."""
+    evidence moments with a clip, else its first rallies with a clip, each at the rally's start; with its overlay."""
     from .sections import measured
 
-    block = run.metrics["players"][pid]
+    block, found = run.metrics["players"][pid], []
     if key not in (block.get("evidence") or {}):
         ids = sorted(int(i) for i in (block.get("rally_ids", {}).get(key) or []))[: run.k]
-        return [{"rally_id": i, "clip": run.clips[i]["file"], "s": 0.0, "caption": f"pha {i}"}
-                for i in ids if (run.clips.get(i) or {}).get("file")]  # fmt: skip
-    found = []
-    for m in block["evidence"][key][: run.k]:
-        caption, clip, s = moment_at(m, run.clips, measured(key, m))
+        shown = [({"rally_id": i, "t": run.clips[i]["t_start"]}, f"pha {i}") for i in ids if i in run.clips]
+    else:
+        shown = [(m, None) for m in block["evidence"][key][: run.k]]
+    for m, words in shown:
+        caption, clip, s = moment_at(m, run.clips, "" if words else measured(key, m))
         if clip:
-            found.append({"rally_id": int(m["rally_id"]), "clip": clip, "s": s, "caption": caption})
+            overlay = run.clips[int(m["rally_id"])].get("overlay") or None
+            found.append({"rally_id": int(m["rally_id"]), "clip": clip, "s": s, "caption": words or caption,
+                          "overlay": overlay})  # fmt: skip
     return found
 
 
@@ -55,6 +59,7 @@ def moments(run: Run) -> dict:
 
 
 DIALOG = f"""<dialog id="review-player" aria-label="Xem lỗi" data-lead-s="{LEAD_S}">
+<p class="title"></p>
 <video controls playsinline preload="auto"></video>
 <p class="caption" aria-live="polite"></p>
 <div class="ctl"><button type="button" class="prev">◀ Trước</button><button type="button" class="next">Sau ▶</button>

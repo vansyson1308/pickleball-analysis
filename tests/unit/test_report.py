@@ -77,12 +77,13 @@ def test_fewer_than_three_items_say_why_and_link_their_moments():
 
 
 def test_an_item_whose_kpi_has_no_evidence_links_its_rallies():
-    """A coach's target outside SPEC v2.20's ten, or a metrics.json from before it: the KPI's sorted rally ids."""
+    """A coach's target outside SPEC v2.20's ten, or a metrics.json from before it: the KPI's sorted rally ids, each
+    linked at the rally's start (SPEC v2.24, Answer 84 b: t_start minus the clip's start)."""
     players = {"A1": {"K20_set_at_contact_rate": rate(0.4, 10), "rally_ids": {"K20_set_at_contact_rate": [2, 1]}}}
     clips = {1: {"t_start": 1.0, "t_end": 4.0, "file": "clips/1.mp4", "overlay": None}}
     page = render_report(metrics(players), rallies(), clips, config={"report": {"targets": TARGETS, "min_n": 5}})
     can = page.split('<section id="can-sua">')[1].split("</section>")[0]
-    assert 'Video: pha <a href="clips/1.mp4">1</a>, 2.' in can and "#t=" not in can
+    assert 'Video: pha <a href="clips/1.mp4#t=1.0">1</a>, 2.' in can  # the clip starts 0.0, the rally at 1.0 s
 
 
 def test_a_moment_links_from_its_clips_own_start_and_a_distribution_shows_its_value(tmp_path):
@@ -532,19 +533,26 @@ def player_page(clips: dict) -> str:
 
 def test_the_moments_json_is_each_fixs_links_in_page_order_and_its_button_counts_them():
     """SPEC v2.23 «Xem lỗi»: `script#moments` per fix (page order) holds the clip and offset of each of its links and
-    what the link says; a KPI without evidence its rallies' clips from 0; a moment without a clip is not one."""
+    what the link says (v2.24: and the rally's overlay clip, else null); a KPI without evidence its rallies' clips at
+    the rally's start; a moment without a clip is not one."""
     clips = {1: {"t_start": 1.0, "t_end": 4.0, "file": "clips/1.mp4", "overlay": None},
-             2: {"t_start": 6.0, "t_end": 9.0, "file": "clips/2.mp4", "overlay": None}}  # fmt: skip
+             2: {"t_start": 6.0, "t_end": 9.0, "file": "clips/2.mp4", "overlay": "clips/2_ov.mp4"}}  # fmt: skip
     page = player_page(clips)
     data = json.loads(re.search(r'<script type="application/json" id="moments">(.*?)</script>', page, re.S).group(1))
     lis = re.findall(r'<li class="fix" data-player="(\w+)" data-kpi="(\w+)".*?</li>', page, re.S)
     assert [(f["player"], f["kpi"]) for f in data["fixes"]] == lis == [
         ("B1", "K20_set_at_contact_rate"), ("B2", "K20_set_at_contact_rate"), ("A1", "K3_kitchen_arrival_s")]  # fmt: skip
     b1, b2, a1 = data["fixes"]
-    assert b1["moments"] == [{"rally_id": 1, "clip": "clips/1.mp4", "s": 0.0, "caption": "pha 1"},
-                             {"rally_id": 2, "clip": "clips/2.mp4", "s": 0.0, "caption": "pha 2"}]  # fmt: skip
-    assert a1["moments"] == [{"rally_id": 2, "clip": "clips/2.mp4", "s": 2.2, "caption": "pha 2 · 0:07 (4,0 s)"},
-                             {"rally_id": 1, "clip": "clips/1.mp4", "s": 1.5, "caption": "pha 1 · 0:01 (3,0 s)"}]  # fmt: skip
+    assert b1["moments"] == [{"rally_id": 1, "clip": "clips/1.mp4", "s": 1.0, "caption": "pha 1", "overlay": None},
+                             {"rally_id": 2, "clip": "clips/2.mp4", "s": 1.0, "caption": "pha 2",
+                              "overlay": "clips/2_ov.mp4"}]  # fmt: skip
+    assert a1["moments"] == [{"rally_id": 2, "clip": "clips/2.mp4", "s": 2.2, "caption": "pha 2 · 0:07 (4,0 s)",
+                              "overlay": "clips/2_ov.mp4"},
+                             {"rally_id": 1, "clip": "clips/1.mp4", "s": 1.5, "caption": "pha 1 · 0:01 (3,0 s)",
+                              "overlay": None}]  # fmt: skip
+    b1_hrefs = re.findall(r'href="([^"]+)"', dict(re.findall(r'<li class="fix" data-player="(\w+)"(.*?)</li>', page,
+                                                             re.S))["B1"])  # fmt: skip
+    assert b1_hrefs == ["clips/1.mp4#t=1.0", "clips/2.mp4#t=1.0"]  # Answer 84 (b): the links are the moments
     assert b2["moments"] == []  # no rally ids: nothing to play
     fix = dict(re.findall(r'<li class="fix" data-player="(\w+)"(.*?)</li>', page, re.S))
     hrefs = re.findall(r'href="([^"]+)"', fix["A1"])
@@ -560,7 +568,8 @@ def test_the_player_is_offline_hidden_in_print_and_its_json_never_closes_its_scr
     assert "<" not in raw and json.loads(raw)["fixes"][0]["moments"][0]["clip"] == "clips/1.mp4</script><b>"
     dialog = re.search(r'<dialog id="review-player".*?</dialog>', page, re.S).group(0)
     assert dialog.count("<video") == 1
-    assert all(f'class="{c}"' in dialog for c in ("caption", "prev", "next", "slow", "close"))
+    assert all(f'class="{c}"' in dialog for c in ("title", "caption", "prev", "next", "slow", "close"))
+    assert "m.overlay || m.clip" in page and 'querySelector(".what")' in page  # v2.24: the overlay clip, the fix named
     assert "@media print{#review-player,button.review{display:none!important}}" in page
     assert not re.findall(r"""(?:src|href)\s*=\s*["']\s*(?:https?:|//)""", page, re.I), "offline"
     for key in ("ArrowRight", "ArrowLeft", '" "', "Escape", 'data-lead-s="1.5"', "dataset.leadS", "!video.ended",

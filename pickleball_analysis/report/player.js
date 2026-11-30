@@ -1,5 +1,6 @@
 // «Xem lỗi» (SPEC v2.23): a fix's moments, each from LEAD s before it to LEAD s after it, that window twice, then the
-// next; it stops after the last. One <video>; its speed (0.5x / 1x) is kept across moments and clips.
+// next; it stops after the last. One <video> — a moment's overlay clip when it has one (v2.24: the ids show who is who);
+// its speed (0.5x / 1x) is kept across moments and clips. The .title names the fix as its card does.
 (() => {
   const dlg = document.getElementById("review-player");
   const doc = document.getElementById("moments");
@@ -8,6 +9,7 @@
   const fixes = JSON.parse(doc.textContent).fixes || [];
   const video = dlg.querySelector("video");
   const caption = dlg.querySelector(".caption");
+  const title = dlg.querySelector(".title");
   const slow = dlg.querySelector("button.slow");
   let list = [], i = 0, pass = 0, rate = 1, done = false;
 
@@ -32,10 +34,11 @@
     pass = 0;
     done = false;
     const m = list[i];
+    const src = m.overlay || m.clip;  // the overlay clip spans the plain one's frames: the same offset
     caption.textContent = `${i + 1} / ${list.length} · ${m.caption}`;
-    if (video.getAttribute("src") !== m.clip) {
+    if (video.getAttribute("src") !== src) {
       video.defaultPlaybackRate = rate;  // a new source resets the speed to this
-      video.src = m.clip;
+      video.src = src;
       video.currentTime = span()[0];  // before its metadata: where the new clip starts
       video.addEventListener("loadedmetadata", begin, { once: true });
       play();
@@ -71,9 +74,12 @@
     slow.textContent = r === 1 ? "Chậm 0,5×" : "Tốc độ 1×";
   }
 
-  function open(fix) {
+  function open(fix, li) {
     list = (fix && fix.moments) || [];
     if (!list.length) return;
+    // the card's name (as it shows it: innerText, the card's case) and its words
+    const who = (li.querySelector(".who")?.innerText || fix.player).split(" · ")[0].trim();
+    title.textContent = `${who} · ${li.querySelector(".what")?.textContent || ""}`;
     if (!dlg.open) dlg.showModal();
     show(0);
   }
@@ -106,6 +112,6 @@
   document.querySelectorAll("#can-sua li.fix").forEach((li) => {
     const b = li.querySelector("button.review");
     const fix = fixes.find((f) => f.player === li.dataset.player && f.kpi === li.dataset.kpi);
-    if (b) b.addEventListener("click", () => open(fix));
+    if (b) b.addEventListener("click", () => open(fix, li));
   });
 })();

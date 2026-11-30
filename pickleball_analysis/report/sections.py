@@ -193,7 +193,7 @@ def moments(run: Run, pid: str, key: str) -> str:
     without `evidence` (a coach's target outside SPEC v2.20's ten, an older metrics.json) links its rallies instead."""
     block = run.metrics["players"][pid]
     if key not in (block.get("evidence") or {}):
-        video = evidence(block.get("rally_ids", {}).get(key), run.clips, run.k)
+        video = evidence(block.get("rally_ids", {}).get(key), run.clips, run.k, start=True)
         return f'<div class="moments">Video: {video}.</div>' if video else ""
     ev = block["evidence"][key]
     chips = "".join(moment_link(m, run.clips, measured(key, m)) for m in ev[: run.k])
