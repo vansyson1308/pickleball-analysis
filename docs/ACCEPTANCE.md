@@ -1378,6 +1378,42 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
   - **Guards:** no file of the engine changes (`git diff --stat b8f52b1..` touches none of `detect/`, `track/`,
     `events/`, `physics/`, `metrics/`, `technique/`, `calib/`); D-PUB tables byte-identical to M7 round 4 (21 / 21);
     `pub_score` Daytona .878 / .879, 21 / 41 on the frozen run; `test_m4`'s five carried values unchanged.
+  - **Verdict (QC, 2026-12-01; `qc/audits/after_m7_round3_review.json`): A0, A, B, C ACCEPTED — version 1.0.0; the pull
+    request #1 `v2` → `main` merged by QC at its green head with a merge commit (D39).** On L: `test_m7.py` + `test_app.py`
+    48 / 48 (Playwright, none skipped); ruff clean; `keys.py` OK (app 700 / 700, doctor 112 / 150, share 187 / 320, player
+    173 / 300, report 896 / 900); `pba --version` "pba 1.0.0". CI on the pull request's head `5ca4aad` (Ubuntu 24.04, CPU
+    torch): ruff, 735 unit tests, QC's 48 acceptance tests, none skipped — green after two builder fixes (the runner pinned
+    off Ubuntu 26.04, where Playwright 1.58 cannot install Chromium; a match id taking the video's name from either path
+    separator). Engine folders untouched since `b8f52b1` (`git diff --stat`: none). **On the owner's PC, by QC from the
+    real desktop (not the Claude app's container):** the app the builder left (port 59199) served the library in Chrome:
+    the library row, the report through `/files` (its relative clip links play by the cookie, Question 93), the film and a
+    clip seek; then, that app stopped, **the desktop shortcut started the app cold** (01:11, a new port, the library
+    served; a stale `.pba_app.json` after a killed app is ignored); "Trận mới" opened `data/test.mp4` by a pasted path
+    (640 × 360 · 4 phút · 29.97 khung/giây) and showed the court step (frame, guide, loupe). Not done by QC: a run from the
+    app (the builder's: `data/test.mp4`, court 1.20 / 2.48 px, 503.7 s, the page, the film and five share clips). Reported
+    by the builder, not re-run by QC: unit 735; the full acceptance suite 368 passed, 17 skipped, 5 carried `test_m4`
+    failures; D-PUB tables byte-identical 21 / 21; `pub_score` .878 / .879, 21 / 41; the fresh install 0.6 min with a warm
+    uv cache, `pba doctor` "sẵn sàng"; torch 2.6.0 + cu124 against 2.14.1 + cu126 on `data/test.mp4`: detections within
+    0.01 px, equal events. **QC findings:** F-v2-75 the court step of "Trận mới" carries the review page's controls and
+    words (three frame pickers — slider, list, frame number — a "Mở video gốc" file box, "Camera được giải khi chạy lại
+    bằng points.json"); the library row names its clips "Clip chia sẻ, Clip 2 … Clip 5". The owner's first double-click
+    (11-30 19:56) closing at once stays unexplained: Question 92.
+  - **Answers (Questions 87–93), 2026-12-01:**
+    - **87 → keep names-only, renamed:** the page's names go to `<id>/names.json` (`{"A1": name, …}`), never a file named
+      `roster.json` that `--roster` refuses; the report reads names from `names.json` as from a roster. Clicking each player
+      as an anchor waits for D-OWN.
+    - **88 → 6 px:** "Dùng sân này" needs mean ≤ `calib.manual_max_mean_px` (6 px), the limit the run itself applies; the
+      8 px of SPEC v2.24 is replaced.
+    - **89 → keep `pid`:** `run_progress.json` carries `pid`; `started` keeps its UTC offset (API_CONTRACT).
+    - **90 → yes, next round:** the run's orchestration moves out of the tables' code digest, so progress and packaging
+      edits never remake a match's tables; `config.py` stays in.
+    - **91 → keep torch 2.6.0 + cu124** (the widest driver support for a club PC), checked next round on real footage:
+      detections of Daytona's first 3 minutes under the installed `.venv` against the saved ones; if any event differs,
+      cu126 becomes the install's torch.
+    - **92 → a log and a console that stays:** `pba app` writes `<library>/app.log` (start, the url without its token,
+      stop, any traceback; rotated at 1 MB); an error before serving keeps the console open ("Nhấn Enter để đóng"); a
+      start that finds the app running says so and waits 3 s. QC's cold start from the real desktop worked (above).
+    - **93 → accept the cookie** (`pba_t_<port>`, HttpOnly, SameSite=Strict, Path=/; pages and files only, never the API).
 - AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.
 - AC-7.1 `pba report` produces a single offline-viewable `report.html` (no external network requests), Vietnamese labels, all sections of SPEC §5.10 v2 in that order, "3 điều cần sửa" with evidence clips; QC screenshot review at 1440 px and 390 px widths shows no broken layout.
 - AC-7.2 `annotated.mp4` plays, overlays correct IDs/score (QC frame review) — lowest priority, after AC-7.1.

@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-11-30 (QC: **after-M7 round 2 accepted ("Xem lỗi", vertical clips); Answers 84–86; the winners on the frames re-aim F-v2-73 at the rally's end → after-M7 round 3 current: version 1.0.0 — `pba app`, `pba doctor`, installer, README, CI, then the pull request `v2` → `main` merged by QC (D38)**)
+Updated: 2026-12-01 (QC: **after-M7 round 3 accepted — version 1.0.0; the pull request #1 `v2` → `main` merged by QC (D39); Answers 87–93 → after-M7 round 4 current: the report on the owner's design (`qc/design/report_v2_prototype.pdf`), the answers, the app's court step**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -34,21 +34,24 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | QC's customer run (D36): `pirates-daytona` from the raw file | **done 2026-11-29** | 3 h 24 min, 7 commands + manual calibration; fixes A1 / B1 pop-ups, B2 kitchen arrival; film 7:40 (`runs/stage`, private) |
 | After M7, round 1 (D36): D35 config, trust line (A0); `pba run`, the film, overlay fixes (A) | **A0, A ACCEPTED (QC 2026-11-30, D37)** | `test_m7` 31 / 31 on L; film 52 chapters, 10 by eye: "Pha N" only, no trail across a gap; page links 52 / 52; one command 12,236 s, re-run 2.2 s; winners 25 / 41: 7 of 16 misses `last_flight` |
 | After M7, round 2 (D37): Answers 80–83 (A0); "Xem lỗi" (A); vertical clips `pba share` (B); winners on frames (measure) | **A0 + A, B ACCEPTED (QC 2026-11-30, D38)** | `test_m7` 39 / 39 on L; the player on the real page in Chromium (5 moments, each window twice, keys, 0.5×, 390 px); 5 vertical clips by eye; F-v2-74 (plain clips, no name); winners on frames: 7 of 16 a missed contact / dead-ball touch |
-| **After M7, round 3 (D38): version 1.0.0 — Answers 84–85 + F-v2-74 (A0); `pba app`, `pba doctor`, progress (A); installer, README, CI (B); PR `v2` → `main` (C)** | **current** | ACCEPTANCE "After M7, round 3"; `test_m7.py` 36 passed, 4 failed; `test_app.py` 3 failed, 5 skipped (baseline) |
+| After M7, round 3 (D38): version 1.0.0 — Answers 84–85 + F-v2-74 (A0); `pba app`, `pba doctor`, progress (A); installer, README, CI (B); PR `v2` → `main` (C) | **ACCEPTED (QC 2026-12-01, D39); PR #1 merged** | QC tests 48 / 48 on L; CI green (735 unit + 48); the shortcut cold start and the app in Chrome on the real desktop; F-v2-75 (the court step's controls) |
+| **After M7, round 4 (D39): the report on the owner's design; Answers 87–93; the app's court step** | **current** | ACCEPTANCE "After M7, round 4" (next QC commit) |
 
-`qc/CURRENT_MILESTONE` = 7. Earlier state/logs: [`archive/`](archive/) (`CURRENT_after_m7_round2_2026-11-30.md` = the builder's after-M7 round-2 log and questions 84–86, verbatim; `CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
+`qc/CURRENT_MILESTONE` = 7. Earlier state/logs: [`archive/`](archive/) (`CURRENT_after_m7_round3_2026-12-01.md` = the builder's after-M7 round-3 log and questions 87–93, verbatim; `CURRENT_after_m7_round2_2026-11-30.md` = the builder's after-M7 round-2 log and questions 84–86, verbatim; `CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
-## QC verdict — after M7, round 2 (`3c28ca7`, `1861370`, `b8f52b1`): A0 + A, B ACCEPTED (D38)
-Review `qc/audits/after_m7_round2_review.json`; the verdict and Answers 84–86 in ACCEPTANCE M7 › "After M7, round 2".
+## QC verdict — after M7, round 3 (`815ddc2`, `a62a24e`, `69f94d9`, `1336850`, `99da0bd`, `5ca4aad`): ACCEPTED — 1.0.0, PR #1 merged (D39)
+Review `qc/audits/after_m7_round3_review.json`; the verdict and Answers 87–93 in ACCEPTANCE M7 › "After M7, round 3".
 
-| After M7, round 2 | Value | Gate | Reading |
+| After M7, round 3 | Value | Gate | Reading |
 |---|---|---|---|
-| `test_m7.py` on L · unit · acceptance | 39 / 39 (Playwright) · 707 passed · subset 113 passed, 1 skipped [OWN] | all | **PASS** |
-| "Xem lỗi" on the real page (Chromium on L) | 3 buttons (5 / 5 / 4); each window s ± 1.5 s twice, in order, stops after the last; keys, 0.5×, Esc; 390 px fits | SPEC v2.23 | **PASS**; F-v2-74: plain clips, the fix not named |
-| Vertical clips (5, by eye) | 1080 × 1920 H.264 + AAC; the play inside the window; minimap and "Pha N" cut at the right edge | SPEC v2.23 | **PASS**; Q85 → (b) |
-| Winners on the frames (builder) | 7 of 16 a missed contact / dead-ball touch; 3 an unjudged last flight | measure | engine work later, the rally's end first (Q86) |
+| QC's `test_m7` + `test_app` on L · CI on the PR | 48 / 48 · ruff, 735 unit, 48 acceptance, none skipped | all | **PASS** |
+| The app on the owner's PC (QC, real desktop) | library, report via `/files`, film and clip seek in Chrome; the shortcut's cold start; "Trận mới" to the court step | SPEC v2.24 | **PASS**; F-v2-75 |
+| Engine untouched; D-PUB guards (builder) | no engine file since `b8f52b1`; tables 21 / 21 byte-identical; `pub_score` .878 / .879 | guards | **PASS** |
 
 ## Open QC findings
+- **F-v2-75 the court step of "Trận mới" is the review page's tool (after M7 round 3, QC; round 4):** three frame pickers (slider,
+  list, frame number), a "Mở video gốc" file box and review wording ("Camera được giải khi chạy lại bằng points.json"); the library row
+  names its clips "Clip chia sẻ, Clip 2 … Clip 5".
 - **F-v2-74 the guided review shows unmarked players (after M7 round 2, QC; round 3 A0):** "Xem lỗi" plays the plain clips, so the
   coach cannot tell which of four players is the fix's; the dialog never names the fix. Round 3: the overlay clip and a title.
 - **F-v2-73 (re-aimed after the frames, round 2):** of the 16 wrong Daytona winners a missed contact or a dead-ball touch decides 7, an
@@ -155,31 +158,7 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-_(after M7, round 3 — builder writes here; after-M7 round 2's log and questions 84–86: [`archive/CURRENT_after_m7_round2_2026-11-30.md`](archive/CURRENT_after_m7_round2_2026-11-30.md))_
-
-**After M7, round 3 — version 1.0.0, the app** (A0 `815ddc2`, A `a62a24e`, B `69f94d9`; evidence
-[`AFTER_M7_ROUND3_EVIDENCE.md`](AFTER_M7_ROUND3_EVIDENCE.md)). Engine folders unchanged since `b8f52b1` (0 lines).
-- A0: Answer 84 (fix links at the rally's start), 85 (share from the plain clip, marks via `overlay.Scene`, "Pha N"
-  inside, no minimap; share.py 187 / 320), F-v2-74 (moments' `overlay`, the player plays it, `.title` names the fix).
-- A: `run_progress.json` at every stage (atomic, retried, never fatal; `pid`, Q89), keep-awake, version; `pba doctor`
-  (112 / 150); `pba app` (700 / 700, 3 keys): 127.0.0.1, Host, token (+ a per-port cookie for the report's clips), 403
-  outside the library, the court solved and drawn back (≤ 6 px, Q88), names-only roster.json (Q87), dead runs found.
-- B: 1.0.0, `install.ps1` (134 / 200 lines), `requirements.lock` (44 pins, no torch), README (VI), USER_GUIDE_VI,
-  CHANGELOG, CI. diff-reviewer: two passes on A and on B, every HIGH / MEDIUM fixed.
-- PC: fresh clone → `install.ps1` 0.6 min (uv cache warm), doctor "sẵn sàng" (torch 2.6.0+cu124, GTX 1650, 82 °C,
-  libx264, 4 models). The default `%LOCALAPPDATA%` install went into the Claude app's MSIX cache (this session only),
-  so the gate's install is `-Dir Documents\Pickleball\PickleballAnalysis`.
-- Shortcut start **failed once, cause unknown** (Q92): the owner's double-click opened a console that closed in seconds,
-  no app served; from this session the shell hangs on the .lnk. Everything that worked ran inside the Claude app's
-  container. The match ran on `pba.exe app`: 36 clicks to the start (paste path, slider, 10 points 1.20 / 2.48 px,
-  names), 503.7 s for test.mp4, browser closed and reopened, report / film / 5 share clips play. Stopping the app's
-  process left a run going (closing its window not tried).
-- torch 2.6.0 vs the measured 2.14.1 on test.mp4: boxes paired ≤ 0.01 px, events equal, metrics ≤ 0.00023 (Q91).
-- Guards: D-PUB tables 21 / 21 byte-identical, pages as round 2; pub_score Daytona .878 / .879, 21 / 41; test_m4's five carried values unchanged.
-- Tests on `69f94d9`: QC test_m7 + test_app 48 / 48 (none skipped); unit 735; acceptance 368 passed, 5 failed
-  (test_m4's carried), 17 skipped (9 Playwright, run above; 8 usual); ruff clean; keys OK.
-- Left for QC: `pba app` on port 59199 (url in `Documents\Pickleball\tran\.pba_app.json`); install
-  `Documents\Pickleball\PickleballAnalysis`; clone `Documents\Pickleball\r3clone`. Questions 87–93.
+_(after M7, round 4 — builder writes here; after-M7 round 3's log and questions 87–93: [`archive/CURRENT_after_m7_round3_2026-12-01.md`](archive/CURRENT_after_m7_round3_2026-12-01.md))_
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -243,49 +222,14 @@ _(after M7, round 3 — builder writes here; after-M7 round 2's log and question
 84–86. Answered 2026-11-30 in ACCEPTANCE M7 › "Answers (Questions 84–86)": (b) a fix without evidence links its rallies at their start;
    (b) share clips from the plain clip, the overlay's marks inside the window, no minimap; (b) later — engine work waits for D-OWN and
    starts with the rally's end (D38).
-87. **Names from the page are not passed as `--roster`.** SPEC v2.24 says a roster from «Trận mới» is "saved as `<id>/roster.json`
-   in the format `pba review` writes, passed as `--roster`". A roster entry there carries a box or `foot_uv`, which
-   `track/identity` uses as an anchor; names alone have neither, and taking them as a roster would need an engine change.
-   1.0.0 saves the names-only `roster.json` (entries with `box`/`foot_uv` null), which the report reads for the names, and
-   runs without `--roster` (auto ids A1 … B2; the page states the naming rule: team A the near end at the first rally all
-   four play, number 1 each team's own right). That file is not a roster `io/roster.py` accepts ("roster entry needs box
-   or foot_uv"): passed to `--roster` by hand (e.g. the review page's `pba reanalyze … --roster roster.json`) it raises.
-   Keep this (or under another name, e.g. `names.json`), or should the page also click each player once (an anchor) in
-   a later round?
-88. **The court's error limit: SPEC's 8 px or the run's 6 px.** `calibrate_from_points` refuses a mean error above
-   `calib.manual_max_mean_px` (6.0), so a court between 6 and 8 px that the page accepted would fail at `pba run --points`.
-   1.0.0 accepts `mean <= min(8, calib.manual_max_mean_px)` (6 px today), draws the lines back for any error, and saves
-   `points.json` only for a court the run takes. Raising `calib.manual_max_mean_px` to 8 re-keys every match's detections
-   (calib is a detection section). Accept 6 px for the app, or which?
-89. **`run_progress.json` carries `"pid"`.** API_CONTRACT lists `{"version","status","stage","index","of","done","started",
-   "elapsed_s","message"}`; 1.0.0 adds `"pid"` (the run's process) so that an app started after the run (a closed app, a
-   reboot) tells a run that died from one that works (psutil: a pid now held by a later process is not it), and `started`
-   has its UTC offset. Add `pid` to the contract, or move it elsewhere?
-90. **Stage keys after 1.0.0.** The tables' code digest covers `stages.py` and `config.py`, both changed for 1.0.0, so a
-   match made before 1.0.0 remakes its tables and everything after them on its next run, detections reused (the analyze key
-   has no code). On `runs/r1run` that is ~2,775 s for Daytona (pose 861, clips 733, keyframes 554, reanalyze 266, tables
-   207, share 122, the rest 33) against 9,152 s of detection. The package's root `__init__.py` (the version) is now out of
-   the digest, so a release alone remakes nothing. Moving `run_job`'s orchestration out of the digest (an excluded module)
-   would stop later progress or packaging edits from re-keying; worth a later round?
-91. **torch for the club: 2.6.0 + CUDA 12.4 (SPEC) or the measured 2.14.1 + CUDA 12.6.** SPEC v2.24 asks for torch CUDA 12.4;
-   the newest torch with cu124 wheels is 2.6.0, which install.ps1 installs. Every M7 / D-PUB number so far was measured in
-   the builder's .venv on torch 2.14.1+cu126 (the D-PUB guard reuses saved detections, so it cannot see the difference).
-   Measured on `data/test.mp4` (8,955 frames) with the same court points under both: every box paired (the same counts,
-   corners ≤ 0.01 px, confidences within 0.0001), equal events, contacts and shots; players ≤ 0.01 px / 0.00021 m, 14 of
-   958 metrics values differ by ≤ 0.00023 (evidence › torch). One 640 × 360 video. Keep 2.6.0 + cu124, or allow cu126
-   (torch 2.14.1, a newer NVIDIA driver) in install.ps1?
-92. **The desktop shortcut start failed once, and `pba app` leaves no trace when it does.** The owner's double-click (19:56,
-   outside this session) opened a console that closed within seconds; no app served the library, so `pba app` exited or
-   crashed before serving. The app writes no log and its console closes, so the cause is lost; everything else in the
-   round ran inside the Claude app's container (evidence › On the PC). Should `pba app` (and the shortcut) keep its start
-   in a file — e.g. `<library>/app.log`, or the shortcut through `cmd /k` until the first serve — next round, and does QC
-   want the double-click retried on a PC outside this session first?
-93. **The token also travels in a cookie.** SPEC v2.24 lists the query `t` (pages, files) and `X-PBA-Token` (API). A report
-   opened from `/files/…?t=` loads its clips by relative links, which carry no token, so 1.0.0 also sets `pba_t_<port>`
-   (HttpOnly, SameSite=Strict, Path=/; by `/` and by a `?t=` file) and accepts it on pages and files, never on the API.
-   Accept the cookie, or should the report's clip links carry `?t=` instead (a report change)?
+87–93. Answered 2026-12-01 in ACCEPTANCE M7 › "Answers (Questions 87–93)": names in `names.json`; the court limit 6 px; `pid` kept;
+   orchestration out of the digest (next round); torch 2.6.0 + cu124 kept, checked on Daytona; `app.log` and a console that stays;
+   the cookie accepted.
 
 ## QC log / backlog
+2026-12-01: after-M7 round 3 verdict — accepted, version 1.0.0; PR #1 merged with a merge commit at its green head (D39); review
+`after_m7_round3_review` (QC tests on L, CI log, the app in Chrome on the real desktop, the shortcut's cold start); Answers 87–93; the
+owner's design `qc/design/report_v2_prototype.pdf` (WeasyPrint, 960 × 540 pt, Open Sans) for round 4.
 2026-11-30: after-M7 round 2 verdict — accepted; review `after_m7_round2_review` (the player driven in Chromium on the real page, the five
 vertical clips by eye, F-v2-74); Answers 84–86; SPEC v2.24 (version 1.0.0: the app, doctor, progress, installer, CI, pull request);
 API_CONTRACT `make_app`; `test_app.py` (8 tests, the app checked against a QC prototype first); `test_m7.py` 40 tests; DECISIONS D38.
