@@ -1180,3 +1180,82 @@ def test_v2_25_print_pages(run_dir, tmp_path):
         assert head in top and re.search(rf"(?<!\d){i:02d}(?!\d)", top.replace(head, " ")), (i, ls[:2])
     for _, title in SECTIONS:
         assert any(any(re.sub(r"^\W+", "", ln).startswith(bare(title)) for ln in ls[:5]) for ls in lines[1:]), title
+
+
+# ---------- SPEC v2.26 (after M7, round 5; DECISIONS D40): the print as the prototype ---------------------------------
+PROTO_PT = {"cover_title": 66.0, "cover_subtitle": 18.8, "section_title": 24.0, "running_header": 8.2, "table": 9.4}
+
+
+def _pdf_pages(pdf_path):
+    """Per page: its lines (whitespace removed, NFC) and its text spans with their printed size in pt (pypdf)."""
+    import math
+    import unicodedata
+
+    pypdf = pytest.importorskip("pypdf")
+    pages = []
+    for pg in pypdf.PdfReader(str(pdf_path)).pages:
+        spans = []
+
+        def visit(text, cm, tm, _fd, fs, spans=spans):
+            if text.strip():
+                spans.append((text, round(fs * math.hypot(tm[0], tm[1]) * math.hypot(cm[0], cm[1]), 1)))
+
+        raw = pg.extract_text(visitor_text=visit)
+        lines = [re.sub(r"\s+", "", unicodedata.normalize("NFC", ln)) for ln in raw.splitlines() if ln.strip()]
+        pages.append((lines, spans))
+    return pages
+
+
+def check_print_like_prototype(pdf_path):
+    """SPEC v2.26's print rules on one PDF; returns the list of failures (empty when it prints as the prototype)."""
+    from collections import Counter
+
+    bad, pages = [], _pdf_pages(pdf_path)
+    sizes1 = sorted({s for _, s in pages[0][1]}, reverse=True)
+    if abs(sizes1[0] - PROTO_PT["cover_title"]) > 0.6:
+        bad.append(f"cover title {sizes1[0]} pt")
+    if not any(abs(s - PROTO_PT["cover_subtitle"]) <= 0.5 for s in sizes1[1:3]):
+        bad.append(f"cover subtitle {sizes1[1:3]} pt")
+    titles = [re.sub(r"\s+", "", t) for _, t in SECTIONS] + ["Cáchđo", "Khunghìnhkỹthuật"]
+    for i, (lines, spans) in enumerate(pages[1:], start=2):
+        head = [s for t, s in spans if "rematch" in t]
+        if not head or abs(head[0] - PROTO_PT["running_header"]) > 0.3:
+            bad.append(f"page {i}: running header {head[:1]} pt")
+        if not any(any(re.sub(r"^\W+", "", ln).startswith(t) for t in titles) for ln in lines[:5]):
+            bad.append(f"page {i}: no section title on top ({lines[:3]})")
+        if max(s for _, s in spans) < PROTO_PT["section_title"] - 0.5 or max(s for _, s in spans) > 26:
+            bad.append(f"page {i}: largest type {max(s for _, s in spans)} pt, the section title is 24")
+    find = lambda title: [i for i, (ls, _) in enumerate(pages) if any(ln.startswith(title) for ln in ls[:5])]  # noqa: E731
+    fixes = find("3điềucầnsửa")
+    if not fixes or not any(ln.startswith("Điềuđanglàmtốt") for ln in pages[fixes[0]][0]):
+        bad.append("the strengths are not on the fixes' page")
+    cards = find("Thẻcầuthủ")
+    if not cards or not {"A1", "A2", "B1", "B2"} <= {ln[:2] for ln in pages[cards[0]][0] if len(ln) <= 30}:
+        bad.append("the four player cards are not on one page")
+    rallies = find("Danhsáchphabóng")
+    if rallies:
+        common = Counter(s for _, s in pages[rallies[0]][1]).most_common(1)[0][0]
+        if abs(common - PROTO_PT["table"]) > 0.3:
+            bad.append(f"rally table {common} pt")
+    return bad
+
+
+def test_v2_26_print_like_prototype(tmp_path):
+    """SPEC v2.26 (F-v2-76): printed with the default targets, the report has the prototype's type — cover title 66 pt,
+    subtitle 18.8, section titles 24, running header 8.2, tables 9.4 — the strengths on the fixes' page, the four
+    player cards on one page, and every page under the cover opening with its section's title (repeated on a continued
+    page). QC checked this function against the prototype's own PDF first: it passes there."""
+    pw = pytest.importorskip("playwright.sync_api")
+    rep = require("pickleball_analysis.report", "write_report")
+    d = _match_dir(tmp_path, "print", None, names=False)
+    path = Path(rep.write_report(d))
+    out = tmp_path / "report.pdf"
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch()
+        page = b.new_page()
+        page.goto(path.resolve().as_uri())
+        page.emulate_media(media="print")
+        page.pdf(path=str(out), prefer_css_page_size=True, print_background=True)
+        b.close()
+    bad = check_print_like_prototype(out)
+    assert not bad, bad

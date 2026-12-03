@@ -83,5 +83,13 @@
   "94": "QC fixed the test",
   "95": "QC made the docs version-neutral",
   "96": "b: redirect away from ?t= (round 5)"
+ },
+ "merge": {
+  "pr": 2,
+  "head": "66fb770",
+  "merge_commit": "09d29aa",
+  "method": "merge",
+  "ci": "green at 66fb770",
+  "main_tree_equals_head": true
  }
 }
