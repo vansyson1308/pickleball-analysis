@@ -241,8 +241,9 @@ def test_the_player_cards_fit_their_box_and_other_tables_wrap_at_a_desktops_widt
     # on a wide screen only a card's value, a bar's value and the score keep one line; no other table cell
     assert nowrap(wide) == {".kpi td.v", ".bars .val", ".score .big"}
     assert "th, td { white-space: nowrap; } .kpi td { white-space: normal; }" in phone
-    printed = phone.split("@media print")[1]  # a printed page is no phone: its tables wrap and nothing scrolls away
-    assert ".scroll { overflow: visible; }" in printed and nowrap(printed) == {".cover h1 span"}
+    printed = phone.split("@media print")[1]  # a printed page is no phone: its tables wrap and nothing scrolls away,
+    assert ".scroll { overflow: visible; }" in printed and nowrap(printed) == {".cover h1 span", ".kpi td"}  # but a
+    # player card's rows, one line each so that the four cards print on one page (SPEC v2.26)
 
 
 def test_the_technique_section_reads_k23_by_its_median_and_a_card_holds_only_target_kpis():
@@ -498,10 +499,13 @@ def test_an_empty_or_short_fix_list_says_which_reason_holds():
 
 def test_every_section_is_open_under_its_title_bar_and_prints_from_a_new_960_by_540_page():
     """SPEC v2.25 (it replaces v2.21's closed details): every section visible on load, its title in `.head`; printed,
-    960 x 540 pt pages, each section from a new page, the running header and its two-digit page number."""
+    960 x 540 pt pages, each section from a new page (v2.26: but the strengths, on the fixes' page), the running header
+    and its two-digit page number."""
     page = render_report(metrics({}), rallies())
+    frame = '<table class="frame" role="presentation"><thead><tr><td>'  # v2.26: a printed page it goes on, titled
     for sid in SECTION_IDS:
-        assert page.split(f'<section id="{sid}">')[1].startswith('<div class="head"><h2>'), sid
+        start = "" if sid in ("tom-tat", "can-sua", "diem-manh") else frame  # #trust first; page 3's grid
+        assert page.split(f'<section id="{sid}">')[1].startswith(start + '<div class="head"><h2>'), sid
     assert "<details" not in page and "beforeprint" not in page
     css = re.sub(r"\s+", " ", H.style())
     assert "@page { size: 960pt 540pt;" in css and "counter(page, decimal-leading-zero)" in css
@@ -512,6 +516,42 @@ def test_every_section_is_open_under_its_title_bar_and_prints_from_a_new_960_by_
         "html, body { background: var(--page); -webkit-print-color-adjust: exact; print-color-adjust: exact; }" in css
     )
     assert '@page :first { @top-left { content: ""; border: 0; } @top-right { content: ""; border: 0; } }' in css
+
+
+def test_the_print_has_the_prototypes_type_and_pages():
+    """SPEC v2.26 (F-v2-76): printed, the prototype's sizes — cover title 66 pt, subtitle 18.8, section titles 24, the
+    running header 8.2, the long tables 9.4, the cards' rows 8.6 regular; the fixes, the strengths and then the method
+    on one page (the method stays in can-sua's own text); a long section and the keyframes' part repeat their title on
+    a continued page (a table frame, plain blocks on screen); "Cách đo" titled as a section."""
+    page = render_report(metrics({}), rallies())
+    css = re.sub(r"\s+", " ", H.style())
+    printed = css.split("@media print {")[1]
+    for rule in (".cover h1 { font-size: 66pt;", ".cover .subtitle { font-size: 18.8pt;", "h2, .part h3.title { font-size: 24pt; }",
+                 "#pha-bong .scroll table, #chat-luong .scroll table { font-size: 9.4pt;", "table.kpi { font-size: 8.6pt;",
+                 ".kpi td:first-child { font-weight: 400;", "#chat-luong .scroll { break-before: page; }"):  # fmt: skip
+        assert rule in printed, rule
+    assert css.count("font: 700 8.2pt") == 2  # the running header and its page number
+    assert "@media screen { table.frame, table.frame > thead, table.frame > tbody" in css  # blocks on screen
+    pair = page.split('<div class="p3">')[1].split("</div>\n<section")[0]
+    assert pair.index('<section id="can-sua">') < pair.index('<section id="diem-manh">')
+    can = pair.split('<section id="can-sua">')[1].split("</section>")[0]
+    assert "Cách chọn 3 điều này" in can and "#can-sua > .method { grid-row: 6; order: 6; }" in printed
+    head = '<div class="part"><table class="frame" role="presentation"><thead><tr><td><h3 class="title">'
+    cards = page.split('<section id="cau-thu">')[1].split("</section>")[0]
+    end = "\n</td></tr></tbody></table>"  # a frame's end
+    assert (head + 'Cách đo<span class="sub">Thẻ cầu thủ</span></h3>') in cards.split(end, 1)[1]  # after the cards'
+    # frame (its own page, its own title), never inside it
+    assert "<th><div" not in page and "<th><h" not in page  # a heading never in a <th>
+    rows = {f"{s} {r}": int(o) for s, r, o in re.findall(r"#(can-sua|diem-manh) > (\.head)[^{]*\{ grid-row: \d; order: (\d)",
+                                                         printed)}  # fmt: skip
+    assert rows == {"can-sua .head": 1, "diem-manh .head": 2}  # both titles read first (Question 97); shown in place
+    tech = pd.DataFrame(dict(shot_id=[1], player_id="A1", check="stationary_at_contact", value=0.2, unit="m/s",
+                             verdict="flag", band=np.nan, keyframe_path="keyframes/1.jpg"))  # fmt: skip
+    shots = pd.DataFrame(dict(shot_id=[1], rally_id=1, idx=2, player_id="A1", team="A", frame=10, t=0.3,
+                              shot_type="drive", outcome="in_play"))  # fmt: skip
+    frames = render_report(metrics({}), rallies(), tables={"shots": shots, "technique": tech})
+    part = frames.split('<section id="ky-thuat">')[1].split("</section>")[0]
+    assert (head + "Khung hình") in part.split(end, 1)[1]  # after the section's frame
 
 
 def test_the_bars_clip_to_their_track_mark_the_target_and_share_one_scale():

@@ -71,9 +71,9 @@ section { margin: 34px 0 0; }
 h2 { margin: 0; color: var(--h2); font-weight: 800; font-size: 30px; line-height: 1.15; letter-spacing: -.02em; }
 .head .sub { color: var(--muted); font-size: 13px; }
 h3 { margin: 20px 0 8px; color: var(--title); font-weight: 700; font-size: 17px; }
-.part > h3.title { margin: 0 0 16px; font-size: 26px; font-weight: 800; color: var(--h2); letter-spacing: -.02em; }
+.part h3.title { margin: 0 0 16px; font-size: 26px; font-weight: 800; color: var(--h2); letter-spacing: -.02em; }
 .part { margin-top: 26px; }
-.part > h3.title .sub { margin-left: 12px; font-size: 13px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
+.part h3.title .sub { margin-left: 12px; font-size: 13px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
 .card {
   min-width: 0; padding: 14px 16px; background: var(--card); border: 1px solid var(--card-line); border-radius: 12px;
 }
@@ -192,6 +192,15 @@ thead th:last-child { border-radius: 0 8px 0 0; }
 td { padding: 6px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid #e6ecf8; }
 tbody tr:nth-child(even) td { background: var(--row); }
 tbody td:first-child { font-weight: 700; color: var(--th-text); }
+/* a print frame (SPEC v2.26): its thead is the title Chromium repeats on a continued page; on screen plain blocks */
+table.frame { font: inherit; }
+table.frame > * > tr > th, table.frame > * > tr > td {
+  padding: 0; background: none; border: 0; border-radius: 0; text-align: left; vertical-align: top;
+  font: inherit; color: inherit; white-space: normal;
+}
+@media screen {
+  table.frame, table.frame > thead, table.frame > tbody, table.frame > * > tr, table.frame > * > tr > * { display: block; }
+}
 
 /* ---- court maps, heat maps, frames ---- */
 .map { max-width: 760px; }
@@ -216,16 +225,17 @@ figure.card figcaption b { display: block; margin-bottom: 2px; font-size: 14px; 
   h2 { font-size: 24px; }
 }
 
-/* ---- print: 960 x 540 pt pages, the running header, the gradient foot (Chromium's "Lưu dưới dạng PDF") ---- */
+/* ---- print: 960 x 540 pt pages, the running header, the gradient foot (Chromium's "Lưu dưới dạng PDF"); the type
+   sizes are the prototype's, read from its PDF (SPEC v2.26) ---- */
 @page {
-  size: 960pt 540pt; margin: 54pt 44pt 30pt; background: #fbfdff;
+  size: 960pt 540pt; margin: 50pt 44pt 22pt; background: #fbfdff;
   @top-left {
     content: "Báo cáo rematch Pick"; vertical-align: bottom; padding-bottom: 8pt;
-    border-bottom: .75pt solid #dce6fa; font: 700 7.5pt "Open Sans", sans-serif; color: #264798;
+    border-bottom: .75pt solid #dce6fa; font: 700 8.2pt "Open Sans", sans-serif; color: #264798;
   }
   @top-right {
     content: counter(page, decimal-leading-zero); vertical-align: bottom; padding-bottom: 8pt;
-    border-bottom: .75pt solid #dce6fa; font: 700 7.5pt "Open Sans", sans-serif; color: #264798;
+    border-bottom: .75pt solid #dce6fa; font: 700 8.2pt "Open Sans", sans-serif; color: #264798;
   }
   @bottom-left-corner { content: ""; background: linear-gradient(#2349df, #2349df) bottom / 100% 4pt no-repeat; }
   @bottom-center { content: ""; background: linear-gradient(90deg, #2349df, #008001) bottom / 100% 4pt no-repeat; }
@@ -237,44 +247,102 @@ figure.card figcaption b { display: block; margin-bottom: 2px; font-size: 14px; 
 }
 @media print {  /* exact on html too: the margin boxes (foot, page tint) print with "Đồ họa nền" off */
   html, body { background: var(--page); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  body { font-size: 9.5pt; }
+  body { font-size: 9.8pt; line-height: 1.4; }
   body::after { display: none; }
   main { max-width: none; padding: 0; }
   header.cover {
     max-width: none; height: 440pt; padding: 26pt 0 0; break-after: page;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 0 24pt;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24pt;
   }
   header.cover::before { left: 0; right: 0; top: 0; }
   header.cover::after { left: 0; top: -1pt; }
-  .cover h1 { font-size: 54pt; letter-spacing: -.035em; }
+  .cover h1 { font-size: 66pt; letter-spacing: -.03em; }
   .cover h1 span { white-space: nowrap; }
-  .cover .subtitle { font-size: 16pt; margin-top: 20pt; }
-  .cover .meta { font-size: 9pt; }
+  .cover .subtitle { font-size: 18.8pt; margin-top: 18pt; }
+  .cover .meta { font-size: 9.8pt; }
   .cover .art svg { max-height: 330pt; }
   nav.toc, .cover .film, button.review, #review-player { display: none !important; }
+  a { color: inherit; text-decoration: none; }
+  /* pages: each section from a new page; the fixes, the strengths, then the method on one (page 3) */
   section { margin: 0; break-before: page; }
   .part { break-before: page; margin-top: 0; }
-  h2 { font-size: 22pt; }
-  .part > h3.title { font-size: 22pt; }
-  h3 { font-size: 12pt; margin: 10pt 0 5pt; }
+  /* page 3, one grid: the rows show the fixes, the strengths, then the method ("Cách chọn" stays in can-sua's own
+     text); `order` paints both titles first, so the PDF's text opens the page with them, as v2.25's print rule (each
+     section's title at the top of a page) still reads it; Question 97 asks QC whether to read it in the order shown */
+  .p3 { display: grid; grid-template-columns: minmax(0, 1fr); break-before: page; }
+  .p3 > section { display: contents; }
+  #can-sua > .head { grid-row: 1; order: 1; }
+  #diem-manh > .head { grid-row: 4; order: 2; margin: 10pt 0 6pt; padding: 0; border: 0; }
+  #can-sua > .fixes { grid-row: 2; order: 3; }
+  #can-sua > p { grid-row: 3; order: 4; margin-top: 6pt; }
+  #diem-manh > .strengths, #diem-manh > p { grid-row: 5; order: 5; }
+  #can-sua > .method { grid-row: 6; order: 6; }
+  #diem-manh h2 { font-size: 16.5pt; font-weight: 700; color: var(--title); letter-spacing: 0; }
+  table.frame { width: 100%; border-collapse: collapse; }
+  table.frame > * > tr { break-inside: auto; }
+  /* titles: 24 pt with the green bar (also "Cách đo" and the keyframes' part), sub-titles 9.8 pt */
   .head { margin: .5pt 0 10pt; }  /* the half point: Chromium paints a bar that starts a page also at the previous page's foot */
+  h2, .part h3.title { font-size: 24pt; }
+  .part h3.title { margin: .5pt 0 10pt; padding-left: 14px; border-left: 5px solid var(--good); }
+  .head .sub, .part h3.title .sub { font-size: 9.8pt; }
+  h3 { font-size: 12.8pt; margin: 8pt 0 5pt; }
+  #tom-tat > h3 { font-size: 16.5pt; margin: 10pt 0 6pt; }
+  #ban-do-nhiet .card > h3, #giao-tra .card > h3 { font-size: 14.2pt; }
+  .hint, .note, .legend, .muted { font-size: 9pt; }
+  #bong-bong-tang-toc .hint, #ky-thuat .hint, #chat-luong p:first-child, #chat-luong .note { font-size: 10.5pt; }
+  #chat-luong .two { grid-template-columns: minmax(0, 72fr) minmax(0, 28fr); }  /* the prototype's wide bars card */
   .card, .fix, .strength, figure, tr, .bars .row { break-inside: avoid; }
   .two, .grid, .cards, .fixes, .strengths, .defs { gap: 10pt; }
+  .card { padding: 10pt 12pt; }
+  /* the summary */
+  #trust { font-size: 9.8pt; }
+  .score { font-size: 12pt; }
+  .score .big { font-size: 24pt; }
+  .bars .row { font-size: 9.8pt; margin: 3pt 0; }
+  /* fixes and strengths */
+  .fix, .strength { padding: 9pt 12pt 10pt; }
+  .who { font-size: 8.2pt; }
+  .what { font-size: 11.2pt; }
+  .num { font-size: 9pt; }
+  .num b { font-size: 20.2pt; }
+  .moments { font-size: 8.2pt; margin-top: 6pt; gap: 4pt; }
+  .moments a, .moments span { padding: 0 6pt; }
+  .fix .hint { font-size: 8.2pt; margin-top: 5pt; }
+  .method { margin-top: 10pt; padding: 8pt 12pt; }
+  .method h3 { font-size: 10.5pt; }
+  .method p { font-size: 9pt; }
+  /* the player cards: four on one page, a row on one line, 8.6 pt regular */
+  .cards .card { padding: 7pt 10pt 6pt; }
+  .cards .card h3 { font-size: 12.8pt; margin: 0; }
+  .cards .card > .hint { margin: 0 0 3pt; }
+  table.kpi { font-size: 8.6pt; line-height: 1.25; }
+  .kpi td { padding: 1.2pt 3pt; white-space: nowrap; }
+  .kpi td:first-child { font-weight: 400; color: var(--text); }
+  .kpi col.g { width: 46pt; }
+  .kpi col.v { width: 44pt; }
+  .kpi col.n { width: 96pt; }
+  .kpi svg.bullet { width: 46pt; height: 10pt; }
+  .kpi td.n { font-size: 7.9pt; }
+  .kpi small { display: inline; margin-left: 4pt; font-size: 6.8pt; }
+  .defs .card { padding: 7pt 12pt; }
+  .defs h4 { font-size: 12.8pt; }
+  .defs p { font-size: 10.5pt; line-height: 1.35; }
+  /* tables: 9.8 pt, the two long ones 9.4 pt with 26 rows to a page */
   .scroll { overflow: visible; }
-  th, td { padding: 2pt 6pt; }
-  table { font-size: 8pt; line-height: 1.35; }
-  .kpi td { padding: 2pt 3pt; }
+  table { font-size: 9.8pt; line-height: 1.3; }
+  th, td { padding: 2.5pt 6pt; }
+  #tom-tat table, #doi-hinh table, #loi table { font-size: 9pt; }
+  #pha-bong .scroll table, #chat-luong .scroll table { font-size: 9.4pt; line-height: 1.2; }
+  #pha-bong .scroll td, #chat-luong .scroll td { padding: 1.5pt 6pt; }
+  #chat-luong .scroll { break-before: page; }
   #ban-do-nhiet .card svg, #giao-tra .card svg, #loi .card svg { max-height: 118pt; }
   #ban-do-nhiet .card { padding: 8pt 12pt; }
   #ban-do-nhiet .card > h3:first-child { margin-bottom: 4pt; }
   /* a keyframe whole (portrait, never cropped) beside its caption: 4 x 3 to a page */
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #ky-thuat .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   figure.card { display: grid; grid-template-columns: 62pt minmax(0, 1fr); gap: 0 7pt; align-items: start; padding: 6pt; }
   figure.card img { width: 100%; height: auto; max-height: 104pt; object-fit: contain; border-radius: 4pt; }
-  figure.card figcaption { margin: 0; font-size: 7pt; line-height: 1.35; }
-  figure.card figcaption b { font-size: 8pt; }
-  .num b { font-size: 20pt; }
-  a { color: inherit; text-decoration: none; }
-  .moments a, .moments span { padding: 0 6pt; }
-  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  figure.card figcaption { margin: 0; font-size: 8.2pt; line-height: 1.3; }
+  figure.card figcaption b { font-size: 10.5pt; }
 }

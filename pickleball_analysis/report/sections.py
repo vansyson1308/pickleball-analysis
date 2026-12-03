@@ -11,7 +11,7 @@ import pandas as pd
 
 from ..metrics.shot_kpis import SOFT_BEFORE
 from ..technique.keyframes import SHOT_TYPES
-from . import player
+from . import html, player
 from .html import Run, bars, detail, esc, evidence, missing, moment_link, num, pct, section, share, table, team_of, tr
 
 KPI = {  # a player KPI's Vietnamese name and how its value reads
@@ -232,7 +232,7 @@ def can_sua(run: Run) -> str:
     body = f'<ol class="fixes">{"".join(items)}</ol>' if items else ""
     body += f'<p class="hint">{why}</p>' if why else ""
     body += f'<div class="card method"><h3>Cách chọn 3 điều này</h3><p>{METHOD.format(min_n=min_n)}</p></div>'
-    return section("can-sua", "3 điều cần sửa", body)
+    return section("can-sua", "3 điều cần sửa", body, framed=False)  # printed on one page with the strengths
 
 
 def diem_manh(run: Run) -> str:
@@ -251,7 +251,7 @@ def diem_manh(run: Run) -> str:
         )
     none = f"Chưa có chỉ số nào vượt mục tiêu với ít nhất {min_n} lần đo." if targets else "Chưa có mục tiêu nào."
     body = f'<ul class="strengths">{"".join(items)}</ul>' if items else f'<p class="hint">{none}</p>'
-    return section("diem-manh", "Điều đang làm tốt", body)
+    return section("diem-manh", "Điều đang làm tốt", body, framed=False)
 
 
 def corrected(run: Run) -> set[int]:
@@ -298,7 +298,7 @@ def tom_tat(run: Run) -> str:
                                                                 ("Thắng điểm khi trả giao", "K24_points_won_on_return"))]  # fmt: skip
     body = (f'{trust(run)}<div class="two">{left}{right}</div><h3>Theo đội</h3><div class="two">{"".join(won)}</div>'
             + table(["Đội", "Thắng điểm khi giao", "Thắng điểm khi trả giao", "Mất giao", "Dink mỗi pha"], rows))  # fmt: skip
-    return section("tom-tat", "Tóm tắt trận đấu", body)
+    return section("tom-tat", "Tóm tắt trận đấu", body, framed=False)  # #trust before any table (SPEC v2.25)
 
 
 def define(run: Run, key: str) -> str:
@@ -349,9 +349,12 @@ def cau_thu(run: Run) -> str:
               f"đủ {int(run.rep.min_n)} lần đo («—»). Thanh: vạch đỏ là mục tiêu, thanh đen là số của trận; cột phải: "
               f"mục tiêu và số lần đo.{trend}</p>")  # fmt: skip
     defs = "".join(f'<div class="card"><h4>{esc(cap(name(k)))}</h4><p>{esc(define(run, k))}</p></div>' for k in targets)
-    how = (f'<div class="part"><h3 class="title">Cách đo<span class="sub">Thẻ cầu thủ</span></h3><div class="defs">{defs}'
-           "</div></div>" if defs else "")  # fmt: skip
-    return section("cau-thu", "Thẻ cầu thủ", legend + f'<div class="cards">{"".join(cards)}</div>{how}')
+    title, grid = (
+        '<h3 class="title">Cách đo<span class="sub">Thẻ cầu thủ</span></h3>',
+        f'<div class="defs">{defs}</div>',
+    )
+    how = f'<div class="part">{html.frame(title, grid)}</div>' if defs else ""  # its own page, titled if it goes on
+    return section("cau-thu", "Thẻ cầu thủ", legend + f'<div class="cards">{"".join(cards)}</div>', tail=how)
 
 
 def doi_hinh(run: Run) -> str:
