@@ -109,7 +109,9 @@ def app(tmp_path):
     server.server_close()
 
 
-def _req(app, method, path, body=None, token="tok123", host=None, headers=None):
+def _req(app, method, path, body=None, token="tok123", host=None, headers=None, follow=True):
+    """One request; with `follow`, a 303 (SPEC v2.26: `?t=` becomes the cookie) is followed once with that cookie and the
+    same headers, as a browser does."""
     c = http.client.HTTPConnection("127.0.0.1", app["port"], timeout=20)
     h = {"Host": host or f"127.0.0.1:{app['port']}"} | (headers or {})
     if token is not None and path.startswith("/api/"):
@@ -120,7 +122,12 @@ def _req(app, method, path, body=None, token="tok123", host=None, headers=None):
     c.request(method, path, body=data, headers=h)
     r = c.getresponse()
     out = (r.status, r.getheader("Content-Type") or "", r.read())
+    loc, cookie = r.getheader("Location"), r.getheader("Set-Cookie")
     c.close()
+    if follow and out[0] in (301, 302, 303, 307) and loc and method == "GET":
+        jar = {"Cookie": cookie.split(";", 1)[0]} if cookie else {}
+        return _req(app, "GET", urlsplit(loc)._replace(scheme="", netloc="").geturl(), None, token, host,
+                    (headers or {}) | jar, follow=False)  # fmt: skip
     return out
 
 
@@ -229,7 +236,7 @@ def test_v2_24_app_page(app):
         text = page.inner_text("body")
         hrefs = page.eval_on_selector_all("a", "els => els.map(e => e.getAttribute('href') || '')")
         report = next((h for h in hrefs if "2026-11-30_daytona/report.html" in h), None)
-        assert report and "t=tok123" in report, hrefs
+        assert report and "t=" not in report, hrefs  # SPEC v2.26 (Answer 96): no token in a link
         page.goto(urljoin(app["url"], report))
         opened = page.inner_text("body")
         b.close()
@@ -338,3 +345,27 @@ def test_v2_25_court_step_and_clip_labels(app):
     assert files == 0, files
     for words in ("points.json", "Mở video gốc", "Camera được giải khi chạy lại"):
         assert words not in text, words
+
+
+# ---------- SPEC v2.26 (after M7, round 5; DECISIONS D40) ---------------------------------------------------------------
+def test_v2_26_no_token_in_addresses(app):
+    """Answer 96: a page or file asked with `?t=` answers 303 to the same address without `t`, setting the cookie
+    `pba_t_<port>` (HttpOnly, SameSite=Strict); that address then opens by the cookie; the library page's links carry no
+    `t`; the API still wants its header."""
+    for path in ("/?t=tok123", "/files/2026-11-30_daytona/report.html?t=tok123"):
+        c = http.client.HTTPConnection("127.0.0.1", app["port"], timeout=20)
+        c.request("GET", path, headers={"Host": f"127.0.0.1:{app['port']}"})
+        r = c.getresponse()
+        r.read()
+        loc, cookie = r.getheader("Location") or "", r.getheader("Set-Cookie") or ""
+        c.close()
+        assert r.status == 303 and "t=" not in loc and loc.endswith(path.split("?")[0]), (path, r.status, loc)
+        flags = [f.strip().lower() for f in cookie.split(";")]
+        assert (
+            cookie.startswith(f"pba_t_{app['port']}=tok123") and "httponly" in flags and "samesite=strict" in flags
+        ), cookie
+        st, _, body = _req(app, "GET", path.split("?")[0], headers={"Cookie": cookie.split(";", 1)[0]}, follow=False)
+        assert st == 200 and body, (path, st)
+    st, _, page = _req(app, "GET", "/?t=tok123")
+    assert st == 200 and b"t=tok123" not in page.replace(b"X-PBA-Token", b""), "the page itself shows no ?t= link"
+    assert _req(app, "GET", "/api/matches", token=None, headers={"Cookie": f"pba_t_{app['port']}=tok123"})[0] == 403

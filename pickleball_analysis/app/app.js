@@ -6,7 +6,7 @@
     report: "Báo cáo", qc: "Kiểm tra", share: "Clip chia sẻ" };
   const STATUS_VI = { running: "đang chạy", done: "xong", failed: "lỗi", needs_court: "cần bấm lại sân" };
   const state = { video: null, t: 10, duration: 0, fps: 30, id: null, frameURL: null, size: null, watching: null };
-  const file = (p) => `/files/${p.split("/").map(encodeURIComponent).join("/")}?t=${PBA.token}`;
+  const file = (p) => `/files/${p.split("/").map(encodeURIComponent).join("/")}`;  // opened by the page's cookie (v2.26)
   const clock = (s) => (Number.isFinite(s) ? `${Math.floor(s / 3600) ? Math.floor(s / 3600) + " giờ " : ""}${Math.floor((s % 3600) / 60)} phút` : "—");
 
   async function api(path, body) {

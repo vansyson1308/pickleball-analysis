@@ -753,6 +753,20 @@ Event semantics:
     serving keeps the console open ("Nhấn Enter để đóng"); a start that finds the app running prints it and waits 3 s. 93:
     the token cookie `pba_t_<port>` (HttpOnly, SameSite=Strict, Path=/) is accepted on pages and files, never on the API.
   - **Release 1.1.0** (`pyproject.toml`, `__version__`, `pba --version`, the top of `CHANGELOG.md`), by a pull request `v2` → `main`.
+- **[v2.26, 2026-12-03] The print as the prototype; no token in an address (after M7, round 5; DECISIONS D40).** Release 1.1.1.
+  - **Type (F-v2-76).** Printed, the report has the prototype's sizes (read from `qc/design/report_v2_prototype.pdf`,
+    e.g. pymupdf's `get_text("dict")` or pypdf's text visitor): cover title 66 pt, its subtitle 18.8, section titles 24,
+    the running header 8.2, table text 9.4, the player cards' rows 8.6 (regular); every other text as the prototype's
+    page that holds it. Screen sizes stay as they are.
+  - **Pages.** `diem-manh` prints on the fixes' page (no break before it) and "Cách chọn 3 điều này" follows the
+    strengths, as page 3; the four player cards print on one page (rows on one line each: the label column as wide as the
+    prototype's); "Cách đo" starts its page with a section-style title (the green bar); a table or card grid that
+    continues on the next page repeats its section's title there (and the table its header), as pages 13, 16, 18–19.
+    With 1.0.0's targets the Daytona report prints in 19 pages, as the prototype.
+  - **Answer 96.** The app checks Host and the token first; a page or file asked with a valid `?t=` answers 303 to the
+    same address without `t`, setting the cookie (v2.25); a wrong `t` is 403. The library's links and the page's own
+    script never put `t` in an address; the page gets the token for its API calls without the address (e.g. in the
+    page it serves to a request with the cookie); the API keeps `X-PBA-Token`, never the cookie.
 - `annotated.mp4`: original video with boxes, IDs, ball trail, court overlay, minimap, current score (after clips; lowest priority).
 - `pba trends <match_dirs…>`: aggregates metrics across matches per player into `trends.html` + `trends.csv`.
 

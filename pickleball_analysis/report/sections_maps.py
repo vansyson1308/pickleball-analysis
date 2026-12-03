@@ -21,6 +21,7 @@ from .html import (
     detail,
     esc,
     evidence,
+    frame,
     missing,
     num,
     pct,
@@ -246,10 +247,11 @@ def ky_thuat(run: Run) -> str:
                            f"{'<br>'.join(esc(x) for x in lines[1:])}</figcaption></figure>")  # fmt: skip
     body += ('<p class="hint">«chưa rõ»: camera không thấy đủ để kết luận (ví dụ góc camera thấp không đọc được độ '
              "gập gối); «—»: giá trị ngoài khoảng cơ thể làm được.</p>")  # fmt: skip
-    body += (f'<div class="part"><h3 class="title">Khung hình kỹ thuật ({len(figures)} cú; cú cần sửa trước)</h3>'
-             f'<div class="grid">{"".join(figures)}</div></div>'
-             if figures else '<p class="muted">Chưa có khung hình (<code>pba keyframes</code>).</p>')  # fmt: skip
-    return detail("ky-thuat", "Kỹ thuật", f"kiểm tra kỹ thuật từng người, {len(figures)} khung hình", body)
+    title = f'<h3 class="title">Khung hình kỹ thuật ({len(figures)} cú; cú cần sửa trước)</h3>'
+    grid = '<div class="grid">' + "".join(figures) + "</div>"  # printed: its own pages, its title on each (v2.26)
+    part = f'<div class="part">{frame(title, grid)}</div>' if figures else ""
+    body += "" if figures else '<p class="muted">Chưa có khung hình (<code>pba keyframes</code>).</p>'
+    return detail("ky-thuat", "Kỹ thuật", f"kiểm tra kỹ thuật từng người, {len(figures)} khung hình", body, tail=part)
 
 
 def chat_luong(run: Run) -> str:

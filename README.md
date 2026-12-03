@@ -1,4 +1,4 @@
-# Pickleball Analysis 1.1.0
+# Pickleball Analysis 1.1.1
 
 Phần mềm nội bộ của CLB: phân tích video một trận pickleball **đánh đôi** quay bằng một camera đặt cố định, rồi
 làm một trang báo cáo tiếng Việt cho trận — 3 điều cần sửa (bấm vào là xem đúng lúc trong video), điều đang làm tốt,
@@ -56,7 +56,8 @@ Trong **Thư viện trận**, mỗi trận có các nút:
   lần phân tích, tỉ số ước tính, diễn biến từng pha); **3 điều cần sửa** (mỗi thẻ ghi người chơi; nút **Xem lỗi** mở
   đúng những lúc đó trong video, có lớp phủ: vòng và mã người chơi, đường bóng, điểm rơi) và **Điều đang làm tốt**; thẻ
   chỉ số của từng người; rồi các phần chi tiết. Mọi phần đều mở sẵn. In từ Chrome hoặc Edge (Ctrl+P, "Lưu dưới dạng
-  PDF", bỏ chọn "Đầu trang và chân trang") ra các trang ngang 960 × 540 pt, mỗi phần từ một trang mới. Tên đặt ở bước
+  PDF", bỏ chọn "Đầu trang và chân trang") ra các trang ngang 960 × 540 pt như bản mẫu, mỗi phần từ một trang mới (riêng
+  «Điều đang làm tốt» cùng trang với «3 điều cần sửa»). Tên đặt ở bước
   "Tên người chơi" hiện thay cho mã A1 … B2.
 - **Xem cả trận** — phim `xem_ca_tran.mp4`: các pha bóng nối liền, có lớp phủ và mục từng pha.
 - **Clip chia sẻ: 1 … 5** — các clip dọc 9:16 của những pha có nhiều cú đánh nhất, mỗi số một clip.

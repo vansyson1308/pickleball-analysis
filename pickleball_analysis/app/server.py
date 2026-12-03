@@ -1,7 +1,9 @@
 """`pba app` (SPEC v2.24, DECISIONS D38): the library of matches, a new match with its court clicked on one frame, the
 run's progress, its outputs. A stdlib server on 127.0.0.1 only: a Host not 127.0.0.1:<port> / localhost:<port>, a
 request without the session's token (query `t` on a page or file, else the app's cookie; header X-PBA-Token on the API)
-or a path outside the library gets 403. `pba run` goes through `runner(argv)` (default: `default_runner`)."""
+or a path outside the library gets 403; a page or file asked with its `t` answers 303 to the address without it, the
+token now the cookie (SPEC v2.26: no address shows the token). `pba run` goes through `runner(argv)` (default:
+`default_runner`)."""
 
 from __future__ import annotations
 
@@ -19,7 +21,7 @@ import time
 from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, parse_qsl, unquote, urlencode, urlsplit
 
 from .. import __version__
 
@@ -279,19 +281,32 @@ class Handler(BaseHTTPRequestHandler):
         return f"pba_t_{self.port}={self.app.token}; Path=/; SameSite=Strict; HttpOnly"
 
     def allowed(self, api: bool) -> bool:
+        """Host first; the API by its header only; a page or file by a `?t=` (a wrong one is refused whatever the
+        cookie) else by the cookie."""
         host = self.headers.get("Host", "")
         if host not in (f"127.0.0.1:{self.port}", f"localhost:{self.port}"):
             return False
         if api:
             return same_token(self.headers.get("X-PBA-Token", ""), self.app.token)
-        self.by_query = same_token(parse_qs(urlsplit(self.path).query).get("t", [""])[0], self.app.token)
+        query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+        if "t" in query:
+            return same_token(query["t"][0], self.app.token)
         cookie = dict(c.strip().split("=", 1) for c in self.headers.get("Cookie", "").split(";") if "=" in c)
-        return self.by_query or same_token(cookie.get(f"pba_t_{self.port}", ""), self.app.token)
+        return same_token(cookie.get(f"pba_t_{self.port}", ""), self.app.token)
+
+    def without_token(self) -> None:
+        """SPEC v2.26 (Answer 96): 303 to the same address without `t`, the token now the cookie; never off this host."""
+        split = urlsplit(self.path)
+        rest = urlencode([(k, v) for k, v in parse_qsl(split.query, keep_blank_values=True) if k != "t"])
+        where = "/" + split.path.lstrip("/\\") + (f"?{rest}" if rest else "")  # "/\host" reads as "//host" too
+        self.send(303, b"", "text/plain; charset=utf-8", {"Location": where, "Set-Cookie": self.cookie()})
 
     def do_GET(self) -> None:  # noqa: N802
         path = urlsplit(self.path).path
         if not self.allowed(path.startswith("/api/")):
             return self.json(403, {"message": "Không được phép."})
+        if not path.startswith("/api/") and "t" in parse_qs(urlsplit(self.path).query, keep_blank_values=True):
+            return self.without_token()
         try:
             if path == "/":
                 return self.page()
@@ -342,7 +357,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, render(self.app).encode("utf-8"), "text/html; charset=utf-8", {"Set-Cookie": self.cookie()})
 
     def file(self, rel: str) -> None:
-        """A library file, streamed; `Range: bytes=a-b` its part (206: a video seeks); a `?t=` link sets the cookie."""
+        """A library file, streamed; `Range: bytes=a-b` its part (206: a video seeks); opened by the page's cookie."""
         code, p = self.app.library_file(rel)
         if p is None:
             return self.json(code, {"message": "Không có tệp này trong thư viện."})
@@ -361,8 +376,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         if code == 206:
             self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
-        if self.by_query:
-            self.send_header("Set-Cookie", self.cookie())
         self.end_headers()
         with p.open("rb") as fh:
             fh.seek(a)
@@ -381,7 +394,7 @@ def make_app(library: Path, port: int = 0, token: str | None = None, runner=None
     """The server (not yet serving) and its url, http://127.0.0.1:<port>/?t=<token> (API_CONTRACT); `runner(argv)`
     starts `pba run` (default: `default_runner`, its output to <id>/run.log)."""
     app = App(Path(library), token or secrets.token_urlsafe(18), runner)
-    handler = type("PbaHandler", (Handler,), {"app": app, "port": 0, "by_query": False})
+    handler = type("PbaHandler", (Handler,), {"app": app, "port": 0})
     server = Server(("127.0.0.1", int(port)), handler)
     handler.port = server.server_address[1]
     server.daemon_threads = True

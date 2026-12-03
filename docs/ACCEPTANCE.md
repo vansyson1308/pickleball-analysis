@@ -1438,7 +1438,8 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     .879, 21 / 41; `test_m4`'s five carried values; every v2.19–v2.24 report test unchanged except the three v2.25 replaces
     (the order, the first screen, the closed details).
   - **Verdict (QC, 2026-12-03; `qc/audits/after_m7_round4_review.json`): A0, A, B ACCEPTED — release 1.1.0; the pull
-    request #2 merged by QC at its green head with a merge commit (D40).** On L: `test_m7.py` + `test_app.py` 53 / 53
+    request #2 merged by QC at its green head `66fb770` with the merge commit `09d29aa` (2026-12-03; `main`'s tree
+    equals `66fb770`) (D40).** On L: `test_m7.py` + `test_app.py` 53 / 53
     (Playwright, none skipped); ruff clean; `keys.py` OK (report 961 / 1,000, report.css 265 / 600, app 787 / 800);
     `pba --version` "pba 1.1.0". CI on the head `32efa9e`: ruff, 744 unit, QC's 53 acceptance, none skipped. Engine
     untouched since `b8f52b1`. **The look, by QC's eye** — the builder's Daytona print (21 pages, 960 × 540 pt) beside
@@ -1463,6 +1464,22 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     - **96 → (b), round 5:** no token in any address the user sees: a request carrying `?t=` gets the cookie and a 303 to
       the same address without `t`; the library's links carry no `t`; the API keeps its header. A printed address then
       shows nothing secret, whatever Chrome's header option.
+- **After M7, round 5 (2026-12-03, DECISIONS D40) — the print as the prototype; release 1.1.1. Commits: A, B; then a pull request.**
+  - **Hypothesis:** the printed report is the owner's prototype page for page (F-v2-76) and no address the user sees
+    holds the session token (Answer 96); nothing else changes.
+  - **A — the print (SPEC v2.26):** the prototype's type sizes; the strengths with the fixes; the player cards on one
+    page; "Cách đo" titled; continued pages titled. **B — Answer 96:** the redirect to a token-free address.
+  - **Then:** release 1.1.1 (CHANGELOG), the install updated, a pull request `v2` → `main`, CI green; QC merges it.
+  - **Gates:** QC's `test_m7.py` (43) and `test_app.py` (12) all pass on L, none skipped (baseline on `66fb770` + this
+    commit: test_m7 42 passed, 1 failed; test_app 10 passed, 2 failed); unit tests; ruff; `keys.py` (no cap moves); CI
+    green. `check_print_like_prototype` (in `test_m7.py`) passes on the builder's Daytona print (`runs/r1run`, report
+    stage only) — QC checked it passes on the prototype's own PDF and fails on 1.1.0's (50 findings); that print has 19
+    pages; QC compares it with the prototype page by page again.
+  - **Guards:** no engine file changes; D-PUB tables byte-identical (21 / 21); `pub_score` .878 / .879, 21 / 41;
+    `test_m4`'s five carried values; the screen look of 1.1.0 unchanged at 1440 and 390 px.
+  - **After this round:** no further work on the public footage. The next rounds start from the club's own videos
+    (D-OWN, D40): each video a customer sends goes through the app; QC reads its `run_summary.json`, `qc.json` and the
+    page, and what fails or reads wrong becomes the next round.
 - AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.
 - AC-7.1 `pba report` produces a single offline-viewable `report.html` (no external network requests), Vietnamese labels, all sections of SPEC §5.10 v2 in that order, "3 điều cần sửa" with evidence clips; QC screenshot review at 1440 px and 390 px widths shows no broken layout.
 - AC-7.2 `annotated.mp4` plays, overlays correct IDs/score (QC frame review) — lowest priority, after AC-7.1.

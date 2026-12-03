@@ -118,16 +118,27 @@ def clock(t: Any) -> str:
     return "—" if missing(t) else f"{int(t) // 60}:{int(t) % 60:02d}"
 
 
-def section(sid: str, title: str, body: str, sub: str = "") -> str:
+def frame(head: str, body: str) -> str:
+    """SPEC v2.26: a layout table whose header row is the title, so that a printed page the body continues on opens
+    with that title again (Chromium repeats a `<thead>`, never a CSS header group); on screen plain blocks
+    (report.css). Its cells are `<td>`: a heading may not sit in a `<th>`."""
+    return (f'<table class="frame" role="presentation"><thead><tr><td>{head}</td></tr></thead>'
+            f"<tbody><tr><td>\n{body}\n</td></tr></tbody></table>")  # fmt: skip
+
+
+def section(sid: str, title: str, body: str, sub: str = "", framed: bool = True, tail: str = "") -> str:
     """A section (SPEC v2.25): its `<h2>` with a green bar and, beside it, a muted subtitle; always shown (a page in
-    print)."""
+    print). `framed` (v2.26): printed, a page its body continues on opens with its title again; `tail` follows the
+    frame (a part with its own page and title)."""
     sub = f'<span class="sub">{esc(sub)}</span>' if sub else ""
-    return f'<section id="{sid}"><div class="head"><h2>{esc(title)}</h2>{sub}</div>\n{body}\n</section>\n'
+    head = f'<div class="head"><h2>{esc(title)}</h2>{sub}</div>'
+    inner = frame(head, body) if framed else f"{head}\n{body}\n"
+    return f'<section id="{sid}">{inner}{tail}</section>\n'
 
 
-def detail(sid: str, title: str, hint: str, body: str) -> str:
+def detail(sid: str, title: str, hint: str, body: str, framed: bool = True, tail: str = "") -> str:
     """A detail section: since v2.25 as any other (`section`), its hint the subtitle."""
-    return section(sid, title, body, hint)
+    return section(sid, title, body, hint, framed, tail)
 
 
 def bars(title: str, rows: list[tuple], foot: str = "", target: float | None = None) -> str:
@@ -333,7 +344,10 @@ def render(run: Run) -> str:
     """The whole page: the cover, the sections (the trust line the summary's first block, SPEC v2.25), the player."""
     from . import player, sections, sections_maps
 
-    body = "".join(build(run) for build in (*sections.FIRST, *sections_maps.LATER))
+    built = [build(run) for build in (*sections.FIRST, *sections_maps.LATER)]
+    i = sections.FIRST.index(sections.can_sua)  # SPEC v2.26: the fixes and, after them, the strengths on one printed
+    built[i : i + 2] = [f'<div class="p3">{built[i]}{built[i + 1]}</div>\n']  # page (report.css orders it there)
+    body = "".join(built)
     return f"""<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Báo cáo rematch Pick</title><style>{style()}</style></head>
