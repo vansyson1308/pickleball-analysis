@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import mimetypes
 import os
 import re
@@ -25,15 +26,15 @@ from .. import __version__
 HERE = Path(__file__).resolve().parent
 REPORT = HERE.parent / "report"
 VIDEO_TYPES = {".mp4", ".mov", ".mkv", ".avi", ".m4v", ".webm", ".mts", ".m2ts"}
-MAX_MEAN_PX = 8.0  # SPEC v2.24: "Dùng sân này" needs a mean click error at most this (and what the run accepts)
 ID_RE = re.compile(r"^[\w.-]{1,120}$")
 STEM_CHARS = 80  # a match id: the date, "_", the video's name cut to this
+FONT_RE = re.compile(r"open-sans-(latin-ext|latin|vietnamese)-(\d{3})-normal\.woff2")  # /fonts/: the report's Open Sans
+LOG = logging.getLogger("pba.app")  # <library>/app.log (`serve`): the tracebacks of failed requests
 
 
 def mean_limit(cfg) -> float:
-    """The mean click error a court may have: SPEC's 8 px, or the run's own `calib.manual_max_mean_px` when lower (a
-    court the app accepts is one `pba run --points` accepts; Question 88)."""
-    return min(MAX_MEAN_PX, float(cfg.calib.manual_max_mean_px))
+    """The mean click error «Dùng sân này» allows: the run's own `calib.manual_max_mean_px` (SPEC v2.25, Answer 88)."""
+    return float(cfg.calib.manual_max_mean_px)
 
 
 def default_runner(argv: list[str], log: Path | None = None):
@@ -204,12 +205,12 @@ class App:
             out.mkdir(parents=True, exist_ok=True)
             argv = ["run", video, "--out", str(out)]
             argv += ["--points", str(out / "points.json")] if (out / "points.json").is_file() else []
-            names = {k: str(v).strip() for k, v in (body.get("roster") or {}).items() if str(v or "").strip()}
-            if names:  # SPEC v2.24 / Question 87: the names in pba review's format, read by the report
-                entries = [{"player_id": k, "frame": 0, "box": None, "foot_uv": None, "name": v, "handedness": None}
-                           for k, v in sorted(names.items()) if re.fullmatch(r"[AB][1-9]", k)]  # fmt: skip
-                roster = {"schema_version": "1.0", "video": video, "entries": entries, "first_server_team": None}
-                (out / "roster.json").write_text(json.dumps(roster, ensure_ascii=False, indent=1), encoding="utf-8")
+            names = {k: str(v).strip() for k, v in sorted((body.get("roster") or {}).items())
+                     if re.fullmatch(r"[AB][1-9]", str(k)) and str(v or "").strip()}  # fmt: skip
+            if names:  # SPEC v2.25 / Answer 87: <id>/names.json, read by the report as a roster's names, never --roster
+                (out / "names.json").write_text(json.dumps(names, ensure_ascii=False, indent=1), encoding="utf-8")
+            elif "roster" in body:  # the names cleared on the page: the old ones go
+                (out / "names.json").unlink(missing_ok=True)
             self.procs[out.name] = self.runner(argv) if self.runner else default_runner(argv, out / "run.log")
         return 202, {"ok": True, "id": out.name}
 
@@ -305,9 +306,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, body, "image/jpeg", headers)
             if path.startswith("/files/"):
                 return self.file(path[len("/files/") :])
+            name = path[len("/fonts/") :]  # one file name of report/fonts/, else 404
+            if path.startswith("/fonts/") and FONT_RE.fullmatch(name) and (REPORT / "fonts" / name).is_file():
+                return self.send(200, (REPORT / "fonts" / name).read_bytes(), "font/woff2")
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             return None
         except Exception as exc:  # noqa: BLE001 - one request's failure is its own answer, never the app's
+            LOG.exception("GET %s", path)  # the path only: the query (the token) stays out of the log
             return self.json(500, {"message": f"{type(exc).__name__}: {exc}"})
         return self.json(404, {"message": "Không có trang này."})
 
@@ -327,6 +332,7 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, ValueError) as exc:
             return self.json(400, {"message": str(exc)})
         except Exception as exc:  # noqa: BLE001
+            LOG.exception("POST %s", path)
             return self.json(500, {"message": f"{type(exc).__name__}: {exc}"})
         return self.json(404, {"message": "Không có trang này."})
 
@@ -366,12 +372,17 @@ class Handler(BaseHTTPRequestHandler):
                 left -= len(chunk)
 
 
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address) -> None:  # a request's error outside its handler: app.log
+        LOG.exception("request from %s", client_address[0])
+
+
 def make_app(library: Path, port: int = 0, token: str | None = None, runner=None) -> tuple[ThreadingHTTPServer, str]:
     """The server (not yet serving) and its url, http://127.0.0.1:<port>/?t=<token> (API_CONTRACT); `runner(argv)`
     starts `pba run` (default: `default_runner`, its output to <id>/run.log)."""
     app = App(Path(library), token or secrets.token_urlsafe(18), runner)
     handler = type("PbaHandler", (Handler,), {"app": app, "port": 0, "by_query": False})
-    server = ThreadingHTTPServer(("127.0.0.1", int(port)), handler)
+    server = Server(("127.0.0.1", int(port)), handler)
     handler.port = server.server_address[1]
     server.daemon_threads = True
     return server, f"http://127.0.0.1:{handler.port}/?t={app.token}"

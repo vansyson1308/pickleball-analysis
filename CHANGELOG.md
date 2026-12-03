@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.1.0 — 2026-12-01
+
+The report on the owner's design (SPEC v2.25, DECISIONS D39), on screen and printed; the analysis engine is the one of
+1.0.0. A match analysed with 1.0.0 makes its tables and everything after them again once on its next run (the run's
+orchestration left the code the tables are keyed on, Answer 90); its detections are reused.
+
+### The report
+- The owner's design: a cover (the title, the video, the teams, the film, a court drawing, the contents), then Tóm tắt
+  (the trust line first), 3 điều cần sửa (with "Cách chọn 3 điều này"), Điều đang làm tốt, Thẻ cầu thủ (with "Cách
+  đo"), Vị trí đội hình, Cú đánh, Giao và trả giao, Bản đồ lỗi, Bóng bổng và tăng tốc, Bản đồ nhiệt, Danh sách pha
+  bóng, Kỹ thuật (with its keyframes) and Chất lượng dữ liệu. Every section is open; nothing hides in a closed box.
+- The prototype's colours, cards, bars, the rally strip "Diễn biến" and Open Sans (OFL, inlined: the report is still
+  one file that opens offline); every text keeps WCAG AA contrast.
+- Printing from Chrome ("Lưu dưới dạng PDF", "Đầu trang và chân trang" off; Edge has the same engine) gives 960 × 540 pt pages: the
+  cover, then each section from a new page, long tables under their repeated header, "Báo cáo rematch Pick" and the
+  page number on every page after the cover, the colours printed (also with "Đồ họa nền" off; measured with
+  Chromium's own PDF printing, the dialogs themselves not tried).
+- The numbers, the evidence links, the player and every check of 1.0.0 are unchanged; `trends.html` takes the same
+  style.
+
+### The app
+- The report's colours and Open Sans (served from the program).
+- The court step: one frame picker (the slider and "Dùng khung này"), the clicker and its loupe, the solved lines and
+  "Dùng sân này"; no file box, frame list or review-page wording (F-v2-75). "Dùng sân này" needs the mean click error
+  the run itself accepts, `calib.manual_max_mean_px` (6 px; Answer 88).
+- The library row: "Clip chia sẻ:" then the links 1 … 5.
+- The names typed in the app go to the match's `names.json`, which the report reads as the roster's names (Answer 87).
+- `app.log` in the library: the start (the address without its token), the stop and every error, rotated at 1 MB; an
+  error before the app serves keeps its window open; a second start finds the running app and says so (Answer 92).
+
+### Other
+- The run's orchestration moved to `pickleball_analysis/runner.py` (Answer 90). CI installs pypdf for the printed
+  report's test.
+
 ## 1.0.0 — 2026-11-30
 
 The first version for the club (SPEC v2.24, DECISIONS D38): a coach installs it once and analyses a match without a

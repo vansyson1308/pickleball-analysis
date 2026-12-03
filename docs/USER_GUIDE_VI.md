@@ -1,4 +1,4 @@
-# Hướng dẫn sử dụng Pickleball Analysis 1.0.0
+# Hướng dẫn sử dụng Pickleball Analysis 1.1.0
 
 Tài liệu này đi qua từng màn hình của ứng dụng. Cài đặt, cập nhật, gỡ cài đặt: [`README.md`](../README.md). Đặt camera
 ở sân: [`CAMERA_SETUP.md`](CAMERA_SETUP.md).
@@ -21,7 +21,7 @@ và các nút:
 |---|---|
 | Mở báo cáo | trang báo cáo của trận (`report.html`) |
 | Xem cả trận | phim các pha nối liền (`xem_ca_tran.mp4`) |
-| Clip chia sẻ | các clip dọc 9:16 (`share\`) |
+| Clip chia sẻ: 1 … 5 | các clip dọc 9:16 (`share\`), mỗi số một clip |
 | Mở thư mục | thư mục của trận trong File Explorer |
 | Xem tiến độ | trang Đang chạy của trận (khi đang chạy) |
 | Tiếp tục | khi lần chạy dừng vì lỗi: chạy lại, dùng lại các bước đã xong; vì chưa nhận ra sân: mở lại bước bấm sân của chính trận đó (phần nhận diện đã xong được dùng lại) |
@@ -44,7 +44,7 @@ Phần mềm cần biết sân nằm ở đâu trong hình trước khi chạy l
    cao giúp tính camera chính xác hơn nhiều.
 3. Bấm **Giải sân**. Phần mềm vẽ lại toàn bộ đường sân lên ảnh từ camera nó tính được và ghi sai số (trung bình và
    lớn nhất, tính bằng điểm ảnh).
-4. Nếu đường vẽ lại trùng vạch sân và sai số trung bình đủ nhỏ (trang ghi ngưỡng; bản 1.0.0 là 6 px), nút **Dùng sân
+4. Nếu đường vẽ lại trùng vạch sân và sai số trung bình đủ nhỏ (trang ghi ngưỡng; mặc định 6 px), nút **Dùng sân
    này** sáng lên: bấm nó. Nếu không, sửa điểm bấm sai (thường là nhầm trái / phải hoặc nhầm vạch gần / xa) rồi giải
    lại. Giải lại thì phải bấm **Dùng sân này** lần nữa. Lưu ý của phần giải sân hiện bằng tiếng Anh.
 
@@ -76,16 +76,23 @@ bấm lại sân cẩn thận hơn rồi **Phân tích** (phần nhận diện �
 
 ## Trang báo cáo
 
-- **Độ tin cậy** — dòng trên cùng: lần phân tích chắc chắn tới đâu (bao nhiêu pha rõ, có nhận đúng người không). Khi
-  độ tin cậy thấp, đọc các con số thận trọng hơn.
-- **3 điều cần sửa** — ba thẻ ở màn hình đầu, mỗi thẻ ghi người chơi, điều cần sửa và con số so với mục tiêu. Nút
+- **Trang bìa** — video, độ dài, hai đội, nút **▶ Xem cả trận** và mục lục: bấm một mục để tới phần đó.
+- **Tóm tắt trận đấu** — dòng **Độ tin cậy** đầu tiên: lần phân tích chắc chắn tới đâu (bao nhiêu pha rõ, có nhận đúng
+  người không); khi độ tin cậy thấp, đọc các con số thận trọng hơn. Rồi tỉ số (ước tính từ video), dải **Diễn biến**
+  (mỗi ô một pha, màu của đội thắng pha, xám là chưa rõ) và tỉ lệ thắng điểm của hai đội.
+- **3 điều cần sửa** — ba thẻ, mỗi thẻ ghi người chơi, điều cần sửa và con số so với mục tiêu. Nút
   **▶ Xem lỗi** mở hộp xem lại: video phát từng lúc xảy ra lỗi (có lớp phủ để nhận ra người chơi), mỗi lúc phát hai
   lần; **◀ Trước** / **Sau ▶** chuyển lúc, **Chậm 0,5×** phát chậm, **Đóng** để thoát. Xem trước buổi tập để chắc lỗi
   đúng là lỗi.
 - **Điều đang làm tốt** — những chỉ số đạt hoặc vượt mục tiêu.
 - **Thẻ cầu thủ** — từng chỉ số của từng người, với vạch mục tiêu và định nghĩa. Chỉ số ghi «chưa kiểm chứng» là cách
-  đo chưa được đối chiếu trên video: chỉ để tham khảo, không tính vào điều cần sửa hay làm tốt.
-- Các phần chi tiết (bản đồ vị trí, ảnh kỹ thuật, danh sách pha) mở khi bấm vào tiêu đề. In ra A4 thì mọi phần đều mở.
+  đo chưa được đối chiếu trên video: chỉ để tham khảo, không tính vào điều cần sửa hay làm tốt. Phần **Cách đo** ngay
+  sau ghi định nghĩa từng chỉ số.
+- Các phần chi tiết (đội hình, cú đánh, giao và trả giao, bản đồ lỗi, bóng bổng và tăng tốc, bản đồ nhiệt, danh sách
+  pha, kỹ thuật và khung hình kỹ thuật, chất lượng dữ liệu) đều mở sẵn.
+- **In hoặc lưu PDF** — trong Chrome hoặc Edge bấm Ctrl+P, chọn "Lưu dưới dạng PDF" và bỏ chọn "Đầu trang và chân
+  trang" (trong "Cài đặt khác"): trang ngang 960 × 540 pt (khổ trình chiếu 16:9), trang bìa trước, mỗi phần từ một trang
+  mới, có số trang ở mọi trang sau bìa; bảng dài sang trang mới vẫn có hàng tiêu đề.
 
 ## Clip chia sẻ
 
@@ -106,12 +113,15 @@ quạt), ffmpeg và bộ mã H.264, từng mô hình (đúng hay thiếu), ổ �
 dòng "Cảnh báo:" thì vẫn dùng được (ví dụ máy không có GPU chỉ chạy chậm hơn). Thường chạy lại `install.ps1` là sửa
 được lỗi thiếu mô hình hay thiếu ffmpeg.
 
+Khi ứng dụng tự đóng hay báo lỗi, xem `Documents\Pickleball\tran\app.log`: lúc mở, lúc đóng và mọi lỗi của ứng dụng
+(không ghi mã phiên). Lỗi của một lần phân tích nằm ở `run.log` trong thư mục của trận.
+
 ## Câu hỏi thường gặp
 
 - **Video quay bằng điện thoại được không?** Được, nếu điện thoại đặt cố định trên giá, nhìn thấy cả sân, không zoom và
   không xoay trong trận (xem `CAMERA_SETUP.md`).
 - **Đánh đơn?** Phiên bản này làm cho đánh đôi.
-- **Đặt tên người chơi sau khi chạy?** Bản 1.0.0 chưa có nút cho việc này trong ứng dụng: dùng trang xem lại trong
+- **Đặt tên người chơi sau khi chạy?** Phiên bản này chưa có nút cho việc này trong ứng dụng: dùng trang xem lại trong
   PowerShell, `& "$env:LOCALAPPDATA\PickleballAnalysis\.venv\Scripts\pba.exe" review "<thư mục của trận>"` (thêm
   `--help` để xem các bước), hoặc phân tích lại video như một trận mới với tên ở bước 3 (nhận diện lại từ đầu).
 - **Ổ đĩa đầy?** Mỗi trận nằm trọn trong một thư mục của `Documents\Pickleball\tran`: xoá thư mục của trận cũ không

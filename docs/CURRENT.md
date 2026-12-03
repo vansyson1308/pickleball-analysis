@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-12-01 (QC: **after-M7 round 3 accepted — version 1.0.0; the pull request #1 `v2` → `main` merged by QC (D39); Answers 87–93 → after-M7 round 4 current: the report on the owner's design (`qc/design/report_v2_prototype.pdf`), the answers, the app's court step**)
+Updated: 2026-12-03 (QC: **after-M7 round 4 accepted — release 1.1.0, the report on the owner's design; PR #2 merged by QC (D40); Answers 94–96 → after-M7 round 5 current: the print as the prototype (F-v2-76), no token in addresses, release 1.1.1; then the product waits for the club's footage**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -34,21 +34,26 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | QC's customer run (D36): `pirates-daytona` from the raw file | **done 2026-11-29** | 3 h 24 min, 7 commands + manual calibration; fixes A1 / B1 pop-ups, B2 kitchen arrival; film 7:40 (`runs/stage`, private) |
 | After M7, round 1 (D36): D35 config, trust line (A0); `pba run`, the film, overlay fixes (A) | **A0, A ACCEPTED (QC 2026-11-30, D37)** | `test_m7` 31 / 31 on L; film 52 chapters, 10 by eye: "Pha N" only, no trail across a gap; page links 52 / 52; one command 12,236 s, re-run 2.2 s; winners 25 / 41: 7 of 16 misses `last_flight` |
 | After M7, round 2 (D37): Answers 80–83 (A0); "Xem lỗi" (A); vertical clips `pba share` (B); winners on frames (measure) | **A0 + A, B ACCEPTED (QC 2026-11-30, D38)** | `test_m7` 39 / 39 on L; the player on the real page in Chromium (5 moments, each window twice, keys, 0.5×, 390 px); 5 vertical clips by eye; F-v2-74 (plain clips, no name); winners on frames: 7 of 16 a missed contact / dead-ball touch |
-| After M7, round 3 (D38): version 1.0.0 — Answers 84–85 + F-v2-74 (A0); `pba app`, `pba doctor`, progress (A); installer, README, CI (B); PR `v2` → `main` (C) | **ACCEPTED (QC 2026-12-01, D39); PR #1 merged** | QC tests 48 / 48 on L; CI green (735 unit + 48); the shortcut cold start and the app in Chrome on the real desktop; F-v2-75 (the court step's controls) |
-| **After M7, round 4 (D39): the report on the owner's design; Answers 87–93; the app's court step** | **current** | ACCEPTANCE "After M7, round 4" (next QC commit) |
+| After M7, round 3 (D38): version 1.0.0 — Answers 84–85 + F-v2-74 (A0); `pba app`, `pba doctor`, progress (A); installer, README, CI (B); PR `v2` → `main` (C) | **ACCEPTED (QC 2026-12-01, D39); PR #1 merged (`0eb7ca8`)** | QC tests 48 / 48 on L; CI green (735 unit + 48); the shortcut cold start and the app in Chrome on the real desktop; F-v2-75 (the court step's controls) |
+| After M7, round 4 (D39): the report on the owner's design; Answers 87–93; the app's court step | **ACCEPTED (QC 2026-12-03, D40); PR #2 merged** | QC tests 53 / 53 on L; CI green (744 unit + 53); the print beside the prototype page by page: the design right, F-v2-76 (type 15 % small, split pages, continued pages untitled) |
+| **After M7, round 5 (D40): the print as the prototype (F-v2-76); no token in addresses (Answer 96); release 1.1.1** | **current** | ACCEPTANCE "After M7, round 5" (next QC commit) |
 
-`qc/CURRENT_MILESTONE` = 7. Earlier state/logs: [`archive/`](archive/) (`CURRENT_after_m7_round3_2026-12-01.md` = the builder's after-M7 round-3 log and questions 87–93, verbatim; `CURRENT_after_m7_round2_2026-11-30.md` = the builder's after-M7 round-2 log and questions 84–86, verbatim; `CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
+`qc/CURRENT_MILESTONE` = 7. Earlier state/logs: [`archive/`](archive/) (`CURRENT_after_m7_round4_2026-12-03.md` = the builder's after-M7 round-4 log and questions 94–96, verbatim; `CURRENT_after_m7_round3_2026-12-01.md` = the builder's after-M7 round-3 log and questions 87–93, verbatim; `CURRENT_after_m7_round2_2026-11-30.md` = the builder's after-M7 round-2 log and questions 84–86, verbatim; `CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
-## QC verdict — after M7, round 3 (`815ddc2`, `a62a24e`, `69f94d9`, `1336850`, `99da0bd`, `5ca4aad`): ACCEPTED — 1.0.0, PR #1 merged (D39)
-Review `qc/audits/after_m7_round3_review.json`; the verdict and Answers 87–93 in ACCEPTANCE M7 › "After M7, round 3".
+## QC verdict — after M7, round 4 (`1ab7631`, `3831757`, `ff766f9`, `c96ab03`, `b7bd296`, `32efa9e`): ACCEPTED — 1.1.0, PR #2 merged (D40)
+Review `qc/audits/after_m7_round4_review.json`; the verdict and Answers 94–96 in ACCEPTANCE M7 › "After M7, round 4".
 
-| After M7, round 3 | Value | Gate | Reading |
+| After M7, round 4 | Value | Gate | Reading |
 |---|---|---|---|
-| QC's `test_m7` + `test_app` on L · CI on the PR | 48 / 48 · ruff, 735 unit, 48 acceptance, none skipped | all | **PASS** |
-| The app on the owner's PC (QC, real desktop) | library, report via `/files`, film and clip seek in Chrome; the shortcut's cold start; "Trận mới" to the court step | SPEC v2.24 | **PASS**; F-v2-75 |
-| Engine untouched; D-PUB guards (builder) | no engine file since `b8f52b1`; tables 21 / 21 byte-identical; `pub_score` .878 / .879 | guards | **PASS** |
+| QC's `test_m7` + `test_app` on L · CI on the PR | 53 / 53 · ruff, 744 unit, 53 acceptance, none skipped | all | **PASS** |
+| The print beside the prototype (21 / 19 pages), the screen at 1440 / 390 | the design is the prototype's; type ~15 % small, strengths and player cards on extra pages, continued pages untitled | SPEC v2.25 | **PASS**; F-v2-76 → round 5 |
+| Answer 91 (builder) | torch 2.6.0 vs 2.14.1 on Daytona's 180 s: boxes within 0.01 px, 135 / 135 events identical | measure | torch 2.6.0 + cu124 stays |
+| Engine; D-PUB guards (builder) | untouched since `b8f52b1`; 21 / 21 byte-identical; `pub_score` .878 / .879 | guards | **PASS** |
 
 ## Open QC findings
+- **F-v2-76 the print is smaller and longer than the prototype (after M7 round 4, QC; round 5):** every type ~15 % small (cover 54 / 66 pt,
+  titles 22 / 24, tables 8 / 9.4, header 7.5 / 8.2); "Điều đang làm tốt" and the player cards on extra pages; continued pages without the
+  section title; "Cách đo" without its green bar.
 - **F-v2-75 the court step of "Trận mới" is the review page's tool (after M7 round 3, QC; round 4):** three frame pickers (slider,
   list, frame number), a "Mở video gốc" file box and review wording ("Camera được giải khi chạy lại bằng points.json"); the library row
   names its clips "Clip chia sẻ, Clip 2 … Clip 5".
@@ -158,7 +163,7 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-_(after M7, round 4 — builder writes here; after-M7 round 3's log and questions 87–93: [`archive/CURRENT_after_m7_round3_2026-12-01.md`](archive/CURRENT_after_m7_round3_2026-12-01.md))_
+_(after M7, round 5 — builder writes here; after-M7 round 4's log and questions 94–96: [`archive/CURRENT_after_m7_round4_2026-12-03.md`](archive/CURRENT_after_m7_round4_2026-12-03.md))_
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -225,11 +230,17 @@ _(after M7, round 4 — builder writes here; after-M7 round 3's log and question
 87–93. Answered 2026-12-01 in ACCEPTANCE M7 › "Answers (Questions 87–93)": names in `names.json`; the court limit 6 px; `pid` kept;
    orchestration out of the digest (next round); torch 2.6.0 + cu124 kept, checked on Daytona; `app.log` and a console that stays;
    the cookie accepted.
+94–96. Answered 2026-12-03 in ACCEPTANCE M7 › "Answers (Questions 94–96)": the test's UTF-8 fixed by QC; the docs name no version; no
+   token in any visible address (round 5).
 
 ## QC log / backlog
-2026-12-01: after-M7 round 3 verdict — accepted, version 1.0.0; PR #1 merged with a merge commit at its green head (D39); review
+2026-12-03: after-M7 round 4 verdict — accepted, release 1.1.0; PR #2 merged (D40); review `after_m7_round4_review` (QC tests on L, the CI
+log, the builder's Daytona print beside the prototype page by page with the type sizes read from both PDFs, the screen at 1440 / 390);
+Answers 94 and 95 done by QC; F-v2-76.
+2026-12-01: after-M7 round 3 verdict — accepted, version 1.0.0; PR #1 merged at its green head `a00d14a` (merge commit `0eb7ca8`, D39); review
 `after_m7_round3_review` (QC tests on L, CI log, the app in Chrome on the real desktop, the shortcut's cold start); Answers 87–93; the
-owner's design `qc/design/report_v2_prototype.pdf` (WeasyPrint, 960 × 540 pt, Open Sans) for round 4.
+owner's design `qc/design/report_v2_prototype.pdf` (WeasyPrint, 960 × 540 pt, Open Sans) for round 4; SPEC v2.25 (the design's tokens
+read from the PDF's own fills); `test_m7.py` 42 and `test_app.py` 11 (the new tests checked against a QC prototype of the design first).
 2026-11-30: after-M7 round 2 verdict — accepted; review `after_m7_round2_review` (the player driven in Chromium on the real page, the five
 vertical clips by eye, F-v2-74); Answers 84–86; SPEC v2.24 (version 1.0.0: the app, doctor, progress, installer, CI, pull request);
 API_CONTRACT `make_app`; `test_app.py` (8 tests, the app checked against a QC prototype first); `test_m7.py` 40 tests; DECISIONS D38.

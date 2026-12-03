@@ -2,7 +2,7 @@
 named player's target in "3 điều cần sửa" (`history_targets`, `write_report(..., history)`).
 
 A match dir is a run's output folder: its metrics.json (SPEC 7) and its roster, the names of `roster.json`'s entries,
-else of `roster_proposal.json`'s (whichever file exists first; a BOM allowed, names compared in Unicode NFC, so the
+else of the app's `names.json`, else of `roster_proposal.json`'s (whichever file exists first; a BOM allowed, names compared in Unicode NFC, so the
 two ways a Vietnamese keyboard types "Hùng" are one name). A player id without a name is a position on court, not a
 person: the trends list it by its id, and it has no history (SPEC v2.20); so is an id whose name another id of the same
 match also carries (a typo cannot lend one player's numbers to another). A KPI's value is its block's `value`, else its
@@ -18,7 +18,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from .html import CSS, esc, missing, report_config, section, table, tr
+from .html import esc, missing, report_config, section, style, table, tr
 from .sections import block_value, fmt, name
 
 COLUMNS = ("match", "player", "player_id", "kpi", "value", "n", "note")
@@ -29,16 +29,23 @@ TREND_CSS = """.trend th,.trend td:first-child{white-space:normal}.trend td:firs
 .trend small{display:block;color:var(--muted)}svg.spark{width:120px;height:24px}.spark polyline{fill:none;stroke:var(--link);stroke-width:1.5}
 .spark .full{fill:var(--link)}.spark .hollow{fill:#fff;stroke:var(--link);stroke-width:1.2}
 .spark .aim{stroke:var(--gap);stroke-width:1;stroke-dasharray:3 2}
-@media (max-width:760px){.trend th:last-child,.trend td:last-child{display:none}}"""
+@media (max-width:760px){.trend th:last-child,.trend td:last-child{display:none}}
+h1{color:var(--h2);font-weight:800;letter-spacing:-.02em}@page{@top-left{content:"Xu hướng chỉ số"}}
+@media print{main>h1+section{break-before:auto}}"""  # printed: the title and the first KPI share page 1
 
 
 def roster_names(match_dir: str | Path) -> dict[str, str]:
-    """Player id -> roster name (a non-empty `name`, NFC) from the dir's roster.json, else its roster_proposal.json;
-    a name two ids carry is left out (module docstring)."""
-    for file in ("roster.json", "roster_proposal.json"):
+    """Player id -> roster name (a non-empty `name`, NFC) from the dir's roster.json, else the app's names.json
+    ({"A1": name, …}, SPEC v2.25, Answer 87), else its roster_proposal.json; a name two ids carry is left out (module
+    docstring)."""
+    for file in ("roster.json", "names.json", "roster_proposal.json"):
         path = Path(match_dir) / file
         if path.exists():
             doc = json.loads(path.read_text(encoding="utf-8-sig"))
+            if file == "names.json":
+                doc = {
+                    "entries": [{"player_id": k, "name": v} for k, v in doc.items()] if isinstance(doc, dict) else []
+                }
             entries = [e for e in (doc.get("entries", []) if isinstance(doc, dict) else []) if isinstance(e, dict)]
             named = {str(e["player_id"]): unicodedata.normalize("NFC", e["name"].strip()) for e in entries
                      if "player_id" in e and isinstance(e.get("name"), str) and e["name"].strip()}  # fmt: skip
@@ -151,7 +158,7 @@ def page(rows: list[dict], matches: list[str], targets: dict, min_n: int) -> str
     body = section("xu-huong", "Xu hướng qua các trận", note + "".join(cards))
     return f"""<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Xu hướng qua các trận</title><style>{CSS}{TREND_CSS}</style></head>
+<title>Xu hướng qua các trận</title><style>{style()}{TREND_CSS}</style></head>
 <body><main>
 <h1>Xu hướng chỉ số qua {len(matches)} trận</h1>
 {body}</main></body></html>

@@ -1,19 +1,25 @@
-:root{--ink:#111827;--muted:#4b5563;--line:#d1d5db;--panel:#f9fafb;--accent:#1d4ed8;--danger:#b42318;--ok:#15803d}
-*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--ink);font:15px/1.5 system-ui,"Segoe UI",Roboto,Arial,sans-serif}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
-header h1{font-size:1.2rem;margin:0 12px 0 0}nav{display:flex;gap:8px}main{max-width:1280px;margin:0 auto;padding:16px}
-h2{font-size:1.15rem;margin:0 0 10px}h3{font-size:1rem;margin:0 0 8px}.note{color:var(--muted);font-size:.87rem}
-button,a.button{font:inherit;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);
-cursor:pointer;text-decoration:none;display:inline-block}button:disabled{opacity:.5;cursor:default}
+:root{--ink:#172747;--muted:#526583;--line:#dce6fa;--panel:#f4f7fe;--page:#fbfdff;--accent:#2346d8;--title:#1b3cbc;--sub:#2648b6;--danger:#b42318;--ok:#008001}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 "Open Sans","Segoe UI",system-ui,sans-serif}
+body::after{content:"";display:block;height:4px;background:linear-gradient(90deg,#2349df,#008001)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);background:#fff}
+header h1{font-size:1.25rem;font-weight:800;letter-spacing:-.01em;color:var(--title);margin:0 12px 0 0}nav{display:flex;gap:8px}
+main{max-width:1280px;margin:0 auto;padding:16px}h2{font-size:1.35rem;font-weight:800;color:var(--title);margin:0 0 12px;
+padding-left:10px;border-left:5px solid var(--ok)}h3{font-size:1rem;font-weight:700;color:var(--sub);margin:0 0 8px}
+.note{color:var(--muted);font-size:.87rem}
+button,a.button{font:inherit;font-weight:600;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;
+color:var(--ink);cursor:pointer;text-decoration:none;display:inline-block}button:disabled{opacity:.5;cursor:default}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button:focus-visible,a.button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-input{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px}#video-path{flex:1;min-width:240px}
-.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0}.step{border:1px solid var(--line);border-radius:10px;
-padding:12px;margin:0 0 14px}.names{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0}.names input{width:150px}
-.match{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 10px}.badge{font-size:.8rem;
-border-radius:999px;padding:1px 8px;background:var(--panel);border:1px solid var(--line)}.match.done .badge{color:var(--ok)}
+input{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:#fff}#video-path{flex:1;min-width:240px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0}.step,.match{border:1px solid var(--line);
+border-radius:12px;background:var(--panel);padding:12px 14px;margin:0 0 14px}.names{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0}
+.names input{width:150px}.badge{font-size:.8rem;font-weight:600;border-radius:999px;padding:1px 8px;background:#fff;
+border:1px solid var(--line)}.match.done .badge{color:var(--ok)}
 .match.failed .badge,.match.needs_court .badge,.status.error,.error{color:var(--danger)}.status{min-height:1.4em}
 #run-stages li.done{color:var(--ok)}#run-stages li.now{font-weight:700}#run-stages li.wait{color:var(--muted)}
 #result-canvas{width:100%;height:auto;display:block;margin:10px 0;background:#000}
 .hidden{display:none}.workspace{display:grid;gap:16px}.toolbar{margin:10px 0}.actions{display:flex;flex-wrap:wrap;gap:6px}
 label{display:inline-flex;flex-direction:column;gap:2px;font-size:.9rem}select{font:inherit;padding:4px}
+#court-section .toolbar h2,#court-section .toolbar .note:not(#court-state),#court-section .workspace>div>.court-picker:first-child,
+#court-section .workspace>div>.actions,#court-section .workspace>div>details,#court-overlay-note,#court-auto,
+#court-section .import-label,#court-section .inspector>details:first-of-type{display:none!important}

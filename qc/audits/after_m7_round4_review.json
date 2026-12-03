@@ -1,0 +1,87 @@
+{
+ "round": "After M7, round 4",
+ "commits": [
+  "1ab7631",
+  "3831757",
+  "ff766f9",
+  "c96ab03",
+  "b7bd296",
+  "32efa9e"
+ ],
+ "qc_date": "2026-12-03",
+ "decision": "D40",
+ "qc_paths_untouched": true,
+ "engine_untouched_since": "b8f52b1",
+ "tests_L": {
+  "test_m7+test_app": "53/53 (Playwright, none skipped)",
+  "ruff": "clean",
+  "keys": "OK (report 961/1000, report.css 265/600, app 787/800)",
+  "version": "pba 1.1.0"
+ },
+ "ci_pr2_head_32efa9e": {
+  "unit": "744 passed",
+  "acceptance": "53 passed, none skipped",
+  "ruff": "clean",
+  "url": "https://github.com/vansyson1308/pickleball-analysis/actions/runs/46534475822"
+ },
+ "print_vs_prototype": {
+  "pages": "21 vs 19",
+  "type_pt_build_vs_proto": {
+   "cover_title": [
+    54,
+    66
+   ],
+   "subtitle": [
+    16,
+    18.8
+   ],
+   "section_h2": [
+    22,
+    24
+   ],
+   "table_body": [
+    8,
+    9.4
+   ],
+   "running_header": [
+    7.5,
+    8.2
+   ],
+   "player_rows": [
+    "9.8 bold",
+    "8.6 regular"
+   ]
+  },
+  "differences": [
+   "strengths on their own page",
+   "player cards over two pages",
+   "continued pages without the section title",
+   "Cách đo without its bar"
+  ],
+  "design": "the prototype's tokens, font, components, header, foot"
+ },
+ "screen": {
+  "1440": {
+   "scrollWidth": 1440,
+   "cover_px": 338,
+   "toc_links": 13,
+   "errors": 0
+  },
+  "390": {
+   "scrollWidth": 390,
+   "cover_px": 596,
+   "errors": 0
+  }
+ },
+ "builder_reported_not_rerun_by_QC": {
+  "full_acceptance": "371 passed, 19 skipped, 5 carried test_m4",
+  "d_pub": "21/21",
+  "pub_score": ".878/.879, 21/41",
+  "answer_91": "boxes within 0.01 px, 135/135 events identical"
+ },
+ "answers": {
+  "94": "QC fixed the test",
+  "95": "QC made the docs version-neutral",
+  "96": "b: redirect away from ?t= (round 5)"
+ }
+}

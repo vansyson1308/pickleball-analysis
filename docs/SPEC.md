@@ -700,6 +700,59 @@ Event semantics:
     `CHANGELOG.md` (1.0.0), the licences stated (the `ultralytics` library and its models are AGPL-3.0: internal use; distribution is the owner's
     decision). `.github/workflows/ci.yml` on pull requests to `main`: ruff, unit tests, `tests/acceptance/test_m7.py`
     and `test_app.py` (CPU torch, ffmpeg, Playwright's Chromium). `pba gui` stays as legacy, out of the README.
+- **[v2.25, 2026-12-01] The report on the owner's design (after M7, round 4; DECISIONS D39).** The reference is the owner's
+  prototype `qc/design/report_v2_prototype.pdf` (19 pages, 960 × 540 pt, WeasyPrint, Open Sans): the page looks like it on
+  screen and prints like it. The content, its numbers, its evidence links, the player and every v2.19–v2.24 hook (ids,
+  `li.fix` and its data, `#trust`, `.card[data-player]`, `tr[data-kpi][data-status]`, `svg.bullet`, `script#moments`,
+  `a#xem-ca-tran`) stay; only the look and the order change. It replaces two of QC's v2.21 rules that the prototype
+  contradicts: the fixes on the first screen and the detail sections in closed `<details>`.
+  - **Order.** A cover (`header.cover`), then `tom-tat`, `can-sua`, `diem-manh`, `cau-thu` (with "Cách đo", the
+    definitions, as its last part), `doi-hinh`, `cu-danh`, `giao-tra`, `loi`, `bong-bong-tang-toc`, `ban-do-nhiet`,
+    `pha-bong`, `ky-thuat` (with "Khung hình kỹ thuật"), `chat-luong` — the prototype's pages; `#trust` is the first block
+    of `tom-tat`, as page 2. Every section is visible
+    on load (no closed `<details>`); "Cách chọn 3 điều này" is a card under the fixes, as page 3.
+  - **Cover** (page 1): `h1` "Báo cáo rematch Pick" ("rematch" and "Báo cáo" in the title blue, "Pick" in the green),
+    the subtitle "Báo cáo trận đấu pickleball" with a green rule, `.meta` "Video: <file> · Thời lượng: <m:ss> · đánh đôi ·
+    Đội A: <names> — Đội B: <names>", `a#xem-ca-tran` ("Xem cả trận", when the film exists), an isometric court with a paddle and a ball drawn in inline SVG
+    (`report/cover.svg`, the project's own drawing, no imagery of any video), and `nav.toc`: one link per section in
+    order. On screen the cover is a band of at most 420 px at 1440 px wide; printed it is page 1.
+  - **Design tokens** (`:root` custom properties, from the prototype's own fills): text `#172747`, muted `#526583`,
+    page `#fbfdff`, card `#f4f7fe` with border `#dce6fa`, section titles `#1b3cbc` (the cover's `#1d42d0`), card titles
+    `#2648b6`, table header `#e8effc` with text `#264798`, rows alternate `#f4f6fd`, track `#e1e9f7`; team A `#2346d8`
+    (bars a gradient to `#5a7ff2`), team B `#007b9f` for marks and bars (gradient to `#3eb0d0`) and `#006d8c` for its
+    text (AA on every tint); miss `#b42318`; good `#008001` (strength values, the title bar, "Pick"), good dot `#1c8443`,
+    good tint `#edf6ed`; unknown `#c3ccdb`; fix cards top border `#3d67eb`, strength cards `#008001`; the page's foot a
+    4 px gradient `#2349df` → `#008001`. Text keeps WCAG AA (≥ 4.5 : 1) everywhere.
+  - **Type.** Open Sans 400 / 600 / 700 / 800 (OFL; Latin, Latin-Ext and Vietnamese subsets as WOFF2, inlined as base64:
+    the page stays one offline file); Noto Sans Mono for code; fallback "Segoe UI", system-ui. Section titles 800,
+    tight tracking, with a 5 px green bar on their left and a muted subtitle beside them (the prototype's "lên vạch bếp
+    trước đối thủ, …"); eyebrows ("A1 · ĐỘI A") 700 upper case.
+  - **Components, as the prototype.** Cards (radius 12 px, the card fill and border); the fix card (eyebrow, title,
+    value 800 in the card title blue, target / gap in miss red / n, the bullet bar — black bar, red target mark, track —
+    chips "pha N · m:ss", the caption "Video: …", and the "Xem lỗi" button, hidden in print); strength cards (good tint,
+    value in green); the player cards 2 × 2 (status dot, label, bullet, value, target over n); horizontal bar charts by
+    player / team in the team gradients with the value at the right (pages 2, 6, 10, 14, 17); the rally strip "Diễn
+    biến" (`.strip`, one cell per rally in order, `data-winner` A / B / none, coloured A / B / unknown, `title` "Pha N"),
+    the legend under it; tables (header fill, alternate rows, tabular numbers); court diagrams and heat maps in the card
+    fill with the court lines in the text colour.
+  - **Print** (`@media print`, Chromium's "Lưu dưới dạng PDF"): `@page { size: 960pt 540pt; margin: … }`, each section
+    from a new page, long tables continuing on the next page under their repeated header, the running header "Báo cáo
+    rematch Pick" left and the page number (two digits) right with its rule, the gradient foot on every page, links and
+    buttons not printed, colours printed (`print-color-adjust: exact`). Page 1 is the cover.
+  - **Files and budgets.** `report/report.css` (≤ 600 lines; `trends.html` uses it too), `report/cover.svg`,
+    `report/fonts/` (the WOFF2 subsets and `OFL.txt`); `report/html.py` + `sections*.py` ≤ 1,000 lines; no new config key.
+  - **The app** takes the same tokens and Open Sans (served from the package, not inlined) and its court step becomes one
+    frame picker (the slider and "Dùng khung này"), the clicker and its loupe, the solved lines and "Dùng sân này" — no
+    file box, no frame list or number, no review-page wording (F-v2-75); the path box is `input#video-path` with
+    `button#video-open`; the library row: "Clip chia sẻ:" then the links "1" … "5".
+    `app/` ≤ 800 lines.
+  - **Answers 87–93.** 87: the page's names are saved as `<id>/names.json` (`{"A1": name, …}`), read by the report as a
+    roster's names, never passed as `--roster`. 88: "Dùng sân này" needs mean ≤ `calib.manual_max_mean_px`. 89:
+    `run_progress.json` carries `pid`. 90: `pba run`'s orchestration lives outside the tables' code digest. 92: `pba app`
+    writes `<library>/app.log` (start, the url without its token, stop, every traceback; rotated at 1 MB); an error before
+    serving keeps the console open ("Nhấn Enter để đóng"); a start that finds the app running prints it and waits 3 s. 93:
+    the token cookie `pba_t_<port>` (HttpOnly, SameSite=Strict, Path=/) is accepted on pages and files, never on the API.
+  - **Release 1.1.0** (`pyproject.toml`, `__version__`, `pba --version`, the top of `CHANGELOG.md`), by a pull request `v2` → `main`.
 - `annotated.mp4`: original video with boxes, IDs, ball trail, court overlay, minimap, current score (after clips; lowest priority).
 - `pba trends <match_dirs…>`: aggregates metrics across matches per player into `trends.html` + `trends.csv`.
 
@@ -823,7 +876,7 @@ pba run VIDEO --out DIR [--points P | --calib C] [--roster R] …   # [v2.22] ev
 pba share DIR [--top N]         # [v2.23] share/<rally_id>_9x16.mp4 for the rallies with the most shots
 pba app [--library DIR] [--port N] [--no-browser]   # [v2.24] the local app: library, new match, progress
 pba doctor [--library DIR] [--json PATH]          # [v2.24] machine check; exit 0 when no errors
-pba --version                                    # [v2.24] pba 1.0.0
+pba --version                                    # [v2.24] pba X.Y.Z, the release at the top of CHANGELOG.md
 pba qc DIR                      # runs sanity checks, writes qc.json (see docs/ACCEPTANCE.md §QC)
 pba label VIDEO --out labels.json   # labelling tool for QC ground truth: identity (sparse), rally boundaries, hits, bounces, ball centres
 pba calibrate VIDEO --points points.json --out calib.json   # manual point calibration (M1)

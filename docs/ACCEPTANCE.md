@@ -1379,7 +1379,8 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
     `events/`, `physics/`, `metrics/`, `technique/`, `calib/`); D-PUB tables byte-identical to M7 round 4 (21 / 21);
     `pub_score` Daytona .878 / .879, 21 / 41 on the frozen run; `test_m4`'s five carried values unchanged.
   - **Verdict (QC, 2026-12-01; `qc/audits/after_m7_round3_review.json`): A0, A, B, C ACCEPTED — version 1.0.0; the pull
-    request #1 `v2` → `main` merged by QC at its green head with a merge commit (D39).** On L: `test_m7.py` + `test_app.py`
+    request #1 `v2` → `main` merged by QC at its green head `a00d14a` with the merge commit `0eb7ca8`
+    (2026-12-01; `main`'s tree equals `a00d14a`) (D39).** On L: `test_m7.py` + `test_app.py`
     48 / 48 (Playwright, none skipped); ruff clean; `keys.py` OK (app 700 / 700, doctor 112 / 150, share 187 / 320, player
     173 / 300, report 896 / 900); `pba --version` "pba 1.0.0". CI on the pull request's head `5ca4aad` (Ubuntu 24.04, CPU
     torch): ruff, 735 unit tests, QC's 48 acceptance tests, none skipped — green after two builder fixes (the runner pinned
@@ -1414,6 +1415,54 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
       stop, any traceback; rotated at 1 MB); an error before serving keeps the console open ("Nhấn Enter để đóng"); a
       start that finds the app running says so and waits 3 s. QC's cold start from the real desktop worked (above).
     - **93 → accept the cookie** (`pba_t_<port>`, HttpOnly, SameSite=Strict, Path=/; pages and files only, never the API).
+- **After M7, round 4 (2026-12-01, DECISIONS D39) — the report on the owner's design. Commits: A0, A, B; then a pull request.**
+  - **Hypothesis:** the coach and the club get the owner's report — the prototype `qc/design/report_v2_prototype.pdf` on
+    screen and printed — with every number, link and check of 1.0.0 unchanged.
+  - **A0 — Answers 87–93 (SPEC v2.25):** `names.json`; the 6 px court limit; `pid` in the contract; the orchestration out
+    of the tables' digest; `app.log`, the console that stays, the reuse message.
+  - **A — the report's look (SPEC v2.25):** order, cover, tokens, Open Sans embedded (from `@fontsource/open-sans` 5.x,
+    OFL, the WOFF2 subsets latin / latin-ext / vietnamese), components, print pages 960 × 540 pt with the running header;
+    `report/report.css`, `report/cover.svg`, `report/fonts/`; `trends.html` on the same style.
+  - **B — the app:** the same tokens and font; the court step as SPEC v2.25 (F-v2-75); the clip labels.
+  - **Measure only (Answer 91):** detections of Daytona's first 3 minutes (the source already on the PC) under the
+    installed `.venv` (torch 2.6.0 + cu124) against the saved ones: boxes paired, the largest corner difference, events.
+  - **Then:** a pull request `v2` → `main` "Pickleball Analysis 1.1.0" (the version, the CHANGELOG), CI green; QC merges
+    it after the verdict with a merge commit.
+  - **Gates:** QC's `test_m7.py` (42) and `test_app.py` (11) all pass on L, none skipped (baseline on `a00d14a` + this
+    commit: test_m7 35 passed, 7 failed; test_app 8 passed, 3 failed); unit tests; ruff; `keys.py` (report ≤ 1,000 / 3,
+    `report.css` ≤ 600, app ≤ 800, the rest as before); CI green, with `pypdf` among its test tools. **The look, by QC's
+    eye:** the builder's Daytona report (`runs/r1run`, re-rendered) printed to PDF by Chromium, page by page beside the
+    prototype's 19 pages; and on screen at 1440 and 390 px. The page stays one offline file (fonts inlined; its size in
+    the hand-back).
+  - **Guards:** no engine file changes; D-PUB tables byte-identical to M7 round 4 (21 / 21); `pub_score` Daytona .878 /
+    .879, 21 / 41; `test_m4`'s five carried values; every v2.19–v2.24 report test unchanged except the three v2.25 replaces
+    (the order, the first screen, the closed details).
+  - **Verdict (QC, 2026-12-03; `qc/audits/after_m7_round4_review.json`): A0, A, B ACCEPTED — release 1.1.0; the pull
+    request #2 merged by QC at its green head with a merge commit (D40).** On L: `test_m7.py` + `test_app.py` 53 / 53
+    (Playwright, none skipped); ruff clean; `keys.py` OK (report 961 / 1,000, report.css 265 / 600, app 787 / 800);
+    `pba --version` "pba 1.1.0". CI on the head `32efa9e`: ruff, 744 unit, QC's 53 acceptance, none skipped. Engine
+    untouched since `b8f52b1`. **The look, by QC's eye** — the builder's Daytona print (21 pages, 960 × 540 pt) beside
+    the prototype's 19, page by page, and the page on screen at 1440 and 390 px (no page-wide scroll, no script error):
+    the design is the prototype's — cover, tokens, Open Sans, the cards, the bullets, the gradient bars, the rally strip,
+    the court diagrams, the tables, the running header and the foot. **Where the print still differs (F-v2-76):** (1)
+    every type is about 15 % smaller than the prototype's — cover title 54 / 66 pt, subtitle 16 / 18.8, section titles 22
+    / 24, tables 8 / 9.4, running header 7.5 / 8.2 — so many pages end half empty; (2) "Điều đang làm tốt" takes its own
+    page, where the prototype keeps it under the fixes with "Cách chọn 3 điều này" after it (QC's v2.25 "every section
+    from a new page" caused it); (3) the player cards take two pages (rows 9.8 pt bold, labels wrapping) against one; (4)
+    a continued table or card grid starts its next page without the section title, which the prototype repeats; (5)
+    "Cách đo" has no green title bar. Reported by the builder, not re-run by QC: unit 744; the full acceptance suite 371
+    passed, 19 skipped, 5 carried `test_m4` failures; D-PUB tables byte-identical 21 / 21; `pub_score` .878 / .879, 21 /
+    41; Answer 91: torch 2.6.0 + cu124 on Daytona's first 180 s — 160,541 / 31,507 / 88 boxes on both, the largest
+    corner difference 0.01 px (the two-decimal rounding), 135 / 135 events identical; the install updated, `pba doctor`
+    ready; `r3clone` deleted.
+  - **Answers (Questions 94–96), 2026-12-03:**
+    - **94 → done by QC:** the test reads its child's output as UTF-8 (`encoding="utf-8"`), and never pipes the first
+      app's output it does not read.
+    - **95 → done by QC:** SPEC's CLI line and API_CONTRACT name no version: one release in `pyproject.toml`,
+      `__version__`, `pba --version` and the top of `CHANGELOG.md`.
+    - **96 → (b), round 5:** no token in any address the user sees: a request carrying `?t=` gets the cookie and a 303 to
+      the same address without `t`; the library's links carry no `t`; the API keeps its header. A printed address then
+      shows nothing secret, whatever Chrome's header option.
 - AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.
 - AC-7.1 `pba report` produces a single offline-viewable `report.html` (no external network requests), Vietnamese labels, all sections of SPEC §5.10 v2 in that order, "3 điều cần sửa" with evidence clips; QC screenshot review at 1440 px and 390 px widths shows no broken layout.
 - AC-7.2 `annotated.mp4` plays, overlays correct IDs/score (QC frame review) — lowest priority, after AC-7.1.

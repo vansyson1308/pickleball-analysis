@@ -43,7 +43,7 @@
   function outputs(m, box) {
     if (m.report) box.append(link("Mở báo cáo", file(m.report)));
     if (m.film) box.append(link("Xem cả trận", file(m.film)));
-    m.share.forEach((p, i) => box.append(link(i ? `Clip ${i + 1}` : "Clip chia sẻ", file(p))));
+    if (m.share.length) box.append(Object.assign(document.createElement("span"), { className: "note", textContent: "Clip chia sẻ:" }), ...m.share.map((p, i) => link(String(i + 1), file(p))));
     box.append(button("Mở thư mục", () => api("/api/open", { id: m.id }).catch((e) => alert(e.message))));
     if (["needs_court", "failed"].includes(m.status) && m.video)  // a court stop: click it again in this match's folder
       box.append(button("Tiếp tục", () => (m.status === "needs_court" ? reclick(m) : resume(m)), "primary"));
@@ -113,13 +113,12 @@
     state.size = [img.naturalWidth, img.naturalHeight];
     state.image = img;
   }
-  function mount() {  // the review page's court clicker on the chosen frame (report/court.js)
+  function mount() {  // the review page's court clicker on the chosen frame (report/court.js, in the app's words: page.py;
+    // app.css hides its review-only parts)
     const f = Math.round(state.t * state.fps);
     const calibration = { ...PBA.court, frames: [{ frame: f, image: state.frameURL, lines: [], auto_points: [] }],
       initial: f, points: [], projection_frames: [{ frame: f, lines: [] }], status: "failed", camera_result: null, near_baseline: 0 };
     $("court-section").classList.remove("hidden");
-    $("save-points").textContent = "Giải sân";
-    document.querySelectorAll("#court-section details").forEach((d) => { if (d.textContent.includes("pba reanalyze")) d.remove(); });
     $("court-result").hidden = true;
     mountCourt({ size: state.size, fps: state.fps, calibration }, { status, download: solve, showTab() {} });
     $("court-state").textContent = "Bấm ít nhất 6 điểm ở nhiều phía sân, gồm đỉnh cột lưới nếu thấy.";
@@ -204,7 +203,7 @@
       status(e.message, true);
     }
   };
-  $("open-video").onclick = () => openVideo($("video-path").value);
+  $("video-open").onclick = () => openVideo($("video-path").value);
   $("frame-slider").oninput = () => ($("frame-t").textContent = `${Number($("frame-slider").value).toFixed(1)} s`);
   $("take-frame").onclick = async () => {
     try {
