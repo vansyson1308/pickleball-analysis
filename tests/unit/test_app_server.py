@@ -56,6 +56,13 @@ def served(tmp_path):
     server.server_close()
 
 
+def jar(s) -> dict:
+    """The page's cookie as a browser gets it from the app's first address (SPEC v2.26: a 303 that drops `t`)."""
+    st, h, _ = req(s, "GET", f"/?t={TOKEN}")
+    assert st == 303 and h["Location"] == "/", (st, h)
+    return {"Cookie": h["Set-Cookie"].split(";")[0]}
+
+
 def req(s, method, path, body=None, headers=None, api_token=TOKEN):
     c = http.client.HTTPConnection("127.0.0.1", s["port"], timeout=20)
     h = {"Host": f"127.0.0.1:{s['port']}"} | (headers or {})
@@ -191,30 +198,36 @@ def test_a_long_video_name_still_makes_a_valid_id_and_files_outside_the_library_
     mid = app.new_id("x" * 200 + ".mp4")
     assert len(mid) <= 120 and app.match_dir(mid) and not app.new_id("trận..mp4").endswith(".")
     (tmp_path / "secret.txt").write_text("secret")
+    cookie = jar(served)
     for bad in ("..%2Fsecret.txt", "%5C%5Chost%5Cshare%5Cx.mp4", "C%3A%2FWindows%2Fwin.ini"):
-        st, _, body = req(served, "GET", f"/files/{bad}?t={TOKEN}")
+        st, _, body = req(served, "GET", f"/files/{bad}", headers=cookie)
         assert st == 403 and b"secret" not in body, bad
-    assert req(served, "GET", f"/files/nothing.mp4?t={TOKEN}")[0] == 404
+    assert req(served, "GET", "/files/nothing.mp4", headers=cookie)[0] == 404
     (served["lib"] / "m1").mkdir(parents=True)
     (served["lib"] / "m1" / "report.html").write_text("<p>r</p>")
-    st, h, _ = req(served, "GET", f"/files/m1/report.html?t={TOKEN}")
-    assert st == 200 and h["Set-Cookie"].startswith(f"pba_t_{served['port']}=")  # its relative clip links play
+    st, h, _ = req(served, "GET", f"/files/m1/report.html?t={TOKEN}")  # an old link: the cookie and its address
+    assert (
+        st == 303
+        and h["Location"] == "/files/m1/report.html"
+        and h["Set-Cookie"].startswith(f"pba_t_{served['port']}=")
+    )
+    assert req(served, "GET", "/files/m1/report.html", headers=cookie)[2] == b"<p>r</p>"  # its relative links play
 
 
 def test_byte_ranges_at_the_edges(served):
     d = served["lib"] / "m1"
     d.mkdir(parents=True)
     (d / "film.mp4").write_bytes(bytes(range(100)))
-    path = f"/files/m1/film.mp4?t={TOKEN}"
-    st, h, body = req(served, "GET", path, headers={"Range": "bytes=-10"})
+    path, cookie = "/files/m1/film.mp4", jar(served)
+    st, h, body = req(served, "GET", path, headers={"Range": "bytes=-10"} | cookie)
     assert st == 206 and body == bytes(range(90, 100)) and h["Content-Range"] == "bytes 90-99/100"
-    st, h, body = req(served, "GET", path, headers={"Range": "bytes=95-"})
+    st, h, body = req(served, "GET", path, headers={"Range": "bytes=95-"} | cookie)
     assert st == 206 and body == bytes(range(95, 100))
-    st, h, body = req(served, "GET", path, headers={"Range": "bytes=50-1000"})
+    st, h, body = req(served, "GET", path, headers={"Range": "bytes=50-1000"} | cookie)
     assert st == 206 and body == bytes(range(50, 100)) and h["Content-Range"] == "bytes 50-99/100"
-    st, h, _ = req(served, "GET", path, headers={"Range": "bytes=200-300"})
+    st, h, _ = req(served, "GET", path, headers={"Range": "bytes=200-300"} | cookie)
     assert st == 416 and h["Content-Range"] == "bytes */100"
-    st, h, body = req(served, "GET", path)
+    st, h, body = req(served, "GET", path, headers=cookie)
     assert st == 200 and body == bytes(range(100)) and h["Accept-Ranges"] == "bytes"
 
 
@@ -223,8 +236,9 @@ def test_the_page_sets_a_cookie_that_lets_the_report_open_its_own_clips(served):
     d.mkdir(parents=True)
     (d / "1.mp4").write_bytes(b"clip")
     st, h, _ = req(served, "GET", f"/?t={TOKEN}")
-    assert st == 200 and "HttpOnly" in h["Set-Cookie"] and "SameSite=Strict" in h["Set-Cookie"]
+    assert st == 303 and "HttpOnly" in h["Set-Cookie"] and "SameSite=Strict" in h["Set-Cookie"]
     cookie = h["Set-Cookie"].split(";")[0]
+    assert req(served, "GET", "/", headers={"Cookie": cookie})[0] == 200
     assert req(served, "GET", "/files/m1/clips/1.mp4", headers={"Cookie": cookie})[2] == b"clip"
     assert req(served, "GET", "/files/m1/clips/1.mp4", headers={"Cookie": "pba_t=wrong"})[0] == 403
     assert (
@@ -235,7 +249,8 @@ def test_the_page_sets_a_cookie_that_lets_the_report_open_its_own_clips(served):
 
 def test_the_page_takes_the_reports_open_sans_from_the_package_and_nothing_else_from_fonts(served):
     """SPEC v2.25: the app's Open Sans is the report's WOFF2 files, served (not inlined) under the page's cookie."""
-    st, h, page = req(served, "GET", f"/?t={TOKEN}")
+    cookie = jar(served)
+    st, h, page = req(served, "GET", "/", headers=cookie)
     faces = re.findall(r"src:url\(/fonts/([^)]+)\)", page.decode("utf-8"))
     assert (
         st == 200
@@ -243,8 +258,7 @@ def test_the_page_takes_the_reports_open_sans_from_the_package_and_nothing_else_
         and "open-sans-vietnamese-800-normal.woff2" in faces
         and "base64" not in page.decode()
     )
-    cookie = h["Set-Cookie"].split(";")[0]
-    st, h, body = req(served, "GET", f"/fonts/{faces[0]}", headers={"Cookie": cookie})
+    st, h, body = req(served, "GET", f"/fonts/{faces[0]}", headers=cookie)
     assert st == 200 and h["Content-Type"] == "font/woff2" and body[:4] == b"wOF2"
     assert req(served, "GET", f"/fonts/{faces[0]}")[0] == 403  # no token, no font
     for name in (
@@ -254,7 +268,7 @@ def test_the_page_takes_the_reports_open_sans_from_the_package_and_nothing_else_
         "open-sans-latin-400-normal.woff2/",
         "open-sans-latin-900-normal.woff2",  # the right shape, no such file: 404, never a 500 naming the folder
     ):
-        assert req(served, "GET", f"/fonts/{name}", headers={"Cookie": cookie})[0] == 404, name
+        assert req(served, "GET", f"/fonts/{name}", headers=cookie)[0] == 404, name
 
 
 def test_the_court_step_speaks_the_apps_words_not_the_review_pages(served):
@@ -264,10 +278,28 @@ def test_the_court_step_speaks_the_apps_words_not_the_review_pages(served):
 
     source = (P.REPORT / "court.html").read_text(encoding="utf-8") + (P.REPORT / "court.js").read_text(encoding="utf-8")
     assert all(old in source for old in P.APP_WORDS)  # court.* changed: the app's words must follow
-    page = req(served, "GET", f"/?t={TOKEN}")[2].decode("utf-8")
+    page = req(served, "GET", "/", headers=jar(served))[2].decode("utf-8")
     for old, new in P.APP_WORDS.items():
         assert old not in page and new in page, old
     assert 'id="video-path"' in page and '<button id="video-open">' in page and 'id="open-video"' not in page
+
+
+def test_no_address_holds_the_token(served):
+    """SPEC v2.26 (Answer 96): a page or file asked with a valid `?t=` answers 303 to the same address without `t` (its
+    other query kept, never another host) and sets the cookie; a wrong `t` is refused whatever the cookie; the page's
+    links and script put no `t` in an address; the API takes its header, never the cookie."""
+    cookie = jar(served)
+    st, h, _ = req(served, "GET", f"/files/m1/a.mp4?x=1&t={TOKEN}&y=2")
+    assert st == 303 and h["Location"] == "/files/m1/a.mp4?x=1&y=2"
+    for odd in ("/\\evil.example/", "/\\\\evil.example/", "/%5C%5Cevil.example/"):  # browsers read "/\" as "//"
+        where = req(served, "GET", f"{odd}?t={TOKEN}")[1]["Location"]
+        assert where.startswith("/") and where[1:2] not in ("/", "\\"), (odd, where)  # never another host
+    for wrong in ("nope", ""):
+        assert req(served, "GET", f"/?t={wrong}", headers=cookie)[0] == 403, wrong
+    page = req(served, "GET", "/", headers=cookie)[2].decode("utf-8")
+    assert "?t=" not in page and "t=" + TOKEN not in page
+    assert req(served, "GET", "/api/matches", headers=cookie, api_token=None)[0] == 403
+    assert req(served, "GET", "/api/matches")[0] == 200  # the header
 
 
 def test_the_folder_button_and_the_frame_refuse_what_is_not_there(served, tmp_path):
