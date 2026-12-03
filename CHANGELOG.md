@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.1.1 — 2026-12-03
+
+The printed report is the owner's prototype page for page, and no address in the browser shows the app's session
+token (SPEC v2.26, DECISIONS D40); the analysis engine and the report on screen are those of 1.1.0. A match analysed
+with 1.1.0 keeps its report until it is made again (`pba report <match folder>`, or `pba run`, which remakes only
+the report); `trends.html` prints with the same type and titles.
+
+### The report, printed
+- The prototype's type: the cover title 66 pt, its subtitle 18.8, section titles 24, the running header 8.2, the long
+  tables 9.4, the player cards' rows 8.6 (F-v2-76).
+- Its pages: the fixes, "Điều đang làm tốt" and "Cách chọn 3 điều này" on one page; the four player cards on one page,
+  a row on one line; "Cách đo" titled as a section; a section that goes on to another page opens it with its title
+  again (the rally list, the data-quality table, the keyframes). The Daytona test match prints in 19 pages with the
+  default targets, as the prototype.
+
+### The app
+- No token in the browser's address: the address the app opens (the one in its window, with `?t=`) answers with the
+  same address without it and keeps the token in the browser's cookie; the library's links carry none (Answer 96). The
+  API still takes the token only in its own header. The console window still shows the start address with its token
+  (how to open the app when no browser started).
+
 ## 1.1.0 — 2026-12-01
 
 The report on the owner's design (SPEC v2.25, DECISIONS D39), on screen and printed; the analysis engine is the one of

@@ -1,4 +1,4 @@
-# Hướng dẫn sử dụng Pickleball Analysis 1.1.0
+# Hướng dẫn sử dụng Pickleball Analysis 1.1.1
 
 Tài liệu này đi qua từng màn hình của ứng dụng. Cài đặt, cập nhật, gỡ cài đặt: [`README.md`](../README.md). Đặt camera
 ở sân: [`CAMERA_SETUP.md`](CAMERA_SETUP.md).
@@ -9,8 +9,8 @@ Bấm đúp lối tắt **Pickleball Analysis** trên Desktop. Một cửa sổ 
 và ghi địa chỉ của trang) và trình duyệt mở trang **Thư viện trận**. Bấm lối tắt lần nữa thì mở lại đúng ứng dụng
 đang chạy, không mở cái thứ hai. Đóng cửa sổ nhỏ là tắt ứng dụng; một phân tích đang chạy vẫn tiếp tục.
 
-Ứng dụng chỉ mở trên chính máy này (địa chỉ `127.0.0.1`), mỗi lần mở có một mã riêng trong địa chỉ: máy khác trong mạng
-không vào được.
+Ứng dụng chỉ mở trên chính máy này (địa chỉ `127.0.0.1`), mỗi lần mở có một mã riêng (ghi trong cửa sổ nhỏ của ứng
+dụng; trình duyệt tự giữ mã, thanh địa chỉ không hiện): máy khác trong mạng không vào được.
 
 ## Thư viện trận
 
@@ -92,7 +92,8 @@ bấm lại sân cẩn thận hơn rồi **Phân tích** (phần nhận diện �
   pha, kỹ thuật và khung hình kỹ thuật, chất lượng dữ liệu) đều mở sẵn.
 - **In hoặc lưu PDF** — trong Chrome hoặc Edge bấm Ctrl+P, chọn "Lưu dưới dạng PDF" và bỏ chọn "Đầu trang và chân
   trang" (trong "Cài đặt khác"): trang ngang 960 × 540 pt (khổ trình chiếu 16:9), trang bìa trước, mỗi phần từ một trang
-  mới, có số trang ở mọi trang sau bìa; bảng dài sang trang mới vẫn có hàng tiêu đề.
+  mới (riêng «Điều đang làm tốt» in cùng trang với «3 điều cần sửa»), có số trang ở mọi trang sau bìa; phần nào sang
+  trang sau thì trang đó lại có tên phần, bảng dài vẫn có hàng tiêu đề.
 
 ## Clip chia sẻ
 
