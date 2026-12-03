@@ -92,8 +92,8 @@ follow_x(target_u, frame_w: int, crop_w: int, max_step: float) -> np.ndarray   #
 #   "moments": [{"rally_id", "clip", "s", "caption"}]}]}; li.fix > button.review opens dialog#review-player
 from pickleball_analysis.report.overlay import trail_joins   # SPEC v2.23 (Answer 83 b)
 trail_joins(ball_uv: dict, f: int, fps: float, max_gap_frames: int = 3, max_jump_px: float = 150.0, stride: int = 1) -> list[tuple]
-# Version 1.0.0 (SPEC v2.24, DECISIONS D38)
-pickleball_analysis.__version__ == "1.0.0"                       # `pba --version` -> "pba 1.0.0"
+# The app (SPEC v2.24, DECISIONS D38); the version (Answer 95): one release in pyproject.toml, __version__, `pba --version`
+# ("pba X.Y.Z") and the top heading of CHANGELOG.md (QC's test reads CHANGELOG); 1.0.0 was the first, 1.1.0 the second
 from pickleball_analysis.app import make_app
 make_app(library: Path, port: int = 0, token: str | None = None, runner=None) -> tuple[ThreadingHTTPServer, str]
 #   url "http://127.0.0.1:<port>/?t=<token>"; runner(argv: list[str]) -> process with .poll()

@@ -876,7 +876,7 @@ pba run VIDEO --out DIR [--points P | --calib C] [--roster R] …   # [v2.22] ev
 pba share DIR [--top N]         # [v2.23] share/<rally_id>_9x16.mp4 for the rallies with the most shots
 pba app [--library DIR] [--port N] [--no-browser]   # [v2.24] the local app: library, new match, progress
 pba doctor [--library DIR] [--json PATH]          # [v2.24] machine check; exit 0 when no errors
-pba --version                                    # [v2.24] pba 1.0.0
+pba --version                                    # [v2.24] pba X.Y.Z, the release at the top of CHANGELOG.md
 pba qc DIR                      # runs sanity checks, writes qc.json (see docs/ACCEPTANCE.md §QC)
 pba label VIDEO --out labels.json   # labelling tool for QC ground truth: identity (sparse), rally boundaries, hits, bounces, ball centres
 pba calibrate VIDEO --points points.json --out calib.json   # manual point calibration (M1)

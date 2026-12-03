@@ -286,8 +286,8 @@ def test_v2_25_app_log_and_reuse(tmp_path):
     env = {**os.environ, "PYTHONUTF8": "1"}
     cmd = [sys.executable, "-m", "pickleball_analysis.cli", "app", "--library", str(lib), "--no-browser", "--port", "0"]
     first = subprocess.Popen(
-        cmd, cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
-    )
+        cmd, cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )  # never read, so never a full pipe
     try:
         for _ in range(100):
             if (lib / ".pba_app.json").exists():
@@ -298,8 +298,8 @@ def test_v2_25_app_log_and_reuse(tmp_path):
         log = (lib / "app.log").read_text(encoding="utf-8")
         assert inst["url"].split("?")[0] in log and token not in log, log[-400:]
         second = subprocess.run(
-            cmd, cwd=ROOT, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30
-        )
+            cmd, cwd=ROOT, env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", timeout=30
+        )  # Answer 94: the child writes UTF-8; read it as UTF-8 on Windows too
         assert second.returncode == 0 and "Ứng dụng đang chạy" in second.stdout, (
             second.returncode,
             second.stdout[-300:],

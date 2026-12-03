@@ -1437,6 +1437,32 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
   - **Guards:** no engine file changes; D-PUB tables byte-identical to M7 round 4 (21 / 21); `pub_score` Daytona .878 /
     .879, 21 / 41; `test_m4`'s five carried values; every v2.19–v2.24 report test unchanged except the three v2.25 replaces
     (the order, the first screen, the closed details).
+  - **Verdict (QC, 2026-12-03; `qc/audits/after_m7_round4_review.json`): A0, A, B ACCEPTED — release 1.1.0; the pull
+    request #2 merged by QC at its green head with a merge commit (D40).** On L: `test_m7.py` + `test_app.py` 53 / 53
+    (Playwright, none skipped); ruff clean; `keys.py` OK (report 961 / 1,000, report.css 265 / 600, app 787 / 800);
+    `pba --version` "pba 1.1.0". CI on the head `32efa9e`: ruff, 744 unit, QC's 53 acceptance, none skipped. Engine
+    untouched since `b8f52b1`. **The look, by QC's eye** — the builder's Daytona print (21 pages, 960 × 540 pt) beside
+    the prototype's 19, page by page, and the page on screen at 1440 and 390 px (no page-wide scroll, no script error):
+    the design is the prototype's — cover, tokens, Open Sans, the cards, the bullets, the gradient bars, the rally strip,
+    the court diagrams, the tables, the running header and the foot. **Where the print still differs (F-v2-76):** (1)
+    every type is about 15 % smaller than the prototype's — cover title 54 / 66 pt, subtitle 16 / 18.8, section titles 22
+    / 24, tables 8 / 9.4, running header 7.5 / 8.2 — so many pages end half empty; (2) "Điều đang làm tốt" takes its own
+    page, where the prototype keeps it under the fixes with "Cách chọn 3 điều này" after it (QC's v2.25 "every section
+    from a new page" caused it); (3) the player cards take two pages (rows 9.8 pt bold, labels wrapping) against one; (4)
+    a continued table or card grid starts its next page without the section title, which the prototype repeats; (5)
+    "Cách đo" has no green title bar. Reported by the builder, not re-run by QC: unit 744; the full acceptance suite 371
+    passed, 19 skipped, 5 carried `test_m4` failures; D-PUB tables byte-identical 21 / 21; `pub_score` .878 / .879, 21 /
+    41; Answer 91: torch 2.6.0 + cu124 on Daytona's first 180 s — 160,541 / 31,507 / 88 boxes on both, the largest
+    corner difference 0.01 px (the two-decimal rounding), 135 / 135 events identical; the install updated, `pba doctor`
+    ready; `r3clone` deleted.
+  - **Answers (Questions 94–96), 2026-12-03:**
+    - **94 → done by QC:** the test reads its child's output as UTF-8 (`encoding="utf-8"`), and never pipes the first
+      app's output it does not read.
+    - **95 → done by QC:** SPEC's CLI line and API_CONTRACT name no version: one release in `pyproject.toml`,
+      `__version__`, `pba --version` and the top of `CHANGELOG.md`.
+    - **96 → (b), round 5:** no token in any address the user sees: a request carrying `?t=` gets the cookie and a 303 to
+      the same address without `t`; the library's links carry no `t`; the API keeps its header. A printed address then
+      shows nothing secret, whatever Chrome's header option.
 - AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.
 - AC-7.1 `pba report` produces a single offline-viewable `report.html` (no external network requests), Vietnamese labels, all sections of SPEC §5.10 v2 in that order, "3 điều cần sửa" with evidence clips; QC screenshot review at 1440 px and 390 px widths shows no broken layout.
 - AC-7.2 `annotated.mp4` plays, overlays correct IDs/score (QC frame review) — lowest priority, after AC-7.1.
