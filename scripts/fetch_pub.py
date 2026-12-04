@@ -1,6 +1,6 @@
-"""Fetch an explicitly approved D-PUB manifest, without re-encoding, then analyse it.
+"""Fetch an explicitly approved D-PUB manifest, without re-encoding, then analyse it (unless --no-analyze).
 
-Usage: python scripts/fetch_pub.py approved.json [--dry-run] [--device auto]
+Usage: python scripts/fetch_pub.py approved.json [--dry-run] [--device auto] [--no-analyze]
 Approval must already be recorded in docs/CURRENT.md > Questions. See
 docs/DATA_PUB_CANDIDATES.md for the manifest and licence/provenance requirements.
 """
@@ -81,7 +81,7 @@ def commands(item: dict, directory: Path, device: str) -> tuple[list[str], list[
     return download, analyze
 
 
-def fetch(manifest: dict, root: Path, *, dry_run: bool, device: str) -> None:
+def fetch(manifest: dict, root: Path, *, dry_run: bool, device: str, analyze_after: bool = True) -> None:
     pub = (root / "pub").resolve()
     for item in manifest["videos"]:
         directory = (pub / item["id"]).resolve()
@@ -89,7 +89,7 @@ def fetch(manifest: dict, root: Path, *, dry_run: bool, device: str) -> None:
             raise ValueError("destination must remain directly inside PBA_OWN_DIR/pub")
         download, analyze = commands(item, directory, device)
         if dry_run:
-            print(json.dumps({"id": item["id"], "download": download, "analyze": analyze}))
+            print(json.dumps({"id": item["id"], "download": download, "analyze": analyze if analyze_after else None}))
             continue
         provenance = {**item, **{k: manifest[k] for k in ("approved_by", "approved_on", "approval_reference")}}
         licence = directory / "LICENCE.txt"
@@ -114,7 +114,10 @@ def fetch(manifest: dict, root: Path, *, dry_run: bool, device: str) -> None:
         video.release()
         if height != 1080:
             raise ValueError(f"{item['id']}: source is {height}p, expected exactly 1080p; analysis refused")
-        subprocess.run(analyze, check=True)
+        if analyze_after:
+            subprocess.run(analyze, check=True)
+        else:  # M8 round 1 (D43): the download only; its size, for the owner's disk
+            print(f"{item['id']}: {(directory / 'source.mp4').stat().st_size / 1e6:.1f} MB, not analysed")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -122,13 +125,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--dry-run", action="store_true", help="print commands; no network or files written")
     parser.add_argument("--device", default="auto")
+    parser.add_argument("--no-analyze", action="store_true", help="download only; never run `pba analyze`")
     args = parser.parse_args(argv)
     try:
         manifest = load_manifest(args.manifest)  # Validate approval before touching destinations/network.
         root = os.environ.get("PBA_OWN_DIR")
         if not root:
             raise ValueError("set PBA_OWN_DIR to the footage directory")
-        fetch(manifest, Path(root), dry_run=args.dry_run, device=args.device)
+        fetch(manifest, Path(root), dry_run=args.dry_run, device=args.device, analyze_after=not args.no_analyze)
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         print(f"fetch_pub: {exc}", file=sys.stderr)
         return 1
