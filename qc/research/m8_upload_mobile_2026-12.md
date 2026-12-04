@@ -110,13 +110,17 @@ cloud only after the owner decides §4.
   commits) becomes public with the history — the owner chooses to keep it or rewrite it to a no-reply address.
 - **Speed first, then the infrastructure.** Club PC or cloud does not matter; the report must come fast for everyone.
   R2 measures the levers of §8; the infrastructure follows from cost per match and minutes to report.
-- **Privacy by design.** Each customer has an account; only they see their videos and reports; the source video is
-  deleted after processing; nothing is kept for us. QC's notes: (1) the HTML report plays clips, so something of the
-  video must remain for it to play — the proposal is to keep only the rally clips (a fraction of the match, compressed)
-  in the customer's private space for a stated time, deletable at any moment, with a download of the whole report;
-  (2) processing even for minutes is still processing personal data under Law 91/2025/QH15, and the video shows three
-  other players: an upload screen with the purpose, the deletion promise and the uploader's confirmation is still needed;
-  a GPU server abroad makes it a transfer abroad. This design makes those duties small, not zero.
+- **Privacy by design (refined the same day, D43).** Each customer has an account; only they see their videos and
+  reports. Nothing is kept: after the analysis the customer gets a download window; when they have downloaded (they
+  confirm it) or when the window ends, everything of that job is deleted — source, clips, tables, report. To see it again
+  they upload and analyse again. QC's notes: (1) on a phone a downloaded multi-file HTML does not open well, so during the
+  window the report is viewed online through a private link, and the downloads are the PDF, the rally clips as MP4 files
+  (saved to the phone's gallery) and the offline package for a computer; (2) delete on the user's confirmation or at the
+  deadline, never on the first download (a phone download can fail half-way); (3) processing even for hours is still
+  processing personal data (Law 91/2025/QH15): the upload screen states the purpose and the deletion and the uploader
+  confirms the other players agree; a GPU server abroad makes it a transfer abroad. Decree 356/2025 (Art. 41) exempts
+  household and micro businesses from some duties, but not when they process sensitive data (biometric data is sensitive)
+  or 100,000 people or more — whether the identity tracking's appearance features count as biometric is a lawyer's call.
 - **Free basic, paid premium.** Free: upload and the basic report (rallies, score estimate, positions, shot and serve
   statistics, the replay with overlays). Premium: what costs compute or coaching value — technique by pose with
   keyframes, "3 điều cần sửa" with "Xem lỗi", the coach's PDF, trends across matches, share clips, longer keeping of
@@ -153,6 +157,31 @@ A rough target to test in R2: a 30-minute match's report ready in ≤ 10 minutes
 free match of cents (L4 serverless $0.75 / h; RTX 4090 $0.89 / h on pods). The NVIDIA Inception membership may give
 cloud credits or GPU discounts that change the sums.
 
+## 9. Going public or staying inside the club — QC's advice (2026-12-04; the owner decides)
+
+**What each path costs in procedures (official sources only; QC is not a lawyer):**
+
+| Path | Procedures |
+|---|---|
+| **A. Inside the club, as part of the coaching package** | none new: the club already sells coaching; students sign a filming and analysis consent in their enrolment form; the report goes to them as files or a private link with a deadline; no public app, no app store, no e-commerce notice; the code stays private (AGPL obliges nothing while nobody outside uses the software over a network) |
+| **B. Publish the code only (open source on GitHub)** | none: publishing code is not a business; the licence must be AGPL-3.0 |
+| **C. A public app anyone can sign up to, free + premium** | a business that sells online: the owner's household business (it needs the right business line), tax on the revenue, the e-commerce notice to the Ministry of Industry and Trade for a website that sells (Circular 47/2014, consolidated 09/VBHN-BCT; the new E-commerce Law takes effect 1 July 2026 with decrees still to come), payment and app-store contracts, terms of use, a privacy notice, consent and deletion at scale, AGPL source to every user |
+
+**Advice: A now, built so that C is a switch, not a rebuild.**
+1. The product is not proven yet: accuracy on club footage is unmeasured, and speed is about 13 × the video on today's PC. A
+   public launch now spends the paperwork and the first impression on an unfinished product.
+2. The club gives what a public app cannot: a fixed, well-placed camera (higher accuracy), a coach who explains the report
+   (the value is in the coaching), and consented footage that improves the models — the moat of §5.
+3. The engineering is the same: the job worker, the speed work, the phone-friendly report and the download-then-delete
+   policy serve the club now and the public service later. Only the public front (accounts, payment, store) waits.
+4. **The middle step is other clubs, not consumers:** selling the "club kit" (camera spec + the app + a GPU box or a
+   rented GPU) to other clubs and coaches is one contract per club, each club handling its own students' consent — how
+   the padel and tennis camera vendors sell (`top_tier_2026-11.md`). Go to C when the head-to-head (AC-8.9) is won and
+   clubs ask for it.
+
+**What changes in M8:** R4 becomes "the coach's flow at the club": record → one job → the student gets a private link
+with a deadline and the downloads → everything deleted. Accounts, payment and the public sign-up wait for path C.
+
 ## Sources
 
 - PB Vision partner API docs: https://pbv-public.github.io/partner-sdk-nodejs/
@@ -169,4 +198,7 @@ cloud credits or GPU discounts that change the sums.
 - SwingVision, Apple developer story: https://developer.apple.com/news/?id=0pg4dthn
 - Ultralytics TensorRT for YOLO26: https://docs.ultralytics.com/integrations/tensorrt
 - TrackNetV4: https://arxiv.org/pdf/2409.14543
+- Decree 356/2025/NĐ-CP (Art. 4 sensitive data, Art. 41 small businesses), Ministry of Justice: https://vbpl.moj.gov.vn/TW/Lists/vbpq/Attachments/187276/ND.356.2025.doc
+- E-commerce Law passed 10 Dec 2025, in force 1 July 2026 (Ministry of Industry and Trade): https://moit.gov.vn/tin-tuc/luat-thuong-mai-dien-tu-chinh-thuc-duoc-quoc-hoi-thong-qua.html
+- Consolidated rules on e-commerce websites 09/VBHN-BCT: https://moit.gov.vn/tin-tuc/bo-cong-thuong-ban-hanh-van-ban-hop-nhat-quan-ly-website-thuong-mai-dien-tu.html ; text: https://vbpl.vn/TW/Lists/vbpq/Attachments/186804/09.2026.VBHN-BCT.doc
 - RacketVision: https://arxiv.org/html/2511.17045v3 ; PadelTracker100: https://pmc.ncbi.nlm.nih.gov/articles/PMC12926558/

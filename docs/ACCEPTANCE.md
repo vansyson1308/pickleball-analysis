@@ -1530,9 +1530,10 @@ rounds' full gates are written when each round is set.
   and per model on the club PC and on a rented GPU, the tables within the D-PUB guards; the infrastructure follows.
 - AC-8.5 The report on a phone (R3): at 360–430 px no sideways scroll, targets ≥ 44 px, the clips inline and
   full-screen with overlays drawn by the page, a fast first view on throttled 4G.
-- AC-8.6 Accounts and upload from a phone (R4): private accounts (only the owner of a video sees it), a chunked upload
-  that resumes, status, the report; the source deleted after processing, the rally clips kept for a stated time and
-  deletable (D42).
+- AC-8.6 From the camera to the student (R4, D43): one job per recording, the student gets a private link with a
+  download window (the report online, the PDF, the rally clips as MP4, the offline package); when they confirm the
+  download or the window ends, everything of the job is deleted. Accounts, payment and public sign-up wait for the
+  owner's choice of a public service (`qc/research/m8_upload_mobile_2026-12.md` §9).
 - AC-8.7 The court without clicks (R5): automatic calibration on D-PUB and new clips within QC's points' bound, refusing
   rather than guessing.
 - AC-8.8 One rally (R6): a rally clip gives a rally report (shots, hitters, overlay, technique) as the match tables do.
@@ -1554,8 +1555,10 @@ rounds' full gates are written when each round is set.
     (private, never committed), five 60 s variants made with ffmpeg: HEVC 10-bit HLG 1080p60, a −90° rotation tag,
     variable rate (one frame in five dropped), 3840 × 2160 at 60, 25 fps; plus a 12 s single-rally cut and the 640 ×
     360 `data/test.mp4`: each one's `ingest.json` (verdict, every check's level and value, seconds) and its court check
-    against the untouched source's; (2) **existing clips** (D42: the clips already on W — D-PUB, `data/test.mp4`, any amateur phone-filmed
-    clip already in `PBA_OWN_DIR`): each one's checks and messages as a customer would read them; (3)
+    against the untouched source's; (2) **the M8 footage set** (D43: `qc/fixtures/pub/m8_manifest.json`, 12 CC BY videos — Vietnamese venues, elevated
+    and low cameras, indoor / outdoor, singles, 24 / 30 / 60 fps, a fence in front, a long rec session): downloaded at
+    1080p without the analysis step (disk: report the sizes), then `pba ingest` on each — every check and message as a
+    customer would read them, the seconds; plus D-PUB and `data/test.mp4`; (3)
     **the job end to end on Daytona's full source:** first without `court_points` (does the automatic court pass the
     6 px bound, and its error against QC's points), then with QC's points: `done`, `outputs.json`, `report.pdf` with
     `check_print_like_prototype` = [], the status file's states in order, the seconds per step. Daytona's source is AV1,
