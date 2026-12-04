@@ -147,6 +147,9 @@ def _build_parser() -> argparse.ArgumentParser:
     ing.add_argument("src", help="the video as the camera or the phone made it")
     ing.add_argument("--out", required=True, help="the folder for source.mp4 and ingest.json")
     ing.add_argument("--config", default=None, help="a config YAML (its ingest: limits)")
+    pr = sub.add_parser("print", help="DIR/report.html -> DIR/report.pdf by headless Chromium (the installed Edge)")
+    pr.add_argument("dir", help="a run folder with report.html")
+    pr.add_argument("--out", default=None, help="the PDF (default: DIR/report.pdf)")
 
     sub.add_parser("gui", help="launch the optional desktop GUI (legacy, needs the [gui] extra)")
     return parser
@@ -166,6 +169,17 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
     how = "chép nguyên" if out["reencoded"] is False else "mã hoá lại" if out["reencoded"] else "không tạo"
     print(f"verdict {doc['verdict']}; source.mp4 {how}; {doc['seconds']} s -> {Path(args.out) / 'ingest.json'}")
     return 3 if doc["verdict"] == "fail" else 0
+
+
+def _cmd_print(args: argparse.Namespace) -> int:
+    from .report.printpdf import PrintError, print_report
+
+    try:
+        print(print_report(args.dir, args.out))
+    except PrintError as exc:
+        print(f"pba print: {exc}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def _library(arg: str | None) -> Path:
@@ -569,6 +583,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_doctor(args)
     if args.command == "ingest":
         return _cmd_ingest(args)
+    if args.command == "print":
+        return _cmd_print(args)
     raise NotImplementedError(f"no handler for {args.command!r}")  # every subcommand has one (argparse refuses others)
 
 

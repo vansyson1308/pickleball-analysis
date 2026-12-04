@@ -20,6 +20,7 @@ dependencies = [
     "jsonschema>=4.18",
     "ultralytics>=8.4,<8.5",
     "psutil>=5.9",  # pba app: whether a run's process still works
+    "playwright>=1.58,<1.59",  # pba print / pba job: report.pdf by the installed Edge (SPEC v2.27)
 ]
 
 [project.optional-dependencies]
