@@ -542,9 +542,8 @@ def test_the_print_has_the_prototypes_type_and_pages():
     assert (head + 'Cách đo<span class="sub">Thẻ cầu thủ</span></h3>') in cards.split(end, 1)[1]  # after the cards'
     # frame (its own page, its own title), never inside it
     assert "<th><div" not in page and "<th><h" not in page  # a heading never in a <th>
-    rows = {f"{s} {r}": int(o) for s, r, o in re.findall(r"#(can-sua|diem-manh) > (\.head)[^{]*\{ grid-row: \d; order: (\d)",
-                                                         printed)}  # fmt: skip
-    assert rows == {"can-sua .head": 1, "diem-manh .head": 2}  # both titles read first (Question 97); shown in place
+    rows = re.findall(r"#(?:can-sua|diem-manh) > [^{]*\{ grid-row: (\d); order: (\d)", printed)
+    assert len(rows) == 6 and all(r == o for r, o in rows)  # read in the order shown (SPEC v2.27, Answer 97)
     tech = pd.DataFrame(dict(shot_id=[1], player_id="A1", check="stationary_at_contact", value=0.2, unit="m/s",
                              verdict="flag", band=np.nan, keyframe_path="keyframes/1.jpg"))  # fmt: skip
     shots = pd.DataFrame(dict(shot_id=[1], rally_id=1, idx=2, player_id="A1", team="A", frame=10, t=0.3,

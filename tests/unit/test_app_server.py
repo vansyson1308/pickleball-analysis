@@ -30,6 +30,8 @@ def no_open_log():
 
 
 TOKEN = "tok-unit"
+REFUSED = ("Phiên làm việc đã hết. Mở lại Pickleball Analysis từ biểu tượng trên màn hình Desktop (hoặc địa chỉ trong cửa "
+           "sổ của ứng dụng).")  # fmt: skip  # SPEC v2.27 (Answer 98), word for word
 
 
 class Proc:
@@ -300,6 +302,25 @@ def test_no_address_holds_the_token(served):
     assert "?t=" not in page and "t=" + TOKEN not in page
     assert req(served, "GET", "/api/matches", headers=cookie, api_token=None)[0] == 403
     assert req(served, "GET", "/api/matches")[0] == 200  # the header
+
+
+def test_the_cookie_outlives_the_browser_and_a_refused_page_says_what_to_do(served):
+    """SPEC v2.27 (Answer 98): Max-Age 30 days; a page or file refused for its token (none, an old cookie, a wrong `t`)
+    answers a 403 Vietnamese HTML page without the token; the API keeps its JSON 403; a wrong Host is refused too."""
+    st, h, _ = req(served, "GET", f"/?t={TOKEN}")
+    assert st == 303 and re.search(r"Max-Age=2592000(;|$)", h["Set-Cookie"]), h["Set-Cookie"]
+    old = {"Cookie": f"pba_t_{served['port']}=old"}
+    for path, headers in (("/", {}), ("/", old), ("/?t=nope", old), ("/files/m1/a.mp4", old), ("/fonts/x.woff2", {})):
+        st, h, body = req(served, "GET", path, headers=headers)
+        text = body.decode("utf-8")
+        assert st == 403 and h["Content-Type"].startswith("text/html"), (path, st, h)
+        assert REFUSED in text and TOKEN not in text, path
+        assert "Set-Cookie" not in h and h["Cache-Control"] == "no-store", h
+    st, h, body = req(served, "GET", "/", headers={"Host": "evil.example"})
+    assert st == 403 and TOKEN not in body.decode("utf-8")
+    for method in ("GET", "POST"):
+        st, h, body = req(served, method, "/api/matches", {} if method == "POST" else None, api_token="nope")
+        assert st == 403 and h["Content-Type"].startswith("application/json") and "message" in json.loads(body)
 
 
 def test_the_folder_button_and_the_frame_refuse_what_is_not_there(served, tmp_path):

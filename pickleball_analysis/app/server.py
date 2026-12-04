@@ -32,6 +32,13 @@ ID_RE = re.compile(r"^[\w.-]{1,120}$")
 STEM_CHARS = 80  # a match id: the date, "_", the video's name cut to this
 FONT_RE = re.compile(r"open-sans-(latin-ext|latin|vietnamese)-(\d{3})-normal\.woff2")  # /fonts/: the report's Open Sans
 LOG = logging.getLogger("pba.app")  # <library>/app.log (`serve`): the tracebacks of failed requests
+COOKIE_AGE_S = 30 * 86400  # SPEC v2.27 (Answer 98): Max-Age; the token itself changes at every start
+REFUSED_PAGE = (  # SPEC v2.27 (Answer 98): a page or file refused for its token; no token in it
+    '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+    '<title>Pickleball Analysis</title><p style="font:18px/1.5 sans-serif;max-width:32em;margin:3em auto;padding:0 1em">'
+    "Phiên làm việc đã hết. Mở lại Pickleball Analysis từ biểu tượng trên màn hình Desktop (hoặc địa chỉ trong cửa sổ "
+    "của ứng dụng).</p></html>"
+)
 
 
 def mean_limit(cfg) -> float:
@@ -277,8 +284,8 @@ class Handler(BaseHTTPRequestHandler):
     def json(self, code: int, doc) -> None:
         self.send(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
-    def cookie(self) -> str:  # named by port: two apps on one PC keep their own
-        return f"pba_t_{self.port}={self.app.token}; Path=/; SameSite=Strict; HttpOnly"
+    def cookie(self) -> str:  # named by port: two apps on one PC keep their own; outlives a browser restart (Answer 98)
+        return f"pba_t_{self.port}={self.app.token}; Path=/; Max-Age={COOKIE_AGE_S}; SameSite=Strict; HttpOnly"
 
     def allowed(self, api: bool) -> bool:
         """Host first; the API by its header only; a page or file by a `?t=` (a wrong one is refused whatever the
@@ -303,8 +310,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         path = urlsplit(self.path).path
-        if not self.allowed(path.startswith("/api/")):
-            return self.json(403, {"message": "Không được phép."})
+        if not self.allowed(path.startswith("/api/")):  # a page or file: the page that says what to do (Answer 98)
+            if path.startswith("/api/"):
+                return self.json(403, {"message": "Không được phép."})
+            return self.send(403, REFUSED_PAGE.encode("utf-8"), "text/html; charset=utf-8")
         if not path.startswith("/api/") and "t" in parse_qs(urlsplit(self.path).query, keep_blank_values=True):
             return self.without_token()
         try:
