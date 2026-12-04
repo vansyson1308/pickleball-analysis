@@ -25,8 +25,9 @@ import pandas as pd
 SUMMARY = "run_summary.json"
 NEEDS_CALIBRATION = 3  # the exit code of a run stopped for the court's points
 DETECTION = ("video", "detect", "court", "calib", "persons", "objects", "appearance")  # the config the detections read
-AFTER = ("report", "label", "overlay", "share", "app")  # the config only the report, the labelling tool, the overlay
-# clips, the vertical clips and the app read (qc's bounds are the KPIs' too)
+AFTER = ("report", "label", "overlay", "share", "app", "ingest")  # the config only the report, the labelling tool, the
+# overlay clips, the vertical clips, the app and the ingest read (qc's bounds are the KPIs' too)
+AROUND = ("ingest.py", "job.py", "report/printpdf.py")  # SPEC v2.27: around `pba run`, no output of it (Answer 90)
 SAMPLE = 4 << 20  # the bytes read at each end of the video for its digest (its size is in it too)
 OUTPUT = {"analyze": "detections.jsonl.gz", "tables": "rallies.parquet", "pose": "pose.parquet",
           "reanalyze": "technique.parquet", "keyframes": "keyframes", "clips": "clips/index.json",
@@ -87,8 +88,8 @@ def code_digest(cfg, stage: str = "tables") -> str:
     pattern, so that a new one is the report's alone); the tables' every other file of the package (identity flags
     and the review page in report/ too) with its model files and the contact scorer's model wherever it is. The
     command line, the run's orchestration (`runner`), the app, the machine check, the keep-awake, the package's root
-    `__init__` (its version: a release alone remakes nothing), the desktop GUI and the labelling tool make no output
-    here. An update makes its stage, and those reading it, again."""
+    `__init__` (its version: a release alone remakes nothing), the desktop GUI, the labelling tool, the ingest, the
+    job and the PDF (AROUND) make no output here. An update makes its stage, and those reading it, again."""
     from .events import scorer
 
     root, h = Path(__file__).parent, hashlib.sha256()
@@ -98,7 +99,7 @@ def code_digest(cfg, stage: str = "tables") -> str:
         outside = {"__pycache__", "gui", "label", "app"} & set(rel.parts)
         if q.suffix in (".py", ".html", ".js", ".css", ".json", ".svg", ".woff2") and not outside:
             files[rel.as_posix()] = q
-    for name in ("cli.py", "runner.py", "doctor.py", "awake.py", "__init__.py"):
+    for name in ("cli.py", "runner.py", "doctor.py", "awake.py", "__init__.py", *AROUND):
         files.pop(name, None)
     claimed = {
         s: [f for p in pats for f in sorted(files) if fnmatch.fnmatchcase(f, p)] for s, pats in STAGE_CODE.items()

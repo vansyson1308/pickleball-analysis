@@ -129,6 +129,10 @@ def test_a_rerun_redoes_only_the_stages_whose_inputs_changed(tmp_path, monkeypat
     calls.clear()  # the vertical clips' setting: those only
     R.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, calls))
     assert calls == ["share"]
+    cfg.write_text(cfg.read_text(encoding="utf-8") + "ingest:\n  crf: 20\n  court_frames: 6\n", encoding="utf-8")
+    calls.clear()  # the ingest's settings (SPEC v2.27): before the run, no stage of it
+    R.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, calls))
+    assert calls == []
     cfg.write_text("report:\n  min_n: 4\n", encoding="utf-8")
     R.run_job(S.Job(job.video, job.out, config=str(cfg)), plan(job.out, []))
     versions = dict.fromkeys(("tables", "clips", "reel", "share", "report"), 1)
@@ -243,6 +247,7 @@ def test_each_file_of_the_package_counts_in_the_digest_of_the_stage_that_runs_it
     for name, moved in (("identity.py", {"tables"}), ("review.py", {"tables"}), ("overlay.py", {"clips"}),
                         ("reel.py", {"reel"}), ("sections.py", {"report"}), ("kpis.py", {"tables"}), ("cli.py", set()),
                         ("pickleball_analysis/runner.py", set()),  # Answer 90 (detect/runner.py is the tables')
+                        ("pickleball_analysis/ingest.py", set()),  # SPEC v2.27: before the run, none of its output
                         ("player.py", {"report"}), ("player.js", {"report"}), ("player.css", {"report"}),
                         ("report.css", {"report"}), ("cover.svg", {"report"}),  # SPEC v2.25: the page's look
                         ("open-sans-vietnamese-700-normal.woff2", {"report"}), ("court.js", {"tables"}),

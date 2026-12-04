@@ -142,8 +142,30 @@ def _build_parser() -> argparse.ArgumentParser:
     dr.add_argument("--library", default=None, help="the library folder whose free disk is checked")
     dr.add_argument("--json", dest="json_out", default=None, help="also write the findings to this JSON file")
 
+    ing = sub.add_parser("ingest", help="any video -> DIR/source.mp4 + DIR/ingest.json with the capture checks (SPEC "
+                         "v2.27); exit 3 when the verdict is fail")  # fmt: skip
+    ing.add_argument("src", help="the video as the camera or the phone made it")
+    ing.add_argument("--out", required=True, help="the folder for source.mp4 and ingest.json")
+    ing.add_argument("--config", default=None, help="a config YAML (its ingest: limits)")
+
     sub.add_parser("gui", help="launch the optional desktop GUI (legacy, needs the [gui] extra)")
     return parser
+
+
+def _cmd_ingest(args: argparse.Namespace) -> int:
+    from .ingest import IngestError, ingest
+
+    try:
+        doc = ingest(args.src, args.out, args.config)
+    except IngestError as exc:
+        print(f"pba ingest: {exc}", file=sys.stderr)
+        return 3
+    for c in doc["checks"]:
+        print(f"{c['id']:<10} {c['level']:<4} {c['value']!s:<8} {c['message']}".rstrip())
+    out = doc["out"]
+    how = "chép nguyên" if out["reencoded"] is False else "mã hoá lại" if out["reencoded"] else "không tạo"
+    print(f"verdict {doc['verdict']}; source.mp4 {how}; {doc['seconds']} s -> {Path(args.out) / 'ingest.json'}")
+    return 3 if doc["verdict"] == "fail" else 0
 
 
 def _library(arg: str | None) -> Path:
@@ -545,6 +567,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_app(args)
     if args.command == "doctor":
         return _cmd_doctor(args)
+    if args.command == "ingest":
+        return _cmd_ingest(args)
     raise NotImplementedError(f"no handler for {args.command!r}")  # every subcommand has one (argparse refuses others)
 
 
