@@ -249,6 +249,7 @@ def test_each_file_of_the_package_counts_in_the_digest_of_the_stage_that_runs_it
                         ("pickleball_analysis/runner.py", set()),  # Answer 90 (detect/runner.py is the tables')
                         ("pickleball_analysis/ingest.py", set()),  # SPEC v2.27: before the run, none of its output
                         ("printpdf.py", set()),  # SPEC v2.27: the report's PDF, after the run (not the report's look)
+                        ("pickleball_analysis/job.py", set()),  # SPEC v2.27: the whole job around `pba run`
                         ("player.py", {"report"}), ("player.js", {"report"}), ("player.css", {"report"}),
                         ("report.css", {"report"}), ("cover.svg", {"report"}),  # SPEC v2.25: the page's look
                         ("open-sans-vietnamese-700-normal.woff2", {"report"}), ("court.js", {"tables"}),

@@ -150,6 +150,9 @@ def _build_parser() -> argparse.ArgumentParser:
     pr = sub.add_parser("print", help="DIR/report.html -> DIR/report.pdf by headless Chromium (the installed Edge)")
     pr.add_argument("dir", help="a run folder with report.html")
     pr.add_argument("--out", default=None, help="the PDF (default: DIR/report.pdf)")
+    jb = sub.add_parser("job", help="DIR/job.json -> the ingest, the court, `pba run`, report.pdf, DIR/outputs.json "
+                        "(SPEC v2.27); exit 0 done, 2 needs_court, 3 failed")  # fmt: skip
+    jb.add_argument("dir", help="the job's folder, with job.json; DIR/status.json says where it is")
 
     sub.add_parser("gui", help="launch the optional desktop GUI (legacy, needs the [gui] extra)")
     return parser
@@ -180,6 +183,19 @@ def _cmd_print(args: argparse.Namespace) -> int:
         print(f"pba print: {exc}", file=sys.stderr)
         return 1
     return 0
+
+
+def _cmd_job(args: argparse.Namespace) -> int:
+    from .job import EXIT, run_job
+
+    try:
+        st = run_job(args.dir)
+    except Exception as exc:  # noqa: BLE001 - not even status.json could be written: still the failed exit
+        print(f"failed (internal): {type(exc).__name__}: {exc}", file=sys.stderr)
+        return EXIT["failed"]
+    code, state = (st.get("error") or {}).get("code"), st.get("state", "failed")  # another job's: its status as is
+    print(f"{state}{f' ({code})' if code else ''}: {st.get('message', '')}")
+    return EXIT.get(state, 3)
 
 
 def _library(arg: str | None) -> Path:
@@ -585,6 +601,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_ingest(args)
     if args.command == "print":
         return _cmd_print(args)
+    if args.command == "job":
+        return _cmd_job(args)
     raise NotImplementedError(f"no handler for {args.command!r}")  # every subcommand has one (argparse refuses others)
 
 
