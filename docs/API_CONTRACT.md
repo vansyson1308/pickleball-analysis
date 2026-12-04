@@ -114,4 +114,21 @@ write_clips(out_dir, video_path, overlay: bool = True) -> Path   # writes out_di
 #   "clips": [{"rally_id": int, "t_start": float, "t_end": float, "server": str|None, "winner": "A"|"B"|None,
 #              "shots": int, "flags": [str], "file": "clips/<rally_id>.mp4", "overlay": "clips/<rally_id>_ov.mp4"|None}]}
 # one entry per rally of rallies.parquet, in its order; t_start / t_end are the rally's (the file adds the padding)
+# M8 round 1 (SPEC v2.27, DECISIONS D41): a customer's video in, the deliverable out
+from pickleball_analysis.ingest import ingest
+ingest(src, out_dir, config=None) -> dict   # out_dir/source.mp4 + out_dir/ingest.json (= the dict); `pba ingest SRC --out DIR`, exit 0 / 3 (verdict fail)
+# ingest.json: {"version": 1, "src": {"name","bytes","codec","width","height","rotation","fps","vfr","hdr","duration_s"},
+#   "out": {"path": "source.mp4","codec","width","height","fps","frames","duration_s","reencoded"},
+#   "checks": [{"id","level","value","limit","message"}] ids in order duration, resolution, fps, bitrate, light, court, stable;
+#   level ok | warn | fail | skip; "verdict": ok | warn | fail; "seconds"}
+from pickleball_analysis.job import run_job
+run_job(job_dir, runner=None) -> dict   # the final status; `pba job DIR`, exit 0 done / 2 needs_court / 3 failed
+# DIR/job.json: {"video", "mode": "auto"|"match", "names"?: {"A1",...}, "court_points"?: points.json document, "config"?}
+# runner(argv: list[str]) -> int, argv = ["run", DIR/source.mp4, "--out", DIR/run, "--points" DIR/points.json | "--calib" DIR/calib.json, ...]
+# DIR/status.json: {"state": queued|ingesting|calibrating|needs_court|running|printing|done|failed, "stage", "progress" 0..1,
+#   "message", "error": null | {"code": input_rejected|run_failed|print_failed|internal, "message"}, "court_frame"?, "updated"}
+# DIR/outputs.json: {"report_html": "run/report.html", "report_pdf": "run/report.pdf", "film", "clips", "share": [...]}  (relative to DIR; null when absent)
+from pickleball_analysis.report.printpdf import print_report
+print_report(run_dir, out=None) -> Path   # run_dir/report.pdf by headless Chromium; `pba print DIR`
+# The app (Answer 98): cookie pba_t_<port> adds Max-Age=2592000; a refused page or file -> 403 text/html (Vietnamese, no token); the API's 403 stays JSON
 ```

@@ -64,10 +64,16 @@ SHARE_LINES, SHARE_KEYS = (
     3,
 )  # after M7 round 2 (D37), 320 in round 3 (D38, Answer 85 b): report/share.py; `share:` keys
 APP_LINES, APP_KEYS = (
-    800,
+    840,
     3,
-)  # after M7 round 3 (D38, SPEC v2.24): pickleball_analysis/app/ (.py .js .html .css); `app:` keys; 800 from round 4 (D39)
+)  # after M7 round 3 (D38, SPEC v2.24): pickleball_analysis/app/ (.py .js .html .css); `app:` keys; 800 from round 4 (D39);
+# 840 from M8 round 1 (D41, Answer 98: the cookie's lifetime and the 403 page)
 DOCTOR_LINES = 150  # after M7 round 3 (D38): pickleball_analysis/doctor.py
+INGEST_LINES, INGEST_KEYS = (
+    400,
+    12,
+)  # M8 round 1 (D41, SPEC v2.27): pickleball_analysis/ingest*.py; `ingest:` keys (the checks' limits)
+JOB_LINES = 300  # M8 round 1 (D41, SPEC v2.27): pickleball_analysis/job*.py + report/printpdf*.py (the job, the PDF)
 OVERLAY_KEYS = 2  # after M7 round 2 (D37, Answer 83 b): `overlay:` keys (trail_max_gap_frames, trail_max_jump_px)
 
 
@@ -148,11 +154,19 @@ def main() -> int:
     print(
         f"report lines (report/html.py + sections*.py) = {n_rep} (cap {REPORT_LINES}); report keys {k_rep} (<= {REPORT_KEYS})"
     )
+    n_ing = sum(code_lines(p) for p in sorted(pkg.glob("ingest*.py")))
+    n_job = sum(code_lines(p) for p in [*sorted(pkg.glob("job*.py")), *sorted(rep.glob("printpdf*.py"))])
+    k_ing = count_keys(cfg.get("ingest", {}))
+    print(f"ingest lines (ingest*.py) = {n_ing} (cap {INGEST_LINES}); ingest keys {k_ing} (<= {INGEST_KEYS})")
+    print(f"job + pdf lines (job*.py + report/printpdf*.py) = {n_job} (cap {JOB_LINES})")
     css = rep / "report.css"
     n_css = code_lines(css) if css.exists() else 0
     print(f"report css lines (report/report.css) = {n_css} (cap {REPORT_CSS_LINES})")
     ok = (
-        n_clips <= CLIPS_LINES
+        n_ing <= INGEST_LINES
+        and k_ing <= INGEST_KEYS
+        and n_job <= JOB_LINES
+        and n_clips <= CLIPS_LINES
         and n_player <= PLAYER_LINES
         and n_share <= SHARE_LINES
         and k_share <= SHARE_KEYS

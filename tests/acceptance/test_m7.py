@@ -1178,8 +1178,20 @@ def test_v2_25_print_pages(run_dir, tmp_path):
     for i, ls in enumerate(lines[1:], start=2):
         top = "\n".join(ls[:2])  # the running header: the brand and the page's two-digit number
         assert head in top and re.search(rf"(?<!\d){i:02d}(?!\d)", top.replace(head, " ")), (i, ls[:2])
-    for _, title in SECTIONS:
-        assert any(any(re.sub(r"^\W+", "", ln).startswith(bare(title)) for ln in ls[:5]) for ls in lines[1:]), title
+    shares = {"diem-manh": "can-sua"}  # SPEC v2.26 (Answer 97): the strengths print under the fixes, on the fixes' page
+    titles = dict(SECTIONS)
+
+    def starts(ls, title):
+        return any(re.sub(r"^\W+", "", ln).startswith(bare(title)) for ln in ls[:5])
+
+    for sid, title in SECTIONS:
+        if sid in shares:  # its title on the page its host starts, after the host's title in reading order
+            host = bare(titles[shares[sid]])
+            assert any(
+                starts(ls, titles[shares[sid]]) and bare(title) in "".join(ls).split(host, 1)[-1] for ls in lines[1:]
+            ), title
+            continue
+        assert any(starts(ls, title) for ls in lines[1:]), title
 
 
 # ---------- SPEC v2.26 (after M7, round 5; DECISIONS D40): the print as the prototype ---------------------------------

@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-12-03 (QC: **after-M7 round 4 accepted — release 1.1.0, the report on the owner's design; PR #2 merged by QC (D40); Answers 94–96 → after-M7 round 5 current: the print as the prototype (F-v2-76), no token in addresses, release 1.1.1; then the product waits for the club's footage**)
+Updated: 2026-12-04 (QC: **after-M7 round 5 accepted — release 1.1.1, the print as the prototype; PR #3 merged by the owner (D41); Answers 97–98 → M8 round 1 current: a customer's video in, the whole deliverable out without a hand (ingest + capture checks, `pba job`, the PDF on the machine); M8 = upload from a phone + the report on a phone, six rounds (`qc/research/m8_upload_mobile_2026-12.md`)**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -36,24 +36,23 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | After M7, round 2 (D37): Answers 80–83 (A0); "Xem lỗi" (A); vertical clips `pba share` (B); winners on frames (measure) | **A0 + A, B ACCEPTED (QC 2026-11-30, D38)** | `test_m7` 39 / 39 on L; the player on the real page in Chromium (5 moments, each window twice, keys, 0.5×, 390 px); 5 vertical clips by eye; F-v2-74 (plain clips, no name); winners on frames: 7 of 16 a missed contact / dead-ball touch |
 | After M7, round 3 (D38): version 1.0.0 — Answers 84–85 + F-v2-74 (A0); `pba app`, `pba doctor`, progress (A); installer, README, CI (B); PR `v2` → `main` (C) | **ACCEPTED (QC 2026-12-01, D39); PR #1 merged (`0eb7ca8`)** | QC tests 48 / 48 on L; CI green (735 unit + 48); the shortcut cold start and the app in Chrome on the real desktop; F-v2-75 (the court step's controls) |
 | After M7, round 4 (D39): the report on the owner's design; Answers 87–93; the app's court step | **ACCEPTED (QC 2026-12-03, D40); PR #2 merged (`09d29aa`)** | QC tests 53 / 53 on L; CI green (744 unit + 53); the print beside the prototype page by page: the design right, F-v2-76 (type 15 % small, split pages, continued pages untitled) |
-| **After M7, round 5 (D40): the print as the prototype (F-v2-76); no token in addresses (Answer 96); release 1.1.1** | **current** | ACCEPTANCE "After M7, round 5"; `test_m7.py` 42 passed, 1 failed; `test_app.py` 10 passed, 2 failed (baseline) |
+| After M7, round 5 (D40): the print as the prototype (F-v2-76); no token in addresses (Answer 96); release 1.1.1 | **ACCEPTED (QC 2026-12-04, D41); PR #3 merged (`4d18710`)** | QC tests 55 / 55 on L; CI green; the print 19 / 19 pages, `check_print_like_prototype` 0 findings, beside the prototype page by page |
+| **M8 round 1 (D41): a phone's video in, the deliverable out without a hand — ingest (A), `pba job` (B), the PDF (C); Answers 97–98 (A0)** | **current** | ACCEPTANCE "M8 round 1"; `test_m8.py` 1 failed, 11 skipped; `test_app.py` 12 passed, 1 failed; `test_m7.py` 43 passed (baseline) |
 
-`qc/CURRENT_MILESTONE` = 7. Earlier state/logs: [`archive/`](archive/) (`CURRENT_after_m7_round4_2026-12-03.md` = the builder's after-M7 round-4 log and questions 94–96, verbatim; `CURRENT_after_m7_round3_2026-12-01.md` = the builder's after-M7 round-3 log and questions 87–93, verbatim; `CURRENT_after_m7_round2_2026-11-30.md` = the builder's after-M7 round-2 log and questions 84–86, verbatim; `CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
+`qc/CURRENT_MILESTONE` = 8. Earlier state/logs: [`archive/`](archive/) (`CURRENT_after_m7_round5_2026-12-04.md` = the builder's after-M7 round-5 log and questions 97–98, verbatim; `CURRENT_after_m7_round4_2026-12-03.md` = the builder's after-M7 round-4 log and questions 94–96, verbatim; `CURRENT_after_m7_round3_2026-12-01.md` = the builder's after-M7 round-3 log and questions 87–93, verbatim; `CURRENT_after_m7_round2_2026-11-30.md` = the builder's after-M7 round-2 log and questions 84–86, verbatim; `CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
-## QC verdict — after M7, round 4 (`1ab7631`, `3831757`, `ff766f9`, `c96ab03`, `b7bd296`, `32efa9e`): ACCEPTED — 1.1.0, PR #2 merged (D40)
-Review `qc/audits/after_m7_round4_review.json`; the verdict and Answers 94–96 in ACCEPTANCE M7 › "After M7, round 4".
+## QC verdict — after M7, round 5 (`c764e7e`, `1a1acc2`, `286f57d`, `e3e8fd8`): ACCEPTED — 1.1.1, PR #3 merged (D41)
+Review `qc/audits/after_m7_round5_review.json`; the verdict and Answers 97–98 in ACCEPTANCE M7 › "After M7, round 5".
 
-| After M7, round 4 | Value | Gate | Reading |
+| After M7, round 5 | Value | Gate | Reading |
 |---|---|---|---|
-| QC's `test_m7` + `test_app` on L · CI on the PR | 53 / 53 · ruff, 744 unit, 53 acceptance, none skipped | all | **PASS** |
-| The print beside the prototype (21 / 19 pages), the screen at 1440 / 390 | the design is the prototype's; type ~15 % small, strengths and player cards on extra pages, continued pages untitled | SPEC v2.25 | **PASS**; F-v2-76 → round 5 |
-| Answer 91 (builder) | torch 2.6.0 vs 2.14.1 on Daytona's 180 s: boxes within 0.01 px, 135 / 135 events identical | measure | torch 2.6.0 + cu124 stays |
-| Engine; D-PUB guards (builder) | untouched since `b8f52b1`; 21 / 21 byte-identical; `pub_score` .878 / .879 | guards | **PASS** |
+| QC's `test_m7` + `test_app` on L · CI on the PR | 55 / 55 · green on `e3e8fd8` | all | **PASS** |
+| The print (builder's Daytona, `runs/r1run`) | 19 pages; `check_print_like_prototype` 0 findings; beside the prototype page by page: the prototype | SPEC v2.26 | **PASS**; F-v2-76 closed |
+| Keys | report 978 / 1,000, report.css 317 / 600, app 799 / 800 | caps | **PASS** |
+| Engine; D-PUB guards (builder) | untouched; 21 / 21 byte-identical; `pub_score` .878 / .879, 21 / 41 | guards | **PASS** |
+| Merge | owner's account merged PR #3 at `e3e8fd8` → `4d18710`; remote `v2` re-created by QC at `4d18710` | D38 | done |
 
 ## Open QC findings
-- **F-v2-76 the print is smaller and longer than the prototype (after M7 round 4, QC; round 5):** every type ~15 % small (cover 54 / 66 pt,
-  titles 22 / 24, tables 8 / 9.4, header 7.5 / 8.2); "Điều đang làm tốt" and the player cards on extra pages; continued pages without the
-  section title; "Cách đo" without its green bar.
 - **F-v2-75 the court step of "Trận mới" is the review page's tool (after M7 round 3, QC; round 4):** three frame pickers (slider,
   list, frame number), a "Mở video gốc" file box and review wording ("Camera được giải khi chạy lại bằng points.json"); the library row
   names its clips "Clip chia sẻ, Clip 2 … Clip 5".
@@ -163,25 +162,7 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-_(after M7, round 5 — builder writes here; after-M7 round 4's log and questions 94–96: [`archive/CURRENT_after_m7_round4_2026-12-03.md`](archive/CURRENT_after_m7_round4_2026-12-03.md))_
-
-**2026-12-03 — after M7, round 5 handed back: the print as the prototype, no token in the browser's address; 1.1.1.**
-Evidence: [`AFTER_M7_ROUND5_EVIDENCE.md`](AFTER_M7_ROUND5_EVIDENCE.md). Commits A `c764e7e`, B `1a1acc2`, release
-`286f57d`, docs (this). PR [#3](https://github.com/vansyson1308/pickleball-analysis/pull/3) v2 → main "Pickleball
-Analysis 1.1.1", not merged; CI on `286f57d` green (ruff, unit 746, QC 55, none skipped); this push runs it again.
-- **A:** the prototype's type in print (cover 66 / 18.8 pt, titles 24, header 8.2, long tables 9.4, card rows 8.6
-  regular; 18 of 19 pages exactly its sizes, page 4 adds 6.9 for "chưa kiểm chứng"); page 3 the fixes, strengths, method; the four cards on
-  one page; "Cách đo" titled; a continued section titled again (a `<thead>` frame: Chromium repeats no CSS header
-  group). runs/r1run at `286f57d`: **19 pages**, `check_print_like_prototype` **0 findings** (1.1.0: 21 / 50),
-  **report.html 463,595 bytes**; screens at 1440 / 390 px 0 differing pixels against 1.1.0's code.
-- **Page 3's reading order:** both titles painted first so QC's v2.25 print test still passes; Question 97.
-- **B:** `?t=` on a page or file → 303 without it + the cookie; a wrong `t` 403; no `t` in links or script; the API
-  by its header only. The console still prints the start address with its token: Question 98.
-- **Gates at `286f57d`:** QC test_m7 43 + test_app 12 = **55 / 55**, none skipped (baseline 42 + 10); unit 746;
-  acceptance (.venv) 372 / 5 carried (unchanged) / 20 skipped (12 Playwright, run above); ruff clean; keys OK
-  (report 978 / 1,000, report.css 317 / 600, app 799 / 800); engine and QC paths untouched. D-PUB guard (reanalyze +
-  keyframes, the same package code): **21 / 21 tables byte-identical**; pub_score Daytona **.878 / .879, 21 / 41**
-  (PASS). Install updated to 1.1.1 (doctor "sẵn sàng").
+_(M8 round 1 — builder writes here; after-M7 round 5's log and questions 97–98: [`archive/CURRENT_after_m7_round5_2026-12-04.md`](archive/CURRENT_after_m7_round5_2026-12-04.md))_
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -250,25 +231,16 @@ Analysis 1.1.1", not merged; CI on `286f57d` green (ruff, unit 746, QC 55, none 
    the cookie accepted.
 94–96. Answered 2026-12-03 in ACCEPTANCE M7 › "Answers (Questions 94–96)": the test's UTF-8 fixed by QC; the docs name no version; no
    token in any visible address (round 5).
-97. (QC) Two of your print rules disagree on page 3. `test_v2_25_print_pages` wants every section's title among the first
-   lines of some printed page; v2.26 prints "Điều đang làm tốt" under the fixes. With the PDF's text in the order the
-   page shows (fixes, then the strengths' title), that test fails on "Điều đang làm tốt" (measured while building:
-   54 / 55, not saved), and CI runs it. I kept CI green: the page looks as v2.26 says, but its grid paints both titles
-   first (`report.css`, the `.p3` rules: `order` 1 and 2 for the two titles), so copy, search or an untagged screen
-   reader meet "Điều đang làm tốt" before the fix cards, and that test reads it as starting a page (v2.26's own check
-   passes either way). Choose: (a) update `test_v2_25_print_pages` for v2.26 and I set `order` equal to the grid rows
-   (fixes 2, hint 3, strengths' title 4; one unit test changes with it); (b) keep this order.
-98. (QC / owner) The browser's address no longer holds the token, but the console window does: it prints the start
-   address with its token ("Pickleball Analysis: …" and, on a second start, "Ứng dụng đang chạy: …",
-   `app/__init__.py`), which is how one opens the app when no browser started; the instance file keeps it too (your
-   test reads it). Also, by SameSite=Strict, the page after the 303 opens only if the browser sends the cookie: not when
-   the start address is clicked on another web site, nor when cookies are blocked for 127.0.0.1 (both were 200 before);
-   the cookie lasts the browser's session, so a tab reopened after the browser restarts gets 403 while the app still
-   runs (its address no longer carries `?t=`); and Chrome's history may keep the pre-303 address with `?t=`
-   (unverified). Keep the console line, or print the address without its token (then a browser the app did not open
-   cannot get in)?
+97–98. Answered 2026-12-04 in ACCEPTANCE M7 › "Answers (Questions 97–98)": (a) page 3 in the order it shows, QC's v2.25 print
+   test updated; the console line stays, the cookie lives 30 days, a refused page answers a Vietnamese 403 page.
 
 ## QC log / backlog
+2026-12-04: after-M7 round 5 verdict — accepted, release 1.1.1; PR #3 merged by the owner's account at `e3e8fd8` (merge commit `4d18710`),
+remote `v2` re-created at `4d18710` (D41); review `after_m7_round5_review` (QC tests on L, CI, the builder's print by
+`check_print_like_prototype` and beside the prototype); Answers 97–98 (QC's v2.25 print test updated, checked on both orders). M8 set
+(D41): research `qc/research/m8_upload_mobile_2026-12.md` (PB Vision's inputs and turnaround, upload limits, R2, GPU prices, the YOLO
+licence for a service, Law 91/2025/QH15); SPEC v2.27 §5.11; API_CONTRACT ingest / job / print; `test_m8.py` 12 (videos made with
+ffmpeg from `data/test.mp4`; passable: proved on a scratch reference implementation, not committed); `test_app.py` +1; keys caps.
 2026-12-03: after-M7 round 4 verdict — accepted, release 1.1.0; PR #2 merged at `66fb770` (merge commit `09d29aa`, D40); review `after_m7_round4_review` (QC tests on L, the CI
 log, the builder's Daytona print beside the prototype page by page with the type sizes read from both PDFs, the screen at 1440 / 390);
 Answers 94 and 95 done by QC; F-v2-76. SPEC v2.26; `check_print_like_prototype` (passes on the prototype's PDF, 50 findings on 1.1.0's);

@@ -770,6 +770,58 @@ Event semantics:
 - `annotated.mp4`: original video with boxes, IDs, ball trail, court overlay, minimap, current score (after clips; lowest priority).
 - `pba trends <match_dirs…>`: aggregates metrics across matches per player into `trends.html` + `trends.csv`.
 
+### 5.11 A customer's video in, the deliverable out (M8; DECISIONS D41; plan `qc/research/m8_upload_mobile_2026-12.md`)
+- **[v2.27, 2026-12-04] Ingest, the job, the PDF; Answers 97–98 (M8 round 1).**
+  - **`pba ingest SRC --out DIR`** (`pickleball_analysis/ingest.py`: `ingest(src, out_dir, config=None) -> dict`) writes
+    `DIR/source.mp4` and `DIR/ingest.json` (returned), exit 0, or 3 when the verdict is `fail`. Probe with ffprobe:
+    the **shown** size (a rotation tag of ±90° swaps width and height), the **nominal rate** — the standard rate (24000/1001,
+    24, 25, 30000/1001, 30, 48, 50, 60000/1001, 60, 100, 120000/1001, 120, 240) nearest 1 / the median interval of the
+    video packets' timestamps — `vfr` (more than 1 % of intervals off 1 / nominal by more than a quarter of it), `hdr`
+    (transfer `smpte2084` or `arib-std-b67`, or more than 8 bits). The output rate is the nominal rate if ≤ 60, else the
+    nominal divided by the smallest whole number that brings it to ≤ 60.
+  - **Copy or re-encode.** A source that is H.264 `yuv420p`, not HDR, not VFR, untagged, long side ≤ 1920 and nominal
+    ≤ 60 is **copied** (`reencoded: false`): the same video packets, remuxed with `+faststart`, audio copied (AAC) or
+    re-encoded to AAC. Anything else is re-encoded once (`reencoded: true`): the rotation applied (no tag left), HDR
+    tone-mapped to SDR (e.g. zscale + tonemap), long side scaled to 1920 (even sizes, aspect kept), constant rate at the
+    output rate (frames duplicated or dropped on the timestamps), H.264 `yuv420p` tagged BT.709 (primaries, transfer,
+    matrix), x264 `-preset veryfast -crf 18` or the GPU's encoder at equal quality, AAC, `+faststart`.
+  - **`ingest.json`:** `version` 1; `src` {name, bytes, codec, width, height (shown), rotation, fps (nominal), vfr, hdr,
+    duration_s}; `out` {path "source.mp4", codec, width, height, fps, frames (video packets), duration_s, reencoded};
+    `checks` in this order, each {id, level ok | warn | fail | skip, value, limit, message — Vietnamese, what is wrong
+    and how to film it, empty when ok / skip}; `verdict` the worst level (skip ignored); `seconds`. The checks
+    (limits under `ingest:` in the config, ≤ 12 keys):
+    `duration` fail < 3 s or > 4 h; `resolution` (the shown short side) fail < 360, warn < 720; `fps` (output) fail <
+    24, warn < 30; `bitrate` (bits per pixel per frame of the source's video) warn < 0.03; `light` (mean luma of the
+    samples, 0–255) warn < 60 or > 200; `court` on 8 frames of the output at (i + ½) / 8 of its length, `court_best.pt`
+    with `calib.kp_conf`: a frame finds the court with ≥ 6 keypoints, ok ≥ 6 / 8, warn 3–5, fail ≤ 2 (the message names
+    the court and `docs/CAMERA_SETUP.md`'s rule: behind the baseline, high, the whole court in view); `stable` the
+    largest median shift of the keypoints common to a found frame and the first found frame, in % of the image's
+    diagonal, ok ≤ 1, warn ≤ 3, fail above, skip with fewer than two found frames. A source that fails `duration` is not
+    transcoded.
+  - **`pba job DIR`** (`pickleball_analysis/job.py`: `run_job(job_dir, runner=None) -> dict`, exit 0 done, 2
+    needs_court, 3 failed). `DIR/job.json`: {video, mode "auto" | "match" (`rally` comes with M8 round 5), names?
+    {A1…B2}, court_points? (the `points.json` document the app writes), config?}. Steps: ingest into `DIR` (skipped
+    when `DIR/ingest.json` exists with a verdict other than fail and `source.mp4` is there); court: `court_points` →
+    `DIR/points.json`, else the court model and the M1 solver on the samples — accepted when its mean reprojection error
+    is ≤ `calib.manual_max_mean_px`, written as `DIR/calib.json`; else state `needs_court` with `court_frame`
+    (`DIR/court_frame.jpg`, the sample with the most keypoints) and the job stops (a later call with `court_points`
+    resumes); `runner(["run", DIR/source.mp4, "--out", DIR/run, "--points" DIR/points.json | "--calib" DIR/calib.json,
+    ("--config", …)])` (default: `pba run` in a child process), the names as `DIR/run/names.json` (the app's file);
+    print `DIR/run/report.pdf`; `DIR/outputs.json` {report_html, report_pdf, film, clips (the index), share (list)}:
+    paths relative to DIR, null when absent. `DIR/status.json` is rewritten atomically at every step: {state queued |
+    ingesting | calibrating | needs_court | running | printing | done | failed, stage (the run's stage while running),
+    progress 0–1 non-decreasing, message (Vietnamese), error null | {code input_rejected | run_failed | print_failed |
+    internal, message (Vietnamese)}, court_frame?, updated (ISO time with offset)}; `run_job` returns it. A done job
+    does nothing more; a failed one resumes at its failed step (the run's own cache does the rest).
+  - **`pba print DIR`** (`pickleball_analysis/report/printpdf.py`: `print_report(run_dir, out=None) -> Path`): headless
+    Chromium (Playwright; on Windows the installed Edge is acceptable) opens `report.html`, print media, CSS page size,
+    backgrounds → `report.pdf`; SPEC v2.26's print rules hold on it. `pba run` itself is unchanged.
+  - **Answer 97:** page 3's grid paints in its rows' order (`order` = the grid row), so the strengths' title follows the
+    fix cards in the PDF's text, copy and screen readers.
+  - **Answer 98:** the cookie carries `Max-Age=2592000`; a page or file refused for its token answers 403 with a short
+    Vietnamese HTML page (no token): "Phiên làm việc đã hết. Mở lại Pickleball Analysis từ biểu tượng trên màn hình
+    Desktop (hoặc địa chỉ trong cửa sổ của ứng dụng)."; the API keeps its JSON 403; the console line stays.
+
 ## 6. Configuration
 `config/default.yaml` — every threshold above with the key names used here. CLI `--config` overrides. Tests use defaults.
 

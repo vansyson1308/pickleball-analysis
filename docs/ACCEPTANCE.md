@@ -1480,12 +1480,90 @@ AC-3.5 measured on them (held-out clip) → M3 closes → detector (M3b) only if
   - **After this round:** no further work on the public footage. The next rounds start from the club's own videos
     (D-OWN, D40): each video a customer sends goes through the app; QC reads its `run_summary.json`, `qc.json` and the
     page, and what fails or reads wrong becomes the next round.
+  - **Verdict (QC, 2026-12-04; `qc/audits/after_m7_round5_review.json`): A, B ACCEPTED — release 1.1.1; the pull request
+    #3 merged by the owner's account at its green head `e3e8fd8` with the merge commit `4d18710` (2026-12-03 14:55 UTC;
+    the remote `v2` branch, deleted with the merge, re-created by QC at `4d18710`) (D41).** On L: `test_m7.py` +
+    `test_app.py` 55 / 55 (Playwright, none skipped); ruff clean; `keys.py` OK (report 978 / 1,000, report.css 317 / 600,
+    app 799 / 800); `pba --version` "pba 1.1.1". CI on the head `e3e8fd8`: green
+    (https://github.com/vansyson1308/pickleball-analysis/actions/runs/47061337703). QC paths and the engine untouched.
+    **The print, by QC's eye and by rule:** the builder's Daytona print (`runs/r1run/report_print.pdf`, 19 pages, 960 ×
+    540 pt) gives `check_print_like_prototype` **0 findings**; beside the prototype's 19 pages (pages 1–6, 13–15, 19 side
+    by side) it is the prototype — type sizes, the fixes and the strengths on page 3, the four player cards on one page,
+    the continued pages titled. Differences that stay (not findings): the cover's net is a plain line (the prototype draws
+    a mesh); "Kỹ thuật" shows "không lùi ngửa" as its second card and "Chất lượng dữ liệu" splits "Đọc" into "Sự kiện" and
+    "Người" — the data's own choices, both clearer than the prototype's sample. F-v2-76 closed. By the builder, not
+    re-run by QC: unit 746; D-PUB tables 21 / 21 byte-identical; `pub_score` .878 / .879, 21 / 41; the screen at 1440 / 390
+    px 0 differing pixels against 1.1.0.
+  - **Answers (Questions 97–98), 2026-12-04:**
+    - **97 → (a):** QC updated `test_v2_25_print_pages`: a section that SPEC v2.26 prints on another's page
+      ("Điều đang làm tốt" on the fixes' page) needs its title on the page its host starts, after the host's title in
+      reading order; every other section still starts a page. QC checked the new test on both orders (passes) and the old
+      one on the honest order (fails). The builder sets `order` equal to the grid row (the strengths' title after the
+      fix cards and the hint), so copy, search and a screen reader meet the page as it looks (M8 round 1 A0, SPEC v2.27).
+    - **98 → keep the console line; the cookie outlives a browser restart; a 403 page that says what to do.** The
+      console and `.pba_app.json` are the user's own machine: whoever reads them can already run the app, and the token
+      changes at every start, so the line stays. The cookie gets `Max-Age=2592000` (30 days): a tab reopened after the
+      browser restarts, while the same app runs, opens; after the app restarts the old cookie no longer matches and the
+      page asks to start again. A page or file refused for its token answers **403 with a short Vietnamese HTML page**
+      (no token in it): "Phiên làm việc đã hết. Mở lại Pickleball Analysis từ biểu tượng trên màn hình Desktop (hoặc địa
+      chỉ trong cửa sổ của ứng dụng)." The API keeps its JSON 403. A click on the start address from another web site
+      stays refused (SameSite=Strict is the point); blocked cookies for 127.0.0.1 meet the same 403 page. QC's `test_app.py`
+      gains the cookie's lifetime and the 403 page (M8 round 1 A0).
 - AC-7.0 M7-lite (ships with M4): `clips/` for every rally + `clips/index.json`; **overlay variant of each clip** (ball trail, landing marks, player ids, score, minimap — D15) alongside the plain clip; `report.html` with the rally list and clip links; `pba review` roster + identity fixes (AC-2.5). QC checks 10 overlay clips by eye: ball trail on the ball, ids on the right players, landing marks where the ball lands.
 - AC-7.1 `pba report` produces a single offline-viewable `report.html` (no external network requests), Vietnamese labels, all sections of SPEC §5.10 v2 in that order, "3 điều cần sửa" with evidence clips; QC screenshot review at 1440 px and 390 px widths shows no broken layout.
 - AC-7.2 `annotated.mp4` plays, overlays correct IDs/score (QC frame review) — lowest priority, after AC-7.1.
 - AC-7.3 `pba trends` over ≥ 2 match dirs produces `trends.html` + `trends.csv`.
 - AC-7.4 W end-to-end runtime **reported** per clip with seconds per stage (D18: not a gate for v1; 2026-11-10 baseline on W: 5.9–10.8× video duration, detection 7.7–8.9 frames/s). Cheap wins are taken (stride for 50/60 fps person detection, no analysis without calibration); a ≤ 3× target returns when the deployment hardware is chosen.
 - AC-7.5 [OWN] Coach review: the owner/coach reads the report of one D-OWN match and answers QC's 5-question form (QC_PROTOCOL §5); any KPI the coach cannot interpret or does not trust is a finding.
+
+## M8 — A customer's video in, the report on a phone (DECISIONS D41; plan `qc/research/m8_upload_mobile_2026-12.md`)
+The owner's direction of 2026-12-04: the app works and looks right on a phone, and the input is one upload — a rally or
+a full match — that yields the PDF and the HTML report with its overlay clips. One hypothesis per round; the later
+rounds' full gates are written when each round is set.
+- AC-8.1 Ingest (R1, SPEC v2.27): any video a phone or camera makes becomes `source.mp4` + `ingest.json` with the seven
+  capture checks and a Vietnamese reason for every warn / fail; a conformant file is copied, its packets unchanged.
+- AC-8.2 The job (R1): `pba job` takes `job.json` to `outputs.json` with `status.json` at every step, resumable, no hand
+  when the court is given or found.
+- AC-8.3 The PDF without a browser (R1): `pba print` / the job writes `report.pdf`; SPEC v2.26's print rules hold.
+- AC-8.4 The report on a phone (R2): at 360–430 px no sideways scroll, targets ≥ 44 px, the clips inline and
+  full-screen with the overlay, a fast first view on throttled 4G; checked on the owner's phone.
+- AC-8.5 Upload from a phone at the club (R3): `pba app` on the LAN by QR code, a chunked upload that resumes after a
+  dropped connection, court taps on the phone when the court is not found, progress, the report; end-to-end on the
+  owner's phone.
+- AC-8.6 The court without clicks (R4): automatic calibration on D-OWN and D-PUB within QC's points' bound, refusing
+  rather than guessing.
+- AC-8.7 One rally (R5): a rally clip gives a rally report (shots, hitters, overlay, technique) as the match tables do.
+- AC-8.8 Speed (R6): ≤ 1.5 × the video's length on a desktop GPU, per stage, within the D-PUB guards.
+- AC-8.9 [OWN] Head-to-head: on 3–5 club games filmed with the standard camera, our tables against PB Vision's on QC's
+  truth (rallies, shots, winner, score, serve / return depth, third-shot type). No public accuracy claim before it.
+
+- **M8 round 1 (2026-12-04, DECISIONS D41) — a phone's video in, the whole deliverable out without a hand. Commits:
+  A0, A, B, C (one each); no release, no pull request this round.**
+  - **Hypothesis:** every video a customer can send (HEVC, AV1, 10-bit HDR, variable rate, a rotation tag, 4K, 120 fps)
+    becomes a clean input or a clear Vietnamese reason why not, and one command then makes the HTML, the PDF and the
+    clips with no hand when the court is given or found; nothing in `pba run` changes.
+  - **A0 — Answers 97–98 (SPEC v2.27):** page 3's `order` = its grid rows; the cookie's `Max-Age`; the 403 page.
+  - **A — `pba ingest` (SPEC v2.27).** **B — `pba job`.** **C — `pba print`** (and the job's PDF).
+  - **Gates (L, QC):** QC's `test_m8.py` (12), `test_app.py` (13) and `test_m7.py` (43) all pass on L, none skipped
+    (baseline on this commit: test_m8 1 failed, 11 skipped; test_app 12 passed, 1 failed; test_m7 43 passed); CI runs
+    `test_m8.py` too; unit tests; ruff; `keys.py` (ingest ≤ 400 lines / 12 keys, job + PDF ≤ 300, app ≤ 840, the rest
+    unchanged). QC proved the tests passable with a scratch reference implementation (not committed).
+  - **Evidence (W, the builder; `docs/M8_ROUND1_EVIDENCE.md`):** (1) **the phone matrix** — from Daytona's own source
+    (private, never committed), five 60 s variants made with ffmpeg: HEVC 10-bit HLG 1080p60, a −90° rotation tag,
+    variable rate (one frame in five dropped), 3840 × 2160 at 60, 25 fps; plus a 12 s single-rally cut and the 640 ×
+    360 `data/test.mp4`: each one's `ingest.json` (verdict, every check's level and value, seconds) and its court check
+    against the untouched source's; (2) **the owner's phone, if he sends them:** two 30–60 s clips filmed at the club
+    (one from behind the baseline, high; one handheld) — the checks and their messages as he would read them; (3)
+    **the job end to end on Daytona's full source:** first without `court_points` (does the automatic court pass the
+    6 px bound, and its error against QC's points), then with QC's points: `done`, `outputs.json`, `report.pdf` with
+    `check_print_like_prototype` = [], the status file's states in order, the seconds per step. Daytona's source is AV1,
+    so the job re-encodes it: report its events, rallies and `pub_score` against `runs/r1run` (a measure of what one
+    H.264 CRF 18 pass costs, not a gate), and the ingest seconds; (4) the pages of that PDF beside the browser's print
+    of the same `report.html`: identical page count and text.
+  - **Guards:** no engine or `pba run` change; the D-PUB tables byte-identical (21 / 21) under `pba reanalyze`;
+    `pub_score` .878 / .879, 21 / 41; `test_m4`'s five carried values; the screen look of 1.1.1 unchanged at 1440 /
+    390 px (A0 changes the print's reading order only).
+  - **After this round:** R2, the report on a phone (AC-8.4).
 
 ## Global
 - AC-G.1 All acceptance + unit tests pass on L and W; ruff clean.
