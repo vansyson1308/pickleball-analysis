@@ -1525,16 +1525,18 @@ rounds' full gates are written when each round is set.
 - AC-8.2 The job (R1): `pba job` takes `job.json` to `outputs.json` with `status.json` at every step, resumable, no hand
   when the court is given or found.
 - AC-8.3 The PDF without a browser (R1): `pba print` / the job writes `report.pdf`; SPEC v2.26's print rules hold.
-- AC-8.4 The report on a phone (R2): at 360–430 px no sideways scroll, targets ≥ 44 px, the clips inline and
-  full-screen with the overlay, a fast first view on throttled 4G; checked on the owner's phone.
-- AC-8.5 Upload from a phone at the club (R3): `pba app` on the LAN by QR code, a chunked upload that resumes after a
-  dropped connection, court taps on the phone when the court is not found, progress, the report; end-to-end on the
-  owner's phone.
-- AC-8.6 The court without clicks (R4): automatic calibration on D-OWN and D-PUB within QC's points' bound, refusing
+- AC-8.4 Speed (R2, DECISIONS D42: speed first): a 30-minute match's report within minutes of the upload's end on one
+  modern GPU (TensorRT FP16, less work per frame, detection fanned out, no re-encoding for overlays), measured per stage
+  and per model on the club PC and on a rented GPU, the tables within the D-PUB guards; the infrastructure follows.
+- AC-8.5 The report on a phone (R3): at 360–430 px no sideways scroll, targets ≥ 44 px, the clips inline and
+  full-screen with overlays drawn by the page, a fast first view on throttled 4G.
+- AC-8.6 Accounts and upload from a phone (R4): private accounts (only the owner of a video sees it), a chunked upload
+  that resumes, status, the report; the source deleted after processing, the rally clips kept for a stated time and
+  deletable (D42).
+- AC-8.7 The court without clicks (R5): automatic calibration on D-PUB and new clips within QC's points' bound, refusing
   rather than guessing.
-- AC-8.7 One rally (R5): a rally clip gives a rally report (shots, hitters, overlay, technique) as the match tables do.
-- AC-8.8 Speed (R6): ≤ 1.5 × the video's length on a desktop GPU, per stage, within the D-PUB guards.
-- AC-8.9 [OWN] Head-to-head: on 3–5 club games filmed with the standard camera, our tables against PB Vision's on QC's
+- AC-8.8 One rally (R6): a rally clip gives a rally report (shots, hitters, overlay, technique) as the match tables do.
+- AC-8.9 Head-to-head: on 3–5 games (existing clips first, club games when they exist), our tables against PB Vision's on QC's
   truth (rallies, shots, winner, score, serve / return depth, third-shot type). No public accuracy claim before it.
 
 - **M8 round 1 (2026-12-04, DECISIONS D41) — a phone's video in, the whole deliverable out without a hand. Commits:
@@ -1552,18 +1554,20 @@ rounds' full gates are written when each round is set.
     (private, never committed), five 60 s variants made with ffmpeg: HEVC 10-bit HLG 1080p60, a −90° rotation tag,
     variable rate (one frame in five dropped), 3840 × 2160 at 60, 25 fps; plus a 12 s single-rally cut and the 640 ×
     360 `data/test.mp4`: each one's `ingest.json` (verdict, every check's level and value, seconds) and its court check
-    against the untouched source's; (2) **the owner's phone, if he sends them:** two 30–60 s clips filmed at the club
-    (one from behind the baseline, high; one handheld) — the checks and their messages as he would read them; (3)
+    against the untouched source's; (2) **existing clips** (D42: the clips already on W — D-PUB, `data/test.mp4`, any amateur phone-filmed
+    clip already in `PBA_OWN_DIR`): each one's checks and messages as a customer would read them; (3)
     **the job end to end on Daytona's full source:** first without `court_points` (does the automatic court pass the
     6 px bound, and its error against QC's points), then with QC's points: `done`, `outputs.json`, `report.pdf` with
     `check_print_like_prototype` = [], the status file's states in order, the seconds per step. Daytona's source is AV1,
     so the job re-encodes it: report its events, rallies and `pub_score` against `runs/r1run` (a measure of what one
     H.264 CRF 18 pass costs, not a gate), and the ingest seconds; (4) the pages of that PDF beside the browser's print
-    of the same `report.html`: identical page count and text.
+    of the same `report.html`: identical page count and text; (5) **the speed baseline for R2 (D42)** — on that job:
+    seconds per step and per stage, the detection's milliseconds per frame per model, decode frames/s, GPU clock,
+    temperature and use (as after-M7 round 1's "where analyze's time goes"), the GPU's name and driver.
   - **Guards:** no engine or `pba run` change; the D-PUB tables byte-identical (21 / 21) under `pba reanalyze`;
     `pub_score` .878 / .879, 21 / 41; `test_m4`'s five carried values; the screen look of 1.1.1 unchanged at 1440 /
     390 px (A0 changes the print's reading order only).
-  - **After this round:** R2, the report on a phone (AC-8.4).
+  - **After this round:** R2, speed (AC-8.4).
 
 ## Global
 - AC-G.1 All acceptance + unit tests pass on L and W; ruff clean.

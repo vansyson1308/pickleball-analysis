@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-12-04 (QC: **after-M7 round 5 accepted — release 1.1.1, the print as the prototype; PR #3 merged by the owner (D41); Answers 97–98 → M8 round 1 current: a customer's video in, the whole deliverable out without a hand (ingest + capture checks, `pba job`, the PDF on the machine); M8 = upload from a phone + the report on a phone, six rounds (`qc/research/m8_upload_mobile_2026-12.md`)**)
+Updated: 2026-12-04 (QC: **after-M7 round 5 accepted — release 1.1.1, the print as the prototype; PR #3 merged by the owner (D41); Answers 97–98 → M8 round 1 current: a customer's video in, the whole deliverable out without a hand (ingest + capture checks, `pba job`, the PDF on the machine); M8 = upload from a phone + the report on a phone, six rounds (`qc/research/m8_upload_mobile_2026-12.md`); D42: open source and free, speed first (R2), privacy by design, free / premium**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)

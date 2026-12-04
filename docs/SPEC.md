@@ -799,7 +799,7 @@ Event semantics:
     diagonal, ok ≤ 1, warn ≤ 3, fail above, skip with fewer than two found frames. A source that fails `duration` is not
     transcoded.
   - **`pba job DIR`** (`pickleball_analysis/job.py`: `run_job(job_dir, runner=None) -> dict`, exit 0 done, 2
-    needs_court, 3 failed). `DIR/job.json`: {video, mode "auto" | "match" (`rally` comes with M8 round 5), names?
+    needs_court, 3 failed). `DIR/job.json`: {video, mode "auto" | "match" (`rally` comes with M8 round 6), names?
     {A1…B2}, court_points? (the `points.json` document the app writes), config?}. Steps: ingest into `DIR` (skipped
     when `DIR/ingest.json` exists with a verdict other than fail and `source.mp4` is there); court: `court_points` →
     `DIR/points.json`, else the court model and the M1 solver on the samples — accepted when its mean reprojection error

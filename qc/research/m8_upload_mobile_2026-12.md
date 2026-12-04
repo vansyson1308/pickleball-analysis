@@ -61,7 +61,7 @@ runs everywhere, and it can start with zero hosting: **phase 1 is "club-local"**
 phone opens it from a QR code, uploads in chunks, follows the progress, reads the report. Phase 2 moves the front to the
 cloud only after the owner decides §4.
 
-## 4. Decisions only the owner can take (before phase 2, not blocking phase 1)
+## 4. Decisions only the owner can take (answered 2026-12-04: §7)
 
 - **H1 Hosting and budget:** stay club-local, or a hosted front (C) with which storage and GPU budget per month.
 - **H2 Licensing:** Ultralytics states that SaaS, API or cloud use of YOLO requires its Enterprise licence or releasing
@@ -88,19 +88,70 @@ cloud only after the owner decides §4.
   scaling), court keypoints + the existing solver with a quality bound, resumable uploads, headless Chromium for the
   PDF, mobile-first CSS.
 
-## 6. The plan — rounds with gates (each one hypothesis, measured, QC-verified)
+## 6. The plan — rounds with gates (each one hypothesis, measured, QC-verified; order as of the owner's 2026-12-04 decisions, §7)
 
 | Round | Hypothesis | Gate (summary; the full gates in ACCEPTANCE M8) |
 |---|---|---|
-| **M8 R1** (next) | any phone video becomes a clean input with a verdict, and one command makes the whole deliverable — HTML, **PDF**, clips — without a hand | `test_m8.py` 12 / 12; the phone-trait matrix on W; the owner's own phone videos ingested; a conformant file copied, never re-encoded (D-PUB tables unchanged); Answers 97–98 |
-| R2 | the report reads and plays well on a phone | 360–430 px: no sideways scroll, targets ≥ 44 px, clips inline and full-screen with the overlay, first view fast on throttled 4G; checked on the owner's phone |
-| R3 | a phone at the club uploads a match and gets the report, no PC hands | `pba app` on the LAN by QR, chunked resumable upload (a dropped Wi-Fi resumes), court taps on the phone when auto fails, progress, the report; end-to-end on the owner's phone |
-| R4 | the court is found without clicks | auto calibration on D-OWN and D-PUB within QC's points' error bound, with a quality score that refuses rather than guesses |
-| R5 | one rally in, a rally report out | QC's rally cuts from D-PUB: shots, hitter, overlay, technique as in the match tables |
-| R6 | the analysis runs at ≤ 1.5 × the video's length on a desktop GPU | measured per stage; tables within the D-PUB guards |
-| AC-8.9 | we are more accurate than PB Vision on our club's footage | the head-to-head on 3–5 D-OWN games |
-| Phase 2 | the same experience from anywhere | after H1–H4: hosted front, storage, queue, consent, retention |
-| Phase 3 | premium | player tagging from thumbnails; a top-down / 3-D replay of each rally beside the video; progress across matches; an AI coach answering questions over the tables, every answer linked to its moments |
+| **M8 R1** (next) | any video becomes a clean input with a verdict, and one command makes the whole deliverable — HTML, **PDF**, clips — without a hand | `test_m8.py` 12 / 12; the phone-trait matrix on W from existing clips; a conformant file copied, never re-encoded; Answers 97–98; **a speed profile of the whole job** (the baseline for R2) |
+| **R2 speed** | the levers of §8 make a 30-minute match's report ready within minutes on one modern GPU, the tables within the D-PUB guards | measured per stage and per model, on the club PC and on one rented GPU, before / after; the infrastructure is chosen from these numbers (§7) |
+| R3 | the report reads and plays well on a phone; overlays drawn by the page | 360–430 px: no sideways scroll, targets ≥ 44 px, inline and full-screen player, first view fast on throttled 4G |
+| R4 | accounts and upload from a phone, the source deleted after processing | private accounts, resumable upload, status, the report; only its owner sees it; the source gone after the job (§7) |
+| R5 | the court is found without clicks | auto calibration on D-PUB and new clips within QC's points' bound, refusing rather than guessing |
+| R6 | one rally in, a rally report out | QC's rally cuts from D-PUB: shots, hitter, overlay, technique as in the match tables |
+| AC-8.9 | we are more accurate than PB Vision | the head-to-head on the same games |
+| Then | free and premium tiers; premium features | §7 |
+
+## 7. The owner's decisions of 2026-12-04 (DECISIONS D42)
+
+- **Open source, free app.** The whole product is published as open source; revenue later (ads, a premium tier). This
+  settles H2: the YOLO models stay, and the published repo is licensed **AGPL-3.0** as Ultralytics requires (the repo
+  says MIT today — it must change before publishing). Before the repo goes public QC audits it: no secrets, no frames or
+  clips of public videos, no private data in files or history; and the commit author email (the owner's Gmail on 153
+  commits) becomes public with the history — the owner chooses to keep it or rewrite it to a no-reply address.
+- **Speed first, then the infrastructure.** Club PC or cloud does not matter; the report must come fast for everyone.
+  R2 measures the levers of §8; the infrastructure follows from cost per match and minutes to report.
+- **Privacy by design.** Each customer has an account; only they see their videos and reports; the source video is
+  deleted after processing; nothing is kept for us. QC's notes: (1) the HTML report plays clips, so something of the
+  video must remain for it to play — the proposal is to keep only the rally clips (a fraction of the match, compressed)
+  in the customer's private space for a stated time, deletable at any moment, with a download of the whole report;
+  (2) processing even for minutes is still processing personal data under Law 91/2025/QH15, and the video shows three
+  other players: an upload screen with the purpose, the deletion promise and the uploader's confirmation is still needed;
+  a GPU server abroad makes it a transfer abroad. This design makes those duties small, not zero.
+- **Free basic, paid premium.** Free: upload and the basic report (rallies, score estimate, positions, shot and serve
+  statistics, the replay with overlays). Premium: what costs compute or coaching value — technique by pose with
+  keyframes, "3 điều cần sửa" with "Xem lỗi", the coach's PDF, trends across matches, share clips, longer keeping of
+  clips, later the 3-D replay and the AI coach. A free match then runs the cheaper half of the pipeline (no pose stage).
+
+## 8. Speed — why the leaders are fast, and where our time goes
+
+**Our time (Daytona, 932 s of 60 fps video, 55,869 frames, the owner's laptop):** 12,236 s ≈ 13 × the video. Detection
+9,152 s (75 %): the persons model 46 %, the ball / paddle model 43 %, appearance 8 %; then pose 977 s, clips 813 s,
+keyframes 727 s, reanalyze 276 s, tables 256 s, share 122 s. The GPU is a laptop GTX 1650 at its 92 °C limit (clock ≈ 740
+MHz, FP32 because FP16 is blocklisted on it); the detectors alone reach 15.6 frames/s in memory, 10.9 in the product.
+
+**How the leaders do it (public evidence):** SwingVision analyses 1080p at 60 frames/s on an iPhone by making its models
+"as lean as possible" for the Neural Engine (Apple's developer story) — small models, a fixed low input size. PB Vision
+states about 30 minutes per game in the cloud. Ball trackers of the TrackNet family run about 150–190 frames/s at
+512 × 288 input (TrackNetV4 paper). TensorRT FP16 runs YOLO26 models 2.8–5.9 × faster than PyTorch on the same GPU
+(Ultralytics' table, batch 1).
+
+**Our levers, largest first (estimates until R2 measures them):**
+1. **A modern GPU with TensorRT FP16** instead of a throttled laptop GTX 1650 in FP32: an order of magnitude or more on
+   the 75 % that is detection.
+2. **Do less per frame:** players move slowly — the persons model every 4th frame with the tracker in between; dead time
+   between rallies at a low rate; one detector pass for persons and ball where the shared model is good enough; the ball
+   model at the size the ball needs. Every change measured against the D-PUB guards.
+3. **Fan out the detection:** detections are per frame, so a match splits into chunks on several GPUs and joins exactly;
+   the minutes to the report stop growing with the match's length. Start on the chunks while the upload is still
+   arriving.
+4. **Stop re-encoding video:** clips, overlays and keyframes take 1,540 s today. The page can draw the overlays itself
+   from the tables over one H.264 source (also more vivid: toggles, trails, slow motion), and clips become time ranges
+   of that file; only the share clips and the PDF's frames are rendered.
+5. **Decode once** and pass frames to every stage that needs them.
+
+A rough target to test in R2: a 30-minute match's report ready in ≤ 10 minutes after the upload ends, at a GPU cost per
+free match of cents (L4 serverless $0.75 / h; RTX 4090 $0.89 / h on pods). The NVIDIA Inception membership may give
+cloud credits or GPU discounts that change the sums.
 
 ## Sources
 
@@ -115,4 +166,7 @@ cloud only after the owner decides §4.
 - Law 91/2025/QH15 in force 1 January 2026 (official): https://hatinh.gov.vn/vi/bai-viet/luat-bao-ve-du-lieu-ca-nhan-chinh-thuc-co-hieu-luc-thi-hanh-tu-ngay-112026 ;
   https://sbv.gov.vn/en/w/tri%E1%BB%83n-khai-thi-h%C3%A0nh-lu%E1%BA%ADt-b%E1%BA%A3o-v%E1%BB%87-d%E1%BB%AF-li%E1%BB%87u-c%C3%A1-nh%C3%A2n-1
 - Decree 356/2025/NĐ-CP, full text (Ministry of Justice database): https://vbpl.moj.gov.vn/TW/Lists/vbpq/Attachments/187276/ND.356.2025.doc
+- SwingVision, Apple developer story: https://developer.apple.com/news/?id=0pg4dthn
+- Ultralytics TensorRT for YOLO26: https://docs.ultralytics.com/integrations/tensorrt
+- TrackNetV4: https://arxiv.org/pdf/2409.14543
 - RacketVision: https://arxiv.org/html/2511.17045v3 ; PadelTracker100: https://pmc.ncbi.nlm.nih.gov/articles/PMC12926558/
