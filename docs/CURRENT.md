@@ -183,7 +183,8 @@ _(M8 round 1 — builder writes here; after-M7 round 5's log and questions 97–
   (thermal bound); H.264 decodes at 282 frames/s, not a bound.
 - **Guards:** D-PUB 21 / 21 tables byte-identical, .878 / .879, 21 / 41; 1.1.1's screen 0 px at 1440 / 390; test_m8
   12 / 12, test_app 13 / 13, test_m7 43 / 43, none skipped; unit 771; ruff clean; acceptance 397 passed, 5 failed
-  (test_m4's carried values, identical to round 5's), 8 skipped. CI: to be dispatched on v2 after this push.
+  (test_m4's carried values, identical to round 5's), 8 skipped. CI on `92e43b9` (`ci.yml`, run 47408599974): ruff,
+  unit 771, QC acceptance 68 passed, none skipped.
 - **Questions 99–106.** Not verified: a phone's own HEVC / HLG file (the matrix's are made from Daytona).
 
 ## Questions - owner/QC
