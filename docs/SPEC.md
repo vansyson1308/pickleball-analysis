@@ -821,6 +821,38 @@ Event semantics:
   - **Answer 98:** the cookie carries `Max-Age=2592000`; a page or file refused for its token answers 403 with a short
     Vietnamese HTML page (no token): "Phiên làm việc đã hết. Mở lại Pickleball Analysis từ biểu tượng trên màn hình
     Desktop (hoặc địa chỉ trong cửa sổ của ứng dụng)."; the API keeps its JSON 403; the console line stays.
+- **[v2.28, 2026-12-05] Ingest corrections (Answers 99–106) and the speed instrument (M8 round 2, DECISIONS D44).**
+  - **Rate (99, 100):** the nominal rate is the standard rate nearest 1 / the mean of the intervals within 5 % of their
+    median or 1.5 ticks of the time base; `vfr` when more than 1 % of the intervals are off 1 / nominal by more than the
+    larger of 10 % of it and 1.5 ticks. **Interlace:** `src.interlaced` (a `field_order` other than progressive /
+    unknown); an interlaced source is re-encoded with `bwdif` (one frame per frame) before the rate filter.
+  - **Copy (106):** copied when the source is H.264, HEVC, AV1 or VP9, `yuv420p` 8-bit, not HDR, progressive, not VFR,
+    untagged, long side ≤ 1920, nominal ≤ 60, **and the run's reader (OpenCV) decodes its first frame**; `out.codec` is
+    then the source's. Everything else is re-encoded to H.264 as in v2.27.
+  - **`stable` (103) reads the picture:** on the samples where the court is found (`court.kp_conf`, `court.min_kps`),
+    grey, scaled to 640 px wide, OpenCV `phaseCorrelate` with a Hanning window for every pair; a pair is the same view
+    when the response is ≥ 0.1 and the shift ≤ the warn limit (3 % of the diagonal). Reference: the sample with the most
+    same-view partners (earliest on a tie); `value`: the largest shift among the reference's same-view samples (% of the
+    diagonal, 2 decimals); `others`: the found samples not in the reference's view. **fail** when `others` ≥ 2, **warn**
+    when `others` = 1 or `value` > the ok limit (1 %), **ok** otherwise, **skip** below two found samples. The message
+    says which: the camera moved / was handheld, or the video is cut or edited.
+  - **The job (105):** `court_points` are solved before the run (the solve `pba run --points` does); a refusal is
+    `needs_court` with `court_frame.jpg` and the reason.
+  - **The `ingest:` keys (102):** the checks' limits and the output's settings, ≤ 12.
+  - **`pba bench VIDEO --out FILE [--start S] [--seconds N] [--config C]`** (`pickleball_analysis/bench.py`:
+    `bench(video, start=None, seconds=60.0, config=None) -> dict`, outside every stage digest): the product's detectors
+    at the configured settings on one segment (default: 60 s from the video's middle), timed. `bench.json`: `version`;
+    `machine` {os, python, cpu, gpu (name or null), driver, vram_gb, torch, ultralytics, ffmpeg}; `video` {name, width,
+    height, fps}; `segment` {start_s, seconds, frames}; `decode_fps` (the reader alone); `models` [{name: persons |
+    objects | appearance, weights, imgsz, batch, half, every, ms_per_frame}] (a model the configuration does not run is
+    absent: persons from the objects model leaves `objects` alone); `product_fps` (the product's read-and-detect path
+    on the segment); `gpu` {clock_mhz, temp_c, use_pct, power_w} means over the run (`nvidia-smi`), null without one;
+    `seconds`. It prints a short table too.
+  - **Detection settings (round 2's ladder):** `persons.every` (k ≥ 1: the persons model on every k-th frame, boxes
+    between from the tracker or by interpolation of the same track, so the detections file keeps a row set per frame),
+    `persons.imgsz`, `persons.source` (`coco` | `object_model`), `detect.batch` (frames per model call), half precision
+    where the GPU passes the agreement test (ACCEPTANCE M8 round 2). The objects model stays at ≥ 1280 px on every frame
+    (§5.2). Clips encode with `h264_nvenc` where available, else libx264.
 
 ## 6. Configuration
 `config/default.yaml` — every threshold above with the key names used here. CLI `--config` overrides. Tests use defaults.

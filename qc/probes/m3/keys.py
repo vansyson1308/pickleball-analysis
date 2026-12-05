@@ -73,6 +73,7 @@ INGEST_LINES, INGEST_KEYS = (
     400,
     12,
 )  # M8 round 1 (D41, SPEC v2.27): pickleball_analysis/ingest*.py; `ingest:` keys (the checks' limits)
+BENCH_LINES = 250  # M8 round 2 (D44, SPEC v2.28): pickleball_analysis/bench*.py
 JOB_LINES = 300  # M8 round 1 (D41, SPEC v2.27): pickleball_analysis/job*.py + report/printpdf*.py (the job, the PDF)
 OVERLAY_KEYS = 2  # after M7 round 2 (D37, Answer 83 b): `overlay:` keys (trail_max_gap_frames, trail_max_jump_px)
 
@@ -157,13 +158,16 @@ def main() -> int:
     n_ing = sum(code_lines(p) for p in sorted(pkg.glob("ingest*.py")))
     n_job = sum(code_lines(p) for p in [*sorted(pkg.glob("job*.py")), *sorted(rep.glob("printpdf*.py"))])
     k_ing = count_keys(cfg.get("ingest", {}))
+    n_bench = sum(code_lines(p) for p in sorted(pkg.glob("bench*.py")))
+    print(f"bench lines (bench*.py) = {n_bench} (cap {BENCH_LINES})")
     print(f"ingest lines (ingest*.py) = {n_ing} (cap {INGEST_LINES}); ingest keys {k_ing} (<= {INGEST_KEYS})")
     print(f"job + pdf lines (job*.py + report/printpdf*.py) = {n_job} (cap {JOB_LINES})")
     css = rep / "report.css"
     n_css = code_lines(css) if css.exists() else 0
     print(f"report css lines (report/report.css) = {n_css} (cap {REPORT_CSS_LINES})")
     ok = (
-        n_ing <= INGEST_LINES
+        n_bench <= BENCH_LINES
+        and n_ing <= INGEST_LINES
         and k_ing <= INGEST_KEYS
         and n_job <= JOB_LINES
         and n_clips <= CLIPS_LINES

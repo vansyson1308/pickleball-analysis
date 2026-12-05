@@ -85,7 +85,9 @@ def _frame(path, t: float):
 def vids(tmp_path_factory):
     """The source videos: `seg` conformant (H.264 8-bit 640 x 360, 30000/1001, no faststart), and each phone trait."""
     d = tmp_path_factory.mktemp("m8_src")
-    v = {k: d / f"{k}.mp4" for k in ("seg", "rotpix", "rot", "vfr", "hdr", "big", "av1", "short", "nocourt")}
+    names = ("seg", "rotpix", "rot", "vfr", "hdr", "big", "av1", "short", "nocourt", "frame", "still", "pan", "a30", "b25",
+             "switch", "interlaced", "cut1", "cut2")  # fmt: skip
+    v = {k: d / (f"{k}.png" if k == "frame" else f"{k}.mp4") for k in names}
     _ff("-ss", 60, "-i", TEST_VIDEO, "-t", 12, "-c:v", "libx264", "-preset", "veryfast", "-crf", 18, "-pix_fmt",
         "yuv420p", "-c:a", "aac", v["seg"])  # fmt: skip
     _ff("-i", v["seg"], "-vf", "transpose=2", "-c:v", "libx264", "-preset", "veryfast", "-crf", 18, "-c:a", "copy",
@@ -103,6 +105,24 @@ def vids(tmp_path_factory):
     _ff("-i", v["seg"], "-t", 2, "-c", "copy", v["short"])
     _ff("-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30", "-t", 6, "-c:v", "libx264", "-pix_fmt", "yuv420p",
         v["nocourt"])  # fmt: skip
+    # SPEC v2.28 (M8 round 2, Answers 100 and 103)
+    _ff("-ss", 3, "-i", v["seg"], "-frames:v", 1, v["frame"])
+    _ff("-loop", 1, "-framerate", 30, "-i", v["frame"], "-t", 6, "-c:v", "libx264", "-pix_fmt", "yuv420p", v["still"])
+    _ff("-i", v["seg"], "-t", 8, "-vf", "crop=540:304:x='t*12':y='t*3',scale=640:360,setsar=1", "-an", "-c:v", "libx264",
+        "-preset", "veryfast", "-pix_fmt", "yuv420p", v["pan"])  # fmt: skip  # a camera panning ~2 % a second
+    _ff("-i", v["seg"], "-t", 4, "-vf", "fps=30", "-an", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+        v["a30"])  # fmt: skip
+    _ff("-ss", 4, "-i", v["seg"], "-t", 4, "-vf", "fps=25", "-an", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt",
+        "yuv420p", v["b25"])  # fmt: skip
+    _ff("-i", v["a30"], "-i", v["b25"], "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]",
+        "-fps_mode", "passthrough", "-video_track_timescale", 600, "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt",
+        "yuv420p", v["switch"])  # fmt: skip  # 4 s at 30 fps, then 4 s at 25 fps, in one H.264 file
+    _ff("-i", v["seg"], "-t", 6, "-vf", "scale=1920:1080,fps=30000/1001", "-c:v", "libx264", "-preset", "ultrafast",
+        "-flags", "+ildct+ilme", "-x264opts", "tff=1", "-pix_fmt", "yuv420p", "-c:a", "copy", v["interlaced"])  # fmt: skip
+    for k, jump in (("cut1", "between(t,4,5)"), ("cut2", "between(t,2,3)+between(t,5,6)")):
+        crop = f"crop=540:304:x='100*({jump})':y='40*({jump})',scale=640:360,setsar=1"
+        _ff("-loop", 1, "-framerate", 30, "-i", v["frame"], "-t", 8, "-vf", crop, "-c:v", "libx264", "-pix_fmt",
+            "yuv420p", v[k])  # fmt: skip  # the 8 samples at 0.5 ... 7.5 s: one / two show the view moved ~16 %
     return v
 
 
@@ -111,7 +131,21 @@ def ing(vids, tmp_path_factory):
     """Each source ingested once: name -> (out_dir, the returned dict)."""
     fn = require("pickleball_analysis.ingest", "ingest").ingest
     res = {}
-    for k in ("seg", "rot", "vfr", "hdr", "big", "av1", "nocourt"):
+    for k in (
+        "seg",
+        "rot",
+        "vfr",
+        "hdr",
+        "big",
+        "av1",
+        "nocourt",
+        "still",
+        "pan",
+        "switch",
+        "interlaced",
+        "cut1",
+        "cut2",
+    ):
         out = tmp_path_factory.mktemp(f"m8_ing_{k}")
         res[k] = (out, fn(vids[k], out))
     return res
@@ -128,9 +162,19 @@ def test_v2_27_ingest_json(ing):
     for k, (out, d) in ing.items():
         assert json.loads((out / "ingest.json").read_text(encoding="utf-8")) == d, k
         assert {"version", "src", "out", "checks", "verdict", "seconds"} <= set(d), (k, sorted(d))
-        assert {"name", "bytes", "codec", "width", "height", "rotation", "fps", "vfr", "hdr", "duration_s"} <= set(
-            d["src"]
-        )
+        assert {
+            "name",
+            "bytes",
+            "codec",
+            "width",
+            "height",
+            "rotation",
+            "fps",
+            "vfr",
+            "hdr",
+            "interlaced",
+            "duration_s",
+        } <= set(d["src"])
         assert {"path", "codec", "width", "height", "fps", "frames", "duration_s", "reencoded"} <= set(d["out"])
         assert [c["id"] for c in d["checks"]] == CHECKS, (k, d["checks"])
         for c in d["checks"]:
@@ -186,18 +230,35 @@ def test_v2_27_ingest_variable_rate(vids, ing):
     assert abs(d["out"]["duration_s"] - d["src"]["duration_s"]) < 0.1, d
 
 
-def test_v2_27_ingest_hdr_hevc_av1(ing):
-    """10-bit HLG HEVC and AV1 become H.264 yuv420p, tagged BT.709; the court is still found on them."""
-    for k in ("hdr", "av1"):
-        out, d = ing[k]
-        v = _probe(out / d["out"]["path"])["v"]
-        assert (v["codec_name"], v["pix_fmt"], d["out"]["codec"], d["out"]["reencoded"]) == ("h264", "yuv420p", "h264",
-                                                                                             True), (k, v)  # fmt: skip
-        assert _checks(d)["court"]["level"] == "ok", (k, d["checks"])
+def _decodes(path) -> bool:
+    import cv2
+
+    cap = cv2.VideoCapture(str(path))
+    ok = cap.read()[0]
+    cap.release()
+    return bool(ok)
+
+
+def test_v2_28_ingest_hdr_and_av1(vids, ing):
+    """10-bit HLG HEVC becomes H.264 yuv420p tagged BT.709. An 8-bit SDR constant-rate AV1 file is copied — the same
+    video packets, faststart — where the run's reader (OpenCV) decodes it, and re-encoded to H.264 where it does not
+    (SPEC v2.28, Answer 106: OpenCV's Windows wheel decodes AV1, the Linux one does not). The court is found on both."""
     out, d = ing["hdr"]
     v = _probe(out / d["out"]["path"])["v"]
+    assert (v["codec_name"], v["pix_fmt"], d["out"]["codec"], d["out"]["reencoded"]) == ("h264", "yuv420p", "h264",
+                                                                                         True), v  # fmt: skip
     assert d["src"]["hdr"] is True and v.get("color_transfer") == "bt709" and v.get("color_primaries") == "bt709", v
-    assert ing["av1"][1]["src"]["codec"] == "av1" and ing["av1"][1]["src"]["hdr"] is False
+    out, d = ing["av1"]
+    src = out / d["out"]["path"]
+    assert (d["src"]["codec"], d["src"]["hdr"]) == ("av1", False), d["src"]
+    if _decodes(vids["av1"]):
+        assert (d["out"]["codec"], d["out"]["reencoded"]) == ("av1", False) and _vhash(src) == _vhash(vids["av1"]), d
+    else:
+        assert (d["out"]["codec"], d["out"]["reencoded"]) == ("h264", True), d["out"]
+    atoms = _top_atoms(src)
+    assert atoms.index("moov") < atoms.index("mdat") and _decodes(src), atoms
+    for k in ("hdr", "av1"):
+        assert _checks(ing[k][1])["court"]["level"] == "ok", (k, ing[k][1]["checks"])
 
 
 def test_v2_27_ingest_size_and_rate(ing):
@@ -221,6 +282,41 @@ def test_v2_27_ingest_rejects(vids, ing, tmp_path):
     assert r.returncode == 3 and _checks(d)["duration"]["level"] == "fail" and d["verdict"] == "fail", (r, d["checks"])
     r = subprocess.run([*cmd, str(vids["seg"]), "--out", str(tmp_path / "g")], cwd=ROOT, capture_output=True)
     assert r.returncode == 0, r
+
+
+def test_v2_28_stable_reads_the_picture(ing):
+    """Answer 103: `stable` compares the samples' pictures (phase correlation), not the court model's keypoints. A still
+    picture is ok (shift <= 0.2 % of the diagonal); a camera panning across the court fails; the conformant clip, a still
+    broadcast shot, does not fail. A still picture with one sample showing another view (the camera jumped ~16 % of the
+    diagonal and came back: a cut) warns; with two it fails."""
+    still, pan, seg = (_checks(ing[k][1])["stable"] for k in ("still", "pan", "seg"))
+    assert still["level"] == "ok" and still["value"] is not None and still["value"] <= 0.2, still
+    assert pan["level"] == "fail" and VI & set(pan["message"].lower()), pan
+    assert seg["level"] in ("ok", "warn"), seg
+    cut1, cut2 = (_checks(ing[k][1])["stable"] for k in ("cut1", "cut2"))
+    assert cut1["level"] == "warn" and VI & set(cut1["message"].lower()), cut1  # one sample shows another view: a cut
+    assert cut2["level"] == "fail", cut2  # two or more: the camera moved or the video is edited
+    assert _checks(ing["still"][1])["court"]["level"] == "ok" and _checks(ing["pan"][1])["court"]["level"] != "fail"
+
+
+def test_v2_28_rate_switch_and_interlace(ing):
+    """Answer 100: a file that switches from 30 to 25 fps (intervals 20 % apart) is variable and becomes constant at 30;
+    interlaced H.264 is re-encoded progressive (deinterlaced), and `src.interlaced` says so."""
+    out, d = ing["switch"]
+    assert d["src"]["vfr"] is True and d["out"]["reencoded"] is True, d["src"]
+    p = _probe(out / d["out"]["path"])["v"]
+    pts = _pts(out / d["out"]["path"])
+    gaps = [b - a for a, b in zip(pts, pts[1:], strict=False)]
+    assert _rate(p["r_frame_rate"]) == 30.0 and max(abs(g - 1 / 30) for g in gaps) < 1e-3, (
+        p["r_frame_rate"],
+        max(gaps),
+    )
+    assert abs(len(pts) - round(d["src"]["duration_s"] * 30)) <= 2, (len(pts), d["src"]["duration_s"])
+    out, d = ing["interlaced"]
+    p = _probe(out / d["out"]["path"])["v"]
+    assert d["src"].get("interlaced") is True and d["out"]["reencoded"] is True, d["src"]
+    assert p.get("field_order", "progressive") == "progressive" and (p["width"], p["height"]) == (1920, 1080), p
+    assert abs(_rate(p["r_frame_rate"]) - 30000 / 1001) < 1e-3 and _checks(d)["court"]["level"] == "ok", d["checks"]
 
 
 # ---------- the job ------------------------------------------------------------------------------------------------
@@ -333,3 +429,26 @@ def test_v2_27_page3_reading_order(run_dir):  # noqa: F811
     assert len(kids) >= 4, kids
     rows = [r for *_, r in sorted(kids, key=lambda k: (k[2], k[0]))]
     assert rows == sorted(rows), kids
+
+
+# ---------- M8 round 2 (SPEC v2.28): the speed instrument ----------------------------------------------------------
+def test_v2_28_bench(vids, tmp_path):
+    """`pba bench VIDEO --out FILE [--start S] [--seconds N]` (`bench(video, start=None, seconds=60.0, config=None) ->
+    dict`): the product's detectors on a segment, timed, on any machine — the number the infrastructure is chosen by.
+    Here 1 s of the conformant clip on L's CPU: the machine, the segment, decoding, each model's milliseconds per frame
+    at its settings, the product path's frames per second, and the GPU's clock / heat / use (null without a GPU)."""
+    out = tmp_path / "bench.json"
+    r = subprocess.run([sys.executable, "-m", "pickleball_analysis.cli", "bench", str(vids["seg"]), "--out", str(out),
+                        "--start", "2", "--seconds", "1"], cwd=ROOT, capture_output=True, text=True)  # fmt: skip
+    assert r.returncode == 0, r.stderr[-2000:]
+    d = json.loads(out.read_text(encoding="utf-8"))
+    assert {"version", "machine", "video", "segment", "decode_fps", "models", "product_fps", "gpu", "seconds"} <= set(d)
+    assert {"os", "python", "cpu", "gpu", "torch", "ultralytics", "ffmpeg"} <= set(d["machine"]), d["machine"]
+    assert d["segment"]["start_s"] == 2 and abs(d["segment"]["frames"] - 30) <= 1, d["segment"]
+    names = {m["name"] for m in d["models"]}
+    assert {"persons", "objects"} <= names or {"objects"} == names, names
+    for m in d["models"]:
+        assert {"name", "weights", "imgsz", "batch", "half", "every", "ms_per_frame"} <= set(m) and m[
+            "ms_per_frame"
+        ] > 0
+    assert d["decode_fps"] > 0 and d["product_fps"] > 0 and (d["gpu"] is None or "clock_mhz" in d["gpu"]), d

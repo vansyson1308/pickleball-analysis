@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-12-04 (QC: **after-M7 round 5 accepted — release 1.1.1, the print as the prototype; PR #3 merged by the owner (D41); Answers 97–98 → M8 round 1 current: a customer's video in, the whole deliverable out without a hand (ingest + capture checks, `pba job`, the PDF on the machine); M8 = upload from a phone + the report on a phone, six rounds (`qc/research/m8_upload_mobile_2026-12.md`); D42: open source and free, speed first (R2), privacy by design, free / premium**)
+Updated: 2026-12-05 (QC: **M8 round 1 accepted (D44) — `pba ingest`, `pba job`, `pba print`; Answers 99–106 (QC's `stable` rule replaced: it now reads the picture; AV1 / HEVC / VP9 copied when the run decodes them) → M8 round 2 current: speed — the detection ladder, `pba bench`, clips on the GPU encoder**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -37,20 +37,22 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | After M7, round 3 (D38): version 1.0.0 — Answers 84–85 + F-v2-74 (A0); `pba app`, `pba doctor`, progress (A); installer, README, CI (B); PR `v2` → `main` (C) | **ACCEPTED (QC 2026-12-01, D39); PR #1 merged (`0eb7ca8`)** | QC tests 48 / 48 on L; CI green (735 unit + 48); the shortcut cold start and the app in Chrome on the real desktop; F-v2-75 (the court step's controls) |
 | After M7, round 4 (D39): the report on the owner's design; Answers 87–93; the app's court step | **ACCEPTED (QC 2026-12-03, D40); PR #2 merged (`09d29aa`)** | QC tests 53 / 53 on L; CI green (744 unit + 53); the print beside the prototype page by page: the design right, F-v2-76 (type 15 % small, split pages, continued pages untitled) |
 | After M7, round 5 (D40): the print as the prototype (F-v2-76); no token in addresses (Answer 96); release 1.1.1 | **ACCEPTED (QC 2026-12-04, D41); PR #3 merged (`4d18710`)** | QC tests 55 / 55 on L; CI green; the print 19 / 19 pages, `check_print_like_prototype` 0 findings, beside the prototype page by page |
-| **M8 round 1 (D41): a phone's video in, the deliverable out without a hand — ingest (A), `pba job` (B), the PDF (C); Answers 97–98 (A0)** | **current** | ACCEPTANCE "M8 round 1"; `test_m8.py` 1 failed, 11 skipped; `test_app.py` 12 passed, 1 failed; `test_m7.py` 43 passed (baseline) |
+| M8 round 1 (D41): ingest (A), `pba job` (B), the PDF (C); Answers 97–98 (A0) | **ACCEPTED (QC 2026-12-05, D44)** | QC tests 68 / 68 on L; CI green on `92e43b9`; evidence (1)–(5) read; QC's `stable` rule found wrong by its evidence (Answer 103) |
+| **M8 round 2 (D44): speed — Answers 99–106 (A0), `pba bench` (A), the detection ladder (B), clips on NVENC (C)** | **current** | ACCEPTANCE "M8 round 2"; `test_m8.py` 11 passed, 4 failed (baseline) |
 
-`qc/CURRENT_MILESTONE` = 8. Earlier state/logs: [`archive/`](archive/) (`CURRENT_after_m7_round5_2026-12-04.md` = the builder's after-M7 round-5 log and questions 97–98, verbatim; `CURRENT_after_m7_round4_2026-12-03.md` = the builder's after-M7 round-4 log and questions 94–96, verbatim; `CURRENT_after_m7_round3_2026-12-01.md` = the builder's after-M7 round-3 log and questions 87–93, verbatim; `CURRENT_after_m7_round2_2026-11-30.md` = the builder's after-M7 round-2 log and questions 84–86, verbatim; `CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
+`qc/CURRENT_MILESTONE` = 8. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m8_round1_2026-12-05.md` = the builder's M8 round-1 log and questions 99–106, verbatim; `CURRENT_after_m7_round5_2026-12-04.md` = the builder's after-M7 round-5 log and questions 97–98, verbatim; `CURRENT_after_m7_round4_2026-12-03.md` = the builder's after-M7 round-4 log and questions 94–96, verbatim; `CURRENT_after_m7_round3_2026-12-01.md` = the builder's after-M7 round-3 log and questions 87–93, verbatim; `CURRENT_after_m7_round2_2026-11-30.md` = the builder's after-M7 round-2 log and questions 84–86, verbatim; `CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
-## QC verdict — after M7, round 5 (`c764e7e`, `1a1acc2`, `286f57d`, `e3e8fd8`): ACCEPTED — 1.1.1, PR #3 merged (D41)
-Review `qc/audits/after_m7_round5_review.json`; the verdict and Answers 97–98 in ACCEPTANCE M7 › "After M7, round 5".
+## QC verdict — M8 round 1 (`1328699`, `6c22fc2`, `17d71fb`, `224bbaf`, `92e43b9`, `e6cd641`): ACCEPTED (D44)
+Review `qc/audits/m8_round1_review.json`; the verdict and Answers 99–106 in ACCEPTANCE M8 › "M8 round 1".
 
-| After M7, round 5 | Value | Gate | Reading |
+| M8 round 1 | Value | Gate | Reading |
 |---|---|---|---|
-| QC's `test_m7` + `test_app` on L · CI on the PR | 55 / 55 · green on `e3e8fd8` | all | **PASS** |
-| The print (builder's Daytona, `runs/r1run`) | 19 pages; `check_print_like_prototype` 0 findings; beside the prototype page by page: the prototype | SPEC v2.26 | **PASS**; F-v2-76 closed |
-| Keys | report 978 / 1,000, report.css 317 / 600, app 799 / 800 | caps | **PASS** |
-| Engine; D-PUB guards (builder) | untouched; 21 / 21 byte-identical; `pub_score` .878 / .879, 21 / 41 | guards | **PASS** |
-| Merge | owner's account merged PR #3 at `e3e8fd8` → `4d18710`; remote `v2` re-created by QC at `4d18710` | D38 | done |
+| QC's `test_m8` + `test_app` + `test_m7` on L · CI | 68 / 68 · green on `92e43b9` | all | **PASS** |
+| Keys | ingest 294 / 400, 12 / 12 keys; job + PDF 297 / 300; app 808 / 840 | caps | **PASS** |
+| Phone matrix · PDF vs browser print | 7 variants normalised, court 8 / 8 · 19 pages, same text | evidence | **PASS** |
+| Job on Daytona | needs_court without points (59.7 px); done with QC's points, 5,941 s (6.4 ×) | evidence | **PASS**; speed → R2 |
+| `stable` on 16 videos | 12 fail, 6 of them on still pictures | QC's rule | **QC's defect** → Answer 103 |
+| Engine; D-PUB guards (builder) | untouched (digest bookkeeping only); 21 / 21; .878 / .879, 21 / 41 | guards | **PASS** |
 
 ## Open QC findings
 - **F-v2-75 the court step of "Trận mới" is the review page's tool (after M7 round 3, QC; round 4):** three frame pickers (slider,
@@ -162,30 +164,7 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-_(M8 round 1 — builder writes here; after-M7 round 5's log and questions 97–98: [`archive/CURRENT_after_m7_round5_2026-12-04.md`](archive/CURRENT_after_m7_round5_2026-12-04.md))_
-
-**M8 round 1 (2026-12-04 / 05), hand-back.** Evidence: [`M8_ROUND1_EVIDENCE.md`](M8_ROUND1_EVIDENCE.md). Commits A0
-`1328699`, A `6c22fc2`, C `17d71fb`, B `224bbaf`, then the evidence with `fetch_pub.py --no-analyze`. No engine change.
-- **A0:** page 3 prints in the order it shows; the cookie lives 30 days; a refused page answers a Vietnamese 403 page.
-- **A `pba ingest`:** H.264 8-bit SDR copied, anything else re-encoded once (rotation, HLG / PQ → SDR, ≤ 1920, constant
-  ≤ 60 fps); the seven checks with Vietnamese messages. 294 / 400 lines, 12 / 12 keys.
-- **C `pba print`:** Playwright with its own Chromium, else the installed Edge, else Chrome; r1run 19 pages, 0 findings.
-- **B `pba job`:** `status.json` atomic at every step and stage, resumable, exit 0 / 2 / 3. job + pdf 297 / 300.
-- **(1) Phone matrix** (Daytona's source, 7 variants): each read and normalised; court 8 / 8 as on the source;
-  `stable` fails this fixed camera on all but the HLG one (Question 103).
-- **(2) M8 set:** 12 downloads, 7.48 GB, 89.9 GB free. 16 ingests: 1 ok, 3 warn, 12 fail, every fail `stable`. The
-  picture holds still on 9; the rule fails 6 of them (Question 103).
-- **(3a) Auto court:** 59.7 px > 6 → `needs_court`, exit 2; its camera is 255.7 px off QC's points (refused rightly).
-- **(3b) With QC's points:** `done` (after the sandbox's EPERM at print and a 5-s resume); 19-page PDF, 0 findings;
-  5,941 s, 6.4 × the video. One rally per point .788, end .829 against r1run's .879 / .854 (Question 106, a measure).
-- **(4)** The job's PDF and Edge's print of the same report: 19 / 19 pages, identical text.
-- **(5) Speed:** analyze is 80 % of the run (persons 49 %, ball / paddle 40 %); the GPU runs at 832 MHz, 92 °C
-  (thermal bound); H.264 decodes at 282 frames/s, not a bound.
-- **Guards:** D-PUB 21 / 21 tables byte-identical, .878 / .879, 21 / 41; 1.1.1's screen 0 px at 1440 / 390; test_m8
-  12 / 12, test_app 13 / 13, test_m7 43 / 43, none skipped; unit 771; ruff clean; acceptance 397 passed, 5 failed
-  (test_m4's carried values, identical to round 5's), 8 skipped. CI on `92e43b9` (`ci.yml`, run 47408599974): ruff,
-  unit 771, QC acceptance 68 passed, none skipped.
-- **Questions 99–106.** Not verified: a phone's own HEVC / HLG file (the matrix's are made from Daytona).
+_(M8 round 2 — builder writes here; M8 round 1's log and questions 99–106: [`archive/CURRENT_m8_round1_2026-12-05.md`](archive/CURRENT_m8_round1_2026-12-05.md))_
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -256,83 +235,14 @@ _(M8 round 1 — builder writes here; after-M7 round 5's log and questions 97–
    token in any visible address (round 5).
 97–98. Answered 2026-12-04 in ACCEPTANCE M7 › "Answers (Questions 97–98)": (a) page 3 in the order it shows, QC's v2.25 print
    test updated; the console line stays, the cookie lives 30 days, a refused page answers a Vietnamese 403 page.
-99. **The nominal rate (SPEC v2.27 "1 / the median interval").** Read as the standard rate nearest 1 / the mean of the
-   intervals within 5 % of the median or 1.5 ticks of the stream's time base (`ingest.NEAR_MEDIAN`). Why: a
-   millisecond time base (Matroska, some phones) stores 29.97 fps as 33 / 34 ms, whose median reads 30 (the copy would
-   be labelled 30 and the fps check would see 30); a 4K 119.88 at 8 / 9 ms reads 125 → 120. A wider window (my first
-   draft, a quarter of the median) took a second rate in: 55 % at 24 + 45 % at 30 fps read 25 (diff-reviewer). The 5 %
-   / 1.5-tick window gives 29.97, 119.88, 24 and 30 on those mixes (tests/unit/test_ingest.py). The fps bands read
-   `round(fps)`, so 29.97 is a 30 (ok) and 23.976 a 24 (warn). (a) accept both readings, (b) the literal median.
-100. **A rate that switches, and interlaced video, pass as constant.** SPEC v2.27's variable test (> 1 % of intervals off
-   1 / nominal by > 25 %) cannot see a phone going 30 → 24 fps (intervals 25 % apart, 41.7 vs 33.3 ms: at the edge) or
-   30 → 25 (20 %): such an H.264 file is copied as constant-rate and the run's frame times are off in the other part.
-   Interlaced 1080i H.264 is "conformant" too and is copied. Neither is in D-PUB or the M8 footage (evidence 2). (a)
-   leave it (rare on phones), (b) test the intervals' spread against the two nearest standard rates, (c) also re-encode
-   `field_order` != progressive (deinterlace).
-101. **What the one `stages.py` edit costs.** `ingest.py` must sit at the package root (SPEC, API_CONTRACT), and
-   `code_digest` hashes every root `.py`; I listed `ingest.py`, `job.py`, `report/printpdf.py` as `AROUND` (outside every
-   digest, Answer 90) and `ingest` in `AFTER` (its settings move no stage). The edit moves the tables' digest once:
-   every existing run folder (D-PUB, the owner's library) re-makes tables and everything after them on its next
-   `pba run` (detections kept). The D-PUB guard under `pba reanalyze` is unaffected (21 / 21). ACCEPTANCE says "no
-   engine or `pba run` change": the run's stages and outputs are unchanged, only this bookkeeping. (a) accept,
-   (b) another layout you prefer.
-102. **The `ingest:` keys.** SPEC v2.27 calls the 12 keys "limits"; 7 are the checks' limits (duration_s, short_side_px,
-   fps, min_bits_per_pixel, light, court_found, stable_pct) and 5 the output's and the sampling's settings
-   (court_frames, long_side_px, max_fps, crf, audio_kbps). The SPEC names `calib.kp_conf`, which does not exist: the
-   court check uses `court.kp_conf` and `court.min_kps` (the run's own). (a) accept, (b) move the five to constants.
-103. **`stable` rejects Daytona, a fixed camera (blocks evidence 3 as specified).** SPEC v2.27: the largest median
-   shift of the keypoints common to a found frame and the first, fail > 3 % of the diagonal. On Daytona's full source
-   it reads **4.97 %** (the untouched 60-s segment 250–310 s: **5.2 %**), so `pba job` ends `failed / input_rejected`
-   ("Camera rung hoặc bị xê dịch") before the court step, with or without `court_points`. The camera does not move: the
-   8 grey frames' phase correlation against the first is ≤ 3.9 px (0.18 %); the court model's keypoints do — kitchen-
-   left near / far and net-left spread 330–425 px across the 8 samples (the left side is far and partly hidden from
-   the near-right corner), sample-to-median shifts 0.5–2.7 %. `runs/m8r1/diag_stable*.py`. I kept the rule as written
-   and ran evidence (3) with the job's own setting `{"ingest": {"stable_pct": [1.0, 6.0]}}` in `job.json` (the ingest
-   only: `ingest` is in AFTER, the run's stages and digests are the defaults'). (a) keep the rule (Daytona-like videos
-   need the override), (b) measure the picture, not the model: the largest phase-correlation shift of the samples'
-   grey frames against the first, % of the diagonal (same bands), (c) the keypoints' shift against their median over
-   the samples, keypoints seen in ≥ half of them. **Evidence (2) adds 15 videos** (`runs/m8r1/diag_shift.py`): on the
-   9 whose picture holds still (phase-correlation shift ≤ 0.20 %) the rule fails 6 (3.35–17.33 %: the three D-PUB
-   clips, atp-orem-40, bt-outdoor-rec, craig-roundrobin) and warns 2; where the picture moved or the view changed at a
-   sample with a court (1.2–9.1 %) it fails all 6. A picture rule must skip the samples without a court:
-   ne-eleveno-women's view changes (39.8 %) at the one sample the court model does not find, ≤ 2.08 % at the other 7.
-104. **The PDF rides on the installed Edge, which updates itself.** `pba print` / `pba job` use Playwright's own
-   Chromium when installed, else the installed Microsoft Edge (`channel="msedge"`), else Chrome; the club's PC
-   downloads no browser. Playwright is pinned (1.58.0); Edge updates itself about every four weeks (here 158.0.4370.45).
-   Playwright speaks to Edge through the DevTools protocol, which has stayed compatible across versions so far, but
-   a future Edge could break the print until Playwright is bumped. The failure is said in Vietnamese and the job
-   resumes at `printing`, nothing else is lost. (a) keep it (CI prints with Playwright's Chromium on every PR, a
-   release bumps Playwright), (b) `install.ps1` also downloads Playwright's Chromium (~150 MB) so the print never
-   depends on Edge.
-105. **`court_points` are solved before the run (my reading of "court_points → DIR/points.json").** SPEC v2.27 writes
-   the points and goes on to `pba run --points`, whose solve refuses a mean error > 6 px; the job would then fail
-   `run_failed` at that step and fail again at every resume with the same clicks. `pba job` instead solves them first
-   (`calib.review.camera_for_replay`, the solve `pba run --points` does) and a refusal gives `needs_court` with
-   `court_frame.jpg` and the reason ("Các điểm sân đã gửi không khớp với sân trên video"), so the app asks for the
-   clicks again. (a) accept, (b) the literal reading (run_failed).
-106. **The job's Daytona falls below round 8's gate (evidence 3b, a measure, not a gate).** `pba job` with QC's points,
-   against `runs/r1run` (the same points, AV1 source):
-
-   | | `r1run` | job |
-   |---|---|---|
-   | one rally per point | .879 | **.788** |
-   | end matched | .854 | **.829** |
-   | events | 570 | 550 |
-   | rallies | 52 | 52 |
-
-   Three things differ at once, so the cause is not known:
-   - **The video:** SPEC v2.27 re-encodes everything that is not H.264, here `veryfast` CRF 18, 272 s.
-   - **The court model:** `r1run` ran it on 42 samples beside its locked camera. `pba run` with manual calibration now
-     skips it.
-   - **The code:** `r1run` is after-M7 round 1's run.
-
-   I did not diagnose it, because this round allows no engine work. The options:
-   - (a) Leave it for R2: a run of the AV1 source at this code, court model off, separates the video from the rest.
-   - (b) Copy sources that the run decodes (AV1, HEVC 8-bit SDR) instead of re-encoding them. Software AV1 decoding
-     runs at 59.8 frames/s here, after-M7 round 1.
-   - (c) Re-encode at a lower CRF or a slower preset. That costs time on the club's PC.
+99–106. Answered 2026-12-05 in ACCEPTANCE M8 › "Answers (Questions 99–106)": 99 (a); 100 (b) + (c); 101 (a); 102 (a);
+   103 the picture, not the keypoints (cuts warn, two moved samples fail); 104 (a); 105 (a); 106 copy what the run decodes.
 
 ## QC log / backlog
+2026-12-05: M8 round 1 verdict — accepted (D44); review `m8_round1_review`. Answers 99–106. QC's `stable` rule replaced (the
+picture, phase correlation; checked on L: still 0.01 %, 2 %/s pan fail, broadcast 0.04 %); OpenCV's Linux wheel does not
+decode AV1 (the copy rule tests decoding). `test_m8.py` +4 (v2.28 AV1 copy-or-re-encode, picture `stable` with cuts, rate
+switch + interlace, `pba bench`); the three ingest tests proved passable on a scratch reference; baseline 11 passed, 4 failed. M8 round 2 set (speed).
 2026-12-04: after-M7 round 5 verdict — accepted, release 1.1.1; PR #3 merged by the owner's account at `e3e8fd8` (merge commit `4d18710`),
 remote `v2` re-created at `4d18710` (D41); review `after_m7_round5_review` (QC tests on L, CI, the builder's print by
 `check_print_like_prototype` and beside the prototype); Answers 97–98 (QC's v2.25 print test updated, checked on both orders). M8 set

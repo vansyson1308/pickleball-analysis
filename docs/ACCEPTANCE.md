@@ -1571,6 +1571,84 @@ rounds' full gates are written when each round is set.
     `pub_score` .878 / .879, 21 / 41; `test_m4`'s five carried values; the screen look of 1.1.1 unchanged at 1440 /
     390 px (A0 changes the print's reading order only).
   - **After this round:** R2, speed (AC-8.4).
+  - **Verdict (QC, 2026-12-05; `qc/audits/m8_round1_review.json`): ACCEPTED (D44).** Commits A0 `1328699`, A `6c22fc2`,
+    C `17d71fb`, B `224bbaf`, evidence `92e43b9`, `e6cd641`. On L: `test_m8` 12 / 12, `test_app` 13 / 13, `test_m7`
+    43 / 43 (68 passed, none skipped); ruff clean; `keys.py` OK (ingest 294 / 400, 12 / 12 keys; job + PDF 297 / 300;
+    app 808 / 840). CI green on `92e43b9` (https://github.com/vansyson1308/pickleball-analysis/actions/runs/47408599974).
+    QC paths and the QC sections of CURRENT untouched. The engine untouched; `stages.py` lists the three new files outside
+    every digest and `ingest` among the after-run settings (Question 101: the tables' digest moves once). Evidence
+    read in full: (1) the 7 phone variants normalised, court 8 / 8 on each; (2) 12 downloads 7.48 GB, 16 ingests — every
+    fail is `stable` alone, and on the 9 videos whose picture is still the keypoint rule fails 6: **a defect of QC's rule,
+    not of the build** (Answer 103); (3a) the automatic court off by 59.7 px on Daytona, rightly refused → `needs_court`;
+    (3b) with QC's points the job ends `done`, PDF 19 pages, 0 findings, 5,941 s = 6.4 × the video; one rally per point
+    .879 → .788 against `r1run` (a measure; Answer 106); (4) the PDF's text identical to the browser's print; (5) the
+    speed baseline: analyze 80 % of the run, persons model 39.4 ms / frame, ball model 31.9 ms, the GPU at 832 MHz and
+    92 °C. Guards (builder): D-PUB 21 / 21 byte-identical under `pba reanalyze`, `pub_score` .878 / .879, 21 / 41, the
+    1.1.1 screen 0 px. Not verified by anyone: a real phone's own HEVC / HLG file.
+  - **Answers (Questions 99–106), 2026-12-05:**
+    - **99 → (a)** the refined median (5 % or 1.5 ticks) stands; SPEC v2.28 writes it.
+    - **100 → (b) + (c):** variable when more than 1 % of the intervals are off 1 / nominal by more than **10 %** of it
+      or 1.5 ticks, whichever is larger (a 30 → 25 switch is 20 % off; a millisecond time base's 33 / 34 ms jitter is
+      1–2 %); interlaced video (`field_order` other than progressive / unknown) is re-encoded deinterlaced (`bwdif`, one
+      frame per frame), and `src.interlaced` says so. QC's `test_m8` adds both (a real 30 → 25 file and a 1080i file:
+      OpenCV cannot even convert the latter's frames).
+    - **101 → (a).** **102 → (a)**, SPEC v2.28 corrects the wording (`court.kp_conf`, `court.min_kps`; the twelve keys
+      are the checks' limits and the output's settings).
+    - **103 → (b), refined: `stable` reads the picture.** The samples where the court is found, grey, scaled to 640 px
+      wide, phase-correlated pairwise (Hanning window); a pair is the same view when its response is ≥ 0.1 and its shift
+      ≤ 3 % of the diagonal. The reference is the sample with the most same-view partners (earliest on a tie); `value` is
+      the largest shift among its same-view samples; `others` the found samples not in its view. Level: **fail** when
+      `others` ≥ 2 (the camera moved, or an edited video), **warn** when `others` = 1 (a cut) or `value` > 1 %, **ok**
+      otherwise; skip below two found samples. QC checked it on L: a still picture 0.01 %, a 2 %/s pan fails, the
+      broadcast clip 0.04 %, a 30 → 25 file 0.05 %; QC's `test_m8` adds a still, a pan, and a still picture whose view
+      jumps ~16 % at one / two samples (warn / fail — the keypoint rule passed the one-sample jump as ok). Your
+      table predicts the 9 still pictures ok (≤ 0.20 %), ts-vn-final and craig-vn-exhibition fail, `data/test.mp4` warn.
+      The message names a cut or a moved camera as it applies. The override in `job.json` is no longer needed.
+    - **104 → (a)** keep the installed Edge as the fallback; CI prints with Playwright's Chromium.
+    - **105 → (a)** solve the points first; a refusal is `needs_court` with the reason.
+    - **106 → (b), widened, and the diagnosis rides on it.** Copy (no re-encode) any 8-bit `yuv420p`, SDR, progressive,
+      constant-rate, untagged source with long side ≤ 1920 and rate ≤ 60 **whose codec is H.264, HEVC, AV1 or VP9 and
+      whose first frame the run's own reader (OpenCV) decodes**; anything else is re-encoded as before. A re-encode is a
+      loss and a cost; the copy keeps what the run already reads. OpenCV's Windows wheel decodes AV1, the Linux one does
+      not (QC, L): the decode test keeps a future Linux worker correct. With it, M8 round 2's job on Daytona reads the
+      AV1 source itself, so its `pub_score` against `r1run` separates the re-encode from the rest.
+- **M8 round 2 (2026-12-05, DECISIONS D44) — speed: the detectors stop doing work the tables do not need.
+  Commits: A0, A, B, C (one each); no release, no pull request.**
+  - **Hypothesis:** analyze (80 % of the run) is bound by the two detectors on a thermally limited GPU; the persons
+    model runs at 960 px on every frame, one frame at a time, in fp32, although players move little between frames.
+    Detecting persons less often and smaller, batching frames, and half precision where the GPU computes it correctly
+    halve analyze with D-PUB's accuracy kept. The ball model keeps 1280 px and every frame (SPEC 5.2).
+  - **A0 — Answers 99–106 in `pba ingest` / `pba job` (SPEC v2.28).**
+  - **A — `pba bench` (SPEC v2.28):** the instrument, run anywhere (Windows, Linux, any GPU or none).
+  - **B — the detection ladder (SPEC v2.28):** each step measured alone with `pba bench` on Daytona 300–360 s (the
+    same segment as round 1's (5)), then the chosen combination becomes the default: S1 persons every k frames (k = 2,
+    3, 4; boxes between from the tracker / interpolation, `persons.every`); S2 persons from the objects model
+    (`persons.source: object_model`, no second model); S3 persons at 768 / 640 px; S4 batches of 4 / 8 frames for both
+    models (`detect.batch`); S5 half precision on a GPU where the segment's outputs agree with fp32 (≥ 98 % of person
+    boxes matched at IoU ≥ 0.9, ≥ 98 % of ball detections within 2 px; the fp16 blocklist stays for a GPU that fails
+    it). Per step: each model's ms / frame, the product path's frames / s, GPU clock / temperature, and agreement with
+    the baseline's detections on the segment (person boxes matched at IoU ≥ 0.5; ball detections within 3 px).
+  - **C — clips on the GPU encoder:** `h264_nvenc` when ffmpeg and the GPU have it, else libx264 as now; the clips'
+    frame ranges exact (SPEC v2.20's tests).
+  - **Gates (L, QC):** `test_m8` 15 / 15 (12 + three v2.28 tests + `bench`), `test_app` 13 / 13, `test_m7` 43 / 43,
+    none skipped (baseline on this commit: `test_m8` 11 passed, 4 failed — `ingest_json` (`interlaced`), the picture `stable`, rate switch / interlace, `bench`); CI; unit; ruff; `keys.py` (`bench*.py` ≤ 250 lines; the
+    rest unchanged). QC proved the v2.28 ingest tests passable on a scratch reference (not committed).
+  - **Gates (W, the builder; `docs/M8_ROUND2_EVIDENCE.md`), on the idle machine:** **analyze on Daytona's full source
+    ≤ 2,254 s** (half of round 1's 4,508 s); **the whole job ≤ 3,262 s** (3.5 × 932 s; round 1: 5,941); clips ≤ 283 s
+    (half of 567).
+  - **Accuracy guards (D-PUB, the three clips re-detected with the new defaults, `pba run` with QC's points and
+    rosters):** every D-PUB gate line still passes (AC-3.0b/c, AC-3.5a/b, M3 round 7's serve from behind, `pub_score`'s
+    gate), and against 1.1.1 (`runs/m7r4/final`): ball `flight` correct ≥ −0.01, crossings explained ≥ −0.02, serve
+    from behind ≥ −0.02, end matched and one rally per point ≥ −0.02, winner ≥ −1 of 41, server ≥ −1, per clip. Because
+    detections change by design, the 21 / 21 byte-identical guard becomes: **`pba reanalyze` on the frozen D-PUB
+    detections with this round's code gives the 21 tables byte-identical** (only detection changed). The full
+    acceptance suite on W: no failure beyond the five carried `test_m4` ones.
+  - **Evidence:** (1) the ladder table (each step alone, then combined), the chosen defaults and why; (2) the 16 videos
+    of round 1 through the new `pba ingest` (copied / re-encoded, every check, seconds); (3) `pba job` on Daytona's
+    full source with QC's points, no override: AV1 copied, states, seconds per step, `pub_score` against `r1run` and
+    against round 1's job (Answer 106's diagnosis); (4) `pba bench` on W before and after; (5) if the owner arranges
+    one, `pba bench` on a rented cloud GPU (the same segment; machine and price per hour in the record).
+  - **After this round:** R3, the report on a phone (AC-8.5), and the infrastructure choice from (4)–(5).
 
 ## Global
 - AC-G.1 All acceptance + unit tests pass on L and W; ruff clean.
