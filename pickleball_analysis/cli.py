@@ -153,6 +153,15 @@ def _build_parser() -> argparse.ArgumentParser:
     jb = sub.add_parser("job", help="DIR/job.json -> the ingest, the court, `pba run`, report.pdf, DIR/outputs.json "
                         "(SPEC v2.27); exit 0 done, 2 needs_court, 3 failed")  # fmt: skip
     jb.add_argument("dir", help="the job's folder, with job.json; DIR/status.json says where it is")
+    bn = sub.add_parser("bench", help="the detectors at the configured settings timed on one segment of VIDEO -> FILE "
+                        "(bench.json, SPEC v2.28)")  # fmt: skip
+    bn.add_argument("video", help="the video (e.g. a job's source.mp4)")
+    bn.add_argument("--out", required=True, help="bench.json")
+    bn.add_argument("--start", type=float, default=None, help="the segment's start in seconds (default: the middle)")
+    bn.add_argument("--seconds", type=float, default=60.0, help="the segment's length (default 60)")
+    bn.add_argument("--streams", type=int, default=1, help="K copies decoded at once, batched into the one set of "
+                    "models (default 1)")  # fmt: skip
+    bn.add_argument("--config", default=None, help="a config YAML (the detectors' settings)")
 
     sub.add_parser("gui", help="launch the optional desktop GUI (legacy, needs the [gui] extra)")
     return parser
@@ -172,6 +181,18 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
     how = "chép nguyên" if out["reencoded"] is False else "mã hoá lại" if out["reencoded"] else "không tạo"
     print(f"verdict {doc['verdict']}; source.mp4 {how}; {doc['seconds']} s -> {Path(args.out) / 'ingest.json'}")
     return 3 if doc["verdict"] == "fail" else 0
+
+
+def _cmd_bench(args: argparse.Namespace) -> int:
+    from .bench import bench, table
+
+    doc = bench(args.video, args.start, args.seconds, args.config, args.streams)
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(table(doc))
+    print(f"-> {out}")
+    return 0
 
 
 def _cmd_print(args: argparse.Namespace) -> int:
@@ -603,6 +624,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_print(args)
     if args.command == "job":
         return _cmd_job(args)
+    if args.command == "bench":
+        return _cmd_bench(args)
     raise NotImplementedError(f"no handler for {args.command!r}")  # every subcommand has one (argparse refuses others)
 
 

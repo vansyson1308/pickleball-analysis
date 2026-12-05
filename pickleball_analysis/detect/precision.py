@@ -110,6 +110,7 @@ class Predictor:
         self._max_count_diff = float(dc.get("fp16_max_count_diff_ratio", 0.2))
         self._max_conf_diff = float(dc.get("fp16_max_conf_diff", 0.1))
         self.half: bool | None = None if self._try_fp16 else False
+        self.engine = "pytorch"  # what runs the model (`pba bench` reports it)
         self.note = "fp32" if not self._try_fp16 else "undecided"
         if not self._try_fp16 and str(device).startswith("cuda"):
             self.note = f"fp32 (FP16 disabled for {self.gpu or 'this GPU'} by config/blocklist)"

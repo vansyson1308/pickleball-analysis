@@ -1,4 +1,7 @@
-"""Run all detectors over video frames and emit the FrameDetections stream (the test seam)."""
+"""Run all detectors over video frames and emit the FrameDetections stream (the test seam).
+
+One runner holds one instance of each model; a `Lane` is one video's place in it (its court schedule and start), so
+frames of several videos can share a model call (`detect`, DECISIONS D46: one model process fed by many decoders)."""
 
 from __future__ import annotations
 
@@ -47,6 +50,17 @@ class DetectorTimings:
         }
 
 
+@dataclass
+class Lane:
+    """One video in the runner: its court schedule and its first frame's time."""
+
+    schedule: CourtSchedule
+    t0: float | None = None
+
+
+Item = tuple[Lane, int, float, np.ndarray]  # (lane, frame, t, BGR image)
+
+
 class DetectionRunner:
     def __init__(
         self, cfg: Config, image_size: tuple[int, int], device: str | int | None = "auto", court: bool = True
@@ -57,7 +71,6 @@ class DetectionRunner:
         self.court: CourtDetector | None = CourtDetector(cfg, self.device, image_size) if court else None
         self.objects = ObjectDetector(cfg, self.device, image_size)
         self.persons: PersonDetector | None = build_person_detector(cfg, self.device, image_size)
-        self.schedule = CourtSchedule(cfg)
         self.appearance = AppearanceParams.from_config(cfg.get("appearance"))
         self.timings = DetectorTimings()
         self.timings.extra["device"] = self.device
@@ -75,29 +88,40 @@ class DetectionRunner:
             out["persons"] = self.persons.predict.note
         return out
 
+    def new_lane(self) -> Lane:
+        return Lane(CourtSchedule(self.cfg))
+
     def run(self, frames: Iterable[tuple[int, float, np.ndarray]]) -> Iterator[FrameDetections]:
-        batch_size = max(1, int(self.cfg.detect.batch))
-        batch: list[tuple[int, float, np.ndarray]] = []
-        t0: float | None = None
+        """One video: batches of `detect.batch` frames, in order."""
+        batch_size, lane = max(1, int(self.cfg.detect.batch)), self.new_lane()
+        batch: list[Item] = []
         for item in frames:
-            if t0 is None:
-                t0 = item[1]
-            batch.append(item)
+            batch.append((lane, *item))
             if len(batch) >= batch_size:
-                yield from self._run_batch(batch, t0)
+                yield from (fd for _, fd in self.detect(batch))
                 batch = []
         if batch:
-            yield from self._run_batch(batch, t0 or 0.0)
+            yield from (fd for _, fd in self.detect(batch))
 
-    def _run_batch(self, batch: list[tuple[int, float, np.ndarray]], t0: float) -> list[FrameDetections]:
-        images = [img for _, _, img in batch]
-        due = [self.court is not None and self.schedule.due(t - t0) for _, t, _ in batch]
+    def detect(self, batch: list[Item]) -> list[tuple[Lane, FrameDetections]]:
+        """One call of each model on the batch's frames, whatever lane (video) each comes from; each lane's frames in
+        its order."""
+        for lane, _, t, _ in batch:
+            lane.t0 = t if lane.t0 is None else lane.t0
+        images = [img for *_, img in batch]
+        due = [self.court is not None and lane.schedule.due(t - lane.t0) for lane, _, t, _ in batch]
         court_imgs = [img for img, d in zip(images, due, strict=True) if d]
 
         start = time.perf_counter()
         court_list = self.court(court_imgs) if self.court is not None else []
         cc = self.cfg.court
-        self.schedule.report(any(court_usable(k, float(cc.kp_conf), int(cc.min_kps)) for k in court_list))
+        usable = iter([court_usable(k, float(cc.kp_conf), int(cc.min_kps)) for k in court_list])
+        found: dict[int, tuple[Lane, bool]] = {}  # each lane of the batch: did one of its sampled frames show a court
+        for (lane, *_), d in zip(batch, due, strict=True):
+            hit = next(usable) if d else False
+            found[id(lane)] = (lane, found.get(id(lane), (lane, False))[1] or hit)
+        for lane, hit in found.values():
+            lane.schedule.report(hit)
         court_kps = iter(court_list)
         self.timings.court_s += time.perf_counter() - start
         self.timings.court_calls += len(court_imgs)
@@ -118,21 +142,20 @@ class DetectionRunner:
         appear = [frame_descriptors(img, pers, prm=prm) for img, pers in zip(images, persons, strict=True)]
         self.timings.appearance_s += time.perf_counter() - start
 
-        out: list[FrameDetections] = []
-        for (frame, t, _), is_due, obj, pers, app in zip(batch, due, objs, persons, appear, strict=True):
-            out.append(
-                FrameDetections(
-                    frame=int(frame),
-                    t=float(t),
-                    court_kps=next(court_kps) if is_due else None,
-                    persons=pers,
-                    balls=obj.balls,
-                    paddles=obj.paddles,
-                    appearance=app,
-                )
+        out: list[tuple[Lane, FrameDetections]] = []
+        for (lane, frame, t, _), is_due, obj, pers, app in zip(batch, due, objs, persons, appear, strict=True):
+            fd = FrameDetections(
+                frame=int(frame),
+                t=float(t),
+                court_kps=next(court_kps) if is_due else None,
+                persons=pers,
+                balls=obj.balls,
+                paddles=obj.paddles,
+                appearance=app,
             )
+            out.append((lane, fd))
         self.timings.frames += len(batch)
-        for fd in out:
+        for _, fd in out:
             confident = sum(b.conf >= self.cfg.ball.conf for b in fd.balls)
             self.timings.frames_with_persons += bool(fd.persons)
             self.timings.frames_with_balls += bool(confident)

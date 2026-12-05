@@ -245,6 +245,10 @@ _(M8 round 2 — builder writes here; M8 round 1's log and questions 99–106: [
    key or token on the pod or in the repo), run `pba bench --streams 1` / `8` and the Daytona job, record the machine,
    driver and price per hour, then stop the pod. Until then A, B, C and evidence (1)–(4) go ahead; (5) and the rented
    rows of (6) wait for it.
+108. **`bench.json` keeps two keys beyond API_CONTRACT (round 2 A).** `appearance_ms_per_frame` (the colour descriptors
+   of each player box, CPU, not a model, so not a `models` row: QC's test wants `{"objects"}` alone when persons come
+   from the objects model) and `device` (`cuda:0` / `cpu`). The sizing needs the first (CPU per frame beside the GPU).
+   (a) keep both, the contract lists them; (b) drop them. I keep (a) until you answer.
 
 ## QC log / backlog
 2026-12-06: D46 — the owner's targets: ≤ 3 × the video, 50 at once, cloud and offline. Research §10 (sizing); M8 round 2 gains
