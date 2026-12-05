@@ -851,7 +851,7 @@ Event semantics:
   - **Detection settings (round 2's ladder):** `persons.every` (k ≥ 1: the persons model on every k-th frame, boxes
     between from the tracker or by interpolation of the same track, so the detections file keeps a row set per frame),
     `persons.imgsz`, `persons.source` (`coco` | `object_model`), `detect.batch` (frames per model call), half precision
-    where the GPU passes the agreement test (ACCEPTANCE M8 round 2). The objects model stays at ≥ 1280 px on every frame
+    where the GPU passes the agreement test (ACCEPTANCE M8 round 2), and `detect.engine` (`pytorch` | `tensorrt`: a TensorRT engine per model, FP16, built once per machine and cached beside the weights, rebuilt when the weights or the TensorRT version change; `pba bench` reports which ran). The objects model stays at ≥ 1280 px on every frame
     (§5.2). Clips encode with `h264_nvenc` where available, else libx264.
 
 ## 6. Configuration

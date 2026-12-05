@@ -239,6 +239,9 @@ _(M8 round 2 — builder writes here; M8 round 1's log and questions 99–106: [
    103 the picture, not the keypoints (cuts warn, two moved samples fail); 104 (a); 105 (a); 106 copy what the run decodes.
 
 ## QC log / backlog
+2026-12-05: D45 — a venue has signed. Research `qc/research/m9_venue_realtime_infra_2026-12.md` (GPU time per 100 videos, how
+Ultralytics / Pixellot do multi-stream and edge, three kinds of real time, camera spec, rental options, licence). M8 round 2
+gains S6 TensorRT; M9 (venue) outlined; five questions to the owner.
 2026-12-05: M8 round 1 verdict — accepted (D44); review `m8_round1_review`. Answers 99–106. QC's `stable` rule replaced (the
 picture, phase correlation; checked on L: still 0.01 %, 2 %/s pan fail, broadcast 0.04 %); OpenCV's Linux wheel does not
 decode AV1 (the copy rule tests decoding). `test_m8.py` +4 (v2.28 AV1 copy-or-re-encode, picture `stable` with cuts, rate

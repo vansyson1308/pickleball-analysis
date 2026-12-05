@@ -1626,7 +1626,7 @@ rounds' full gates are written when each round is set.
     (`persons.source: object_model`, no second model); S3 persons at 768 / 640 px; S4 batches of 4 / 8 frames for both
     models (`detect.batch`); S5 half precision on a GPU where the segment's outputs agree with fp32 (≥ 98 % of person
     boxes matched at IoU ≥ 0.9, ≥ 98 % of ball detections within 2 px; the fp16 blocklist stays for a GPU that fails
-    it). Per step: each model's ms / frame, the product path's frames / s, GPU clock / temperature, and agreement with
+    it); **S6 TensorRT** (D45): each model exported to a TensorRT engine (FP16; INT8 waits for the venue's calibration images) and run through the same predictor, the engines built once per machine and cached beside the weights. Per step: each model's ms / frame, the product path's frames / s, GPU clock / temperature, and agreement with
     the baseline's detections on the segment (person boxes matched at IoU ≥ 0.5; ball detections within 3 px).
   - **C — clips on the GPU encoder:** `h264_nvenc` when ffmpeg and the GPU have it, else libx264 as now; the clips'
     frame ranges exact (SPEC v2.20's tests).
@@ -1648,7 +1648,7 @@ rounds' full gates are written when each round is set.
     full source with QC's points, no override: AV1 copied, states, seconds per step, `pub_score` against `r1run` and
     against round 1's job (Answer 106's diagnosis); (4) `pba bench` on W before and after; (5) if the owner arranges
     one, `pba bench` on a rented cloud GPU (the same segment; machine and price per hour in the record).
-  - **After this round:** R3, the report on a phone (AC-8.5), and the infrastructure choice from (4)–(5).
+  - **After this round:** M9 V1, the venue profile, when the venue's footage arrives (D45, `qc/research/m9_venue_realtime_infra_2026-12.md`); the hardware choice from (4)–(5); R3, the report on a phone (AC-8.5), after it.
 
 ## Global
 - AC-G.1 All acceptance + unit tests pass on L and W; ruff clean.
