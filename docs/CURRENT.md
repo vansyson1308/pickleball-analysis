@@ -237,6 +237,14 @@ _(M8 round 2 — builder writes here; M8 round 1's log and questions 99–106: [
    test updated; the console line stays, the cookie lives 30 days, a refused page answers a Vietnamese 403 page.
 99–106. Answered 2026-12-05 in ACCEPTANCE M8 › "Answers (Questions 99–106)": 99 (a); 100 (b) + (c); 101 (a); 102 (a);
    103 the picture, not the keypoints (cuts warn, two moved samples fail); 104 (a); 105 (a); 106 copy what the run decodes.
+107. **The rented GPU for evidence (5) (D46) — the owner's step.** I need SSH to one RunPod pod: RTX 4090 (or RTX PRO 4000
+   Blackwell / L4), a PyTorch CUDA 12.x Ubuntu template, ≥ 60 GB disk, "SSH over exposed TCP" on. (a) Your OK to make an
+   ed25519 key pair on W for this job only (kept in `%USERPROFILE%\.ssh\`, never in the repo, deleted after the round);
+   you add its public key to the pod (RunPod › Settings › SSH keys, or the pod's `PUBLIC_KEY`). (b) The pod's SSH command
+   (`ssh root@<ip> -p <port>`). I install with the repo's Linux path, copy Daytona's source and QC's points (no account
+   key or token on the pod or in the repo), run `pba bench --streams 1` / `8` and the Daytona job, record the machine,
+   driver and price per hour, then stop the pod. Until then A, B, C and evidence (1)–(4) go ahead; (5) and the rented
+   rows of (6) wait for it.
 
 ## QC log / backlog
 2026-12-06: D46 — the owner's targets: ≤ 3 × the video, 50 at once, cloud and offline. Research §10 (sizing); M8 round 2 gains

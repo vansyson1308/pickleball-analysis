@@ -1,8 +1,9 @@
-"""`pba ingest SRC --out DIR` (SPEC v2.27, DECISIONS D41): any video a phone or a camera makes becomes `DIR/source.mp4`
-(H.264 8-bit SDR BT.709, constant rate <= 60, shown upright, long side <= 1920, faststart) and `DIR/ingest.json` with
-the seven capture checks, each with a Vietnamese reason when it warns or fails. A video that already is all that is
-copied (its video packets unchanged, remuxed); anything else is re-encoded once. It makes no output of `pba run` and
-lives outside the tables' code digest (`stages.code_digest`, as the run's orchestration, Answer 90)."""
+"""`pba ingest SRC --out DIR` (SPEC v2.27-v2.28, DECISIONS D41): any video a phone or a camera makes becomes
+`DIR/source.mp4` (8-bit SDR, constant rate <= 60, progressive, shown upright, long side <= 1920, faststart) and
+`DIR/ingest.json` with the seven capture checks, each with a Vietnamese reason when it warns or fails. A video that
+already is all that, in H.264 / HEVC / AV1 / VP9 the run's reader decodes, is copied (its video packets unchanged,
+remuxed); anything else is re-encoded once to H.264 BT.709. It makes no output of `pba run` and lives outside the
+tables' code digest (`stages.code_digest`, as the run's orchestration, Answer 90)."""
 
 from __future__ import annotations
 
@@ -30,8 +31,10 @@ OUT_NAME, DOC_NAME = "source.mp4", "ingest.json"
 CHECKS = ("duration", "resolution", "fps", "bitrate", "light", "court", "stable")  # SPEC v2.27, in this order
 RATES = tuple(Fraction(r) for r in ("24000/1001", "24", "25", "30000/1001", "30", "48", "50", "60000/1001", "60", "100",
                                      "120000/1001", "120", "240"))  # fmt: skip  # the standard rates (SPEC v2.27)
-VFR_SHARE, VFR_OFF = 0.01, 0.25  # variable: more than 1 % of the intervals off 1 / nominal by more than a quarter of it
+VFR_SHARE, VFR_OFF = 0.01, 0.10  # variable: > 1 % of the intervals off 1 / nominal by > 10 % of it or 1.5 ticks (100)
 NEAR_MEDIAN = 0.05  # the intervals the median is refined with: within 5 % of it or 1.5 time-base ticks (Question 99)
+COPY_CODECS = ("h264", "hevc", "av1", "vp9")  # copied when all else conforms and OpenCV decodes the first frame (106)
+SAME_VIEW, VIEW_WIDTH = 0.1, 640  # `stable` (103): a pair is one view from this phase-correlation response, at 640 px
 LUMA = np.array([0.114, 0.587, 0.299])  # BT.601 luma of a BGR pixel, as OpenCV's grey
 HDR_TRANSFERS = ("smpte2084", "arib-std-b67")  # PQ, HLG: tone-mapped; a 10-bit SDR source only loses its bits
 TONEMAP = ("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,"
@@ -57,6 +60,7 @@ class Source:
     vfr: bool
     hdr: bool
     tone_map: bool  # PQ or HLG
+    interlaced: bool  # a field order other than progressive / unknown
     duration_s: float
     video_bps: float | None
     audio: str | None  # the first audio stream's codec
@@ -64,7 +68,7 @@ class Source:
     def doc(self) -> dict[str, Any]:
         return {"name": self.path.name, "bytes": self.path.stat().st_size, "codec": self.codec, "width": self.width,
                 "height": self.height, "rotation": self.rotation, "fps": round(float(self.rate), 6), "vfr": self.vfr,
-                "hdr": self.hdr, "duration_s": round(self.duration_s, 3)}  # fmt: skip
+                "hdr": self.hdr, "interlaced": self.interlaced, "duration_s": round(self.duration_s, 3)}  # fmt: skip
 
 
 def tool(name: str) -> str:
@@ -97,7 +101,7 @@ def nominal_rate(times: np.ndarray, fallback: float, tick: float = 0.0) -> tuple
     med = float(np.median(gaps))
     rate = nearest_rate(1.0 / float(gaps[np.abs(gaps - med) <= max(NEAR_MEDIAN * med, 1.5 * tick)].mean()))
     step = 1.0 / float(rate)
-    return rate, bool(np.mean(np.abs(gaps - step) > VFR_OFF * step) > VFR_SHARE)
+    return rate, bool(np.mean(np.abs(gaps - step) > max(VFR_OFF * step, 1.5 * tick)) > VFR_SHARE)
 
 
 def output_rate(rate: Fraction, max_fps: int) -> Fraction:
@@ -168,14 +172,34 @@ def probe_source(path: Path) -> Source:
     tone = v.get("color_transfer") in HDR_TRANSFERS
     return Source(path=path, index=int(v["index"]), codec=str(v.get("codec_name")), pix_fmt=str(v.get("pix_fmt")),
                   width=w, height=h, rotation=rotation, rate=rate, vfr=vfr, hdr=tone or bit_depth(v) > 8, tone_map=tone,
+                  interlaced=str(v.get("field_order") or "unknown") not in ("progressive", "unknown"),
                   duration_s=duration, video_bps=video_bitrate(v, streams, fmt, path, duration),
                   audio=next((s.get("codec_name") for s in streams if s.get("codec_type") == "audio"), None))  # fmt: skip
 
 
+def copyable(src: Source, ing: Config) -> bool:
+    """SPEC v2.28 (Answer 106), all but the decode test: H.264 / HEVC / AV1 / VP9, yuv420p 8-bit SDR, progressive,
+    constant rate, untagged, long side and rate within the output's limits."""
+    return (src.codec in COPY_CODECS and src.pix_fmt == "yuv420p" and not src.hdr and not src.interlaced
+            and not src.vfr and src.rotation == 0 and max(src.width, src.height) <= int(ing.long_side_px)
+            and src.rate <= int(ing.max_fps))  # fmt: skip
+
+
+def first_frame_decodes(path: Path) -> bool:
+    """The run's reader (OpenCV) decodes the video's first frame: its Windows wheel reads AV1, its Linux one does not."""
+    import cv2
+
+    cap = cv2.VideoCapture(str(path))
+    try:
+        ok, img = cap.read()
+    finally:
+        cap.release()
+    return bool(ok) and img is not None and img.size > 0
+
+
 def conformant(src: Source, ing: Config) -> bool:
-    """SPEC v2.27: copied, not re-encoded."""
-    return (src.codec == "h264" and src.pix_fmt == "yuv420p" and not src.hdr and not src.vfr and src.rotation == 0
-            and max(src.width, src.height) <= int(ing.long_side_px) and src.rate <= int(ing.max_fps))  # fmt: skip
+    """SPEC v2.28: copied, not re-encoded."""
+    return copyable(src, ing) and first_frame_decodes(src.path)
 
 
 def out_size(width: int, height: int, long_side: int) -> tuple[int, int]:
@@ -192,15 +216,17 @@ def has_zscale() -> bool:
 
 
 def ffmpeg_args(src: Source, ing: Config, rate: Fraction, part: Path) -> tuple[list[str], bool]:
-    """(the ffmpeg command, re-encoded): a copy remuxed with +faststart, or the one re-encode (the rotation applied by
-    ffmpeg's autorotate, HDR tone-mapped, scaled, constant rate, H.264 yuv420p tagged BT.709)."""
+    """(the ffmpeg command, re-encoded): a copy remuxed with +faststart (HEVC tagged hvc1, as players expect), or the
+    one re-encode (the rotation applied by ffmpeg's autorotate, deinterlaced one frame per frame, HDR tone-mapped,
+    scaled, constant rate, H.264 yuv420p tagged BT.709)."""
     audio = ["-c:a", "copy"] if src.audio == "aac" else ["-c:a", "aac", "-b:a", f"{int(ing.audio_kbps)}k"]
     head = [tool("ffmpeg"), "-v", "error", "-y", "-i", str(src.path), "-map", f"0:{src.index}", "-map", "0:a:0?"]
     tail = [*audio, "-movflags", "+faststart", "-f", "mp4", str(part)]
     if conformant(src, ing):
-        return [*head, "-c:v", "copy", *tail], False
+        return [*head, "-c:v", "copy", *(["-tag:v", "hvc1"] if src.codec == "hevc" else []), *tail], False
     w, h = out_size(src.width, src.height, int(ing.long_side_px))
-    chain = [f"fps={rate.numerator}/{rate.denominator}"]
+    chain = ["bwdif=mode=send_frame"] if src.interlaced else []
+    chain += [f"fps={rate.numerator}/{rate.denominator}"]
     if src.tone_map and not has_zscale():
         log.warning("ffmpeg has no zscale filter: %s is converted without tone mapping", src.path.name)
     chain += ([TONEMAP, f"scale={w}:{h}"] if src.tone_map and has_zscale()
@@ -299,24 +325,54 @@ def sample_checks(images: list, kps: list, cfg: Config) -> list[dict[str, Any]]:
     level = "skip" if not images else band(len(found), c_fail, c_warn)
     out.append(check("court", level, None if not images else len(found), [c_fail, c_warn],
                      f"Chỉ thấy rõ sân trong {len(found)}/{n} khung hình kiểm tra: {FILM}."))  # fmt: skip
-    ok_pct, warn_pct = (float(x) for x in ing.stable_pct)
-    shift = largest_shift(found, kp_conf, images[0].shape[:2]) if len(found) >= 2 else None
-    level = "skip" if shift is None else "ok" if shift <= ok_pct else "warn" if shift <= warn_pct else "fail"
-    out.append(check("stable", level, shift, [ok_pct, warn_pct],
-                     f"Camera rung hoặc bị xê dịch ({shift}% đường chéo hình): hãy đặt camera trên giá cố định, "
-                     "không cầm tay, tắt chống rung."))  # fmt: skip
-    return out
+    seen = [img for img, k in zip(images, kps, strict=False) if court_usable(k, kp_conf, min_kps)]
+    return [*out, stable_check(seen, [float(x) for x in ing.stable_pct])]
 
 
-def largest_shift(found: list[np.ndarray], kp_conf: float, hw: tuple[int, int]) -> float | None:
-    """The largest median shift of the keypoints a found frame shares with the first found frame, % of the diagonal."""
-    first, shifts = np.asarray(found[0]), []
-    for k in found[1:]:
-        k = np.asarray(k)
-        both = (first[:, 2] >= kp_conf) & (k[:, 2] >= kp_conf)
-        if both.any():
-            shifts.append(float(np.median(np.linalg.norm(k[both, :2] - first[both, :2], axis=1))))
-    return round(100.0 * max(shifts) / math.hypot(hw[1], hw[0]), 2) if shifts else None
+def views(images: list[np.ndarray], warn_pct: float) -> tuple[np.ndarray, np.ndarray]:
+    """(same view, shift % of the diagonal) for every pair of the samples: grey, 640 px wide, OpenCV `phaseCorrelate`
+    with a Hanning window; one view when the response is >= SAME_VIEW and the shift <= the warn limit (SPEC v2.28).
+    Every sample takes the first one's size (a stream that changes its size midway is still compared, not a crash)."""
+    import cv2
+
+    h0, w0 = images[0].shape[:2]
+    size, greys = (VIEW_WIDTH, max(2, round(h0 * VIEW_WIDTH / w0))), []
+    for img in images:
+        g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
+        greys.append(cv2.resize(g, size, interpolation=cv2.INTER_AREA).astype(np.float32))
+    n, (h, w) = len(greys), greys[0].shape
+    win, diag = cv2.createHanningWindow((w, h), cv2.CV_32F), math.hypot(w, h)
+    same, shift = np.eye(n, dtype=bool), np.zeros((n, n))
+    for i in range(n):
+        for j in range(i + 1, n):
+            (dx, dy), response = cv2.phaseCorrelate(greys[i], greys[j], win)
+            shift[i, j] = shift[j, i] = 100.0 * math.hypot(dx, dy) / diag
+            same[i, j] = same[j, i] = response >= SAME_VIEW and shift[i, j] <= warn_pct
+    return same, shift
+
+
+def stable_check(seen: list[np.ndarray], limits: list[float]) -> dict[str, Any]:
+    """Answer 103 on the samples where the court is found: the reference is the sample with the most same-view partners
+    (earliest on a tie); `value` the largest shift in its view; `others` the samples outside it. fail: >= 2 others;
+    warn: one, or `value` > the ok limit. A view that comes back between two of the reference's is a cut or an edit;
+    anything else is a camera that moved or was held in hand."""
+    ok_pct, warn_pct = limits
+    if len(seen) < 2:
+        return check("stable", "skip", None, limits)
+    same, shift = views(seen, warn_pct)
+    ref = int(np.argmax(same.sum(axis=1)))
+    mine = np.flatnonzero(same[ref])
+    value, others = round(float(shift[ref, mine].max()), 2), np.flatnonzero(~same[ref])
+    level = "fail" if len(others) >= 2 else "warn" if len(others) or value > ok_pct else "ok"
+    seen_other = f"{len(others)}/{len(seen)} khung hình kiểm tra thấy góc nhìn khác"
+    if any(mine.min() < i < mine.max() for i in others):
+        say = (f"Video có đoạn cắt ghép hoặc đổi góc quay ({seen_other}): hãy gửi video gốc quay liền một mạch từ một "
+               "camera cố định, chưa qua chỉnh sửa.")  # fmt: skip
+    else:
+        how = [f"lệch {value}% đường chéo hình"] if len(mine) > 1 else []  # a reference alone in its view: no shift
+        say = (f"Camera bị xê dịch hoặc cầm tay ({', '.join(how + ([seen_other] if len(others) else []))}): hãy đặt "
+               "camera trên giá cố định, không cầm tay, tắt chống rung.")  # fmt: skip
+    return check("stable", level, value, limits, say)
 
 
 def verdict(checks: list[dict[str, Any]]) -> str:

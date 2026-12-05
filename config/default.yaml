@@ -277,7 +277,7 @@ app:  # `pba app` (SPEC v2.24): the local web app
   port: 0               # 0: any free port on 127.0.0.1 (the url carries the session's token)
   open_browser: true    # open the default browser on the app's page
 
-ingest:  # `pba ingest` (SPEC v2.27): the capture checks' limits ([fail, warn] pairs) and the one re-encode
+ingest:  # `pba ingest` (SPEC v2.27-v2.28): the capture checks' limits ([fail, warn] pairs) and the one re-encode
   duration_s: [3, 14400]        # fail below the first or above the second (a video that fails is not transcoded)
   short_side_px: [360, 720]     # the shown short side: fail below the first, warn below the second
   fps: [24, 30]                 # the output rate: fail below the first, warn below the second
@@ -285,7 +285,7 @@ ingest:  # `pba ingest` (SPEC v2.27): the capture checks' limits ([fail, warn] p
   light: [60, 200]              # the samples' mean luma (0-255): warn outside
   court_frames: 8               # samples at (i + 1/2) / n of the output's length, read by court_best.pt
   court_found: [3, 6]           # samples with >= court.min_kps keypoints at court.kp_conf: fail below the first, warn below the second
-  stable_pct: [1.0, 3.0]        # the keypoints' largest median shift, % of the diagonal: ok up to the first, warn up to the second
+  stable_pct: [1.0, 3.0]        # the picture's shift in the reference view, % of the diagonal: warn above the first; the second bounds one view
   long_side_px: 1920            # a re-encode's long side at most (aspect kept, even sizes)
   max_fps: 60                   # the output rate at most (a higher nominal rate divided by a whole number)
   crf: 18                       # x264 -preset veryfast -crf
