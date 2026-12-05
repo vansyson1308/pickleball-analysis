@@ -120,6 +120,33 @@ open source anyway), or an Ultralytics Enterprise licence. The owner chooses bef
 4. May the venue's video leave the venue (cloud), and leave Vietnam?
 5. The licence: AGPL (the venue receives the source) or an Ultralytics Enterprise licence.
 
+## 10. The owner's answers (2026-12-05 late; DECISIONS D46) and what they size
+
+- **Turnaround:** a report within **3 × the video's length** (a 20-minute video in ~60 min, 70 at most).
+- **Load to be ready for:** **50 videos running at once**, each still within 3 ×. Real volume may be lower.
+- **Cameras:** one standard camera first; later one per court.
+- **Cloud:** allowed, after the customer's consent. **Offline too:** the venue may run it on its own PC with a strong
+  GPU. Every scenario must work.
+- **Licence:** the owner buys or obtains it; the priority is the output's quality.
+
+**Sizing, from first principles (numbers become real with `pba bench`):** 50 videos at 60 fps, each processed at ≥ ⅓
+of real time, need **50 × 60 / 3 = 1,000 frames/s of detection, sustained** (500 for 30 fps sources), plus the
+CPU-bound stages (tables, pose, clips, PDF) of 50 jobs in parallel. With round 2's settings a modern GPU is estimated
+at ~250–330 frames/s (§1) → **about 3–4 such GPUs** for the 50, or one GPU for ~12–16 videos at once. One video alone
+needs only ≥ 20 frames/s end to end — the venue's own PC qualifies if it has any recent RTX card (to be confirmed by
+`pba bench` on that card).
+
+| Scenario | Where it runs | What must be true |
+|---|---|---|
+| **Offline at the venue** | the venue's PC (its own GPU), `pba app` / `pba job` as today | `pba bench` on that PC ≥ 20 frames/s product path for 60 fps video; TensorRT engines built on it |
+| **Cloud, steady** | 1–2 monthly GPU servers (e.g. Hetzner GEX45, €214 / month each) running a job queue | aggregate ≥ the venue's daily load at 3 × |
+| **Cloud, 50 at once** | the queue + on-demand GPUs (RunPod / Vast / VNG / FPT) added while the queue is long | aggregate 1,000 frames/s for the peak; jobs share each GPU's batches (one model process per GPU, frames from several jobs per batch — Ultralytics' multi-stream pattern / Triton) so every job progresses, none waits behind 49 others |
+| **Live at the venue (later, M9 V3)** | an edge GPU at the camera | 60 frames/s online |
+
+The design consequence for the code: the detector runs as **one model process per GPU fed by many jobs**, the stages
+after detection run as separate CPU processes per job, and every machine (laptop, venue PC, rented GPU) is described by
+its own `pba bench`. M8 round 2 measures one stream and K streams (`--streams`); M9 V4 builds the queue.
+
 ## Sources
 
 - Ultralytics, multi-stream inference (Academy): https://academy.ultralytics.com/courses/yolo-in-production/multi-stream-inference

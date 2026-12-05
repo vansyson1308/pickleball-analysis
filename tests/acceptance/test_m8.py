@@ -433,16 +433,20 @@ def test_v2_27_page3_reading_order(run_dir):  # noqa: F811
 
 # ---------- M8 round 2 (SPEC v2.28): the speed instrument ----------------------------------------------------------
 def test_v2_28_bench(vids, tmp_path):
-    """`pba bench VIDEO --out FILE [--start S] [--seconds N]` (`bench(video, start=None, seconds=60.0, config=None) ->
-    dict`): the product's detectors on a segment, timed, on any machine — the number the infrastructure is chosen by.
-    Here 1 s of the conformant clip on L's CPU: the machine, the segment, decoding, each model's milliseconds per frame
-    at its settings, the product path's frames per second, and the GPU's clock / heat / use (null without a GPU)."""
+    """`pba bench VIDEO --out FILE [--start S] [--seconds N] [--streams K]` (`bench(video, start=None, seconds=60.0,
+    config=None, streams=1) -> dict`): the product's detectors on a segment, timed, on any machine — the numbers the
+    infrastructure is chosen by. Here 1 s of the conformant clip on L's CPU, two streams: the machine, the segment,
+    decoding, each model's milliseconds per frame at its settings, the product path's frames per second for one video,
+    the aggregate frames per second when K copies of the segment share the models (D46: fifty videos at once), and the
+    GPU's clock / heat / use (null without a GPU)."""
     out = tmp_path / "bench.json"
     r = subprocess.run([sys.executable, "-m", "pickleball_analysis.cli", "bench", str(vids["seg"]), "--out", str(out),
-                        "--start", "2", "--seconds", "1"], cwd=ROOT, capture_output=True, text=True)  # fmt: skip
+                        "--start", "2", "--seconds", "1", "--streams", "2"], cwd=ROOT, capture_output=True, text=True)  # fmt: skip
     assert r.returncode == 0, r.stderr[-2000:]
     d = json.loads(out.read_text(encoding="utf-8"))
-    assert {"version", "machine", "video", "segment", "decode_fps", "models", "product_fps", "gpu", "seconds"} <= set(d)
+    keys = {"version", "machine", "video", "segment", "decode_fps", "models", "product_fps", "streams", "aggregate_fps"}
+    assert keys | {"gpu", "seconds"} <= set(d), sorted(d)
+    assert d["streams"] == 2 and d["aggregate_fps"] > 0, (d["streams"], d["aggregate_fps"])
     assert {"os", "python", "cpu", "gpu", "torch", "ultralytics", "ffmpeg"} <= set(d["machine"]), d["machine"]
     assert d["segment"]["start_s"] == 2 and abs(d["segment"]["frames"] - 30) <= 1, d["segment"]
     names = {m["name"] for m in d["models"]}

@@ -847,7 +847,9 @@ Event semantics:
     objects | appearance, weights, imgsz, batch, half, every, ms_per_frame}] (a model the configuration does not run is
     absent: persons from the objects model leaves `objects` alone); `product_fps` (the product's read-and-detect path
     on the segment); `gpu` {clock_mhz, temp_c, use_pct, power_w} means over the run (`nvidia-smi`), null without one;
-    `seconds`. It prints a short table too.
+    `seconds`. **`--streams K`** (default 1; D46): K decoders of the same segment feed one model process that batches
+    across them (Ultralytics' multi-stream pattern); `streams` = K and `aggregate_fps` = all streams' frames / wall
+    seconds (with K = 1 it equals `product_fps`). It prints a short table too.
   - **Detection settings (round 2's ladder):** `persons.every` (k ≥ 1: the persons model on every k-th frame, boxes
     between from the tracker or by interpolation of the same track, so the detections file keeps a row set per frame),
     `persons.imgsz`, `persons.source` (`coco` | `object_model`), `detect.batch` (frames per model call), half precision

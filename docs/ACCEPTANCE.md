@@ -1635,7 +1635,8 @@ rounds' full gates are written when each round is set.
     rest unchanged). QC proved the v2.28 ingest tests passable on a scratch reference (not committed).
   - **Gates (W, the builder; `docs/M8_ROUND2_EVIDENCE.md`), on the idle machine:** **analyze on Daytona's full source
     ≤ 2,254 s** (half of round 1's 4,508 s); **the whole job ≤ 3,262 s** (3.5 × 932 s; round 1: 5,941); clips ≤ 283 s
-    (half of 567).
+    (half of 567). Reported against the owner's target (D46): the job's multiple of the video's length (≤ 3 × wanted —
+    on the owner's 4 GB laptop GPU it is a stretch; on the deployment machines it is the requirement, measured in (5)).
   - **Accuracy guards (D-PUB, the three clips re-detected with the new defaults, `pba run` with QC's points and
     rosters):** every D-PUB gate line still passes (AC-3.0b/c, AC-3.5a/b, M3 round 7's serve from behind, `pub_score`'s
     gate), and against 1.1.1 (`runs/m7r4/final`): ball `flight` correct ≥ −0.01, crossings explained ≥ −0.02, serve
@@ -1646,8 +1647,13 @@ rounds' full gates are written when each round is set.
   - **Evidence:** (1) the ladder table (each step alone, then combined), the chosen defaults and why; (2) the 16 videos
     of round 1 through the new `pba ingest` (copied / re-encoded, every check, seconds); (3) `pba job` on Daytona's
     full source with QC's points, no override: AV1 copied, states, seconds per step, `pub_score` against `r1run` and
-    against round 1's job (Answer 106's diagnosis); (4) `pba bench` on W before and after; (5) if the owner arranges
-    one, `pba bench` on a rented cloud GPU (the same segment; machine and price per hour in the record).
+    against round 1's job (Answer 106's diagnosis); (4) `pba bench` on W before and after; (5) **on one rented modern
+    GPU** (the owner provides the access, D46; RTX 4090 / RTX PRO 4000 Blackwell / L4 class): `pba bench` on the same
+    segment with `--streams 1` and `--streams 8`, and the Daytona job end to end there (its multiple of the video, ≤ 3 ×
+    required); machine and price per hour in the record; (6) **the sizing table (D46):** from (4)–(5), per GPU class: one
+    video's multiple of its length, the aggregate frames/s at 8 streams, the GPUs needed for **50 videos at once within
+    3 ×** (aggregate 1,000 frames/s for 60 fps sources), and each job's CPU-seconds per stage after detection and peak
+    memory (the CPU cores and RAM 50 jobs need).
   - **After this round:** M9 V1, the venue profile, when the venue's footage arrives (D45, `qc/research/m9_venue_realtime_infra_2026-12.md`); the hardware choice from (4)–(5); R3, the report on a phone (AC-8.5), after it.
 
 ## Global

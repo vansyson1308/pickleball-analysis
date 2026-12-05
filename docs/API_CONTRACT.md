@@ -134,9 +134,9 @@ print_report(run_dir, out=None) -> Path   # run_dir/report.pdf by headless Chrom
 # M8 round 2 (SPEC v2.28, DECISIONS D44)
 # ingest.json: src gains "interlaced"; a copied AV1 / HEVC / VP9 source keeps its codec in out.codec
 from pickleball_analysis.bench import bench
-bench(video, start=None, seconds=60.0, config=None) -> dict   # `pba bench VIDEO --out FILE [--start S] [--seconds N] [--config C]`
+bench(video, start=None, seconds=60.0, config=None, streams=1) -> dict   # `pba bench VIDEO --out FILE [--start S] [--seconds N] [--streams K] [--config C]`
 # bench.json: {"version", "machine": {"os","python","cpu","gpu","driver","vram_gb","torch","ultralytics","ffmpeg"},
 #   "video": {"name","width","height","fps"}, "segment": {"start_s","seconds","frames"}, "decode_fps",
-#   "models": [{"name","weights","imgsz","batch","half","every","ms_per_frame"}], "product_fps",
+#   "models": [{"name","weights","imgsz","batch","half","every","ms_per_frame"}], "product_fps", "streams", "aggregate_fps",
 #   "gpu": {"clock_mhz","temp_c","use_pct","power_w"} | null, "seconds"}
 ```

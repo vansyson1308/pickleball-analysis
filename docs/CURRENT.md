@@ -239,6 +239,8 @@ _(M8 round 2 — builder writes here; M8 round 1's log and questions 99–106: [
    103 the picture, not the keypoints (cuts warn, two moved samples fail); 104 (a); 105 (a); 106 copy what the run decodes.
 
 ## QC log / backlog
+2026-12-06: D46 — the owner's targets: ≤ 3 × the video, 50 at once, cloud and offline. Research §10 (sizing); M8 round 2 gains
+`pba bench --streams`, a required rented-GPU run and a sizing table; `test_v2_28_bench` runs two streams.
 2026-12-05: D45 — a venue has signed. Research `qc/research/m9_venue_realtime_infra_2026-12.md` (GPU time per 100 videos, how
 Ultralytics / Pixellot do multi-stream and edge, three kinds of real time, camera spec, rental options, licence). M8 round 2
 gains S6 TensorRT; M9 (venue) outlined; five questions to the owner.
