@@ -20,6 +20,7 @@ dependencies = [
     "jsonschema>=4.18",
     "ultralytics>=8.4,<8.5",
     "psutil>=5.9",  # pba app: whether a run's process still works
+    "filelock>=3.12",  # one TensorRT engine builder at a time across processes (also torch's)
     "playwright>=1.58,<1.59",  # pba print / pba job: report.pdf by the installed Edge (SPEC v2.27)
 ]
 
@@ -27,6 +28,9 @@ dependencies = [
 dev = ["pytest>=7.4", "pytest-xdist>=3.5", "ruff>=0.5", "hypothesis>=6.0"]
 gui = ["customtkinter>=5.2", "pillow>=10.0", "yt-dlp"]
 pub = ["yt-dlp"]
+# `detect.engine: tensorrt` (SPEC v2.28): FP16 engines on an NVIDIA GPU; without these the detectors stay on PyTorch.
+# 10.x: TensorRT 11 needs NVIDIA ModelOpt for FP16, and Ultralytics refuses 10.2.0.
+tensorrt = ["tensorrt-cu12>=10.3,<11", "onnx>=1.12,<2"]
 
 [project.scripts]
 pba = "pickleball_analysis.cli:main"

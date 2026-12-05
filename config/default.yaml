@@ -16,6 +16,16 @@ detect:
   fp16_check_frames: 2
   fp16_max_count_diff_ratio: 0.2
   fp16_max_conf_diff: 0.1
+  fp16_audit_frames: 500  # FP16 (PyTorch's or an engine's) checked against FP32 again on every 500 frames; 0 = never
+  fp16_strikes: 2         # checks failed in a row that leave FP16 (one alone is chance in 0.7 % of Daytona's samples)
+  # pytorch | tensorrt (SPEC v2.28): an FP16 TensorRT engine per model, input shape and batch, built once per machine
+  # and cached beside the weights; used after the same check against FP32 (and its audits), else PyTorch (also without
+  # TensorRT or CUDA, or with half: false). The blocklist is PyTorch FP16's only. tensorrt: Daytona 300-360 s on a GTX
+  # 1650, 14.7 -> 27.0 frames/s alone, persons 99.6 % at IoU >= 0.9 / balls 99.0 % within 2 px of the FP32 detections
+  # (M8 round 2 evidence 1); PyTorch FP16 is no alternative there (no boxes, see fp16_blocklist)
+  engine: tensorrt
+  engine_wait_s: 3600     # a process waits this long for another's build of the same engine, then runs PyTorch
+  engine_retry_s: 86400   # a failed build is not tried again for this long, by any process (its record beside it)
 
 court:
   weights: models/court_best.pt
@@ -70,6 +80,11 @@ persons:
   imgsz: 960
   conf: 0.35
   coco_person_class: 0
+  # the persons model on every k-th frame; the boxes between interpolated (detect/fill.py). 3: with tensorrt 36.9
+  # frames/s, 98.3 % of the every-frame boxes at IoU >= 0.5 (2: 98.8 %, 4: 97.9 % at no gain in speed; a smaller
+  # imgsz or the object model's persons lose 18-66 %: M8 round 2 evidence 1)
+  every: 3
+  fill_iou: 0.3         # two boxes of persons frames k apart are one player when they overlap this much
 
 objects:
   weights: "models/ball,person,paddle.pt"

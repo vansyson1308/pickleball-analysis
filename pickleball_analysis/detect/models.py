@@ -74,7 +74,8 @@ def _download(url: str, target: Path, timeout_s: float) -> None:
 
 
 def load_yolo(path: str | Path) -> Any:
-    """Verify then load an Ultralytics checkpoint. Every model load in the project goes through here."""
+    """Verify then load an Ultralytics checkpoint. Every checkpoint load in the project goes through here; the
+    TensorRT engines built from them (no pickle) load through `engine.load_engine`, vouched for by their record."""
     p = resolve_path(path)
     verify_checkpoint(p)
     from ultralytics import YOLO

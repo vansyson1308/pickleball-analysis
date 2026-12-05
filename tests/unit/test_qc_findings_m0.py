@@ -75,19 +75,21 @@ def test_broken_fp16_detected_by_self_check(monkeypatch: pytest.MonkeyPatch, cap
     model = FakeModel(fp16_boxes=0)
     p = _predictor(model, monkeypatch, "NVIDIA GeForce GTX 1650", half="true")  # forced: still self-checked
     with caplog.at_level(logging.WARNING):
+        first = p(FRAMES)  # one failed check may be chance (`fp16_strikes: 2`): the batch in FP32, checked again
+        assert p.half is None and all(len(r.boxes.data) == 5 for r in first)
         results = p(FRAMES)
     assert p.half is False and all(len(r.boxes.data) == 5 for r in results)
     assert "0 boxes" in p.note and "persons" in caplog.text
-    assert model.calls[-1] is False  # production call ran in FP32
+    assert model.calls == [False, True, False, True]  # each batch in FP32, its check frames in FP16
 
 
 def test_good_fp16_enabled_after_self_check(monkeypatch: pytest.MonkeyPatch) -> None:
     model = FakeModel(fp16_boxes=5, fp16_conf=0.89)
     p = _predictor(model, monkeypatch, "NVIDIA GeForce RTX 3060")
     p(FRAMES)
-    assert p.half is True and model.calls == [False, True, True]
+    assert p.half is True and model.calls == [False, True]  # the checked batch is FP32's, FP16 from the next
     p(FRAMES)
-    assert model.calls[-1] is True and len(model.calls) == 4  # decided once
+    assert model.calls[-1] is True and len(model.calls) == 3  # decided once
 
 
 @pytest.mark.parametrize(
@@ -101,6 +103,7 @@ def test_good_fp16_enabled_after_self_check(monkeypatch: pytest.MonkeyPatch) -> 
 def test_fp16_disagreement_falls_back(monkeypatch: pytest.MonkeyPatch, kwargs: dict, reason: str) -> None:
     p = _predictor(FakeModel(**kwargs), monkeypatch, "NVIDIA GeForce RTX 3060")
     p(FRAMES)
+    p(FRAMES)  # two failed checks in a row
     assert p.half is False and reason in p.note
 
 

@@ -14,10 +14,11 @@ import numpy as np
 
 from ..config import Config
 from ..track.appearance import AppearanceParams, frame_descriptors
-from ..types import FrameDetections
+from ..types import Box, FrameDetections
 from .court import CourtDetector, CourtSchedule, court_usable
 from .device import resolve_device
-from .objects import ObjectDetector
+from .fill import between
+from .objects import ObjectDetections, ObjectDetector
 from .persons import PersonDetector, build_person_detector
 
 log = logging.getLogger(__name__)
@@ -51,14 +52,30 @@ class DetectorTimings:
 
 
 @dataclass
+class Pending:
+    """A frame whose models ran but whose persons wait for the lane's next persons frame (`persons.every`)."""
+
+    frame: int
+    t: float
+    image: np.ndarray
+    court_kps: np.ndarray | None
+    objects: ObjectDetections
+
+
+@dataclass
 class Lane:
-    """One video in the runner: its court schedule and its first frame's time."""
+    """One video in the runner: its court schedule, its first frame's time, and (`persons.every` k > 1) the frames
+    seen, the last persons frame's boxes and the frames waiting for the next one."""
 
     schedule: CourtSchedule
     t0: float | None = None
+    seen: int = 0
+    key: list[Box] = field(default_factory=list)
+    pending: list[Pending] = field(default_factory=list)
 
 
 Item = tuple[Lane, int, float, np.ndarray]  # (lane, frame, t, BGR image)
+Ready = tuple[Lane, Pending, list[Box]]  # a frame and its persons, complete
 
 
 class DetectionRunner:
@@ -71,6 +88,8 @@ class DetectionRunner:
         self.court: CourtDetector | None = CourtDetector(cfg, self.device, image_size) if court else None
         self.objects = ObjectDetector(cfg, self.device, image_size)
         self.persons: PersonDetector | None = build_person_detector(cfg, self.device, image_size)
+        self.every = max(1, int(cfg.persons.get("every", 1))) if self.persons is not None else 1
+        self.fill_iou = float(cfg.persons.get("fill_iou", 0.3))
         self.appearance = AppearanceParams.from_config(cfg.get("appearance"))
         self.timings = DetectorTimings()
         self.timings.extra["device"] = self.device
@@ -82,10 +101,10 @@ class DetectionRunner:
 
     def precision(self) -> dict[str, str]:
         """Per-model precision decision (fp16/fp32 + reason); 'undecided' until the model first ran."""
-        out = {"court": self.court.predict.note if self.court is not None else "off (manual calibration)"}
-        out["objects"] = self.objects.predict.note
+        out = {"court": self.court.predict.summary() if self.court is not None else "off (manual calibration)"}
+        out["objects"] = self.objects.predict.summary()
         if self.persons is not None:
-            out["persons"] = self.persons.predict.note
+            out["persons"] = self.persons.predict.summary()
         return out
 
     def new_lane(self) -> Lane:
@@ -102,59 +121,87 @@ class DetectionRunner:
                 batch = []
         if batch:
             yield from (fd for _, fd in self.detect(batch))
+        yield from (fd for _, fd in self.flush(lane))
 
     def detect(self, batch: list[Item]) -> list[tuple[Lane, FrameDetections]]:
-        """One call of each model on the batch's frames, whatever lane (video) each comes from; each lane's frames in
-        its order."""
+        """One call of each model on the batch's frames, whatever lane (video) each comes from; the frames that are
+        complete, each lane's in its order. With `persons.every` k > 1 the persons model sees a lane's every k-th frame
+        and a frame between waits for the next one (its boxes interpolated, `fill`): `flush(lane)` ends a lane."""
         for lane, _, t, _ in batch:
             lane.t0 = t if lane.t0 is None else lane.t0
         images = [img for *_, img in batch]
         due = [self.court is not None and lane.schedule.due(t - lane.t0) for lane, _, t, _ in batch]
-        court_imgs = [img for img, d in zip(images, due, strict=True) if d]
-
-        start = time.perf_counter()
-        court_list = self.court(court_imgs) if self.court is not None else []
-        cc = self.cfg.court
-        usable = iter([court_usable(k, float(cc.kp_conf), int(cc.min_kps)) for k in court_list])
-        found: dict[int, tuple[Lane, bool]] = {}  # each lane of the batch: did one of its sampled frames show a court
-        for (lane, *_), d in zip(batch, due, strict=True):
-            hit = next(usable) if d else False
-            found[id(lane)] = (lane, found.get(id(lane), (lane, False))[1] or hit)
-        for lane, hit in found.values():
-            lane.schedule.report(hit)
-        court_kps = iter(court_list)
-        self.timings.court_s += time.perf_counter() - start
-        self.timings.court_calls += len(court_imgs)
+        court_kps = iter(self._court(batch, images, due))
 
         start = time.perf_counter()
         objs = self.objects(images, with_persons=self.persons is None)
         self.timings.objects_s += time.perf_counter() - start
 
-        if self.persons is not None:
-            start = time.perf_counter()
-            persons = self.persons(images)
-            self.timings.persons_s += time.perf_counter() - start
-        else:
-            persons = [o.persons for o in objs]
+        keys = [self._key(lane) for lane, *_ in batch] if self.persons is not None else [False] * len(batch)
+        found = iter(self._persons([img for img, k in zip(images, keys, strict=True) if k]))
+        ready: list[Ready] = []
+        for (lane, frame, t, img), is_due, obj, key in zip(batch, due, objs, keys, strict=True):
+            p = Pending(int(frame), float(t), img, next(court_kps) if is_due else None, obj)
+            if self.persons is None:
+                ready.append((lane, p, obj.persons))
+            elif key:
+                ready += self._resolve(lane, p, next(found))
+            else:
+                lane.pending.append(p)
+        return self._emit(ready)
 
+    def flush(self, lane: Lane) -> list[tuple[Lane, FrameDetections]]:
+        """The frames of a lane still waiting for a persons frame (its video ended): the last becomes one."""
+        if not lane.pending:
+            return []
+        last = lane.pending.pop()
+        return self._emit(self._resolve(lane, last, self._persons([last.image])[0]))
+
+    def _court(self, batch: list[Item], images: list[np.ndarray], due: list[bool]) -> list[np.ndarray | None]:
+        """The court model on the due frames; each lane of the batch hears whether one of its frames showed a court."""
+        court_imgs = [img for img, d in zip(images, due, strict=True) if d]
         start = time.perf_counter()
-        prm = self.appearance
-        appear = [frame_descriptors(img, pers, prm=prm) for img, pers in zip(images, persons, strict=True)]
-        self.timings.appearance_s += time.perf_counter() - start
+        court_list = self.court(court_imgs) if self.court is not None else []
+        cc = self.cfg.court
+        usable = iter([court_usable(k, float(cc.kp_conf), int(cc.min_kps)) for k in court_list])
+        found: dict[int, tuple[Lane, bool]] = {}
+        for (lane, *_), d in zip(batch, due, strict=True):
+            hit = next(usable) if d else False
+            found[id(lane)] = (lane, found.get(id(lane), (lane, False))[1] or hit)
+        for lane, hit in found.values():
+            lane.schedule.report(hit)
+        self.timings.court_s += time.perf_counter() - start
+        self.timings.court_calls += len(court_imgs)
+        return court_list
 
-        out: list[tuple[Lane, FrameDetections]] = []
-        for (lane, frame, t, _), is_due, obj, pers, app in zip(batch, due, objs, persons, appear, strict=True):
-            fd = FrameDetections(
-                frame=int(frame),
-                t=float(t),
-                court_kps=next(court_kps) if is_due else None,
-                persons=pers,
-                balls=obj.balls,
-                paddles=obj.paddles,
-                appearance=app,
-            )
-            out.append((lane, fd))
-        self.timings.frames += len(batch)
+    def _key(self, lane: Lane) -> bool:
+        """This frame of the lane goes to the persons model (its first, then every `every`-th)."""
+        key, lane.seen = lane.seen % self.every == 0, lane.seen + 1
+        return key
+
+    def _persons(self, images: list[np.ndarray]) -> list[list[Box]]:
+        start = time.perf_counter()
+        out = self.persons(images) if images and self.persons is not None else []
+        self.timings.persons_s += time.perf_counter() - start
+        return out
+
+    def _resolve(self, lane: Lane, p: Pending, boxes: list[Box]) -> list[Ready]:
+        """A persons frame: the lane's waiting frames get boxes interpolated from its last persons frame to this one."""
+        n = len(lane.pending)
+        out = [
+            (lane, q, between(lane.key, boxes, (i + 1) / (n + 1), self.fill_iou)) for i, q in enumerate(lane.pending)
+        ]
+        lane.pending, lane.key = [], boxes
+        return [*out, (lane, p, boxes)]
+
+    def _emit(self, ready: list[Ready]) -> list[tuple[Lane, FrameDetections]]:
+        start = time.perf_counter()
+        appear = [frame_descriptors(p.image, boxes, prm=self.appearance) for _, p, boxes in ready]
+        self.timings.appearance_s += time.perf_counter() - start
+        out = [(lane, FrameDetections(frame=p.frame, t=p.t, court_kps=p.court_kps, persons=boxes, balls=p.objects.balls,
+                                      paddles=p.objects.paddles, appearance=app))
+               for (lane, p, boxes), app in zip(ready, appear, strict=True)]  # fmt: skip
+        self.timings.frames += len(out)
         for _, fd in out:
             confident = sum(b.conf >= self.cfg.ball.conf for b in fd.balls)
             self.timings.frames_with_persons += bool(fd.persons)

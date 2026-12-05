@@ -37,6 +37,9 @@ class FakeRunner:
         self.batches.append([(lane, frame) for lane, frame, _, _ in batch])
         return [(lane, frame) for lane, frame, _, _ in batch]
 
+    def flush(self, lane):
+        return []
+
 
 def test_the_default_segment_is_from_the_middle_and_within_the_video():
     info = SimpleNamespace(duration_s=600.0)
@@ -96,7 +99,7 @@ def test_model_rows_name_each_model_the_configuration_runs():
         return SimpleNamespace(imgsz=imgsz, predict=SimpleNamespace(half=False, engine="pytorch"))
 
     timings = SimpleNamespace(persons_s=0.5, objects_s=1.0)
-    runner = SimpleNamespace(persons=det(960), objects=det(1280), timings=timings)
+    runner = SimpleNamespace(persons=det(960), objects=det(1280), timings=timings, every=1)
     runner.persons.weights_path = "models/pretrained/yolo26s.pt"
     runner.objects.predict.engine = "tensorrt"
     rows = B.model_rows(runner, CFG, 50)

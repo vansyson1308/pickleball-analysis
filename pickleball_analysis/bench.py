@@ -137,14 +137,14 @@ def model_rows(runner: Any, cfg: Config, frames: int) -> list[dict[str, Any]]:
     """Each model the configuration runs, its settings and its milliseconds per video frame on the one-video run."""
     t, batch, rows = runner.timings, int(cfg.detect.batch), []
 
-    def row(name: str, det: Any, weights: str, seconds: float) -> dict[str, Any]:
+    def row(name: str, det: Any, weights: str, seconds: float, every: int) -> dict[str, Any]:
         return {"name": name, "weights": Path(weights).name, "imgsz": int(det.imgsz), "batch": batch,
-                "half": bool(det.predict.half), "every": 1, "engine": det.predict.engine,
+                "half": bool(det.predict.half), "every": every, "engine": det.predict.engine,
                 "ms_per_frame": round(1000.0 * seconds / max(1, frames), 3)}  # fmt: skip
 
     if runner.persons is not None:
-        rows.append(row("persons", runner.persons, str(runner.persons.weights_path), t.persons_s))
-    return [*rows, row("objects", runner.objects, str(cfg.objects.weights), t.objects_s)]
+        rows.append(row("persons", runner.persons, str(runner.persons.weights_path), t.persons_s, runner.every))
+    return [*rows, row("objects", runner.objects, str(cfg.objects.weights), t.objects_s, 1)]
 
 
 def streams_run(runner: Any, video: str, span: tuple[float, float], cfg: Config, k: int) -> tuple[int, float]:
@@ -168,6 +168,7 @@ def streams_run(runner: Any, video: str, span: tuple[float, float], cfg: Config,
                 batch.append((lanes[j], *item))
                 turn += 1
             n += len(runner.detect(batch)) if batch else 0
+        n += sum(len(runner.flush(lane)) for lane in lanes)  # each stream's frames still waiting for persons
     finally:
         for feed in feeds:
             feed.close()

@@ -249,6 +249,18 @@ _(M8 round 2 — builder writes here; M8 round 1's log and questions 99–106: [
    of each player box, CPU, not a model, so not a `models` row: QC's test wants `{"objects"}` alone when persons come
    from the objects model) and `device` (`cuda:0` / `cpu`). The sizing needs the first (CPU per frame beside the GPU).
    (a) keep both, the contract lists them; (b) drop them. I keep (a) until you answer.
+109. **TensorRT engines are loaded without `safety.verify_checkpoint` (round 2 B).** AGENTS.md has every model load go
+   through it, but an engine is not a pickle: Ultralytics reads a JSON header and hands the rest to TensorRT. What is
+   trusted instead (`detect/engine.py`):
+   - The engine is built on the machine from weights that passed `verify_checkpoint`.
+   - Its record beside it holds the weights' SHA-256, TensorRT, the GPU, the shape and the engine's own SHA-256. An
+     engine whose bytes or record differ is rebuilt, never loaded.
+
+   The record sits in the same folder as the engine, so it proves the file is intact, not where it came from: anyone who
+   can write `models/` can replace both. That is the same power they already have over the `.pt` files, minus the pickle scan.
+
+   (a) Accept this, with the rule in AGENTS.md amended to "every checkpoint". (b) Keep the engines out of `models/`, in
+   a per-user cache. (c) Something else. I keep (a) in place until you answer.
 
 ## QC log / backlog
 2026-12-06: D46 — the owner's targets: ≤ 3 × the video, 50 at once, cloud and offline. Research §10 (sizing); M8 round 2 gains
