@@ -56,3 +56,9 @@ extend-exclude = ["runs", "*.md", "qc/archive"]  # ruff >= 0.16 also formats Mar
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
 ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+# Where Python's temp dir falls back to the working directory (a sandboxed run on Windows), Ultralytics keeps its
+# settings in an `Ultralytics/` folder at the repo root, which ruff (case-insensitive on Windows) takes for a
+# first-party package. Said here, the import order is the same on the PC and on CI.
+known-third-party = ["ultralytics"]

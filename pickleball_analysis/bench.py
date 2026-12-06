@@ -74,7 +74,6 @@ def smi_id(index: int) -> str:
 
 def machine(device: str) -> dict[str, Any]:
     import torch
-
     import ultralytics
 
     index, smi, ff = gpu_index(device), shutil.which("nvidia-smi"), shutil.which("ffmpeg")
