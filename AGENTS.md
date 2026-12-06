@@ -27,7 +27,10 @@ Do **not** read `docs/archive/` unless CURRENT points you to a specific section;
 - Core package `pickleball_analysis/` must not import tkinter/customtkinter; GUI lives in `pickleball_analysis/gui/` and is optional.
   The review page (`pba review`) is static HTML + JS served from local files — no server framework, no network.
 - SI units internally. World frame and keypoint table: SPEC §3. Do not invent another frame.
-- Every model load goes through `pickleball_analysis.safety.verify_checkpoint` first.
+- Every model load goes through `pickleball_analysis.safety.verify_checkpoint` first. TensorRT engines (SPEC v2.29) are
+  built on the machine from checkpoints that passed it, kept with their record (weights SHA-256, TensorRT, Ultralytics,
+  GPU and its UUID, shape, precision, engine SHA-256) in the per-user cache outside the repository and `models/`
+  (`%LOCALAPPDATA%\pba\engines`, `~/.cache/pba/engines`), never shipped, copied or downloaded; any mismatch rebuilds.
 - Ball 3-D/speed only from the physics fit (SPEC §5.5). Never project an airborne ball through the ground homography.
 - Don't commit videos, run outputs (`runs/`), labels of club footage, or weights other than the two upstream models.
 - Keep functions small and typed; unit tests in `tests/unit/` for everything you build; delete tests of removed mechanisms and say so.

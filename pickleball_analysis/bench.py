@@ -211,7 +211,8 @@ def bench(video: str | Path, start: float | None = None, seconds: float = 60.0,
             "decode_fps": round(decoded / decode_s, 2), "models": models,
             "appearance_ms_per_frame": round(1000.0 * appearance_s / max(1, frames), 3),
             "product_fps": round(frames / product_s, 2), "streams": k, "aggregate_fps": round(agg_n / agg_s, 2),
-            "gpu": means, "device": runner.device, "seconds": round(time.perf_counter() - t_all, 1)}  # fmt: skip
+            "gpu": means, "device": runner.device, "profile": cfg.detect.get("profile"),
+            "seconds": round(time.perf_counter() - t_all, 1)}  # fmt: skip
 
 
 def table(doc: dict[str, Any]) -> str:
@@ -220,7 +221,8 @@ def table(doc: dict[str, Any]) -> str:
     lines = [f"{v['name']}  {v['width']}x{v['height']} @ {v['fps']}  segment {seg['start_s']} s + {seg['seconds']} s "
              f"({seg['frames']} frames)", f"machine    {m['gpu'] or 'no GPU'}  driver {m['driver']}  {m['cpu']}",
              f"           torch {m['torch']}  ultralytics {m['ultralytics']}  ffmpeg {m['ffmpeg']}",
-             f"decode     {doc['decode_fps']:8.1f} frames/s", "model      weights               imgsz batch half "
+             f"decode     {doc['decode_fps']:8.1f} frames/s   profile {doc.get('profile')}  device {doc.get('device')}",
+             "model      weights               imgsz batch half "
              "every engine    ms/frame"]  # fmt: skip
     for r in doc["models"]:
         lines.append(f"{r['name']:<10} {r['weights']:<21} {r['imgsz']:>5} {r['batch']:>5} {'fp16' if r['half'] else 'fp32'}"
