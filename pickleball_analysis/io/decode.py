@@ -63,10 +63,11 @@ class PipeFrames:
         if targets == []:
             return
         (w, h), missing = self.size, None
-        # ffmpeg hands a frame over when the next one reaches its output: the frame after the last wanted one is
-        # selected too (never read), else the last wanted frame waits for the end of the video
-        pick = "+".join(f"between(n\\,{a}\\,{b})" for a, b in runs([*targets, targets[-1] + 1])) if targets else ""
+        # ffmpeg may hold a selection's last frame until the video ends: `-frames:v` ends its output at the last
+        # wanted frame, which it then hands over at once
+        pick = "+".join(f"between(n\\,{a}\\,{b})" for a, b in runs(targets)) if targets else ""
         graph = (f"select='{pick}'," if pick else "") + SAME_AS_OPENCV
+        stop = ["-frames:v", str(len(targets))] if targets else []
         script = None
         if len(graph) > 8000:  # a long selection (pose's frames) goes in a file: Windows' command line ends at 32 K
             with tempfile.NamedTemporaryFile("w", suffix=".vf", delete=False, encoding="ascii") as handle:
@@ -75,8 +76,8 @@ class PipeFrames:
         vf = [script_option(self.ffmpeg), str(script)] if script else ["-vf", graph]
         with tempfile.TemporaryFile() as errors:
             proc = subprocess.Popen([self.ffmpeg, "-v", "error", "-nostdin", "-i", self.path, "-map", "0:v:0", "-an",
-                                     "-sn", "-dn", *vf, "-fps_mode", "passthrough", "-f", "rawvideo", "-flush_packets",
-                                     "1", "-"],  # each frame whole at once: the last wanted one is not held
+                                     "-sn", "-dn", *vf, "-fps_mode", "passthrough", *stop, "-f", "rawvideo",
+                                     "-flush_packets", "1", "-"],  # each frame whole at once
                                     stdout=subprocess.PIPE, stderr=errors)  # fmt: skip
             try:
                 for index in count() if targets is None else targets:

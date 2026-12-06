@@ -110,6 +110,25 @@ def test_a_long_selection_goes_through_a_file_and_picks_the_same_frames(tmp_path
     assert option in seen[-1] and not Path(seen[-1][seen[-1].index(option) + 1]).exists()  # read, then removed
 
 
+@needs_ffmpeg
+def test_a_selection_ends_ffmpegs_output_at_its_last_wanted_frame(tmp_path, monkeypatch):
+    """ffmpeg may hold a selection's last frame until the video ends: a selection of k frames runs `-frames:v k`, so
+    the last one is handed over when it is decoded (Daytona: frame 5,000 at 6.3 s, not at the end, 154.9 s; M8 round
+    2 evidence). A full read has no such bound."""
+    pipe = raw_pipe(video(tmp_path, ["-c:v", "libx264", "-g", "7"], "h264.mp4"))
+    full, seen, real = list(pipe.frames()), [], subprocess.Popen
+
+    def spy(cmd, **kw):
+        seen.append(cmd)
+        return real(cmd, **kw)
+
+    monkeypatch.setattr(D.subprocess, "Popen", spy)
+    got = list(pipe.frames([20, 4, 5, 4]))
+    assert [i for i, _ in got] == [4, 5, 20] and all(np.array_equal(im, full[i][1]) for i, im in got)
+    assert seen[-1][seen[-1].index("-frames:v") + 1] == "3"
+    assert len(list(pipe.frames())) == N and "-frames:v" not in seen[-1]
+
+
 def test_the_graph_file_option_follows_ffmpegs_version(monkeypatch):
     old, new = "-filter_script:v", "-/vf"
     cases = [("ffmpeg version 6.1.1-3ubuntu5 Copyright", old), ("ffmpeg version n5.1.6", old),
