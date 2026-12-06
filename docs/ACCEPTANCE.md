@@ -1727,6 +1727,30 @@ rounds' full gates are written when each round is set.
     (4) the sizing table updated (W only unless a GPU is given; Kaggle per Answer 107 if the owner provides it).
   - **After this round:** M9 V1 (the venue profile) as soon as the venue's footage arrives; the report on a phone
     (AC-8.5) after it.
+  - **Parked (D48, 2026-12-07):** the owner stopped this round half-built. Nothing of it is judged; its unfinished work
+    is kept on a branch (`m8r3-wip`), and Stage 0 below takes over. Its speed and profile gates are void.
+- **Stage 0 (2026-12-07, DECISIONS D48; `qc/research/review_breakthrough_plan_2026-12.md`) — short rounds, each one
+  exit, read from the harness. No release, no pull request.**
+  - **S0-1 (hours):** (a) park round 3's work on `m8r3-wip`; (b) the default detector settings are 1.1.1's exact ones
+    (PyTorch FP32, persons on every frame) as `detect.profile: quality`, round 2's as `fast` (QC's
+    `test_v2_29_quality_first_default` and `test_v2_28_bench`); (c) **`pba eval`** — the harness: tier 0 (< 30 s: the
+    pure-logic tests), tier 1 (< 3 min on W: from the frozen D-PUB detections' cached tables, the events / rallies /
+    score stages only, on the three clips) printing one table and `eval.json`: end matched, one rally per point, winner,
+    server, crossings, serve from behind — unperturbed, and under the **robustness set**: three seeds of zero-mean jitter
+    (ball σ 1 px, persons σ 3 px, confidence σ 0.005) and round 2's real FP16 / every-3rd-frame detections where kept;
+    the robustness figure is the largest |Δ| of end matched and one rally per point over the set. **Exit:** tier 1 runs
+    in < 3 min, its unperturbed figures equal the probes' (`r1run`: .854 / .879, 25, 15 on Daytona), and today's
+    robustness figure is recorded (expected large: F-v2-77 reproduced). The product path and the measured path are made
+    the same: `eval` measures what `pba run` produces (no separate posed baseline).
+  - **S0-2 (E1, a day or two):** the soft-decoder experiment on the same data: continuous contact features instead of the
+    binary kinds, the event model re-fitted with detection-noise augmentation (leave-one-clip-out as before), the hard
+    re-cut of `point_anchors()` and the boolean setup / relaxed gates replaced by costs. **Go** when the robustness
+    figure is ≤ 0.02 on every clip with no unperturbed figure below today's by more than 0.02 and the winner not lower;
+    otherwise report what moved and stop.
+  - **S0-3 (if the owner accepts overlays drawn by the page):** the report plays one H.264 file and draws the overlay
+    itself; rally clips are time ranges; only share clips and the PDF's frames are rendered; one decode pass for the
+    stages after detection. **Exit:** CPU-seconds after detection ≤ 1,300 on the Daytona job (round 2: 5,195), the
+    page's overlay matching the rendered one on QC's frames.
 
 ## Global
 - AC-G.1 All acceptance + unit tests pass on L and W; ruff clean.

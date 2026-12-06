@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-12-06 (QC: **M8 round 2 PARTIAL (D47) — bench, NVENC clips, the AV1 reader, TensorRT machinery accepted; B's fast defaults not (Daytona end matched −.073), W's speed gates re-based; quality first → M8 round 3 current: `detect.profile: quality` holding every D-PUB guard, lossless speed after detection**)
+Updated: 2026-12-07 (QC: **M8 round 3 parked by the owner (D48); direction reset after Antigravity's review — robust learned events first, measured ball bake-off, overlays drawn by the page, a venue truth set; Stage 0 current: S0-1 defaults back to 1.1.1's + the `pba eval` harness with a robustness gate**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -39,7 +39,8 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | After M7, round 5 (D40): the print as the prototype (F-v2-76); no token in addresses (Answer 96); release 1.1.1 | **ACCEPTED (QC 2026-12-04, D41); PR #3 merged (`4d18710`)** | QC tests 55 / 55 on L; CI green; the print 19 / 19 pages, `check_print_like_prototype` 0 findings, beside the prototype page by page |
 | M8 round 1 (D41): ingest (A), `pba job` (B), the PDF (C); Answers 97–98 (A0) | **ACCEPTED (QC 2026-12-05, D44)** | QC tests 68 / 68 on L; CI green on `92e43b9`; evidence (1)–(5) read; QC's `stable` rule found wrong by its evidence (Answer 103) |
 | M8 round 2 (D44): speed — Answers 99–106 (A0), `pba bench` (A), the detection ladder (B), clips on NVENC (C) | **PARTIAL (QC 2026-12-06, D47)** | QC tests 71 / 71 on L; CI green on `143dbf5`; job 3.89 × on W (gates fail); Daytona end matched −.073 with the fast defaults (not accepted) |
-| **M8 round 3 (D47): quality first — the engine cache (A0), `detect.profile` (A), lossless speed after detection (B)** | **current** | ACCEPTANCE "M8 round 3"; `test_m8.py` 14 passed, 2 failed (baseline) |
+| M8 round 3 (D47): quality first | **PARKED by the owner (D48)**, work on `m8r3-wip` | not judged |
+| **Stage 0 (D48): S0-1 defaults + `pba eval` harness and robustness baseline → S0-2 the soft-decoder experiment (E1) → S0-3 overlays drawn by the page** | **current: S0-1** | ACCEPTANCE "Stage 0"; `qc/research/review_breakthrough_plan_2026-12.md` |
 
 `qc/CURRENT_MILESTONE` = 8. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m8_round2_2026-12-06.md` = the builder's M8 round-2 log and questions 107–111, verbatim; `CURRENT_m8_round1_2026-12-05.md` = the builder's M8 round-1 log and questions 99–106, verbatim; `CURRENT_after_m7_round5_2026-12-04.md` = the builder's after-M7 round-5 log and questions 97–98, verbatim; `CURRENT_after_m7_round4_2026-12-03.md` = the builder's after-M7 round-4 log and questions 94–96, verbatim; `CURRENT_after_m7_round3_2026-12-01.md` = the builder's after-M7 round-3 log and questions 87–93, verbatim; `CURRENT_after_m7_round2_2026-11-30.md` = the builder's after-M7 round-2 log and questions 84–86, verbatim; `CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
@@ -250,6 +251,9 @@ _(M8 round 3 — builder writes here; M8 round 2's log and questions 107–111: 
    guard, `fast` opt-in; 111 (b) W non-regression, 3 × on deployment GPUs, lossless speed only.
 
 ## QC log / backlog
+2026-12-07: D48 — the owner parked M8 round 3; Antigravity's plan reviewed (`qc/research/review_breakthrough_plan_2026-12.md`): its
+code diagnosis verified on `scorer_model.json`, `point.py`, `rally_decode.py`, `pipeline.py`; direction adopted with conditions and
+stages; Stage 0 set (S0-1 harness, S0-2 E1, S0-3 page overlays). QC's process: short rounds, verdicts from the harness.
 2026-12-06: M8 round 2 verdict — PARTIAL (D47); review `m8_round2_review`. QC's tests 71 / 71 on L, ruff, keys, CI green. Answers
 107–111: quality first (`detect.profile`), W bounds non-regression, 3 × on deployment GPUs. F-v2-77 (decoder sensitivity), F-v2-78
 (CPU per job). `test_m8.py`: bench records the profile; `test_v2_29_quality_first_default`; baseline 14 passed, 2 failed.
