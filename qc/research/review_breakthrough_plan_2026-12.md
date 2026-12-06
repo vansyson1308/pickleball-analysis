@@ -25,7 +25,7 @@ browser; a venue data plan of 16–22 labelling hours; a venue PC with a 16 GB R
    phone and court-level cameras; the label-free method keeps bounce F1 > 0.8 on three clips but times hits poorly.
    A learned spotter is right for one fixed venue and must be re-fitted per venue; that is a cost of scaling.
 3. **Order.** The plan replaces the ball tracker first. The ball is not what fails today (flight correct .97–.99);
-   events are (winner 21 / 41), and their fragility is what blocks the cheap speed (FP16, persons every 3rd frame).
+   events are (Daytona winner per point 21 / 41 on the frozen run, 25 / 41 on `r1run`; gate .85), and their fragility is what blocks the cheap speed (FP16, persons every 3rd frame).
    So: **robust events first** — once the decoder no longer breaks on a 0.5 px change, round 2's fast settings become
    usable and ≤ 3 × is within reach on a modern GPU with today's models. The ball tracker follows as a measured
    bake-off on venue footage.

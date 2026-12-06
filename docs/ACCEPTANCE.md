@@ -1739,7 +1739,7 @@ rounds' full gates are written when each round is set.
     server, crossings, serve from behind — unperturbed, and under the **robustness set**: three seeds of zero-mean jitter
     (ball σ 1 px, persons σ 3 px, confidence σ 0.005) and round 2's real FP16 / every-3rd-frame detections where kept;
     the robustness figure is the largest |Δ| of end matched and one rally per point over the set. **Exit:** tier 1 runs
-    in < 3 min, its unperturbed figures equal the probes' (`r1run`: .854 / .879, 25, 15 on Daytona), and today's
+    in < 3 min, its unperturbed figures equal the probes' (`r1run` on Daytona: end matched .854, one rally per point .879, winner 25 / 41, server 15 / 22), and today's
     robustness figure is recorded (expected large: F-v2-77 reproduced). The product path and the measured path are made
     the same: `eval` measures what `pba run` produces (no separate posed baseline).
   - **S0-2 (E1, a day or two):** the soft-decoder experiment on the same data: continuous contact features instead of the
