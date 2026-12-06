@@ -14,6 +14,7 @@ import queue
 import threading
 import time
 from collections.abc import Iterator
+from contextlib import closing
 
 import numpy as np
 import pandas as pd
@@ -112,9 +113,15 @@ def crop(
 def open_video(video: str, size: tuple[int, int], hw: bool = False):
     """A capture of the run's video and its back-end. FFmpeg by default (the same pixels on every platform); `hw` asks
     for Media Foundation hardware decoding (Windows; its pixels differ by colour conversion, so a pose made with it is
-    only reproducible with it). Refuses a video that does not open or whose frame size is not the run's."""
+    only reproducible with it). Refuses a video that does not open or whose frame size is not the run's. An AV1 source
+    is decoded by ffmpeg's dav1d when its frames are OpenCV's FFmpeg back end's, pixel for pixel (`io.decode`)."""
     import cv2
 
+    from ..io.decode import pipe_frames
+
+    pipe = None if hw else pipe_frames(video)
+    if pipe is not None and pipe.size == tuple(size):
+        return pipe, "ffmpeg"
     capture, backend = cv2.VideoCapture(str(video), cv2.CAP_FFMPEG), "ffmpeg"
     if hw and hasattr(cv2, "CAP_MSMF"):
         capture.release()
@@ -130,6 +137,10 @@ def open_video(video: str, size: tuple[int, int], hw: bool = False):
 def frames_of(capture, wanted: list[int]) -> Iterator[tuple[int, np.ndarray]]:
     """Decode the video once, yielding only the wanted frames (grab skips the rest); a video that ends before the last
     wanted frame is an error, not a shorter pose table."""
+    if hasattr(capture, "frames"):  # io.decode.PipeFrames
+        with closing(capture.frames(wanted)) as frames:
+            yield from frames
+        return
     target, current = sorted(set(wanted)), 0
     try:
         for frame in target:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import queue
 import threading
 from collections.abc import Iterable, Iterator
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
@@ -64,9 +65,19 @@ def iter_frames(
     """Yield (frame_index, t_seconds, BGR image) for every ``stride``-th frame in the window."""
     import cv2
 
+    from .decode import pipe_frames
+
     info = probe(path)
     first, last = frame_range(info, start_s, end_s)
     stride = max(1, int(stride))
+    pipe = pipe_frames(path) if first == 0 and stride == 1 else None  # AV1 from its start: ffmpeg's dav1d, same pixels
+    if pipe is not None:
+        with closing(pipe.frames()) as frames:
+            for index, image in frames:
+                if 0 < last <= index:
+                    break
+                yield index, index / info.fps, image
+        return
     cap = cv2.VideoCapture(str(path))
     try:
         if first > 0:

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import logging
+from contextlib import closing
 from pathlib import Path
 
 import cv2
@@ -12,6 +14,8 @@ from ..io.detections import DETECTIONS_FILE, load_detections
 from ..io.roster import roster_dict
 from ..io.writers import read_table, sanitize_json, write_json
 from ..types import FrameDetections, MatchData
+
+log = logging.getLogger(__name__)
 
 
 def _video_path(value: str | None, out: Path) -> Path | None:
@@ -31,26 +35,45 @@ def _images(source: Path | None, frames: list[int], review: Path, *, full_size: 
     stamp = {"source": str(source), "size": source.stat().st_size, "mtime_ns": source.stat().st_mtime_ns}
     manifest = review / "media.json"
     cached = json.loads(manifest.read_text(encoding="utf-8")) == stamp if manifest.exists() else False
+    names = {number: f"{'court-' if full_size else ''}frame-{number:08d}.jpg" for number in frames}
+    todo = [number for number in frames if not cached or not (review / names[number]).exists()]
+    written = set()
+    with closing(_decoded(source, todo)) as decoded:
+        for number, image in decoded:
+            height, width = image.shape[:2]
+            if width > 960 and not full_size:
+                image = cv2.resize(image, (960, round(height * 960 / width)), interpolation=cv2.INTER_AREA)
+            if cv2.imwrite(str(review / names[number]), image):
+                written.add(number)
+    for number in frames:
+        if number in written or number not in todo:  # written now, or cached from the same source
+            result[number] = names[number]
+    write_json(stamp, manifest)
+    return result
+
+
+def _decoded(source: Path, frames: list[int]):
+    """(frame, BGR image) for each frame that decodes: an AV1 source in one pass of ffmpeg's dav1d (the same pixels,
+    `io.decode`), else a seek per frame."""
+    from ..io.decode import pipe_frames
+
+    pipe = pipe_frames(source) if frames else None
+    if pipe is not None:
+        try:
+            yield from pipe.frames(frames)
+        except ValueError as err:  # the video ends before a frame: the frames after it have no picture
+            log.warning("review: %s", err)
+            return
+        return
     cap = cv2.VideoCapture(str(source))
     try:
         for number in frames:
-            name = f"{'court-' if full_size else ''}frame-{number:08d}.jpg"
-            path = review / name
-            if not cached or not path.exists():
-                cap.set(cv2.CAP_PROP_POS_FRAMES, number)
-                ok, image = cap.read()
-                if not ok:
-                    continue
-                height, width = image.shape[:2]
-                if width > 960 and not full_size:
-                    image = cv2.resize(image, (960, round(height * 960 / width)), interpolation=cv2.INTER_AREA)
-                if not cv2.imwrite(str(path), image):
-                    continue
-            result[number] = name
+            cap.set(cv2.CAP_PROP_POS_FRAMES, number)
+            ok, image = cap.read()
+            if ok:
+                yield number, image
     finally:
         cap.release()
-    write_json(stamp, manifest)
-    return result
 
 
 def write_review(out: Path, *, frames: list[FrameDetections] | None = None, match: MatchData | None = None) -> Path:
