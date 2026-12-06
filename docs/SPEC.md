@@ -855,6 +855,16 @@ Event semantics:
     `persons.imgsz`, `persons.source` (`coco` | `object_model`), `detect.batch` (frames per model call), half precision
     where the GPU passes the agreement test (ACCEPTANCE M8 round 2), and `detect.engine` (`pytorch` | `tensorrt`: a TensorRT engine per model, FP16, built once per machine and cached beside the weights, rebuilt when the weights or the TensorRT version change; `pba bench` reports which ran). The objects model stays at ≥ 1280 px on every frame
     (§5.2). Clips encode with `h264_nvenc` where available, else libx264.
+- **[v2.29, 2026-12-06] Quality first (M8 round 3, DECISIONS D47; Answers 107–111).**
+  - **`detect.profile: quality | fast`** (default `quality`), each a named set of detector settings in the config
+    (`profiles:`): `quality` = the fastest settings whose re-detected D-PUB runs hold every guard bound against 1.1.1
+    (ACCEPTANCE M8 round 3), `fast` = M8 round 2's (persons every 3rd frame, FP16 engines). A key set explicitly in a
+    user config overrides the profile's. `run.json`, `run_summary.json` and `bench.json` record the profile.
+  - **Engines (Answer 109):** TensorRT engines are built on the machine from checkpoints that passed
+    `verify_checkpoint`, kept in a per-user cache outside the repository and `models/` (`%LOCALAPPDATA%\pba\engines`,
+    `~/.cache/pba/engines`) with their record; never shipped, copied or downloaded; a mismatch rebuilds.
+  - **The review (Answer 111):** written once per run, after reanalyze (and at the court stop).
+  - **`bench.json` (Answer 108)** also holds `appearance_ms_per_frame`, `device` and `profile`.
 
 ## 6. Configuration
 `config/default.yaml` — every threshold above with the key names used here. CLI `--config` overrides. Tests use defaults.

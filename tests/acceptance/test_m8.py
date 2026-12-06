@@ -456,3 +456,15 @@ def test_v2_28_bench(vids, tmp_path):
             "ms_per_frame"
         ] > 0
     assert d["decode_fps"] > 0 and d["product_fps"] > 0 and (d["gpu"] is None or "clock_mhz" in d["gpu"]), d
+    assert d.get("profile") == "quality" and {"appearance_ms_per_frame", "device"} <= set(d), sorted(d)  # SPEC v2.29
+
+
+def test_v2_29_quality_first_default():
+    """SPEC v2.29 (Answer 110, D47): the default configuration runs the `quality` profile; a `fast` profile exists to
+    choose (M8 round 2's persons every 3rd frame and FP16 engines), and `quality` is not it."""
+    import yaml
+
+    cfg = yaml.safe_load((ROOT / "config" / "default.yaml").read_text(encoding="utf-8"))
+    assert cfg["detect"]["profile"] == "quality", cfg["detect"]
+    profiles = cfg["profiles"]
+    assert {"quality", "fast"} <= set(profiles) and profiles["quality"] != profiles["fast"], profiles

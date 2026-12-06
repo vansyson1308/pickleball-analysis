@@ -1655,6 +1655,78 @@ rounds' full gates are written when each round is set.
     3 ×** (aggregate 1,000 frames/s for 60 fps sources), and each job's CPU-seconds per stage after detection and peak
     memory (the CPU cores and RAM 50 jobs need).
   - **After this round:** M9 V1, the venue profile, when the venue's footage arrives (D45, `qc/research/m9_venue_realtime_infra_2026-12.md`); the hardware choice from (4)–(5); R3, the report on a phone (AC-8.5), after it.
+  - **Verdict (QC, 2026-12-06; `qc/audits/m8_round2_review.json`): PARTIAL (D47).** Commits A0 `c3f3b3e`, A `d79cd05`,
+    B `562a56c`, `74799bb` (AV1 through ffmpeg's dav1d), C `efdd5b5`, `3af87a4` (a selection ends at its last frame),
+    `143dbf5`, evidence `49fa334`. On L: `test_m8` 15 / 15, `test_app` 13 / 13, `test_m7` 43 / 43 (71 passed, none
+    skipped); ruff clean; `keys.py` OK. CI green on `143dbf5`
+    (https://github.com/vansyson1308/pickleball-analysis/actions/runs/47641283480). QC paths and the QC sections of
+    CURRENT untouched. **Accepted:** A0 (Answers 99–106 in ingest: 3 ok / 11 warn / 2 fail on the 16 videos, as QC's
+    rule predicted; 15 copied, 662.9 s against round 1's 4,077 s), A (`pba bench`, K streams), C (clips on NVENC, one
+    decode per rally), the AV1 reader and the selection fix, the TensorRT machinery (engines, record, runtime audits) and
+    the ladder's measurement (evidence 1: TensorRT FP16 1.83 × alone; S2, S3, S5 rightly rejected). The 21 tables are
+    byte-identical on the frozen detections. **Not accepted: B's defaults** — with persons every 3rd frame and the FP16
+    objects engine, Daytona's end matched falls .878 → .805 posed (−.073; −.122 on `pba run`'s path) and `pub_score`'s
+    gate goes PASS → FAIL; each change alone moves it (Answer 110). **The speed gates on W fail** (job 3,620.9 s = 3.89 ×,
+    analyze 2,300.4, clips 370.2; Answer 111). Evidence (5) and the rented rows of (6) were not measured (no pod: the
+    owner's choice this round). Read with care: (6)'s CPU — **≈ 9,998 CPU-s per job, ≈ 179 of W's cores for 50 jobs
+    within 3 ×** — is the backend's next cost after the GPU (F-v2-78).
+  - **Answers (Questions 107–111), 2026-12-06:**
+    - **107 → no pod this round** (the owner). Evidence (5) waits; Answer 111 moves the 3 × gate to deployment-class
+      hardware. If the owner gives one, a free **Kaggle** notebook (his own account, a T4) is an acceptable stand-in for
+      the "modern GPU" row — a T4 is weaker than an L4 / RTX 4090, so ≤ 3 × there means ≤ 3 × on them; run it on a
+      CC BY clip of the M8 set (`ne-eleveno-women`, H.264 60 fps), never on D-PUB footage, the token only in his
+      profile folder. Not required this round.
+    - **108 → (a)** keep `appearance_ms_per_frame` and `device`; QC adds them (and `profile`) to API_CONTRACT.
+    - **109 → (b)** engines live in a per-user cache outside the repository and `models/` (`%LOCALAPPDATA%\pba\engines`,
+      `~/.cache/pba/engines`), each with its record (weights SHA-256, TensorRT, GPU, shape, engine SHA-256); an engine is
+      only built on the machine from weights that passed `verify_checkpoint`, never shipped, copied or downloaded; a
+      mismatch rebuilds. AGENTS.md's rule says so (the builder's file).
+    - **110 → quality first (D47).** The owner's priority is the output's quality, and the machines that will run it
+      (the venue's PC "with a strong card", a rented GPU) do not need the trade. So: **`detect.profile: quality`** is the
+      default — the fastest detector settings whose re-detected D-PUB runs hold **every** guard bound on all three
+      clips (posed, as round 2 measured), chosen by measurement among: q1 objects PyTorch FP32 + persons through the
+      FP16 engine on every frame (.997 of FP32's boxes); q2 an FP32 TensorRT engine for the objects model + q1's
+      persons; q0 everything PyTorch FP32, which reproduces 1.1.1's detections exactly (the fallback). **`profile:
+      fast`** keeps round 2's defaults, opt-in, for weak GPUs, with its cost written beside it (Daytona end matched
+      −.073). No tolerance is widened ((d) rejected: the jitter control moved end matched up, the real change down).
+      The finding behind it: 99.2 % of Daytona's balls unchanged within 3 px still moved four rally ends — the rally
+      decoder hangs on marginal detections it was developed on (F-v2-77); D-VENUE will measure it on new footage.
+    - **111 → (b), plus the lossless half of (a) and (c).** W is a thermally bound 4 GB laptop GPU, below the machines
+      the product will run on; its bounds become **non-regression** bounds from this measurement, and the owner's
+      **≤ 3 ×** is a gate on deployment-class hardware (evidence (5) when a GPU is given). Round 3 takes only speed that
+      does not move the output: the review written once (after reanalyze; (a)), the pose model through TensorRT only if
+      the technique's tables stay within the guard, frames decoded once for the stages after detection, NVDEC where the
+      GPU decodes the codec.
+- **M8 round 3 (2026-12-06, DECISIONS D47) — quality first: the output held, the speed that costs nothing.
+  Commits: A0, A, B (one each); no release, no pull request.**
+  - **Hypothesis:** a detector configuration exists that keeps every D-PUB guard on all three clips and is still faster
+    than round 1's; and the stages after detection spend CPU re-decoding the video — decoded once, they cost less
+    with byte-identical output.
+  - **A0 — Answers 108–109** (bench's keys; the engine cache outside the repo).
+  - **A — `detect.profile: quality | fast` (SPEC v2.29):** measure q1, q2 (and q0 as the reference) on the ladder's
+    segment (`pba bench`, agreement as round 2) and on the three D-PUB clips re-detected and posed as round 2's guard;
+    the default `quality` is the fastest that holds every bound. `fast` = round 2's settings.
+  - **B — lossless speed after detection:** the review written once (after reanalyze, and at the court stop);
+    the stages after detection (pose, keyframes, review, clips) share decoded frames instead of each decoding the
+    video again; NVDEC where the GPU decodes the codec (H.264 / HEVC on W); the pose model through TensorRT only if
+    the technique's tables are byte-identical or within the guard. Each change: its seconds and CPU-seconds, and
+    byte-identical tables, clips and keyframes (or the reason they differ).
+  - **Gates (L, QC):** `test_m8` 16 / 16 (+ the default profile), `test_app` 13 / 13, `test_m7` 43 / 43, none skipped;
+    CI; unit; ruff; `keys.py`.
+  - **Accuracy gate (the headline):** the three D-PUB clips re-detected with `quality`, posed as round 2's guard,
+    against 1.1.1 (`runs/m7r4/final`): **every** bound holds on every clip (ball flight ≥ −0.01, crossings ≥ −0.02,
+    serve from behind ≥ −0.02, end matched and one rally per point ≥ −0.02, winner ≥ −1, server ≥ −1), `pub_score`'s
+    round 8 gate passes on Daytona as on 1.1.1; with q0 the tables are byte-identical. The frozen-detection guard (21 /
+    21 byte-identical under `pba reanalyze`) stays.
+  - **Speed gates on W (non-regression, Answer 111):** `fast`: the Daytona job ≤ 3,800 s, analyze ≤ 2,420 s, clips
+    ≤ 390 s (round 2 + 5 %); `quality`: the Daytona job measured, **≤ 4,500 s** (round 1: 5,941); the CPU-seconds after
+    detection ≤ 4,156 (0.8 × round 2's 5,195.5) on the same job. Report each as a multiple of the video.
+  - **Evidence (`docs/M8_ROUND3_EVIDENCE.md`):** (1) q0 / q1 / q2 on the segment (fps, agreement) and on the three
+    clips (every guard line); the chosen default and why; (2) each lossless change: seconds, CPU-seconds, byte-identity;
+    (3) the Daytona job in both profiles: seconds and CPU-seconds per stage, peak memory, the multiple of the video;
+    (4) the sizing table updated (W only unless a GPU is given; Kaggle per Answer 107 if the owner provides it).
+  - **After this round:** M9 V1 (the venue profile) as soon as the venue's footage arrives; the report on a phone
+    (AC-8.5) after it.
 
 ## Global
 - AC-G.1 All acceptance + unit tests pass on L and W; ruff clean.

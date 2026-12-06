@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-12-05 (QC: **M8 round 1 accepted (D44) — `pba ingest`, `pba job`, `pba print`; Answers 99–106 (QC's `stable` rule replaced: it now reads the picture; AV1 / HEVC / VP9 copied when the run decodes them) → M8 round 2 current: speed — the detection ladder, `pba bench`, clips on the GPU encoder**)
+Updated: 2026-12-06 (QC: **M8 round 2 PARTIAL (D47) — bench, NVENC clips, the AV1 reader, TensorRT machinery accepted; B's fast defaults not (Daytona end matched −.073), W's speed gates re-based; quality first → M8 round 3 current: `detect.profile: quality` holding every D-PUB guard, lossless speed after detection**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -38,23 +38,31 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | After M7, round 4 (D39): the report on the owner's design; Answers 87–93; the app's court step | **ACCEPTED (QC 2026-12-03, D40); PR #2 merged (`09d29aa`)** | QC tests 53 / 53 on L; CI green (744 unit + 53); the print beside the prototype page by page: the design right, F-v2-76 (type 15 % small, split pages, continued pages untitled) |
 | After M7, round 5 (D40): the print as the prototype (F-v2-76); no token in addresses (Answer 96); release 1.1.1 | **ACCEPTED (QC 2026-12-04, D41); PR #3 merged (`4d18710`)** | QC tests 55 / 55 on L; CI green; the print 19 / 19 pages, `check_print_like_prototype` 0 findings, beside the prototype page by page |
 | M8 round 1 (D41): ingest (A), `pba job` (B), the PDF (C); Answers 97–98 (A0) | **ACCEPTED (QC 2026-12-05, D44)** | QC tests 68 / 68 on L; CI green on `92e43b9`; evidence (1)–(5) read; QC's `stable` rule found wrong by its evidence (Answer 103) |
-| **M8 round 2 (D44): speed — Answers 99–106 (A0), `pba bench` (A), the detection ladder (B), clips on NVENC (C)** | **current** | ACCEPTANCE "M8 round 2"; `test_m8.py` 11 passed, 4 failed (baseline) |
+| M8 round 2 (D44): speed — Answers 99–106 (A0), `pba bench` (A), the detection ladder (B), clips on NVENC (C) | **PARTIAL (QC 2026-12-06, D47)** | QC tests 71 / 71 on L; CI green on `143dbf5`; job 3.89 × on W (gates fail); Daytona end matched −.073 with the fast defaults (not accepted) |
+| **M8 round 3 (D47): quality first — the engine cache (A0), `detect.profile` (A), lossless speed after detection (B)** | **current** | ACCEPTANCE "M8 round 3"; `test_m8.py` 14 passed, 2 failed (baseline) |
 
-`qc/CURRENT_MILESTONE` = 8. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m8_round1_2026-12-05.md` = the builder's M8 round-1 log and questions 99–106, verbatim; `CURRENT_after_m7_round5_2026-12-04.md` = the builder's after-M7 round-5 log and questions 97–98, verbatim; `CURRENT_after_m7_round4_2026-12-03.md` = the builder's after-M7 round-4 log and questions 94–96, verbatim; `CURRENT_after_m7_round3_2026-12-01.md` = the builder's after-M7 round-3 log and questions 87–93, verbatim; `CURRENT_after_m7_round2_2026-11-30.md` = the builder's after-M7 round-2 log and questions 84–86, verbatim; `CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
+`qc/CURRENT_MILESTONE` = 8. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m8_round2_2026-12-06.md` = the builder's M8 round-2 log and questions 107–111, verbatim; `CURRENT_m8_round1_2026-12-05.md` = the builder's M8 round-1 log and questions 99–106, verbatim; `CURRENT_after_m7_round5_2026-12-04.md` = the builder's after-M7 round-5 log and questions 97–98, verbatim; `CURRENT_after_m7_round4_2026-12-03.md` = the builder's after-M7 round-4 log and questions 94–96, verbatim; `CURRENT_after_m7_round3_2026-12-01.md` = the builder's after-M7 round-3 log and questions 87–93, verbatim; `CURRENT_after_m7_round2_2026-11-30.md` = the builder's after-M7 round-2 log and questions 84–86, verbatim; `CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
-## QC verdict — M8 round 1 (`1328699`, `6c22fc2`, `17d71fb`, `224bbaf`, `92e43b9`, `e6cd641`): ACCEPTED (D44)
-Review `qc/audits/m8_round1_review.json`; the verdict and Answers 99–106 in ACCEPTANCE M8 › "M8 round 1".
+## QC verdict — M8 round 2 (`c3f3b3e` … `49fa334`): PARTIAL (D47)
+Review `qc/audits/m8_round2_review.json`; the verdict and Answers 107–111 in ACCEPTANCE M8 › "M8 round 2".
 
-| M8 round 1 | Value | Gate | Reading |
+| M8 round 2 | Value | Gate | Reading |
 |---|---|---|---|
-| QC's `test_m8` + `test_app` + `test_m7` on L · CI | 68 / 68 · green on `92e43b9` | all | **PASS** |
-| Keys | ingest 294 / 400, 12 / 12 keys; job + PDF 297 / 300; app 808 / 840 | caps | **PASS** |
-| Phone matrix · PDF vs browser print | 7 variants normalised, court 8 / 8 · 19 pages, same text | evidence | **PASS** |
-| Job on Daytona | needs_court without points (59.7 px); done with QC's points, 5,941 s (6.4 ×) | evidence | **PASS**; speed → R2 |
-| `stable` on 16 videos | 12 fail, 6 of them on still pictures | QC's rule | **QC's defect** → Answer 103 |
-| Engine; D-PUB guards (builder) | untouched (digest bookkeeping only); 21 / 21; .878 / .879, 21 / 41 | guards | **PASS** |
+| QC's `test_m8` + `test_app` + `test_m7` on L · CI | 71 / 71 · green on `143dbf5` | all | **PASS** |
+| Ingest (A0) on 16 videos | 3 ok / 11 warn / 2 fail, 15 copied, 662.9 s | QC's rule | **PASS** |
+| Ladder (B): TensorRT FP16 1.83 ×; persons every 3rd 1.39 × | product 14.72 → 36.85 fps on the segment | measured | accepted as measurement |
+| Daytona re-detected (fast defaults, posed) | end matched .878 → .805; one per point .879 → .848; winner 21 → 27 | ≥ −0.02 | **FAIL** → Answer 110 (quality first) |
+| Frozen detections under the round's code | 21 / 21 byte-identical | guard | **PASS** |
+| Speed on W (Daytona job) | 3,620.9 s = 3.89 × (round 1: 6.4 ×); analyze 2,300; clips 370 | 3,262 / 2,254 / 283 | **FAIL** → Answer 111 (W non-regression; 3 × on deployment GPUs) |
+| (5) rented GPU, (6) its rows | not measured (no pod) | evidence | carried |
 
 ## Open QC findings
+- **F-v2-78 a job's CPU is the backend's second cost (M8 round 2 evidence 6, QC):** ≈ 9,998 CPU-s per Daytona job (5,195 after
+  detection: clips 2,256, pose 1,231, keyframes 604, reanalyze 627) → ≈ 179 of W's cores for 50 jobs within 3 ×; part of it is the
+  video decoded again by each stage. Round 3 B starts on it; the queue (M9 V4) sizes it.
+- **F-v2-77 the rally decoder hangs on marginal detections (M8 round 2, QC):** the FP16 objects engine keeps 99.2 % of Daytona's balls
+  within 3 px, yet four rally ends move (−.098 end matched); persons every 3rd frame moves others (−.091 one per point). The decoder was
+  developed on these frozen detections (M3 rounds 7–8). Not widened by tolerance; measured on new footage by D-VENUE (M9 V1).
 - **F-v2-75 the court step of "Trận mới" is the review page's tool (after M7 round 3, QC; round 4):** three frame pickers (slider,
   list, frame number), a "Mở video gốc" file box and review wording ("Camera được giải khi chạy lại bằng points.json"); the library row
   names its clips "Clip chia sẻ, Clip 2 … Clip 5".
@@ -164,32 +172,7 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-_(M8 round 2 — builder writes here; M8 round 1's log and questions 99–106: [`archive/CURRENT_m8_round1_2026-12-05.md`](archive/CURRENT_m8_round1_2026-12-05.md))_
-
-**M8 round 2 (D44–D46), 2026-12-06: not complete. The speed gates and Daytona's rally guard fail; Questions 107,
-110 and 111 wait on you.** Evidence: [`M8_ROUND2_EVIDENCE.md`](M8_ROUND2_EVIDENCE.md).
-- **Commits:** A0 `c3f3b3e` (Answers 99–106), A `d79cd05` (`pba bench`, `--streams`), B `562a56c` (ladder; TensorRT FP16
-  and persons every 3rd frame by default), `74799bb` (AV1 read through ffmpeg's dav1d, the same pixels), C `efdd5b5`
-  (clips on NVENC, one decode per rally, 2 rallies at once), `3af87a4` (a selection ends at its last wanted frame:
-  74799bb's pipe held it to the video's end), `143dbf5` (ruff's import order as on CI), and the docs.
-- **(1) Ladder** (Daytona 300–360 s): 14.72 → **36.85** frames/s (S6 TensorRT 27.00, S1 k3 20.40; S2, S3, S5 rejected).
-  **(4) Bench:** 1 stream 14.72 → 36.85, 4 streams 11.55 → 28.43 aggregate.
-- **(3) Daytona job** (AV1 copied, QC's points, W idle), final code: **3,621 s = 3.89 ×** the video (before the fix
-  3,882 s, 4.17 ×; round 1: 6.4 ×). The two runs' tables, clips, share clips, keyframes and thumbnails are
-  byte-identical.
-  - Gates: analyze 2,300 (≤ 2,254), the job (≤ 3,262), clips 370 (≤ 283): **all fail**. Detection runs 30.94 frames/s
-    over the whole video (the bench, 36.85). Reading the AV1 again after detection: ≈ 257 s (estimate). Question 111.
-- **The job's `pub_score`:** .732 / .758 / 24 / 16. `r1run`: .854 / .879 / 25 / 15; round 1's job: .829 / .788 / 27 / 17.
-  The job's detections are byte-identical to the guard's re-detection, so the ingest now changes nothing. The fall
-  is the detection defaults' (Question 110).
-- **(2) 16 videos through the new ingest:** 3 ok, 11 warn, 2 fail (round 1: 1 / 3 / 12); 15 copied, 1 re-encoded (HDR);
-  663 s (round 1: 4,077 s). `stable` came out as Answer 103's table predicted. jarry-singles-fence's court drops 6 → 3
-  of 8 on the AV1's own pixels (6 again on an H.264 re-encode).
-- **(5) and the rented rows of (6):** not measured, Question 107 unanswered. **(6)** W's row, CPU and memory per stage.
-- **Gates:** QC test_m8 15 / 15, test_app 13 / 13, test_m7 43 / 43, none skipped, on W and on CI. CI on `143dbf5`
-  passed (ruff, unit 833 + 2 skipped, QC 71 / 71); on `efdd5b5` and `3af87a4` it had failed at ruff. On W: acceptance
-  400 passed, 5 failed (the carried test_m4 values, identical), 8 skipped, 2,636 s; unit 835 passed; ruff, keys OK.
-- **Questions 108 and 109:** my default kept until answered.
+_(M8 round 3 — builder writes here; M8 round 2's log and questions 107–111: [`archive/CURRENT_m8_round2_2026-12-06.md`](archive/CURRENT_m8_round2_2026-12-06.md))_
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -262,107 +245,14 @@ _(M8 round 2 — builder writes here; M8 round 1's log and questions 99–106: [
    test updated; the console line stays, the cookie lives 30 days, a refused page answers a Vietnamese 403 page.
 99–106. Answered 2026-12-05 in ACCEPTANCE M8 › "Answers (Questions 99–106)": 99 (a); 100 (b) + (c); 101 (a); 102 (a);
    103 the picture, not the keypoints (cuts warn, two moved samples fail); 104 (a); 105 (a); 106 copy what the run decodes.
-107. **The rented GPU for evidence (5) (D46) — the owner's step.** I need SSH to one RunPod pod: RTX 4090 (or RTX PRO 4000
-   Blackwell / L4), a PyTorch CUDA 12.x Ubuntu template, ≥ 60 GB disk, "SSH over exposed TCP" on. (a) Your OK to make an
-   ed25519 key pair on W for this job only (kept in `%USERPROFILE%\.ssh\`, never in the repo, deleted after the round);
-   you add its public key to the pod (RunPod › Settings › SSH keys, or the pod's `PUBLIC_KEY`). (b) The pod's SSH command
-   (`ssh root@<ip> -p <port>`). I install with the repo's Linux path, copy Daytona's source and QC's points (no account
-   key or token on the pod or in the repo), run `pba bench --streams 1` / `8` and the Daytona job, record the machine,
-   driver and price per hour, then stop the pod. Until then A, B, C and evidence (1)–(4) go ahead; (5) and the rented
-   rows of (6) wait for it.
-108. **`bench.json` keeps two keys beyond API_CONTRACT (round 2 A).** `appearance_ms_per_frame` (the colour descriptors
-   of each player box, CPU, not a model, so not a `models` row: QC's test wants `{"objects"}` alone when persons come
-   from the objects model) and `device` (`cuda:0` / `cpu`). The sizing needs the first (CPU per frame beside the GPU).
-   (a) keep both, the contract lists them; (b) drop them. I keep (a) until you answer.
-109. **TensorRT engines are loaded without `safety.verify_checkpoint` (round 2 B).** AGENTS.md has every model load go
-   through it, but an engine is not a pickle: Ultralytics reads a JSON header and hands the rest to TensorRT. What is
-   trusted instead (`detect/engine.py`):
-   - The engine is built on the machine from weights that passed `verify_checkpoint`.
-   - Its record beside it holds the weights' SHA-256, TensorRT, the GPU, the shape and the engine's own SHA-256. An
-     engine whose bytes or record differ is rebuilt, never loaded.
-
-   The record sits in the same folder as the engine, so it proves the file is intact, not where it came from: anyone who
-   can write `models/` can replace both. That is the same power they already have over the `.pt` files, minus the pickle scan.
-
-   (a) Accept this, with the rule in AGENTS.md amended to "every checkpoint". (b) Keep the engines out of `models/`, in
-   a per-user cache. (c) Something else. I keep (a) in place until you answer.
-110. **Daytona's rally guard fails with the new detection defaults (round 2 B); the trade-off is yours.** Evidence:
-   `M8_ROUND2_EVIDENCE.md › Guards`.
-   - **Like for like** (each re-detected run posed as round 4's were, then reanalyzed with the same points, roster and
-     `scorer.yaml`), against 1.1.1: Orlando and women stay within every bound. M3 round 7's serve from behind
-     (≥ 0.9) fails on Orlando and Daytona before and after, as on 1.1.1. Daytona fails end matched .878 → .805
-     (−.073) and one rally per point .879 → .848 (−.031), so `pub_score`'s round 8 gate goes PASS → FAIL. Its other
-     figures rise: winner 21 → 27, server 15 → 17, crossings +.027, serve from behind +.072.
-   - **Both changes move Daytona's ends, each alone** (no event pose, against the frozen detections on the same
-     path): persons every 3rd frame through TensorRT −.025 / −.091; the FP16 objects engine −.098 / −.031. The
-     persons' two parts (every 3rd frame, the FP16 engine) were not measured apart. The objects engine keeps 99.2 % of
-     Daytona's confident balls within 3 px (confidence −0.0008). Zero-mean jitter of that size on the frozen balls
-     (three seeds): end matched +.024 every time, one per point +.030 / 0 / −.061, winner 30 / 24 / 24, server
-     17 / 14 / 13, ball flight .974 → .948 / .887 / .967. The engine's four moved ends: two short rallies (3 s, 1 s)
-     the frozen detections open at a serve and the new ones do not, a rally that ends 5.7 s early, and a last bounce
-     read as a hit. Not judged on the video.
-   - **The guard as written mixes two things.** `pba run` makes no event pose (only the technique's), while 1.1.1's
-     runs were posed with `pba pose`. On the same path as `pba run`, the frozen detections give Orlando crossings
-     .928 (not .933) and Daytona `r1run`'s .854 / .879. I report both; the table above is the posed one.
-
-   What each choice costs on W (analyze gate 2,254 s). The ladder's fps are on the 60-s segment; the analyze times for
-   (b) and (c) are estimates, scaled by evidence (3)'s job on the final code (30.94 frames/s over the whole video
-   against the segment's 36.85, and its 494.5 s of analyze outside detection):
-   - (a) Keep the defaults (persons every 3rd frame, TensorRT FP16; 36.85 fps). Daytona's rally guard fails as above,
-     and analyze as measured is 2,300.4 s, over the gate too (Question 111).
-   - (b) Persons on every frame, TensorRT FP16 for both (27.0 fps on the segment, analyze ≈ 2,960 s). The objects
-     engine alone still moves Daytona's ends −.098.
-   - (c) The objects model in FP32 as frozen; persons through the FP16 engine on every frame (.997 / .996 of FP32's
-     boxes on the segment; its effect on Daytona's rally figures not measured). 18–20.5 fps on the segment
-     (16.9 + 29–36 + 2.6 ms per frame), analyze ≈ 3,750–4,200 s.
-   - (d) A tolerance for a detector change set from the jitter spread above. The rally decoder was developed on these
-     exact frozen detections (M3 rounds 7–8). The jitter moved end matched +.024 on every seed, while the real change
-     is −.073 posed and −.122 on `pba run`'s path: a tolerance from that spread would not cover it.
-
-   Until you answer, the committed code is (a): B's defaults stay, and the speed gates are measured with them
-   (evidence 3).
-111. **The three speed gates fail on W (evidence 3); how to proceed is yours.** `pba job` on Daytona's full source
-   (AV1 copied, QC's points, no override, W idle) on the final code `3af87a4` (before the fix in brackets), against
-   the gate:
-   - analyze 2,300.4 s (2,398.8; ≤ 2,254);
-   - the whole job 3,620.9 s, **3.89 ×** the video (3,882.3, 4.17 ×; ≤ 3,262 s, 3.5 ×);
-   - clips 370.2 s (350.4; ≤ 283).
-
-   Round 1's job took ≈ 5,941 s (6.4 ×). Where the rest goes:
-   - **Detection runs at 30.94 frames/s over 30 minutes, 16 % below the 60-s bench's 36.85**, at about the same
-     clocks (990 vs 1,037 MHz, 90 °C; W's GPU is thermally bound). Over this round's three Daytona jobs detection took
-     1,769–1,885 s: a 115-s spread, more than analyze's miss (+46 s).
-   - **Reading the copied AV1 after detection costs an estimated ≈ 257 s net** that round 1's H.264 seeks did not
-     (≈ 594 s before the fix): pose +66 s and keyframes +38 s (runs with different detections and code, not measured
-     read times); the review's three passes ≈ 154 + 45 s against round 1's ≈ 47 s. `write_review` runs after analyze
-     (2 passes: the rallies' frames ≈ 70 s, the court frames ≈ 83 s, to the last frame) and again after reanalyze
-     (1 pass). Each pass decodes the video on the CPU to its last wanted frame (this GPU's NVDEC has no AV1).
-   - **A selection often held its last frame until the video's end** (my bug in 74799bb, found by the review). Fixed
-     in `3af87a4` (`-frames:v`). The job took 261 s less, on byte-identical tables, clips and thumbnails, but not all
-     of it is the fix: the stages that read frames took ≈ 340 s less, detection (code unchanged) 79 s less, and
-     others ≈ 160 s more. No gate's outcome changes.
-   - **clips is CPU-bound:** 6.1 cores busy; C took it from 571 to 350 s. In the final run clips and share took longer
-     on byte-identical output (share 211.6 s against 134.6, with 50 % more CPU-seconds); the cause was not traced.
-
-   Choices, none built:
-   - (a) In `pba run` / `pba job`, write the review once, after reanalyze (and at the court stop, exit 3), not after
-     analyze too. analyze ≈ 2,147 s, a 107-s margin, within detection's run-to-run spread. Both passes (≈ 153 s) move
-     to reanalyze and replace its own (≈ 45 s), so the job saves ≈ 45–115 s (the upper end if the rallies' and court
-     frames share one pass): ≈ 3,505–3,575 s, still over 3,262. The review page would not exist until reanalyze.
-   - (b) Treat W, a thermally bound laptop GTX 1650, as below the job and clips gates. Set W's bounds from this
-     measurement, and hold ≤ 3 × on the deployment hardware (Question 107's pod).
-   - (c) Another speed round:
-     - the pose model through TensorRT (run.json's pose 181.5 s, its AV1 reads included);
-     - frame reads that do not decode the whole AV1 for a few frames (seeks per GOP: Daytona's 169 keyframes are
-       3.0–7.0 s apart, so 300 scattered frames cost about as much as one pass);
-     - the share clips (135–212 s) after the job's "done".
-
-     Each needs measuring.
-
-   I keep the code as committed until you answer. Question 110's choice also moves analyze: persons on every frame
-   is 27 frames/s on the segment.
+107–111. Answered 2026-12-06 in ACCEPTANCE M8 › "Answers (Questions 107–111)": 107 no pod this round (a Kaggle T4 if the owner
+   gives one, CC BY footage only); 108 (a); 109 (b) a per-user engine cache; 110 quality first — `detect.profile: quality` holds every
+   guard, `fast` opt-in; 111 (b) W non-regression, 3 × on deployment GPUs, lossless speed only.
 
 ## QC log / backlog
+2026-12-06: M8 round 2 verdict — PARTIAL (D47); review `m8_round2_review`. QC's tests 71 / 71 on L, ruff, keys, CI green. Answers
+107–111: quality first (`detect.profile`), W bounds non-regression, 3 × on deployment GPUs. F-v2-77 (decoder sensitivity), F-v2-78
+(CPU per job). `test_m8.py`: bench records the profile; `test_v2_29_quality_first_default`; baseline 14 passed, 2 failed.
 2026-12-06: D46 — the owner's targets: ≤ 3 × the video, 50 at once, cloud and offline. Research §10 (sizing); M8 round 2 gains
 `pba bench --streams`, a required rented-GPU run and a sizing table; `test_v2_28_bench` runs two streams.
 2026-12-05: D45 — a venue has signed. Research `qc/research/m9_venue_realtime_infra_2026-12.md` (GPU time per 100 videos, how

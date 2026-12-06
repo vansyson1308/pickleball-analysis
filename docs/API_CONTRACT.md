@@ -138,5 +138,7 @@ bench(video, start=None, seconds=60.0, config=None, streams=1) -> dict   # `pba 
 # bench.json: {"version", "machine": {"os","python","cpu","gpu","driver","vram_gb","torch","ultralytics","ffmpeg"},
 #   "video": {"name","width","height","fps"}, "segment": {"start_s","seconds","frames"}, "decode_fps",
 #   "models": [{"name","weights","imgsz","batch","half","every","ms_per_frame"}], "product_fps", "streams", "aggregate_fps",
-#   "gpu": {"clock_mhz","temp_c","use_pct","power_w"} | null, "seconds"}
+#   "gpu": {"clock_mhz","temp_c","use_pct","power_w"} | null, "seconds",
+#   "appearance_ms_per_frame", "device", "profile"}   # M8 round 3 (SPEC v2.29, Answer 108)
+# config: detect.profile: quality | fast (default quality; SPEC v2.29)
 ```
