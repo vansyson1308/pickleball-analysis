@@ -8,12 +8,13 @@ import json
 import logging
 import threading
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from filelock import FileLock, Timeout
 
-from pickleball_analysis.config import load_config
+from pickleball_analysis.config import REPO_ROOT, load_config
 from pickleball_analysis.detect import engine as E
 from pickleball_analysis.detect import precision as P
 from pickleball_analysis.detect.persons import persons_batch
@@ -52,7 +53,7 @@ def predictor(monkeypatch, engine_model=None, fail=None, device="cuda:0", weight
     monkeypatch.setattr(E, "load_engine", lambda path: engine_model)
     monkeypatch.setattr(P, "gpu_name", lambda device: "NVIDIA GeForce GTX 1650")  # PyTorch FP16 blocklisted, as on W
     cfg = load_config(overrides={"detect": {"engine": "tensorrt", "half": "auto", "fp16_audit_frames": 0, **detect}})
-    return Predictor(Model(), "objects", device, 1280, cfg, weights=weights, batch=8)
+    return Predictor(Model(), "objects", device, 1280, cfg, weights=weights, batch=8)  # `detect:`'s settings
 
 
 def frames(n: int = 4) -> list[np.ndarray]:
@@ -92,8 +93,8 @@ def test_no_engine_or_a_disagreeing_one_leaves_pytorch(monkeypatch, caplog, kw, 
     assert why in caplog.text and why in p.note  # the reason is logged and recorded
 
 
-def test_no_engine_without_cuda_or_weights_or_with_half_false(monkeypatch):
-    for kw in ({"device": "cpu"}, {"weights": None}, {"half": False}):
+def test_no_engine_without_cuda_or_weights_or_with_half_false_or_engine_pytorch(monkeypatch):
+    for kw in ({"device": "cpu"}, {"weights": None}, {"half": False}, {"engine": "pytorch"}):
         p = predictor(monkeypatch, engine_model=Model(), fail=RuntimeError("must not be called"), **kw)
         p(frames())
         assert p.engine == "pytorch" and p.model.calls == [4] and "TensorRT" not in p.note
@@ -160,10 +161,19 @@ def test_the_1080p_shapes():
 
 
 @pytest.fixture
-def weights(tmp_path):
-    w = tmp_path / "m.pt"
+def weights(tmp_path, monkeypatch):
+    """The weights in a models folder; the user's engine cache elsewhere (Answer 109)."""
+    monkeypatch.setattr(E, "cache_dir", lambda: tmp_path / "cache" / "pba" / "engines")
+    monkeypatch.setattr(E, "gpu_uuid", lambda device: "GPU-0000")
+    monkeypatch.setattr(E, "ultralytics_version", lambda: "8.4.0")
+    w = tmp_path / "models" / "m.pt"
+    w.parent.mkdir()
     w.write_bytes(b"weights v1")
     return w
+
+
+def cached(weights) -> list:
+    return sorted(E.cache_dir().glob("*.engine"))
 
 
 def fake_build(calls, fail=None, sleep=0.0):
@@ -188,17 +198,60 @@ def test_built_once_then_reused_and_rebuilt_when_its_source_changes(weights, mon
     calls = []
     monkeypatch.setattr(E, "build", fake_build(calls))
     path = E.engine_for(weights, SHAPE, 8, "cuda:0", "GPU A", **WAIT)
-    assert path.name == "m.736x1280.b8.fp16.trt10.9.0.engine" and path.parent == weights.parent
+    sha = E.sha256_of(weights)[:12]
+    assert path.name == f"m.{sha}.736x1280.b8.fp16.trt10.9.0.engine" and path.parent == E.cache_dir()
+    assert list(weights.parent.iterdir()) == [weights]  # nothing beside the weights (Answer 109)
     assert E.engine_for(weights, SHAPE, 8, "cuda:0", "GPU A", **WAIT) == path and len(calls) == 1
-    weights.write_bytes(b"weights v2")  # new weights
+    weights.write_bytes(b"weights v2")  # new weights: another file in the cache
     E.engine_for(weights, SHAPE, 8, "cuda:0", "GPU A", **WAIT)
     E.engine_for(weights, SHAPE, 8, "cuda:0", "GPU B", **WAIT)  # the disk moved to another GPU
     assert len(calls) == 3
     E.engine_for(weights, (544, 960), 4, "cuda:0", "GPU B", **WAIT)  # another shape: its own engine
-    assert len(calls) == 4 and len(list(weights.parent.glob("*.engine"))) == 2
+    assert len(calls) == 4 and len(cached(weights)) == 3
+    E.engine_for(weights, (544, 960), 4, "cuda:0", "GPU B", half=False, **WAIT)  # FP32: its own engine
+    assert len(calls) == 5 and any(p.name.endswith(".b4.fp32.trt10.9.0.engine") for p in cached(weights))
     monkeypatch.setattr(E, "tensorrt_version", lambda: "10.13.3")  # TensorRT upgraded: a new file
-    E.engine_for(weights, (544, 960), 4, "cuda:0", "GPU B", **WAIT)
-    assert len(calls) == 5 and not list(weights.parent.glob("*.failed.json"))
+    new = E.engine_for(weights, (544, 960), 4, "cuda:0", "GPU B", **WAIT)
+    assert len(calls) == 6 and not list(E.cache_dir().glob("*.failed.json"))
+    monkeypatch.setattr(E, "ultralytics_version", lambda: "8.5.0")  # another install's Ultralytics: built again
+    assert E.engine_for(weights, (544, 960), 4, "cuda:0", "GPU B", **WAIT) == new and len(calls) == 7
+
+
+def test_an_engine_copied_from_another_machine_is_built_again(weights, monkeypatch, trt10):
+    """The same GPU model elsewhere has another UUID: its engine and record, copied here, are not trusted."""
+    calls = []
+    monkeypatch.setattr(E, "build", fake_build(calls))
+    path = E.engine_for(weights, SHAPE, 8, "cuda:0", "GPU A", **WAIT)
+    monkeypatch.setattr(E, "gpu_uuid", lambda device: "GPU-1111")
+    assert E.engine_for(weights, SHAPE, 8, "cuda:0", "GPU A", **WAIT) == path and len(calls) == 2
+    assert json.loads(E.record_of(path).read_text(encoding="utf-8"))["gpu_uuid"] == "GPU-1111"
+
+
+def test_the_gpus_uuid_or_none_with_the_reason(monkeypatch, caplog):
+    import torch
+
+    assert E.gpu_uuid("cpu") is None
+    seen = []
+    monkeypatch.setattr(torch.cuda, "get_device_properties", lambda i: seen.append(i) or SimpleNamespace(uuid="GPU-42"))
+    assert E.gpu_uuid("cuda:1") == "GPU-42" and E.gpu_uuid("cuda") == "GPU-42" and seen == [1, 0]
+
+    def no_cuda(index):
+        raise RuntimeError("CUDA driver missing")
+
+    monkeypatch.setattr(torch.cuda, "get_device_properties", no_cuda)
+    with caplog.at_level(logging.INFO, logger=E.__name__):
+        assert E.gpu_uuid("cuda:0") is None
+    assert "CUDA driver missing" in caplog.text and "by its name" in caplog.text
+
+
+def test_the_cache_is_the_users_own(monkeypatch, tmp_path):
+    assert REPO_ROOT not in E.cache_dir().parents  # outside the repository and models/
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
+    assert E.cache_dir(windows=True) == tmp_path / "Local" / "pba" / "engines"
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg"))
+    assert E.cache_dir(windows=False) == tmp_path / "xdg" / "pba" / "engines"
+    monkeypatch.delenv("XDG_CACHE_HOME")
+    assert E.cache_dir(windows=False) == E.Path.home() / ".cache" / "pba" / "engines"
 
 
 def test_a_damaged_engine_is_not_trusted(weights, monkeypatch, trt10):
@@ -206,7 +259,7 @@ def test_a_damaged_engine_is_not_trusted(weights, monkeypatch, trt10):
     monkeypatch.setattr(E, "build", fake_build(calls))
     path = E.engine_for(weights, SHAPE, 8, "cuda:0", None, **WAIT)
     path.write_bytes(b"something else")
-    want = E.wanted(weights, SHAPE, 8, "10.9.0", None)
+    want = E.wanted(weights, SHAPE, 8, "10.9.0", None, uuid="GPU-0000")
     assert not E.current(path, want)
     E.engine_for(weights, SHAPE, 8, "cuda:0", None, **WAIT)
     assert len(calls) == 2 and E.current(path, want)
@@ -233,7 +286,8 @@ def test_one_builder_while_the_others_wait(weights, monkeypatch, trt10):
 def test_a_dead_builders_lock_file_does_not_block_and_a_live_one_is_waited_for(weights, monkeypatch, trt10):
     calls = []
     monkeypatch.setattr(E, "build", fake_build(calls))
-    engine = E.engine_path(weights, SHAPE, 8, "10.9.0")
+    engine = E.engine_path(E.wanted(weights, SHAPE, 8, "10.9.0", "GPU A"))
+    engine.parent.mkdir(parents=True)
     lock = engine.with_name(engine.name + ".lock")
     lock.write_text("4242")  # left by a process that died: the OS holds no lock on it
     E.engine_for(weights, SHAPE, 8, "cuda:0", "GPU A", **WAIT)
@@ -271,7 +325,7 @@ def test_a_failed_build_is_remembered_then_tried_again(weights, monkeypatch, trt
     assert len(calls) == 2
     monkeypatch.setattr(E, "build", fake_build(calls))
     E.engine_for(*args, wait_s=30.0, retry_s=0.0)  # the retry time has passed
-    assert len(calls) == 3 and not list(weights.parent.glob("*.failed.json"))
+    assert len(calls) == 3 and not list(E.cache_dir().glob("*.failed.json"))
 
 
 class Yolo:
@@ -294,14 +348,27 @@ class Yolo:
 def test_a_build_exports_a_copy_in_its_own_scratch_folder_and_removes_it(weights, monkeypatch):
     monkeypatch.setattr(E, "load_yolo", Yolo)
     Yolo.seen = []
-    engine = E.engine_path(weights, SHAPE, 8, "10.9.0")
-    scratch = weights.with_name(f".trt-build-{engine.name}")
-    scratch.mkdir()
-    (scratch / "junk").write_bytes(b"left by a killed build")
     want = E.wanted(weights, SHAPE, 8, "10.9.0", "GPU")
+    engine = E.engine_path(want)
+    scratch = engine.with_name(f".trt-build-{engine.name}")
+    scratch.mkdir(parents=True)
+    (scratch / "junk").write_bytes(b"left by a killed build")
     E.build(weights, engine, want, "cuda:0")
     assert Yolo.seen == [(scratch.name, "engine", [736, 1280], 8)] and not scratch.exists()
     assert E.current(engine, want) and weights.read_bytes() == b"weights v1"
+    assert list(weights.parent.iterdir()) == [weights]  # the build wrote nothing beside the weights
+    other = {**want, "shape": [99, 3, *SHAPE]}
     with pytest.raises(RuntimeError, match="export failed"):
-        E.build(weights, E.engine_path(weights, SHAPE, 99, "10.9.0"), {**want, "shape": [99, 3, *SHAPE]}, "cuda:0")
-    assert not list(weights.parent.glob(".trt-build-*"))
+        E.build(weights, E.engine_path(other), other, "cuda:0")
+    assert not list(E.cache_dir().glob(".trt-build-*"))
+
+
+def test_a_build_refuses_weights_that_are_not_the_recorded_ones(weights, monkeypatch):
+    monkeypatch.setattr(E, "load_yolo", Yolo)
+    Yolo.seen = []
+    want = E.wanted(weights, SHAPE, 8, "10.9.0", "GPU")
+    weights.write_bytes(b"weights swapped after the check")
+    with pytest.raises(E.UnsafeModelError, match="changed while its engine was being built"):
+        E.build(weights, E.engine_path(want), want, "cuda:0")
+    assert not E.engine_path(want).exists() and Yolo.seen == []  # refused before the export
+    assert not list(E.cache_dir().glob(".trt-build-*"))

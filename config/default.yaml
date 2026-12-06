@@ -19,7 +19,8 @@ detect:
   fp16_audit_frames: 500  # FP16 (PyTorch's or an engine's) checked against FP32 again on every 500 frames; 0 = never
   fp16_strikes: 2         # checks failed in a row that leave FP16 (one alone is chance in 0.7 % of Daytona's samples)
   # pytorch | tensorrt (SPEC v2.28): an FP16 TensorRT engine per model, input shape and batch, built once per machine
-  # and cached beside the weights; used after the same check against FP32 (and its audits), else PyTorch (also without
+  # from the verified weights and kept in the user's cache (%LOCALAPPDATA%\pba\engines, ~/.cache/pba/engines; SPEC
+  # v2.29, Answer 109); used after the same check against FP32 (and its audits), else PyTorch (also without
   # TensorRT or CUDA, or with half: false). The blocklist is PyTorch FP16's only. tensorrt: Daytona 300-360 s on a GTX
   # 1650, 14.7 -> 27.0 frames/s alone, persons 99.6 % at IoU >= 0.9 / balls 99.0 % within 2 px of the FP32 detections
   # (M8 round 2 evidence 1); PyTorch FP16 is no alternative there (no boxes, see fp16_blocklist)
