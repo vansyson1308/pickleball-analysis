@@ -8,6 +8,8 @@ import json
 import logging
 import shutil
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -308,11 +310,12 @@ def test_a_failed_run_leaves_no_index_and_no_partial_file(tmp_path, monkeypatch)
     write_clips(out, video)
     real = ov.render
 
-    def fails_on_two(ffmpeg, video, span, fps, size, sc, rally, path, offset=0.0):
+    def fails_on_two(ffmpeg, video, span, fps, size, sc, rally, path, offset=0.0, plain=None):
         if path.name == "2_ov.mp4":
             path.write_bytes(b"partial")
+            plain.write_bytes(b"partial")
             raise C.ClipsError("encoder died")
-        return real(ffmpeg, video, span, fps, size, sc, rally, path, offset)
+        return real(ffmpeg, video, span, fps, size, sc, rally, path, offset, plain)
 
     monkeypatch.setattr(ov, "render", fails_on_two)
     with pytest.raises(C.ClipsError, match="encoder died"):
@@ -321,6 +324,22 @@ def test_a_failed_run_leaves_no_index_and_no_partial_file(tmp_path, monkeypatch)
     assert not (out / "clips" / "2.mp4").exists() and not (out / "clips" / "2_ov.mp4").exists()
     write_report(out)
     assert "clips/1.mp4" not in (out / "report.html").read_text(encoding="utf-8")
+
+
+@needs_ffmpeg
+def test_one_decode_writes_both_clips_and_a_plain_clip_it_cannot_write_leaves_neither(tmp_path):
+    """With the overlay, the span is decoded once for both clips (M8 round 2): their frames are the span's (the test
+    above); when the plain clip cannot be written, neither file stays and ClipsError is raised."""
+    video, _ = synthetic_run(tmp_path)
+    t, cam = tables(), Camera.from_dict(CAM)
+    sc = ov.scene(t["ball"], t["players"], t["events"], lambda frame: cam)
+    shown = ov.rally_panels(next(rally_rows().itertuples()), SPANS[0], sc, FPS, 14)
+    over, plain = tmp_path / "1_ov.mp4", tmp_path / "missing" / "1.mp4"
+    with pytest.raises(C.ClipsError, match="1_ov.mp4"):
+        ov.render(shutil.which("ffmpeg"), str(video), SPANS[0], FPS, SIZE, sc, shown, over, 0.0, plain)
+    assert not over.exists() and not plain.exists()
+    assert ov.render(shutil.which("ffmpeg"), str(video), SPANS[0], FPS, SIZE, sc, shown, over, 0.0, tmp_path / "1.mp4")
+    assert decoded(tmp_path / "1.mp4") == decoded(over) == list(range(SPANS[0][0], SPANS[0][1] + 1))
 
 
 def test_analyze_keeps_its_analysis_when_the_clips_fail(tmp_path, monkeypatch, caplog):
@@ -351,6 +370,178 @@ def test_a_video_stream_that_starts_after_its_container_is_cut_on_its_own_frames
     for c, (k0, k1) in zip(index["clips"], SPANS, strict=True):
         assert decoded(out / c["overlay"]) == list(range(k0, k1 + 1))
         assert decoded(out / c["file"]) == frames_of(out / c["file"]) == list(range(k0, k1 + 1))
+
+
+def test_the_gpu_encoder_only_where_a_test_frame_goes_through(monkeypatch):
+    """SPEC v2.28: h264_nvenc where ffmpeg lists it and it encodes (builds list it on machines without the GPU), else
+    libx264; asked once per ffmpeg."""
+
+    def fake(listed: bool, rc: int, calls: list):
+        def run(cmd, **kw):
+            calls.append(cmd)
+            if "-encoders" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, stdout=" V....D h264_nvenc  NVENC\n" if listed else "")
+            return subprocess.CompletedProcess(cmd, rc)
+
+        return run
+
+    monkeypatch.setattr(ov, "NVENC_OFF", set())
+    try:
+        for listed, rc, want in ((True, 0, "h264_nvenc"), (True, 1, "libx264"), (False, 0, "libx264")):
+            ov.has_nvenc.cache_clear()
+            calls = []
+            monkeypatch.setattr(ov.subprocess, "run", fake(listed, rc, calls))
+            at, value = (9, "30") if want == "h264_nvenc" else (-1, "20")  # -cq = -crf + 10: libx264's SSIM on Daytona
+            assert ov.h264("ffmpeg")[:2] == ["-c:v", want] and ov.h264("ffmpeg", "20")[at] == value
+            assert len(calls) == (2 if listed else 1)  # the second call was cached
+            if listed:  # the test encode is a 1080p frame through the clips' own arguments
+                test = " ".join(calls[1])
+                assert "s=1920x1080" in test and " ".join(ov.nvenc(ov.CRF)) in test and "-pix_fmt yuv420p" in test
+        for broken in (OSError("no ffmpeg"), subprocess.TimeoutExpired("ffmpeg", 60)):
+            ov.has_nvenc.cache_clear()
+            monkeypatch.setattr(ov.subprocess, "run", lambda *a, broken=broken, **k: (_ for _ in ()).throw(broken))
+            assert ov.h264("ffmpeg")[1] == "libx264"
+    finally:
+        ov.has_nvenc.cache_clear()
+
+
+def test_a_failed_gpu_encode_falls_back_to_the_cpu_for_the_rest_of_the_process(monkeypatch, caplog):
+    """An h264_nvenc encode can fail where its test passed (another job's models fill the GPU's memory, the driver
+    allows fewer sessions than the run's workers open): on NVENC's own error, or when the encoder fails its test now
+    too, that work is encoded again on libx264, which stays; another failure the encoder passes its test after (a
+    full disk) is raised at once; a libx264 failure is raised."""
+    monkeypatch.setattr(ov, "NVENC_OFF", set())
+    monkeypatch.setattr(ov, "has_nvenc", lambda ffmpeg: True)
+    works, tries, said = [True], [], ["Conversion failed! No space left on device"]
+    monkeypatch.setattr(ov, "nvenc_works", lambda ffmpeg: works[0])
+
+    def encode():
+        tries.append(ov.h264("ffmpeg")[1])
+        if tries[-1] == "h264_nvenc":
+            raise ov.ClipsError(said[0])
+        return len(tries)
+
+    with pytest.raises(ov.ClipsError, match="No space"):  # the encoder still works: not the GPU's failure
+        ov.with_fallback("ffmpeg", encode)
+    assert tries == ["h264_nvenc"] and not ov.NVENC_OFF
+    works[0] = False
+    with caplog.at_level(logging.WARNING):
+        assert ov.with_fallback("ffmpeg", encode) == 3
+    assert tries == ["h264_nvenc", "h264_nvenc", "libx264"] and "libx264 from here on" in caplog.text
+    assert ov.h264("ffmpeg")[1] == "libx264" and ov.h264("other")[1] == "h264_nvenc"  # per ffmpeg, for the process
+    ov.NVENC_OFF.clear()
+    works[0], said[0] = True, "[h264_nvenc @ 0x1] OpenEncodeSessionEx failed: incompatible client key (21)"
+    assert ov.with_fallback("ffmpeg", encode) == 5 and tries[3:] == ["h264_nvenc", "libx264"]  # NVENC's own error
+
+    def fails():
+        raise ov.ClipsError("libx264: disk full")
+
+    with pytest.raises(ov.ClipsError, match="disk full"):
+        ov.with_fallback("ffmpeg", fails)
+
+
+@needs_ffmpeg
+def test_a_gpu_failure_cuts_every_clip_again_on_one_encoder(tmp_path, monkeypatch):
+    """The reel joins the clips as they are (a stream copy): after an h264_nvenc failure at rally 2 the clips already cut
+    on the GPU are cut again on libx264, so one run never mixes encoders."""
+    video, out = synthetic_run(tmp_path)
+    monkeypatch.setattr(ov, "NVENC_OFF", set())
+    monkeypatch.setattr(ov, "has_nvenc", lambda ffmpeg: True)
+    monkeypatch.setattr(ov, "nvenc_works", lambda ffmpeg: False)  # the GPU's encoder fails its test after it
+    used, real = [], C.cut
+
+    def flaky(ffmpeg, video, frames, fps, path, offset=0.0):
+        used.append((path.name, ov.h264(ffmpeg)[1]))
+        if used[-1][1] == "libx264":
+            return real(ffmpeg, video, frames, fps, path, offset)
+        if path.name == "2.mp4":
+            raise C.ClipsError("ffmpeg could not cut 2.mp4: OpenEncodeSessionEx failed: out of memory")
+        path.write_bytes(b"cut on the GPU")
+
+    monkeypatch.setattr(C, "cut", flaky)
+    index = json.loads(write_clips(out, video, overlay=False).read_text(encoding="utf-8"))
+    assert sorted(used[:2]) == [("1.mp4", "h264_nvenc"), ("2.mp4", "h264_nvenc")]  # the rallies run at once
+    assert sorted(used[2:]) == [("1.mp4", "libx264"), ("2.mp4", "libx264")]
+    run = json.loads((out / "run.json").read_text(encoding="utf-8"))
+    assert run["clips_seconds"]["encoder"] == "libx264"  # the run's record of the encoder that made its clips
+    for c, (k0, k1) in zip(index["clips"], SPANS, strict=True):
+        assert decoded(out / c["file"]) == list(range(k0, k1 + 1))
+
+
+def test_rallies_are_cut_a_few_at_once_and_a_failure_stops_the_rest(tmp_path, monkeypatch):
+    """`WORKERS` rallies at once, the index in the rallies' order; after a failure the rallies not started are not."""
+    monkeypatch.setattr(C, "WORKERS", 2)
+    monkeypatch.setattr(ov, "has_nvenc", lambda ffmpeg: False)
+    started, running, most, gate = [], [0], [0], threading.Lock()
+
+    def slow(ffmpeg, video, frames, fps, path, offset=0.0):
+        with gate:
+            started.append(path.name)
+            running[0] += 1
+            most[0] = max(most[0], running[0])
+        path.write_bytes(b"clip")
+        if path.name == "3.mp4":  # at once, while rally 4 runs: 300 ms for the failure to stop rallies 6-8
+            with gate:
+                running[0] -= 1
+            raise C.ClipsError("ffmpeg could not cut 3.mp4: disk full")
+        time.sleep(0.3)
+        with gate:
+            running[0] -= 1
+
+    monkeypatch.setattr(C, "cut", slow)
+    info = type("Info", (), {"n_frames": 400, "width": 320, "height": 240})()
+    rallies = pd.DataFrame(
+        {"rally_id": [1, 2], "t_start": [0.3, 1.3], "t_end": [0.7, 1.6], "n_shots": [3, 2], "server_id": ["A1", "B1"],
+         "winner_team": ["A", "B"], "review_flags": ["[]", "[]"]}
+    )  # fmt: skip
+    seconds, entries, names = C.cut_all("ffmpeg", "v.mp4", info, 20.0, 0.0, tmp_path, None, rallies, {}, set())
+    assert most[0] == 2 and [e["rally_id"] for e in entries] == [1, 2] and names == {"1.mp4", "2.mp4"}
+    assert seconds["cut"] >= 0.5 and seconds["overlay"] == 0.0  # each rally's seconds, summed
+    started.clear()
+    many = pd.concat([rallies.assign(rally_id=[k, k + 1]) for k in (1, 3, 5, 7)], ignore_index=True)
+    with pytest.raises(C.ClipsError, match="disk full"):
+        C.cut_all("ffmpeg", "v.mp4", info, 20.0, 0.0, tmp_path, None, many, {}, set())
+    assert not {"6.mp4", "7.mp4", "8.mp4"} & set(started) and not (tmp_path / "3.mp4").exists()
+
+
+def test_the_gpu_encoders_command_keeps_the_frame_range(tmp_path, monkeypatch):
+    """With h264_nvenc only the encoder's arguments change: the seek, the frame count and passthrough timing stay."""
+    monkeypatch.setattr(ov, "NVENC_OFF", set())
+    monkeypatch.setattr(ov, "has_nvenc", lambda ffmpeg: True)
+    seen = []
+
+    def run(cmd, **kw):
+        seen.append(cmd)
+        Path(cmd[-1]).write_bytes(b"clip")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(C.subprocess, "run", run)
+    C.cut("ffmpeg", "v.mp4", (12, 31), 20.0, tmp_path / "1.mp4", 0.5)
+    cmd = " ".join(seen[0])
+    assert f"-ss {ov.seek(12, 20.0, 0.5):.6f} -i v.mp4" in cmd and "-frames:v 20 -t 1.000000 -vsync passthrough" in cmd
+    assert f"{' '.join(ov.nvenc(ov.CRF))} -pix_fmt yuv420p" in cmd
+
+
+@needs_ffmpeg
+def test_on_a_machine_with_the_gpu_encoder_its_clips_hold_the_spans_frames(tmp_path, monkeypatch):
+    """Where h264_nvenc works (the owner's PC), the clips and overlay clips it encodes hold exactly the span's frames,
+    and the reel joining its overlay clips holds them one after another."""
+    from pickleball_analysis.report.reel import write_reel
+
+    ffmpeg = shutil.which("ffmpeg")
+    monkeypatch.setattr(ov, "NVENC_OFF", set())
+    if not ov.has_nvenc(ffmpeg):
+        pytest.skip("no working h264_nvenc here (QC's Linux machine has no GPU)")
+    video, out = synthetic_run(tmp_path)
+    index = json.loads(write_clips(out, video).read_text(encoding="utf-8"))
+    for c, (k0, k1) in zip(index["clips"], SPANS, strict=True):
+        for clip in (out / c["file"], out / c["overlay"]):
+            assert decoded(clip) == frames_of(clip) == list(range(k0, k1 + 1)), clip.name
+            assert stream(clip) == ("h264", "yuv420p", k1 - k0 + 1)
+    assert decoded(write_reel(out)) == [f for k0, k1 in SPANS for f in range(k0, k1 + 1)]
+    if ov.NVENC_OFF:  # the GPU was busy with other work (its sessions or memory): the CPU's clips were checked
+        pytest.skip("h264_nvenc fell back to libx264 during this test")
+    assert json.loads((out / "run.json").read_text(encoding="utf-8"))["clips_seconds"]["encoder"] == "h264_nvenc"
 
 
 def test_a_players_id_stays_inside_the_frame():
