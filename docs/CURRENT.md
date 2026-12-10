@@ -206,6 +206,8 @@ _(M8 round 2's log and questions 107–111: [`archive/CURRENT_m8_round2_2026-12-
 - **R2 WP4 (2-D and 3-D rally replay):** added `report/replay.{py,js,css}` (`#replay` dialog, `window.pba.openReplay(rally_id)`, 2-D court to scale always + WebGL 3-D with vendored `three.min.js` r149 MIT + `THREE_LICENSE.txt` dynamically loaded only on 3-D open, 3 camera presets `near`/`far`/`top`, play/pause/scrub/0.5×/1×/2×, per-rally `2D/3D` buttons in `#pha-bong`).
   - Verified on Daytona report in headless Chromium: `window.THREE` undefined before open, lazy loads local `three.min.js` on 3-D click, all 3 cameras render cleanly (screenshots in `runs/r2_wp3_screens/wp4_replay_*.png`, not committed), 0 `pageerror`.
   - Gates: `pba eval --tier 0` 339/339 (21.8 s); `test_r2.py` WP0–WP4 8/8 (`test_r2_rally_replay` PASS); `test_stages.py` 19/19; ruff 0.17.4 clean; `keys.py` OK. Nothing parked.
+- **R2 WP5 (phone report AC-8.5, light first view):** moved WOFF2 fonts out of base64 inline `<style>` into relative `out/fonts/*.woff2` (copied by `write_report`; Daytona `report.html` 526,909 → **288,058 bytes** vs 900,000 limit; fonts, state, film and Three.js all load after first view); enforced ≥ 44×44 px touch targets on `button.review`, `#review-player`, `#state-stage`, `#replay`, and phone CSS; added pseudo-fullscreen overlay fallback (`.stage-wrap.is-fs`) alongside native Fullscreen API.
+  - Gates: `test_r2.py` 12/12 passing (`test_r2_report_on_a_phone[360/390/430]` + `test_r2_first_view_is_light` PASS); `test_m7.py` 43/43 (print prototype + offline fonts unchanged); `test_app.py` 13/13; `pba eval --tier 0` 339/339 (22.0 s); ruff 0.17.4 clean; `keys.py` OK. Nothing parked.
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.

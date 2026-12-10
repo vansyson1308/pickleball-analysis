@@ -581,10 +581,26 @@
       });
     }
     if (fsBtn && wrap) {
+      const togglePseudoFs = () => {
+        const on = wrap.classList.toggle("is-fs");
+        fsBtn.setAttribute("aria-pressed", String(on));
+        if (lastDrawnFrame >= 0) setTimeout(() => drawFrame(lastDrawnFrame, canvas, video), 50);
+      };
       fsBtn.addEventListener("click", () => {
-        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-        else if (wrap.requestFullscreen) wrap.requestFullscreen().catch(() => {});
-        else if (wrap.webkitRequestFullscreen) wrap.webkitRequestFullscreen();
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        } else if (wrap.classList.contains("is-fs")) {
+          togglePseudoFs();
+        } else if (wrap.requestFullscreen) {
+          wrap.requestFullscreen().catch(() => togglePseudoFs());
+        } else if (wrap.webkitRequestFullscreen) {
+          wrap.webkitRequestFullscreen();
+        } else {
+          togglePseudoFs();
+        }
+      });
+      document.addEventListener("fullscreenchange", () => {
+        if (lastDrawnFrame >= 0) setTimeout(() => drawFrame(lastDrawnFrame, canvas, video), 50);
       });
     }
 

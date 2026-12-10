@@ -47,17 +47,33 @@ FONTS = "<script>for(const w of [400,600,700,800])document.fonts.load(w+' 16px \
 
 
 @functools.cache
-def style() -> str:
-    """The page's style: Open Sans 400 / 600 / 700 / 800 and Noto Sans Mono, their WOFF2 subsets inlined (SPEC v2.25:
-    one offline file; report/fonts/, OFL), then report.css."""
+def style(external_fonts: bool = False) -> str:
+    """The page's style: Open Sans 400 / 600 / 700 / 800 and Noto Sans Mono (relative `fonts/*.woff2` when written to
+    disk for a light first view, SPEC v2.30 AC-8.5; base64 inlined for standalone `render_report()`), then report.css."""
     rules = []
     for f in sorted((HERE / "fonts").glob("*.woff2")):
         m = re.fullmatch(r"(open-sans|noto-sans-mono)-(latin-ext|latin|vietnamese)-(\d+)-normal", f.stem)
-        family, data = ("Open Sans" if m[1] == "open-sans" else "Noto Sans Mono"), base64.b64encode(f.read_bytes())
+        family = "Open Sans" if m[1] == "open-sans" else "Noto Sans Mono"
+        if external_fonts:
+            src = f"url('fonts/{f.name}')"
+        else:
+            src = f"url(data:font/woff2;base64,{base64.b64encode(f.read_bytes()).decode()})"
         rules.append(f"@font-face{{font-family:'{family}';font-style:normal;font-weight:{m[3]};font-display:swap;src:"
-                     f"url(data:font/woff2;base64,{data.decode()}) format('woff2');unicode-range:{UNICODE[m[2]]}}}")  # fmt: skip
+                     f"{src} format('woff2');unicode-range:{UNICODE[m[2]]}}}")  # fmt: skip
     css = re.sub(r"/\*.*?\*/\n?", "", (HERE / "report.css").read_text(encoding="utf-8"), flags=re.S)  # notes stay home
     return "\n".join(rules) + "\n" + css
+
+
+def _copy_fonts(out: Path) -> None:
+    """Copy WOFF2 font files beside `report.html` (`out/fonts/`) so the page stays light and 100% offline."""
+    import shutil
+
+    dst_dir = out / "fonts"
+    dst_dir.mkdir(exist_ok=True)
+    for f in sorted((HERE / "fonts").glob("*.woff2")):
+        dst = dst_dir / f.name
+        if not dst.is_file() or dst.stat().st_size != f.stat().st_size:
+            shutil.copy2(f, dst)
 
 
 @dataclass(frozen=True)
@@ -79,6 +95,7 @@ class Run:
     film: dict = field(default_factory=dict)  # the reel (SPEC v2.22): {"duration_s", "t": {rally_id: its start}}
     has_state: bool = False
     state_video: str = ""
+    external_fonts: bool = False
 
     @property
     def rep(self) -> dict:
@@ -368,7 +385,7 @@ def render(run: Run) -> str:
     body = state_player.stage(run) + "".join(built)
     return f"""<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Báo cáo rematch Pick</title><style>{style()}</style></head>
+<title>Báo cáo rematch Pick</title><style>{style(run.external_fonts)}</style></head>
 <body>{cover(run)}<main>
 {body}</main>{player.page(run)}{state_player.assets(run)}{replay.page(run)}{FONTS}</body></html>
 """
@@ -377,7 +394,7 @@ def render(run: Run) -> str:
 def render_report(metrics: dict[str, Any], rallies_rows: list[dict[str, Any]], clips: dict[int, dict] | None = None,
                   tables: dict | None = None, config: Any = None, corrections: tuple = (), trend: dict | None = None,
                   names: dict | None = None, film: dict | None = None, has_state: bool = False,
-                  state_video: str = "") -> str:  # fmt: skip
+                  state_video: str = "", external_fonts: bool = False) -> str:  # fmt: skip
     """The page from metrics.json, the rallies (rows) and the other tables (`tables`: shots, players, technique);
     `trend`, `names` and `film` as `Run`'s."""
     tables = tables or {}
@@ -387,7 +404,7 @@ def render_report(metrics: dict[str, Any], rallies_rows: list[dict[str, Any]], c
     film = {**film, "t": {r: t for r, t in film["t"].items() if r in own}} if film else {}
     run = Run(metrics, rallies, clips=own, cfg=report_config(config), corrections=tuple(corrections),
               trend=trend or {}, names=names or {}, film=film if film.get("t") else {},
-              has_state=has_state, state_video=state_video, **frames)  # fmt: skip
+              has_state=has_state, state_video=state_video, external_fonts=external_fonts, **frames)  # fmt: skip
     return render(run)
 
 
@@ -409,13 +426,14 @@ def write_report(out_dir: str | Path, config: Any = None, history: list | None =
     targets, min_n = dict(cfg.report.targets), int(cfg.report.min_n)
     trend = history_targets(names, targets, list(history), min_n, current=out) if history else {}
     clips = current_clips(out)
+    _copy_fonts(out)
     has_state = (out / "game_state.json").is_file()
     if has_state:
         state_player.write_state_js(out)
         replay.copy_three(out)
     svideo = state_player.video_src(out, state_player.read_clips_doc(out)) if has_state else ""
     page = render_report(metrics, rallies.to_dict("records"), clips, tables, cfg, tuple(ops), trend, names,
-                         current_film(out, clips), has_state=has_state, state_video=svideo)  # fmt: skip
+                         current_film(out, clips), has_state=has_state, state_video=svideo, external_fonts=True)  # fmt: skip
     path = out / "report.html"
     path.write_text(page, encoding="utf-8")
     return path

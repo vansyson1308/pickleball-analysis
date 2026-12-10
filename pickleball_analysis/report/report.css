@@ -223,6 +223,9 @@ figure.card figcaption b { display: block; margin-bottom: 2px; font-size: 14px; 
   .kpi col.v { width: 58px; }
   .kpi col.n { width: 66px; }
   h2 { font-size: 24px; }
+  button, [role=button], summary, a.btn { min-width: 44px; min-height: 44px; }
+  nav.toc a { min-height: 44px; display: inline-flex; align-items: center; }
+  main, header.cover { overflow-x: clip; }
 }
 
 /* ---- print: 960 x 540 pt pages, the running header, the gradient foot (Chromium's "Lưu dưới dạng PDF"); the type
