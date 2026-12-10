@@ -163,6 +163,18 @@ def _build_parser() -> argparse.ArgumentParser:
                     "models (default 1)")  # fmt: skip
     bn.add_argument("--config", default=None, help="a config YAML (the detectors' settings)")
 
+    evh = sub.add_parser("eval", help="Stage 0 evaluation harness: tier 0 pure-logic tests (< 30 s) and tier 1 "
+                         "D-PUB events->rallies->score + robustness set + flip list -> eval.json (D48, D49)")  # fmt: skip
+    evh.add_argument("--tier", choices=["0", "1", "all"], default="1", help="0 (unit), 1 (D-PUB), or all (default 1)")
+    evh.add_argument("--out", default="eval.json", help="output JSON path for tier 1 / all (default eval.json)")
+    evh.add_argument("--runs-dir", default=None, help="frozen D-PUB runs root (default runs/m7r4/final)")
+    evh.add_argument("--m8r2-dir", default=None, help="round 2 fast detections root (default runs/m8r2/final)")
+    evh.add_argument("--fixtures-dir", default=None, help="QC fixtures dir (default qc/fixtures/pub)")
+    evh.add_argument("--clips", nargs="+", default=None, help="subset of clips to evaluate")
+    evh.add_argument("--seeds", nargs="+", type=int, default=None, help="jitter seeds (default 1 2 3)")
+    evh.add_argument("--workers", type=int, default=None, help="parallel worker processes")
+    evh.add_argument("--no-m8r2", action="store_true", help="skip runs/m8r2/final even if present")
+
     sub.add_parser("gui", help="launch the optional desktop GUI (legacy, needs the [gui] extra)")
     return parser
 
@@ -193,6 +205,40 @@ def _cmd_bench(args: argparse.Namespace) -> int:
     print(table(doc))
     print(f"-> {out}")
     return 0
+
+
+def _cmd_eval(args: argparse.Namespace) -> int:
+    from .eval import CLIPS, DEFAULT_SEEDS, format_table, run_tier0, run_tier1
+
+    doc: dict = {}
+    rc = 0
+    if args.tier in ("0", "all"):
+        t0 = run_tier0(workers=args.workers)
+        doc["tier0"] = {k: v for k, v in t0.items() if k != "output"}
+        print(f"pba eval (tier 0): {t0['summary']} in {t0['seconds']:.2f} s ({t0['n_files']} files)")
+        if t0["returncode"] != 0:
+            if t0["output"]:
+                print(t0["output"], file=sys.stderr)
+            rc = int(t0["returncode"])
+            if args.tier == "0":
+                return rc
+    if args.tier in ("1", "all"):
+        t1 = run_tier1(
+            runs_dir=args.runs_dir,
+            m8r2_dir=args.m8r2_dir,
+            fixtures_dir=args.fixtures_dir,
+            clips=args.clips or list(CLIPS),
+            seeds=args.seeds or list(DEFAULT_SEEDS),
+            workers=args.workers,
+            include_m8r2=not args.no_m8r2,
+        )
+        print(format_table(t1))
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        payload = t1 if args.tier == "1" else {"tier0": doc["tier0"], "tier1": t1}
+        out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"-> {out}")
+    return rc
 
 
 def _cmd_print(args: argparse.Namespace) -> int:
@@ -626,6 +672,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_job(args)
     if args.command == "bench":
         return _cmd_bench(args)
+    if args.command == "eval":
+        return _cmd_eval(args)
     raise NotImplementedError(f"no handler for {args.command!r}")  # every subcommand has one (argparse refuses others)
 
 

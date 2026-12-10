@@ -173,7 +173,24 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-_(M8 round 3 — builder writes here; M8 round 2's log and questions 107–111: [`archive/CURRENT_m8_round2_2026-12-06.md`](archive/CURRENT_m8_round2_2026-12-06.md))_
+### S0-1 (2026-12-11, builder: Antigravity) — defaults + `pba eval` robustness baseline (D48, D49)
+- **Parked & defaults:** M8 r3 WIP pushed to `m8r3-wip` (`d8155be`). On `v2`: `AGENTS.md` updated (Antigravity from S0-1); `detect.profile: quality` = 1.1.1 PyTorch FP32 / persons every frame (`fast` = M8 r2 TRT FP16 / every 3rd); `tests/acceptance/test_m8.py` **16 / 16 PASS** (`pw_shell` on W). No edits to `events/` decision logic or QC paths.
+- **Tier 0 (`pba eval --tier 0`):** **338 passed in 24.0 s** (29 pure-logic unit files, `-n 6 --dist loadfile`; < 30 s PASS).
+- **Tier 1 (`pba eval --tier 1`, `pba run` nopose path, jitter ball σ=1 px / persons σ=3 px / conf σ=0.005 × 3 seeds + `runs/m8r2/final`):**
+
+| Clip | Variant | end_m | 1/pt | winner | server | cross | serveB | flips | rob (max \|Δ\|) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| orlando | unperturbed / j1 / j2 / j3 / m8r2 | — | — | — | — | .927 / .899 / .921 / .814 / .895 | .855 / .865 / .836 / .831 / .891 | 30 / 27 / 39 / 22 (118) | cross .113, serveB .036 |
+| **daytona** | **unperturbed** (`= r1run`) | **.854** | **.879** | **25/41** | **15/22** | **.833** | **.689** | — | — |
+| daytona | j1 / j2 / j3 / m8r2 | .829 / .854 / .805 / .732 | .818 / .818 / .818 / .818 | 24 / 24 / 23 / 27 | 16/23 · 13/20 · 15/22 · 17/23 | .829 / .815 / .822 / .908 | .745 / .702 / .733 / .778 | 28 / 21 / 24 / 27 (100) | **end .122, 1/pt .061 (rob .122)** |
+| women | unperturbed | .324 | .514 | 15/36 | — | .636 | .364 | — | — |
+| women | j1 / j2 / j3 / m8r2 | .378 / .378 / .297 / .297 | .571 / .543 / .486 / .514 | 20 / 18 / 16 / 15 | — | .692 / .889 / .909 / .889 | .412 / .516 / .414 / .406 | 29 / 23 / 29 / 32 (113) | **end .054, 1/pt .057 (rob .057)** |
+
+- **Timings (15 runs, 6 workers on W): wall 691.0 s (11.5 min; > 3 min target).** Summed stage CPU-s = 3,722.9 s: **`contacts` 1,540.7 s (41.4%)**, **`reconstruct` 1,320.2 s (35.5%)**, `decode` 422.9 s (11.4%), `read_det` 202.7 s (5.4%), `ball2d` 84.1 s (2.3%), `perturb` 59.7 s (1.6%), `timeline` 49.5 s (1.3%), `outcome` 43.1 s (1.2%).
+- **Proposed cut to < 3 min (for S0-2):** `contacts` + `reconstruct` = 76.9% of Tier 1 CPU while `decode` + `outcome` = 466 CPU-s (**~78 s wall on 6 cores**). Cache the 15 fixed perturbation `(ball, candidates, contacts, shots)` inputs once under `runs/eval_cache/` for S0-2's inner loop (~1.3 min), keeping full re-run as pre-handback verification; also read `detections.jsonl.gz` once per clip (−150 CPU-s).
+- **Top 5 flip causes (331 flips total):** (1) `ended_early:unknown->unknown` (45), (2) `added_or_split_rally` (41), (3) `dropped_short_rally` (37), (4) `winner_flip_same_end:unknown` (34), (5) `ran_on_past_end:unknown->unknown` (32) — 57% of all flips.
+- **Surprises:** (a) Pure zero-mean jitter alone (no FP16 bias) drops Daytona `1/pt` −.061 on every seed and flips 21–28 / 52 rallies (40–54%), Orlando `crossings` −.113 (`jitter_3`), women `crossings` +.273; (b) 34 rallies flip **winner at the same `t_end` (`unknown`)** because downstream split/dropped rallies shift next-serve winner inference in `outcome.score()`; (c) `pirates-women` has 36 scored points (`15/36` nopose vs `17/36` posed in `m7r4/final`).
+_(M8 round 2's log and questions 107–111: [`archive/CURRENT_m8_round2_2026-12-06.md`](archive/CURRENT_m8_round2_2026-12-06.md))_
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
