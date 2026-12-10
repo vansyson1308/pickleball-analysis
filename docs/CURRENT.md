@@ -196,6 +196,9 @@ _(M8 round 2's log and questions 107–111: [`archive/CURRENT_m8_round2_2026-12-
   - Attempt 2 (removed 3-D fit residual/`conf` & `poly2`, pure linear LR on jitter-invariant 2-D features): max `flip_rate` `.492 / .578 / .846` (316 flips, `no_go`); crossings `.987/.939/1.000` (max |Δ| `.018/.011/.000`), Daytona `end_m .756` / `win 17/41`.
   - Attempt 3 (dense 0.25 s grid 2-state Viterbi rally segmentation + per-rally soft decode): max `flip_rate` `.481 / .681 / .891` (299 flips, `no_go`; j1 dropped to `.315` Orlando, `.391` women), but `outcome.py` `winner_flip_same_end` (134/299 flips) + upstream contact drops prevented reaching Partial (≤ 0.5× WP0).
   - Why no-go: a downstream-only decoder cannot eliminate flips caused by upstream 7–12% contact-candidate drops and `outcome.py`'s `next_floor`/server-chain propagation; needs upstream ball/contact-detector stability (Stage 1). Gates: tier 0 338/338, `test_r2_decoder_key` + `test_r2_eval_*` 4/4, ruff 0.17.4 clean, `keys.py` OK.
+- **R2 WP2 (`game_state.json`, API_CONTRACT "game state v1"):** added `pickleball_analysis/state.py` (`build_game_state`, `write_game_state`, `load_game_state`, `write_game_state_from_dir`), `pba state RUN`, `report.trust_p: 0.8`, `state` stage in `stages.py` (outside `tables` digest), `outputs.json` keys (`game_state`, `source`, `package`), and `tests/unit/test_state.py`.
+  - Daytona frozen run `game_state.json`: **7.74 MB** (7,738,105 bytes, 8.11 KB/s across 932 s; 52 rallies, 582 events, 310 shots).
+  - Gates: `pba eval --tier 0` 339/339; `test_r2_state_*` + WP0/1 = 6/6; ruff 0.17.4 clean; `keys.py` OK. Nothing parked.
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.

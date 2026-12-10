@@ -239,6 +239,8 @@ def outputs(job_dir: Path) -> dict:
 
     clips = read_json(run / "share" / "index.json").get("clips") or []  # the app's list: never an older choice's file
     return {"report_html": rel(run / "report.html"), "report_pdf": rel(run / "report.pdf"),
+            "game_state": rel(run / "game_state.json"), "source": rel(job_dir / "source.mp4"),
+            "package": rel(job_dir / "package.zip"),
             "film": rel(run / "xem_ca_tran.mp4"), "clips": rel(run / "clips" / "index.json"),
             "share": [p for p in (rel(run / str(c.get("file", ""))) for c in clips) if p]}  # fmt: skip
 

@@ -86,6 +86,7 @@ TIER0_TESTS: tuple[str, ...] = (
     "tests/unit/test_shot_columns.py",
     "tests/unit/test_shot_kpis.py",
     "tests/unit/test_shot_types.py",
+    "tests/unit/test_state.py",
     "tests/unit/test_trends.py",
 )
 

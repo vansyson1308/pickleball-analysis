@@ -31,9 +31,11 @@ AROUND = ("ingest.py", "job.py", "report/printpdf.py", "bench.py")  # SPEC v2.27
 # of it (Answer 90)
 SAMPLE = 4 << 20  # the bytes read at each end of the video for its digest (its size is in it too)
 OUTPUT = {"analyze": "detections.jsonl.gz", "tables": "rallies.parquet", "pose": "pose.parquet",
-          "reanalyze": "technique.parquet", "keyframes": "keyframes", "clips": "clips/index.json",
-          "reel": "xem_ca_tran.json", "report": "report.html", "qc": "qc.json", "share": "share/index.json"}  # fmt: skip
+          "reanalyze": "technique.parquet", "state": "game_state.json", "keyframes": "keyframes",
+          "clips": "clips/index.json", "reel": "xem_ca_tran.json", "report": "report.html", "qc": "qc.json",
+          "share": "share/index.json"}  # fmt: skip
 STAGE_CODE = {
+    "state": ("state.py",),
     "clips": ("report/clips.py", "report/overlay.py"),
     "reel": ("report/reel.py",),
     "share": ("report/share.py",),
@@ -50,9 +52,9 @@ STAGE_CODE = {
         "report/fonts/*.woff2",
     ),
 }  # fmt: skip  (a pattern owns each file it matches; the tables' code: every other file, a new one too)
-NEEDS = {"tables": ("analyze",), "pose": ("tables",), "reanalyze": ("pose",), "keyframes": ("reanalyze",),
-         "clips": ("reanalyze",), "reel": ("clips",), "share": ("clips",), "report": ("reel", "keyframes"),
-         "qc": ("reanalyze",)}  # fmt: skip
+NEEDS = {"tables": ("analyze",), "pose": ("tables",), "reanalyze": ("pose",), "state": ("reanalyze",),
+         "keyframes": ("reanalyze",), "clips": ("reanalyze",), "reel": ("clips",), "share": ("clips",),
+         "report": ("reel", "keyframes", "state"), "qc": ("reanalyze",)}  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -131,7 +133,10 @@ def stage_keys(job: Job, cfg, cam, run: dict) -> dict[str, str]:
     roster = match_meta(job, cfg, run).roster  # --roster, else the run's
     made_with = (camera_used, roster_dict(roster) if roster is not None else None, run.get("corrections") or [])
     own = {"analyze": (video_digest(job.video), {s: plain.get(s) for s in DETECTION}),
-           "tables": (analysis, code_digest(cfg), *made_with), "clips": (code_digest(cfg, "clips"), plain.get("overlay")),
+           "tables": (analysis, code_digest(cfg), *made_with),
+           "state": (code_digest(cfg, "state"), (plain.get("report") or {}).get("trust_p"),
+                     read_json(job.out / "names.json")),
+           "clips": (code_digest(cfg, "clips"), plain.get("overlay")),
            "reel": (code_digest(cfg, "reel"),), "share": (plain.get("share"), code_digest(cfg, "share")),
            "report": (plain.get("report"), code_digest(cfg, "report"), read_json(job.out / "names.json")),
            "qc": (plain.get("qc"),)}  # fmt: skip
@@ -249,9 +254,11 @@ def steps(job: Job, cfg, cam) -> list[tuple[str, Callable[[], object]]]:
     from .report import write_clips, write_report
     from .report.reel import write_reel
     from .report.share import write_share
+    from .state import write_game_state_from_dir
 
     return [("analyze", lambda: analyze(job, cfg, cam)), ("tables", lambda: tables(job, cfg, cam)),
             ("pose", lambda: pose(job, cfg)), ("reanalyze", lambda: reanalyze(job, cfg)),
+            ("state", lambda: write_game_state_from_dir(job.out, cfg)),
             ("keyframes", lambda: keyframes(job, cfg)), ("clips", lambda: write_clips(job.out, job.video, config=cfg)),
             ("reel", lambda: write_reel(job.out)), ("report", lambda: write_report(job.out, cfg)),
             ("qc", lambda: run_checks(job.out, cfg)), ("share", lambda: write_share(job.out, config=cfg))]  # fmt: skip

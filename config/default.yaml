@@ -273,6 +273,7 @@ metrics:
 report:  # SPEC 5.10 v2.19 "3 điều cần sửa": d = (target - v) / scale (higher better) or (v - target) / scale; the three largest
   min_n: 10       # a player KPI is a candidate only with at least this many measurements (`den`, else `n`): a rate from 5 has a standard error up to 0.22, from 10 up to 0.16
   max_clips: 5    # a number links the clips of its first this many sorted rally ids; a fix, its first this many evidence moments (SPEC v2.20)
+  trust_p: 0.8    # SPEC v2.30: "Chỉ sự kiện tin cậy" hides events with posterior below this (events with null posterior stay)
   # The builder's starting targets (project choices: the books give the behaviour, not these numbers; COACHING_DIGEST
   # header). QC reviews them; the coach owns them (AC-7.5). `scale` is one step of deviation that a coach would act on.
   # Order = SPEC 7's MVP order (ties go to the earlier KPI). A coach's own `report.targets` replaces this whole list.

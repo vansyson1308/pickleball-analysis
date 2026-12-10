@@ -87,6 +87,10 @@ def _build_parser() -> argparse.ArgumentParser:
     r.add_argument("--history", nargs="+", default=None, metavar="DIR",
                    help="earlier match dirs: a named player's mean replaces his targets (SPEC v2.20)")  # fmt: skip
 
+    st = sub.add_parser("state", help="write DIR/game_state.json from DIR's tables (SPEC v2.30)")
+    st.add_argument("dir", help="run directory with parquet tables")
+    st.add_argument("--config", default=None, help="optional config YAML (its report.trust_p)")
+
     t = sub.add_parser("trends", help="trends.csv + trends.html of the report's target KPIs across match dirs (AC-7.3)")
     t.add_argument("dirs", nargs="+", help="match dirs, in the order to show")
     t.add_argument("--out", required=True, help="the folder for trends.csv and trends.html")
@@ -515,6 +519,16 @@ def _cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_state(args: argparse.Namespace) -> int:
+    from .config import load_config
+    from .state import write_game_state_from_dir
+
+    cfg = load_config(args.config) if args.config else None
+    path = write_game_state_from_dir(args.dir, cfg)
+    print(f"state: {path.stat().st_size} bytes -> {path}")
+    return 0
+
+
 def _cmd_trends(args: argparse.Namespace) -> int:
     from .config import load_config
     from .report import write_trends
@@ -644,6 +658,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_calibrate(args)
     if args.command == "report":
         return _cmd_report(args)
+    if args.command == "state":
+        return _cmd_state(args)
     if args.command == "clips":
         return _cmd_clips(args)
     if args.command == "share":
