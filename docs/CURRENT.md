@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-12-11 (QC: **Stage 0 current, builder Antigravity from S0-1 (D49): S0-1 defaults back to 1.1.1's + the `pba eval` harness with a robustness gate and a flip list → S0-2 soft decoder (E1) → S0-3 `game_state.json` played by the page → S0-4 2-D / 3-D rally replay**; M8 round 3 parked (D48))
+Updated: 2026-12-11 (QC: **S0-1 ACCEPTED (D50), findings F-v2-79 … 82. Current: R2 — one long run to release 2.0.0 in work packages WP0 … WP10 (`docs/prompts/R2_MISSION.md`), builder Antigravity**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -40,24 +40,34 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | M8 round 1 (D41): ingest (A), `pba job` (B), the PDF (C); Answers 97–98 (A0) | **ACCEPTED (QC 2026-12-05, D44)** | QC tests 68 / 68 on L; CI green on `92e43b9`; evidence (1)–(5) read; QC's `stable` rule found wrong by its evidence (Answer 103) |
 | M8 round 2 (D44): speed — Answers 99–106 (A0), `pba bench` (A), the detection ladder (B), clips on NVENC (C) | **PARTIAL (QC 2026-12-06, D47)** | QC tests 71 / 71 on L; CI green on `143dbf5`; job 3.89 × on W (gates fail); Daytona end matched −.073 with the fast defaults (not accepted) |
 | M8 round 3 (D47): quality first | **PARKED by the owner (D48)**, work on `m8r3-wip` | not judged |
-| **Stage 0 (D48, D49): S0-1 defaults + `pba eval` harness, robustness baseline, flip list → S0-2 the soft-decoder experiment (E1) with a `why` per decision → S0-3 `game_state.json` played by the page → S0-4 the 2-D / 3-D rally replay** | **current: S0-1 (builder: Antigravity)** | ACCEPTANCE "Stage 0"; `qc/research/review_breakthrough_plan_2026-12.md`, `qc/research/learn_pitch_intent_2026-12.md` |
+| Stage 0 S0-1 (D48, D49): defaults back to 1.1.1's, `pba eval` (tiers 0 / 1, robustness set, flip list) | **ACCEPTED (QC 2026-12-11, D50)** | exit's figures reproduced by QC on W (35 / 41, 29 / 33, 25 / 41, 15 / 22); `test_m8` 16 + `test_app` 13 on L; findings F-v2-79 … 82 → R2 WP0 |
+| **R2 (D50): release 2.0.0 — WP0 harness · WP1 soft decoder · WP2 game state · WP3 the page plays it · WP4 replay · WP5 phone · WP6 private link · WP7 one rally · WP8 registry · WP9 queue · WP10 release · WPX ball bake-off (stretch)** | **current** (builder: Antigravity) | ACCEPTANCE "R2"; `prompts/R2_MISSION.md`; `tests/acceptance/test_r2.py` baseline 1 passed / 2 failed / 11 skipped |
 
-`qc/CURRENT_MILESTONE` = 8. Earlier state/logs: [`archive/`](archive/) (`CURRENT_m8_round2_2026-12-06.md` = the builder's M8 round-2 log and questions 107–111, verbatim; `CURRENT_m8_round1_2026-12-05.md` = the builder's M8 round-1 log and questions 99–106, verbatim; `CURRENT_after_m7_round5_2026-12-04.md` = the builder's after-M7 round-5 log and questions 97–98, verbatim; `CURRENT_after_m7_round4_2026-12-03.md` = the builder's after-M7 round-4 log and questions 94–96, verbatim; `CURRENT_after_m7_round3_2026-12-01.md` = the builder's after-M7 round-3 log and questions 87–93, verbatim; `CURRENT_after_m7_round2_2026-11-30.md` = the builder's after-M7 round-2 log and questions 84–86, verbatim; `CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
+`qc/CURRENT_MILESTONE` = 9 (R2). Earlier state/logs: [`archive/`](archive/) (`CURRENT_m8_round2_2026-12-06.md` = the builder's M8 round-2 log and questions 107–111, verbatim; `CURRENT_m8_round1_2026-12-05.md` = the builder's M8 round-1 log and questions 99–106, verbatim; `CURRENT_after_m7_round5_2026-12-04.md` = the builder's after-M7 round-5 log and questions 97–98, verbatim; `CURRENT_after_m7_round4_2026-12-03.md` = the builder's after-M7 round-4 log and questions 94–96, verbatim; `CURRENT_after_m7_round3_2026-12-01.md` = the builder's after-M7 round-3 log and questions 87–93, verbatim; `CURRENT_after_m7_round2_2026-11-30.md` = the builder's after-M7 round-2 log and questions 84–86, verbatim; `CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
-## QC verdict — M8 round 2 (`c3f3b3e` … `49fa334`): PARTIAL (D47)
-Review `qc/audits/m8_round2_review.json`; the verdict and Answers 107–111 in ACCEPTANCE M8 › "M8 round 2".
+## QC verdict — S0-1 (`a70f635`, `b2275a6`, `30673d7`): ACCEPTED (D50)
+Review `qc/audits/s0_1_review.json`; the verdict in ACCEPTANCE "Stage 0" › S0-1. M8 round 2's verdict: ACCEPTANCE M8 › "M8 round 2", `qc/audits/m8_round2_review.json`.
 
-| M8 round 2 | Value | Gate | Reading |
+| S0-1 | Value | Gate | Reading |
 |---|---|---|---|
-| QC's `test_m8` + `test_app` + `test_m7` on L · CI | 71 / 71 · green on `143dbf5` | all | **PASS** |
-| Ingest (A0) on 16 videos | 3 ok / 11 warn / 2 fail, 15 copied, 662.9 s | QC's rule | **PASS** |
-| Ladder (B): TensorRT FP16 1.83 ×; persons every 3rd 1.39 × | product 14.72 → 36.85 fps on the segment | measured | accepted as measurement |
-| Daytona re-detected (fast defaults, posed) | end matched .878 → .805; one per point .879 → .848; winner 21 → 27 | ≥ −0.02 | **FAIL** → Answer 110 (quality first) |
-| Frozen detections under the round's code | 21 / 21 byte-identical | guard | **PASS** |
-| Speed on W (Daytona job) | 3,620.9 s = 3.89 × (round 1: 6.4 ×); analyze 2,300; clips 370 | 3,262 / 2,254 / 283 | **FAIL** → Answer 111 (W non-regression; 3 × on deployment GPUs) |
-| (5) rented GPU, (6) its rows | not measured (no pod) | evidence | carried |
+| QC paths touched | none | none | **PASS** |
+| Defaults (`detect.profile: quality` = 1.1.1's) · `test_m8` + `test_app` on L | 16 + 13 | all | **PASS** |
+| Tier 0 | W 19–24 s (338); L 46.7 s on 2 CPUs, 337 / 338 | < 30 s on W | **PASS** on W; L's failure is F-v2-80 |
+| Tier 1 unperturbed Daytona (QC's own run on W) | 35 / 41, 29 / 33, winner 25 / 41, server 15 / 22 | = `r1run` | **PASS** |
+| Tier 1 time | 691 s, 15 runs, 6 workers | < 3 min, or per stage with a cut | reported with a cut → R2 WP0 |
+| Zero noise through the perturbation path (QC on W) | 55 rallies for 52; 28 / 33 for 29 / 33 | the identity | **finding F-v2-79** |
+| ruff as CI (0.17.4) | `eval.py` line 699 | clean | **finding F-v2-80** |
 
 ## Open QC findings
+- **F-v2-79 the harness moves the players with zero noise (S0-1, QC on W):** `perturb_players` smooths the cached positions
+  again; Daytona at every sigma 0: 55 rallies for 52, one rally per point 28 / 33 for 29 / 33. The S0-1 flip counts include it.
+  → R2 WP0: add the noise's effect, never recompute; a control per clip that must be identical.
+- **F-v2-80 two environments (S0-1):** a read-only `to_numpy()` under pandas 3 (L, CI) fails `test_eval.py`; `eval.py` unformatted
+  for CI's ruff 0.17.4. → R2 WP0: copy before writing; `ruff==0.17.4` in the `dev` extra.
+- **F-v2-81 the robustness figure (S0-1):** |Δ| of rates hides flips (Daytona seed 2: same end matched, 21 of 52 flipped) and is
+  undefined on Orlando. → the flip rate (SPEC v2.30).
+- **F-v2-82 the evaluation set in the code (S0-1):** clip names, scoring and scorer fallback in `eval.py`; the scorer used is not
+  recorded. → `qc/eval/dpub.json`, recorded in `eval.json`.
 - **F-v2-78 a job's CPU is the backend's second cost (M8 round 2 evidence 6, QC):** ≈ 9,998 CPU-s per Daytona job (5,195 after
   detection: clips 2,256, pose 1,231, keyframes 604, reanalyze 627) → ≈ 179 of W's cores for 50 jobs within 3 ×; part of it is the
   video decoded again by each stage. Round 3 B starts on it; the queue (M9 V4) sizes it.
@@ -173,23 +183,7 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-### S0-1 (2026-12-11, builder: Antigravity) — defaults + `pba eval` robustness baseline (D48, D49)
-- **Parked & defaults:** M8 r3 WIP pushed to `m8r3-wip` (`d8155be`). On `v2`: `AGENTS.md` updated (Antigravity from S0-1); `detect.profile: quality` = 1.1.1 PyTorch FP32 / persons every frame (`fast` = M8 r2 TRT FP16 / every 3rd); `tests/acceptance/test_m8.py` **16 / 16 PASS** (`pw_shell` on W). No edits to `events/` decision logic or QC paths.
-- **Tier 0 (`pba eval --tier 0`):** **338 passed in 24.0 s** (29 pure-logic unit files, `-n 6 --dist loadfile`; < 30 s PASS).
-- **Tier 1 (`pba eval --tier 1`, `pba run` nopose path, jitter ball σ=1 px / persons σ=3 px / conf σ=0.005 × 3 seeds + `runs/m8r2/final`):**
-
-| Clip | Variant | end_m | 1/pt | winner | server | cross | serveB | flips | rob (max \|Δ\|) |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---|
-| orlando | unperturbed / j1 / j2 / j3 / m8r2 | — | — | — | — | .927 / .899 / .921 / .814 / .895 | .855 / .865 / .836 / .831 / .891 | 30 / 27 / 39 / 22 (118) | cross .113, serveB .036 |
-| **daytona** | **unperturbed** (`= r1run`) | **.854** | **.879** | **25/41** | **15/22** | **.833** | **.689** | — | — |
-| daytona | j1 / j2 / j3 / m8r2 | .829 / .854 / .805 / .732 | .818 / .818 / .818 / .818 | 24 / 24 / 23 / 27 | 16/23 · 13/20 · 15/22 · 17/23 | .829 / .815 / .822 / .908 | .745 / .702 / .733 / .778 | 28 / 21 / 24 / 27 (100) | **end .122, 1/pt .061 (rob .122)** |
-| women | unperturbed | .324 | .514 | 15/36 | — | .636 | .364 | — | — |
-| women | j1 / j2 / j3 / m8r2 | .378 / .378 / .297 / .297 | .571 / .543 / .486 / .514 | 20 / 18 / 16 / 15 | — | .692 / .889 / .909 / .889 | .412 / .516 / .414 / .406 | 29 / 23 / 29 / 32 (113) | **end .054, 1/pt .057 (rob .057)** |
-
-- **Timings (15 runs, 6 workers on W): wall 691.0 s (11.5 min; > 3 min target).** Summed stage CPU-s = 3,722.9 s: **`contacts` 1,540.7 s (41.4%)**, **`reconstruct` 1,320.2 s (35.5%)**, `decode` 422.9 s (11.4%), `read_det` 202.7 s (5.4%), `ball2d` 84.1 s (2.3%), `perturb` 59.7 s (1.6%), `timeline` 49.5 s (1.3%), `outcome` 43.1 s (1.2%).
-- **Proposed cut to < 3 min (for S0-2):** `contacts` + `reconstruct` = 76.9% of Tier 1 CPU while `decode` + `outcome` = 466 CPU-s (**~78 s wall on 6 cores**). Cache the 15 fixed perturbation `(ball, candidates, contacts, shots)` inputs once under `runs/eval_cache/` for S0-2's inner loop (~1.3 min), keeping full re-run as pre-handback verification; also read `detections.jsonl.gz` once per clip (−150 CPU-s).
-- **Top 5 flip causes (331 flips total):** (1) `ended_early:unknown->unknown` (45), (2) `added_or_split_rally` (41), (3) `dropped_short_rally` (37), (4) `winner_flip_same_end:unknown` (34), (5) `ran_on_past_end:unknown->unknown` (32) — 57% of all flips.
-- **Surprises:** (a) Pure zero-mean jitter alone (no FP16 bias) drops Daytona `1/pt` −.061 on every seed and flips 21–28 / 52 rallies (40–54%), Orlando `crossings` −.113 (`jitter_3`), women `crossings` +.273; (b) 34 rallies flip **winner at the same `t_end` (`unknown`)** because downstream split/dropped rallies shift next-serve winner inference in `outcome.score()`; (c) `pirates-women` has 36 scored points (`15/36` nopose vs `17/36` posed in `m7r4/final`).
+_(R2 — the builder writes here, ≤ 8 lines per work package; S0-1's log: [`archive/CURRENT_s0_1_2026-12-11.md`](archive/CURRENT_s0_1_2026-12-11.md))_
 _(M8 round 2's log and questions 107–111: [`archive/CURRENT_m8_round2_2026-12-06.md`](archive/CURRENT_m8_round2_2026-12-06.md))_
 
 ## Questions - owner/QC
@@ -268,6 +262,10 @@ _(M8 round 2's log and questions 107–111: [`archive/CURRENT_m8_round2_2026-12-
    guard, `fast` opt-in; 111 (b) W non-regression, 3 × on deployment GPUs, lossless speed only.
 
 ## QC log / backlog
+2026-12-11: D50 — S0-1 accepted (QC's own tier-1 run on W reproduces the exit; zero-noise check finds F-v2-79); R2 set: the mission
+(`prompts/R2_MISSION.md`), ACCEPTANCE "R2", SPEC v2.30, API_CONTRACT "R2", `qc/eval/dpub.json`, `tests/acceptance/test_r2.py` (14
+tests, checked against QC's scratch reference: all 11 buildable ones pass on it), `keys.py` budgets raised. QC's `test_m8` fixture
+made independent of ffmpeg's faststart default.
 2026-12-11: D49 — the owner's four sites read (`qc/research/learn_pitch_intent_2026-12.md`); taken: the game state as the page's
 one input, page-drawn overlays and a 2-D / 3-D replay, observed / predicted / interpolated, a reason per decision, a model registry,
 WASB / tiles / YOLOX as bake-off candidates; not taken: the whole analysis in the browser. Builder: Antigravity from S0-1.

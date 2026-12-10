@@ -141,4 +141,55 @@ bench(video, start=None, seconds=60.0, config=None, streams=1) -> dict   # `pba 
 #   "gpu": {"clock_mhz","temp_c","use_pct","power_w"} | null, "seconds",
 #   "appearance_ms_per_frame", "device", "profile"}   # M8 round 3 (SPEC v2.29, Answer 108)
 # config: detect.profile: quality | fast (default quality; SPEC v2.29)
+
+# R2 — release 2.0.0 (SPEC v2.30, DECISIONS D50; `docs/prompts/R2_MISSION.md`; QC's tests `tests/acceptance/test_r2.py`)
+# The harness (S0-1, accepted 2026-12-11; R2 WP0)
+from pickleball_analysis.eval import run_events_stages, perturb_frames, perturb_players, load_eval_set
+run_events_stages(frames, players, camera, image_size, fps, meta, cfg) -> (rallies, events, shots, seconds_per_stage)   # `pba run`'s own path, no event pose
+perturb_frames(frames, seed, sigma_ball_px=1.0, sigma_person_px=3.0, sigma_conf=0.005) -> list[FrameDetections]
+perturb_players(players, camera, image_size, cfg, seed, sigma_person_px=3.0, sigma_conf=0.005) -> DataFrame
+#   every sigma 0 -> the inputs, exactly (F-v2-79)
+load_eval_set(path) -> dict   # QC's file, default qc/eval/dpub.json: clips (id, scorer per decoder, config, meta), robustness (control, jitter, real), flip, reference, gates
+# `pba eval --tier 0 | 1 | all [--set FILE] [--full] [--out eval.json] [--clips ...] [--workers N]`
+#   tier 0: the pure-logic unit tests (< 30 s on W). tier 1: per clip the unperturbed run, the control (sigma 0; tables
+#   must equal the unperturbed ones or eval exits 3), the jitter seeds, the real variants. --full: no cache.
+# eval.json: {"schema_version": 2, "commit", "set", "decoder", "wall_seconds", "stage_cpu_seconds", "cache": {"hits","misses"},
+#   "clips": {id: {"scorer": {"file","sha256"}, "config_hash", "unperturbed": {"metrics","seconds","stage_seconds"},
+#     "control_identical": true, "perturbations": {name: {"metrics","n_flips","flip_rate"}},
+#     "robustness": {"flip_rate", "worst_variant", "max_abs_delta_end_matched", "max_abs_delta_one_per_point", ...},
+#     "flips": [{"variant","rally","cause","t_end_before","t_end_after","end_reason_before","end_reason_after","winner_before","winner_after","why"}]}},
+#   "flip_causes": [{"cause","count"}], "gate": "go" | "partial" | "no_go" | null}
+# config: rally.decoder: rules | soft   (rules = 1.1.1's decoder, byte-identical tables; soft: events/soft*.py, R2 WP1)
+
+# Game state v1 (R2 WP2): one document per run, a pure function of the tables; what the page plays
+from pickleball_analysis.state import build_game_state, write_game_state, load_game_state
+build_game_state(md: MatchData) -> dict            # needs md.info["fps"], ["image_size"], ["n_frames"], ["duration_s"]
+write_game_state(md, out_dir) -> Path              # out_dir/game_state.json, UTF-8, no NaN / Infinity (null); `pba state RUN` from a run's tables
+load_game_state(path_or_run_dir) -> dict
+# {"schema": "pba.game_state", "version": 1, "fps", "n_frames", "duration_s", "image_size": [w, h],
+#  "court": {"width_m": 6.096, "length_m": 13.4112, "net_y_m": 6.7056, "nvz_y_m": [4.572, 8.8392]},
+#  "trust_p": report.trust_p (default 0.8),
+#  "players": [{"id", "team", "name": str | null}]                      sorted by id
+#  "tracks": {id: {"frame": [...], "u": [...], "v": [...], "x": [...], "y": [...], "mark": [...]}}   the players table's rows, by frame
+#  "ball": {"frame", "u", "v", "x", "y", "z", "mark"}                   the ball table's rows; x, y, z null without a 3-D estimate
+#  "events": [{"id", "type", "frame", "t", "player_id" | null, "x", "y", "z", "p": 0..1 | null, "why": str, "rally_id" | null}]   the events table's order
+#  "shots": [{"id", "rally_id", "idx", "player_id", "frame", "t", "type", "speed_mps", "apex_m", "net_clearance_m", "landing": [x, y] | null, "p"}]
+#  "rallies": [{"id", "t_start", "t_end", "server_id", "receiver_id", "winner_team", "end_reason", "why": str, "score_before", "score_after", "n_shots"}]}
+# mark: "o" observed (players: a detection; ball: source det), "i" interpolated (players.interpolated; ball: interp),
+#       "p" predicted (ball: source fit — on the fitted flight, not seen). Rounding: metres 0.01, pixels 0.1, seconds 0.001, p 0.01.
+# why: the term that decided it (a rally's end: never empty). p null: the table has no posterior (a rally's end).
+# outputs.json gains "game_state": "run/game_state.json", "source": "source.mp4", "package": null | "package.zip";
+#   "film", "clips", "share" are null until `pba package DIR` (status.json: "package": {"state": none|running|done|failed, "progress"})
+# clips/index.json (v2.30): "video" is the one film; a clip's "file" / "overlay" are null when the rally is a time range of it
+
+# The page (R2 WP3–WP5): report.html plays the film and draws the state; from file:// and from the app; no network
+# window.pba = {ready: Promise, marks(frame) -> [{kind: "player" | "ball", id: str | null, u, v, mark}]   source pixels of that frame
+#               world(frame) -> {players: {id: [x, y]}, ball: [x, y, z] | null}                             metres
+#               events(t0, t1) -> [event]   honours the switch; setTrusted(bool); openReplay(rally_id)}
+# DOM: #mark-legend with [data-mark="o" | "p" | "i"] (Vietnamese labels); button#trusted-only[aria-pressed] (true at load:
+#   events with p < trust_p hidden, p null kept); #replay with a <canvas> (2-D always; 3-D with WebGL, three.js a local file loaded on open)
+
+# The registry (R2 WP8): models/registry.json {"version": 1, "models": [{"file": "models/…" (MANIFEST.json's keys), "sha256",
+#   "role": court | objects | persons | pose | ball, "input": [w, h] | [imgsz], "precision": fp32 | fp16, "licence", "source"}]}
+# The app (R2 WP6, WP9): config app.link_hours (72), app.workers (1 | auto); a job's private link, its window, deletion; the queue
 ```

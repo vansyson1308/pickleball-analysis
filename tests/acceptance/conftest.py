@@ -39,6 +39,7 @@ _FILE_MILESTONE = {
     "test_m6.py": 6,
     "test_m7.py": 7,
     "test_m8.py": 8,
+    "test_r2.py": 9,  # Release 2.0 (DECISIONS D50)
 }
 
 

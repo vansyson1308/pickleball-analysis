@@ -89,7 +89,7 @@ def vids(tmp_path_factory):
              "switch", "interlaced", "cut1", "cut2")  # fmt: skip
     v = {k: d / (f"{k}.png" if k == "frame" else f"{k}.mp4") for k in names}
     _ff("-ss", 60, "-i", TEST_VIDEO, "-t", 12, "-c:v", "libx264", "-preset", "veryfast", "-crf", 18, "-pix_fmt",
-        "yuv420p", "-c:a", "aac", v["seg"])  # fmt: skip
+        "yuv420p", "-c:a", "aac", "-movflags", "-faststart", v["seg"])  # fmt: skip  # some ffmpeg builds default to it
     _ff("-i", v["seg"], "-vf", "transpose=2", "-c:v", "libx264", "-preset", "veryfast", "-crf", 18, "-c:a", "copy",
         v["rotpix"])  # fmt: skip  # pixels stored turned, as a phone stores them
     _ff("-display_rotation", -90, "-i", v["rotpix"], "-c", "copy", v["rot"])  # the tag that shows them upright

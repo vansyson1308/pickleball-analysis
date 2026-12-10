@@ -865,6 +865,39 @@ Event semantics:
     `~/.cache/pba/engines`) with their record; never shipped, copied or downloaded; a mismatch rebuilds.
   - **The review (Answer 111):** written once per run, after reanalyze (and at the court stop).
   - **`bench.json` (Answer 108)** also holds `appearance_ms_per_frame`, `device` and `profile`.
+- **[v2.30, 2026-12-11] Release 2.0 (DECISIONS D48–D50; `docs/prompts/R2_MISSION.md`; API_CONTRACT "R2").**
+  - **The harness (`pba eval`).** Tier 0: the pure-logic unit tests. Tier 1: for each clip of QC's set
+    (`qc/eval/dpub.json`) the events → rallies → score stages of `pba run` from the frozen detections and players,
+    unperturbed, under the control (every sigma 0: the tables must equal the unperturbed ones), the jitter seeds and the
+    real variants. **Flip:** a rally of the unperturbed run whose end moves by more than `flip.end_tol_s`, that splits,
+    merges or disappears, or whose winner changes; an added rally counts as one. **Flip rate** of a variant = flips ÷
+    the unperturbed run's rallies; a clip's robustness is its largest. The perturbation adds noise to the cached
+    inputs; it never recomputes them (F-v2-79). The set, not the package, names clips, scoring and scorers.
+  - **`rally.decoder: rules | soft`.** `rules` is 1.1.1's: its tables stay byte-identical. `soft` decides contacts,
+    set-ups and rally ends by costs on continuous evidence in one decoding, trained leave-one-clip-out with detection
+    noise; each contact and each rally end keeps its posterior and a `why`. It is the default only after its go
+    (ACCEPTANCE R2-1).
+  - **The game state.** `game_state.json` is a pure function of a run's tables (API_CONTRACT "game state v1") and the
+    only thing the page needs besides the film: positions by frame with a mark — **observed** (detected), **predicted**
+    (the ball on its fitted flight, unseen), **interpolated** (a gap filled) —, events with posterior and reason, shots,
+    rallies. Nothing in it is absent from the tables.
+  - **The page draws.** The report plays one film (`source.mp4`) and draws the overlay from the state, in step with the
+    film; a rally is a time range. The legend names the three marks; "Chỉ sự kiện tin cậy" (on at load) hides events
+    whose posterior is below `report.trust_p` (0.8); an event without a posterior stays. A rally opens in the replay:
+    the court to scale in 2-D, and in 3-D where WebGL exists (three.js, a local file, loaded on opening). `file://`
+    and the app; no network. At 360–430 px: no sideways scroll, buttons ≥ 44 px.
+  - **The job renders nothing.** `done` = tables, state, report, PDF. The rendered clips, the film, the share clips
+    and the offline package are `pba package DIR`, after `done` (`status.json › package`). The time a customer waits is
+    the time to `done`.
+  - **The private link (AC-8.6).** A finished job has a link with a token of ≥ 128 bits showing that job only, for
+    `app.link_hours` (72). The student's "Tôi đã tải xong" or the window's end deletes the job's folder; `app.log` keeps
+    the time, the job's id and the reason. No accounts.
+  - **The queue.** `queued` jobs start in order, at most `app.workers` at once (1; `auto` from the last bench); detection
+    one job at a time per GPU unless the bench's `--streams` figure allows more; a failed job frees its place; a restart
+    resumes.
+  - **The registry.** `models/registry.json` records each weight's file, hash, role, input, precision, licence and
+    source; `pba doctor` prints it and proposes `detect.profile` from the machine and its last bench (`quality` unless
+    a bench on this machine shows `fast` inside the guards). `THIRD_PARTY.md` lists every model, library and font.
 
 ## 6. Configuration
 `config/default.yaml` — every threshold above with the key names used here. CLI `--config` overrides. Tests use defaults.

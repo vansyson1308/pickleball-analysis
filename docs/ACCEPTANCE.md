@@ -1765,6 +1765,67 @@ rounds' full gates are written when each round is set.
   court tiles at native resolution and WASB (official repository; R&D only until its weights' terms are settled); a
   person bake-off includes YOLOX (Apache-2.0); a model registry (id, role, input, precision, licence, hash, measured
   frames/s per machine) behind `detect.profile`; the capture check in the browser.
+  - **S0-1 — ACCEPTED (QC 2026-12-11; builder Antigravity; commits `a70f635`, `b2275a6`, `30673d7`).** QC paths
+    untouched. On L (2 CPUs, pandas 3.0.5): ruff check clean; `test_m8.py` 16 / 16 and `test_app.py` 13 / 13 (after
+    QC's own fixture fix: this container's ffmpeg writes `moov` first by default); `keys.py` OK. On W, QC's own run of
+    the harness: unperturbed Daytona 35 / 41, 29 / 33, winner 25 / 41, server 15 / 22, crossings 70 / 84 — the exit's
+    figures. The defaults are 1.1.1's (`test_v2_29_quality_first_default`, `test_v2_28_bench` pass). Tier 0 on W
+    19–24 s. Tier 1 took 691 s (11.5 min) for 15 runs: over the 3-minute target, reported per stage with a cut
+    proposed, as the exit allows; the cache is accepted for R2 WP0 with hashed keys. **Findings, carried to R2 WP0:**
+    - **F-v2-79 (the harness):** zero noise is not the identity. QC on W, Daytona, every sigma 0 through the
+      perturbation path: 55 rallies for 52, one rally per point 28 / 33 for 29 / 33, serve from behind 33 / 47 for
+      31 / 45, 304 shots for 301. `perturb_players` smooths the cached positions again. So S0-1's flips (21–28 of 52
+      per variant on Daytona) are partly the harness's own; the table is re-made in WP0. The finding itself is
+      evidence for D48: three rallies appear when positions move by a re-smoothing.
+    - **F-v2-80 (two environments):** `perturb_players` writes into a read-only array under pandas 3 (L, CI):
+      `tests/unit/test_eval.py` 1 failed, `pba eval --tier 0` 337 / 338 on L; and `eval.py` is not formatted as CI's
+      ruff 0.17.4 formats it (line 699). W's older pandas and ruff hid both; CI on `v2` would be red.
+    - **F-v2-81 (the figure):** the largest |Δ| of two rates hides flips (Daytona seed 2: end matched .854 as
+      unperturbed, 21 of 52 rallies flipped) and does not exist on Orlando (no score truth). The robustness figure
+      becomes the flip rate.
+    - **F-v2-82 (the set):** clip names, their scoring and the scorer's fallback are in `eval.py`; `eval.json` does not
+      say which scorer a clip used. The set becomes QC's file (`qc/eval/dpub.json`).
+  - **S0-2, S0-3 and S0-4 are R2's WP1, WP2–WP3 and WP4** (below); their exits are R2's.
+
+## R2 — release 2.0.0 (DECISIONS D50; the mission `docs/prompts/R2_MISSION.md`; SPEC v2.30; `tests/acceptance/test_r2.py`)
+One long run in work packages; each lands and is pushed alone; what misses its exit inside its box is parked and the
+release ships what passed. QC judges at the end, package by package. Baseline of `test_r2.py` at `30673d7`: 1 passed,
+2 failed (zero noise, the decoder's key), 11 skipped (not built).
+- **Never worse (every push):** `pba eval --tier 0` green; every acceptance test that passed before passes; with
+  `rally.decoder: rules` the D-PUB tables of `pba reanalyze` byte-identical to the frozen ones (21 / 21); ruff 0.17.4
+  clean; `test_m7.py` 43, `test_app.py` 13, `test_m8.py` 16.
+- **R2-0 The harness (WP0).** `test_r2_eval_*` (3) pass. Tier 1: the control identical on every clip; the unperturbed
+  Daytona figures those of the set's `reference`; the inner loop < 3 min on W; `eval.json` as API_CONTRACT. The flip
+  rate per clip and variant recorded: WP1's "before".
+- **R2-1 Events that do not flip (WP1), read from `pba eval --tier 1 --full`, leave-one-clip-out models.**
+  **Go** (`soft` the default): flip rate ≤ 0.10 on every clip; Daytona end matched ≥ 34 / 41, one rally per point
+  ≥ 28 / 33, winner ≥ 25 / 41, server ≥ 14 / 22; women winner ≥ 15 / 36; Orlando crossings ≥ .907, serve from behind
+  ≥ .835; no simulator acceptance test lost. **Partial** (`soft` an option, `rules` the default): the flip rate at
+  most half of R2-0's on every clip, the same floors. **No-go:** otherwise; parked, the key keeps `rules`. At most
+  three attempts, one named change each. `test_r2_decoder_key` passes in every case.
+- **R2-2 The game state (WP2).** `test_r2_state_*` (2) pass; `pba state RUN`; the job's `outputs.json` names it.
+- **R2-3 The page plays the state (WP3).** `test_r2_page_plays_the_state` passes. On W, the Daytona job from its
+  stored detections to `done`: CPU-seconds after detection ≤ 1,300 (M8 round 2: 5,195), per stage; nothing rendered
+  before `done`; `pba package` makes the rendered clips, film, share clips and the offline package. By QC's eye on W's
+  Chrome: the overlay in step with the film at 1× and while scrubbing, on three rallies.
+- **R2-4 The replay (WP4).** `test_r2_rally_replay` passes; 3-D by QC's eye on W (three cameras, the ball's arcs over
+  the net at the fitted heights).
+- **R2-5 The phone (WP5, AC-8.5).** `test_r2_report_on_a_phone` (360 / 390 / 430) and `test_r2_first_view_is_light`
+  pass; the film full-screen with the page's overlay on the owner's phone.
+- **R2-6 The private link (WP6, AC-8.6).** By the builder's tests and QC's hand on W: the link shows one job; a wrong or
+  expired token gets the 403 page; "Tôi đã tải xong" and the window's end delete the job's folder; `app.log` has the
+  line; nothing of the job remains on disk (QC lists the library).
+- **R2-7 One rally (WP7, AC-8.8).** A simulated single rally and one D-PUB rally: a rally report with shots, hitters,
+  overlay, technique, replay; no score; nothing claimed below `report.min_n`.
+- **R2-8 The registry (WP8).** `test_r2_model_registry` passes; `pba doctor` prints licences and the proposed profile;
+  `THIRD_PARTY.md` complete (QC checks it against the wheel's files).
+- **R2-9 The queue (WP9).** Five jobs with the fake runner: all done, never more than `app.workers` running, first in
+  first out, one failure that holds nobody, one restart resumed.
+- **R2-10 The release (WP10).** `test_r2_version` passes; the whole suite on W and CI green on `v2`; the pull request
+  `v2 → main` open, not merged, no tag; one Daytona job with the release build end to end (seconds, CPU-seconds, peak
+  memory per stage); `docs/R2_RESULTS.md` ≤ 2 pages.
+- **Not gated in R2 (need the venue's footage or a modern GPU; Stage 1):** winner per point ≥ .85 (AC-4.4), the 3 ×
+  time on deployment hardware (AC-8.4), the court without clicks (AC-8.7), the head-to-head (AC-8.9), real time.
 
 ## Global
 - AC-G.1 All acceptance + unit tests pass on L and W; ruff clean.
