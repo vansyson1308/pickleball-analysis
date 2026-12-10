@@ -163,17 +163,19 @@ def _build_parser() -> argparse.ArgumentParser:
                     "models (default 1)")  # fmt: skip
     bn.add_argument("--config", default=None, help="a config YAML (the detectors' settings)")
 
-    evh = sub.add_parser("eval", help="Stage 0 evaluation harness: tier 0 pure-logic tests (< 30 s) and tier 1 "
-                         "D-PUB events->rallies->score + robustness set + flip list -> eval.json (D48, D49)")  # fmt: skip
-    evh.add_argument("--tier", choices=["0", "1", "all"], default="1", help="0 (unit), 1 (D-PUB), or all (default 1)")
+    evh = sub.add_parser("eval", help="Evaluation harness: tier 0 pure-logic tests (< 30 s) and tier 1 "
+                         "events->rallies->score + robustness set + flip list -> eval.json (SPEC v2.30)")  # fmt: skip
+    evh.add_argument(
+        "--tier", choices=["0", "1", "all"], default="1", help="0 (unit), 1 (eval set), or all (default 1)"
+    )
+    evh.add_argument("--set", dest="eval_set", default=None, help="QC evaluation set JSON (default qc/eval/dpub.json)")
+    evh.add_argument("--full", action="store_true", help="recompute everything (ignore upstream cache on read)")
     evh.add_argument("--out", default="eval.json", help="output JSON path for tier 1 / all (default eval.json)")
-    evh.add_argument("--runs-dir", default=None, help="frozen D-PUB runs root (default runs/m7r4/final)")
-    evh.add_argument("--m8r2-dir", default=None, help="round 2 fast detections root (default runs/m8r2/final)")
-    evh.add_argument("--fixtures-dir", default=None, help="QC fixtures dir (default qc/fixtures/pub)")
     evh.add_argument("--clips", nargs="+", default=None, help="subset of clips to evaluate")
-    evh.add_argument("--seeds", nargs="+", type=int, default=None, help="jitter seeds (default 1 2 3)")
     evh.add_argument("--workers", type=int, default=None, help="parallel worker processes")
-    evh.add_argument("--no-m8r2", action="store_true", help="skip runs/m8r2/final even if present")
+    evh.add_argument("--config", default=None, help="optional config YAML override")
+    evh.add_argument("--decoder", choices=["rules", "soft"], default=None, help="override rally.decoder")
+    evh.add_argument("--cache-dir", default=None, help="upstream cache dir (default runs/eval_cache)")
 
     sub.add_parser("gui", help="launch the optional desktop GUI (legacy, needs the [gui] extra)")
     return parser
@@ -208,7 +210,7 @@ def _cmd_bench(args: argparse.Namespace) -> int:
 
 
 def _cmd_eval(args: argparse.Namespace) -> int:
-    from .eval import CLIPS, DEFAULT_SEEDS, format_table, run_tier0, run_tier1
+    from .eval import ControlMismatchError, format_table, run_tier0, run_tier1
 
     doc: dict = {}
     rc = 0
@@ -223,15 +225,19 @@ def _cmd_eval(args: argparse.Namespace) -> int:
             if args.tier == "0":
                 return rc
     if args.tier in ("1", "all"):
-        t1 = run_tier1(
-            runs_dir=args.runs_dir,
-            m8r2_dir=args.m8r2_dir,
-            fixtures_dir=args.fixtures_dir,
-            clips=args.clips or list(CLIPS),
-            seeds=args.seeds or list(DEFAULT_SEEDS),
-            workers=args.workers,
-            include_m8r2=not args.no_m8r2,
-        )
+        try:
+            t1 = run_tier1(
+                set_path=args.eval_set,
+                clips=args.clips,
+                workers=args.workers,
+                full=args.full,
+                cache_dir=args.cache_dir,
+                config_path=args.config,
+                decoder=args.decoder,
+            )
+        except ControlMismatchError as exc:
+            print(f"pba eval: REFUSED — zero-noise control mismatch: {exc}", file=sys.stderr)
+            return 3
         print(format_table(t1))
         out = Path(args.out)
         out.parent.mkdir(parents=True, exist_ok=True)

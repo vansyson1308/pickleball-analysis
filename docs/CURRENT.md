@@ -186,6 +186,11 @@ Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.9
 _(R2 — the builder writes here, ≤ 8 lines per work package; S0-1's log: [`archive/CURRENT_s0_1_2026-12-11.md`](archive/CURRENT_s0_1_2026-12-11.md))_
 _(M8 round 2's log and questions 107–111: [`archive/CURRENT_m8_round2_2026-12-06.md`](archive/CURRENT_m8_round2_2026-12-06.md))_
 
+- **R2 WP0 (harness, F-v2-79..82):** zero-noise identity (`perturb_frames`/`perturb_players` delta-from-clean, `copy=True` for pandas 3); `ruff==0.17.4` pinned; `load_eval_set(qc/eval/dpub.json)`, no clip names in `eval.py`; `control` check (exit 3 on mismatch); hashed `runs/eval_cache/` (18 files, 1,032 MB) + `--full`; schema v2 + `flip_rate`.
+  - Gates: `pba eval --tier 0` 338/338 (27.2 s); `test_r2_eval_*` 3/3; ruff 0.17.4 clean; `keys.py` OK.
+  - Tier 1 `--full` (wall 908.3 s, 0H/18M) & cached inner loop (**wall 139.9 s < 3 min**, 18H/0M, exact match): `control` 0 flips (`control_identical=true`) on all 3 clips; unperturbed Daytona = reference (`end_m 0.854` 35/41, `1/pt 0.879` 29/33, `win 25/41`, `srv 15/22`, `cross 0.833`, `serveB 0.689`, 52 rallies, 301 shots); women `.324/.514/15-36/.636/.364`; Orlando `.927/.855`.
+  - **WP1 "before" flip_rate (control / j1 / j2 / j3 / m8r2_fast → max):** Orlando `0 / .475 / .459 / .623 / .344 → .623` (116 flips); Daytona `0 / .481 / .327 / .365 / .519 → .519` (88 flips, max |Δ| `.122/.061`); women `0 / .765 / .618 / .794 / .941 → .941` (106 flips). Total 310 flips; top causes: `ended_early:unk->unk (46)`, `winner_flip_same_end:unk (43)`, `added_or_split (36)`, `dropped_short (35)`, `ran_on:unk->unk (33)`. Nothing parked.
+
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
 2. ~~Owner labels 30 rallies per clip~~ — cancelled 2026-11-19 (D20). The owner's only task: once per milestone, re-judge 20 of
