@@ -43,6 +43,7 @@ def _build_parser() -> argparse.ArgumentParser:
     rn.add_argument("--config", default=None, help="YAML file deep-merged over config/default.yaml")
     rn.add_argument("--roster", help="confirmed roster.json")
     rn.add_argument("--device", default="auto", help="auto | cpu | 0 | cuda:0 (default auto)")
+    rn.add_argument("--mode", choices=["auto", "match", "rally"], default="auto", help="auto | match | rally (AC-8.8)")
     court = rn.add_mutually_exclusive_group()
     court.add_argument("--points", help="the court's named points.json from `pba review` panel 0. Sân")
     court.add_argument("--calib", help="a confirmed calib.json")
@@ -394,7 +395,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
     try:
         return run_job(Job(Path(args.video), Path(args.out), args.config, args.roster, args.points, args.calib,
-                           args.device))  # fmt: skip
+                           args.device, args.mode))  # fmt: skip
     except ClipsError as exc:  # ffmpeg's own words; the summary says "failed", a re-run resumes there
         print(f"pba run: {exc}", file=sys.stderr)
         return 1

@@ -99,8 +99,8 @@ def read_job(job_dir: Path) -> dict:
         raise JobFailed("input_rejected", f"Không thấy video của việc này: {job.get('video') or 'job.json không có'}")
     if video.resolve() == (job_dir / "source.mp4").resolve():  # the ingest's own output: it would overwrite the upload
         raise JobFailed("input_rejected", "Video gốc không được tên source.mp4 trong thư mục của việc: hãy đổi tên.")
-    if job.get("mode", "auto") not in ("auto", "match"):
-        raise JobFailed("input_rejected", f"Chế độ {job.get('mode')!r} chưa có: dùng auto hoặc match.")
+    if job.get("mode", "auto") not in ("auto", "match", "rally"):
+        raise JobFailed("input_rejected", f"Chế độ {job.get('mode')!r} chưa có: dùng auto, match hoặc rally.")
     config = job.get("config")
     if isinstance(config, dict):  # the settings themselves: a YAML file `pba run` reads too
         replace_text(yaml.safe_dump(config, allow_unicode=True, sort_keys=False), job_dir / "config.yaml")
@@ -197,6 +197,7 @@ def run_step(job_dir: Path, job: dict, court: list[str], runner, status: Status)
         (run_dir / "names.json").unlink(missing_ok=True)
     argv = ["run", str(job_dir / "source.mp4"), "--out", str(run_dir), *court]
     argv += ["--config", job["config"]] if job.get("config") else []
+    argv += ["--mode", "rally"] if job.get("mode") == "rally" else []
     before = {n: mtime(run_dir / n) for n in ("run_summary.json", "run_progress.json")}
     status.write("running")
     rc = watched(argv, runner or default_runner(job_dir / "run.log"), run_dir, status)

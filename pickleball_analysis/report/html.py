@@ -342,6 +342,11 @@ def drawing() -> str:
     return (HERE / "cover.svg").read_text(encoding="utf-8").replace(' xmlns="http://www.w3.org/2000/svg"', "", 1)
 
 
+def is_rally_report(run: Run) -> bool:
+    """SPEC v2.30 (AC-8.8): single-rally clip report (no match score, says 'một pha bóng')."""
+    return (run.metrics.get("meta") or {}).get("clip_mode") == "rally"
+
+
 def cover(run: Run) -> str:
     """`header.cover` (SPEC v2.25, the prototype's page 1): the title, the subtitle, `.meta` (the video, its length,
     the format, both teams' players by their roster names), the film, the court drawing, `nav.toc`."""
@@ -350,8 +355,9 @@ def cover(run: Run) -> str:
     teams = " — ".join(f'Đội <b class="{t.lower()}">{t}</b>: ' + ", ".join(esc(run.names.get(p, p)) for p in ids)
                        for t, ids in sorted((meta.get("teams") or {}).items()) if t in ("A", "B") and ids)  # fmt: skip
     toc = "".join(f'<a href="#{sid}">{esc(t)}</a>' for sid, t in TOC)
+    subtitle = "Báo cáo một pha bóng pickleball" if is_rally_report(run) else "Báo cáo trận đấu pickleball"
     return (f'<header class="cover"><div><h1><span>Báo cáo</span> <span>rematch <em>Pick</em></span></h1>'
-            f'<p class="subtitle">Báo cáo trận đấu pickleball</p><p class="meta">Video: {esc(video)} · Thời lượng: '
+            f'<p class="subtitle">{subtitle}</p><p class="meta">Video: {esc(video)} · Thời lượng: '
             f'{clock(meta.get("duration_s"))} · {"đánh đôi" if meta.get("mode") == "doubles" else "đánh đơn"}'
             f'{" · " + teams if teams else ""}</p>{film_link(run)}</div><div class="art" aria-hidden="true">'
             f'{drawing()}</div><nav class="toc" aria-label="Mục lục">{toc}</nav>'

@@ -70,6 +70,7 @@ class Job:
     points: str | None = None
     calib: str | None = None
     device: str = "auto"
+    mode: str = "auto"
 
 
 def digest(*parts) -> str:
@@ -191,7 +192,16 @@ def analyze(job: Job, cfg, cam) -> None:
     from .pipeline import analyze_video
     from .report.review import write_review
 
-    analyze_video(job.video, job.out, cfg, match_meta(job, cfg, None), device=job.device, camera=cam, review=False)
+    analyze_video(
+        job.video,
+        job.out,
+        cfg,
+        match_meta(job, cfg, None),
+        device=job.device,
+        camera=cam,
+        review=False,
+        clip_mode=job.mode,
+    )
     if calibration_failed(job.out):
         write_review(job.out)
 
@@ -200,7 +210,14 @@ def tables(job: Job, cfg, cam) -> None:
     from .pipeline import reanalyze_dir
     from .report.review import write_review
 
-    reanalyze_dir(job.out, cfg, match_meta(job, cfg, read_json(job.out / "run.json")), camera=cam, review=False)
+    reanalyze_dir(
+        job.out,
+        cfg,
+        match_meta(job, cfg, read_json(job.out / "run.json")),
+        camera=cam,
+        review=False,
+        clip_mode=job.mode,
+    )
     if calibration_failed(job.out):
         write_review(job.out)
 

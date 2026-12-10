@@ -51,6 +51,7 @@ def analyze_detections(
     camera: Camera | None = None,
     corrections: list[dict] | None = None,
     pose: pd.DataFrame | None = None,
+    clip_mode: str = "match",
 ) -> MatchData:
     """Turn a FrameDetections stream into MatchData (tables + metrics). Never touches video or models.
 
@@ -129,9 +130,41 @@ def analyze_detections(
     dec_mode = getattr(cfg.rally, "decoder", "rules")
     if dec_mode != "rules":
         raise ValueError(f"rally.decoder={dec_mode!r} is not shipped (WP1 no-go; only 'rules' is available)")
-    contact_events, shots, rallies = decoded(
-        contacts, contact_events, shots, players, cfg, ball, frames
-    )  # the rally decoder (SPEC 5.6 v2.12); the detection stream scales the scorer's ball image speed
+    t0_clip = frames[0].t if frames else 0.0
+    duration_clip = float(clip_end_t - t0_clip) if frames else 0.0
+    if clip_mode == "rally":
+        rcfg = Config({**cfg, "rally": {**cfg.rally, "points": False}})
+        contact_events, shots, rallies = decoded(contacts, contact_events, shots, players, rcfg, ball, frames)
+        effective_mode = "rally"
+    else:
+        contact_events, shots, rallies = decoded(
+            contacts, contact_events, shots, players, cfg, ball, frames
+        )  # the rally decoder (SPEC 5.6 v2.12); the detection stream scales the scorer's ball image speed
+        effective_mode = "match"
+        if clip_mode == "auto" and duration_clip <= 60.0:
+            gaps = (
+                (rallies.t_start.to_numpy(float)[1:] - rallies.t_end.to_numpy(float)[:-1]) if len(rallies) > 1 else []
+            )
+            short_no_pause = duration_clip <= 30.0 and len(rallies) > 1 and all(g < 3.0 for g in gaps)
+            if len(rallies) == 0 or short_no_pause:
+                rcfg = Config({**cfg, "rally": {**cfg.rally, "points": False}})
+                contact_events, shots, rallies = decoded(contacts, contact_events, shots, players, rcfg, ball, frames)
+                effective_mode = "rally"
+            elif len(rallies) == 1:
+                effective_mode = "rally"
+    if effective_mode == "rally" and len(rallies) > 1:
+        merged = rallies.iloc[[0]].copy()
+        merged.iloc[0, merged.columns.get_loc("rally_id")] = 1
+        merged.iloc[0, merged.columns.get_loc("t_start")] = float(rallies.t_start.min())
+        merged.iloc[0, merged.columns.get_loc("t_end")] = float(rallies.t_end.max())
+        merged.iloc[0, merged.columns.get_loc("end_reason")] = rallies.end_reason.iloc[-1]
+        merged.iloc[0, merged.columns.get_loc("n_shots")] = int(len(shots))
+        rallies = conform(merged, "rallies")
+        if len(shots):
+            shots = shots.sort_values("t").copy()
+            shots["rally_id"] = 1
+            shots["idx"] = range(1, len(shots) + 1)
+            shots = conform(shots, "shots")
     decoder_flags = {int(r.rally_id): json.loads(r.review_flags or "[]") for r in rallies.itertuples()}  # Answer 44
     # the point's outcome, the winner and the score (SPEC 5.7); manual rally / score corrections still override it
     h = float(cfg.pose.ankle_height_m)  # an ankle's ray meets the plane at its height, not the floor
@@ -147,6 +180,12 @@ def analyze_detections(
     shots, rallies, score, score_flags = point_outcomes(
         shots, rallies, contact_events, contacts, players, meta, cfg, pose=seen, ground=ground, ball=ball, camera=camera
     )  # kitchen faults from the hitter's pose ankles (SPEC 5.7); out ends from the ray bound (B)
+    if effective_mode == "rally":
+        score = {"final": [None, None], "games": [], "progression": []}
+        score_flags = {}
+        if len(rallies):
+            rallies["score_before"] = None
+            rallies["score_after"] = None
     extra_attrs: dict[int, dict] = {}  # a hit event's attrs from the shot's later stages
     if "nvz_seen_frac" in shots:  # Answer 38: a kitchen candidate's seen share of the momentum window, in its attrs
         seen_frac = shots.pop("nvz_seen_frac")
@@ -222,6 +261,7 @@ def analyze_detections(
             "technique_seconds": tech_seconds,
             "technique_builds": tech_report.get("builds", {}),
             "scorer_config_exempt": scorer.exemptions(cfg),  # Answer 36: drills run the match model
+            "clip_mode": effective_mode,
         },
     )
     if meta.roster is None:
@@ -247,6 +287,7 @@ def analyze_detections(
             flags = json.loads(rallies.at[index, "review_flags"])
             rallies.at[index, "review_flags"] = json.dumps([*flags, "manual_correction"])
     match.metrics = compute_metrics(match, cfg)
+    match.metrics["meta"]["clip_mode"] = effective_mode
     match.metrics["score"] = score
     match.metrics["ball_tracking"] = ball_info
     per_side = 1 if meta.mode == "singles" else 2
@@ -423,6 +464,7 @@ def analyze_video(
     corrections: list[dict] | None = None,
     *,
     review: bool = True,
+    clip_mode: str = "match",
 ) -> MatchData:
     """Read video, run detectors, analyse, and write all tables + metrics.json (+ run.json) into `out_dir`.
 
@@ -450,7 +492,9 @@ def analyze_video(
 
     stream = list(watch_calibration(runner.run(frames_iter), image_size, cfg, manual=camera))
     t_detected = time.perf_counter()
-    match = analyze_detections(stream, info.fps, image_size, cfg, match_meta, camera=camera, corrections=corrections)
+    match = analyze_detections(
+        stream, info.fps, image_size, cfg, match_meta, camera=camera, corrections=corrections, clip_mode=clip_mode
+    )
     match.info["video"] = str(Path(path).resolve())
     match.metrics["meta"]["video"] = match.info["video"]
     t_analyzed = time.perf_counter()
@@ -519,6 +563,7 @@ def reanalyze_dir(
     *,
     camera: Camera | None = None,
     review: bool = True,
+    clip_mode: str | None = None,
 ) -> MatchData:
     """Re-run `analyze_detections` from DIR/detections.jsonl.gz (+ run.json) and rewrite tables + metrics."""
     import json
@@ -539,8 +584,9 @@ def reanalyze_dir(
     stream = list(load_detections(out / DETECTIONS_FILE))
     started = time.perf_counter()
     pose = read_table(out, "pose") if (out / "pose.parquet").exists() else None  # frozen input of `pba pose`
+    mode_use = clip_mode if clip_mode is not None else str(run.get("clip_mode") or "match")
     match = analyze_detections(
-        stream, float(run["fps_source"]), size, cfg, meta, camera=manual, corrections=ops, pose=pose
+        stream, float(run["fps_source"]), size, cfg, meta, camera=manual, corrections=ops, pose=pose, clip_mode=mode_use
     )
     elapsed = time.perf_counter() - started
     match.info["video"] = run.get("video")
