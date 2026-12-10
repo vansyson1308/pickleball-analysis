@@ -191,8 +191,13 @@ def pha_bong(run: Run) -> str:
     fixed, rows = corrected(run), []
     for x in run.rallies.itertuples():
         rid = int(x.rally_id)
-        video = (f"{clip_link(rid, run.clips, text='gốc')} · {clip_link(rid, run.clips, True, 'có lớp phủ')}"
-                 if rid in run.clips else "—")  # fmt: skip
+        if rid in run.clips:
+            if run.clips[rid].get("file"):
+                video = f"{clip_link(rid, run.clips, text='gốc')} · {clip_link(rid, run.clips, True, 'có lớp phủ')}"
+            else:
+                video = clip_link(rid, run.clips, text="xem pha")
+        else:
+            video = "—"
         if rid in run.film.get("t", {}):  # SPEC v2.22: the rally's chapter of the film
             t = run.film["t"][rid]
             video += f' · <a href="xem_ca_tran.mp4#t={t:.1f}">trong phim {clock(t)}</a>'
@@ -242,7 +247,12 @@ def ky_thuat(run: Run) -> str:
                             rows_of, fastest)  # fmt: skip
             img = f'<img src="{esc(rows_of.keyframe_path.iloc[0])}" loading="lazy" alt="{esc(lines[0])}">'
             rid = None if shot is None or missing(shot.rally_id) else int(shot.rally_id)
-            link = img if rid is None or rid not in run.clips else f'<a href="{esc(run.clips[rid]["file"])}">{img}</a>'
+            if rid is None or rid not in run.clips:
+                link = img
+            elif run.clips[rid].get("file"):
+                link = f'<a href="{esc(run.clips[rid]["file"])}">{img}</a>'
+            else:
+                link = f'<a href="#state-stage" data-seek-t="{float(shot.t):.2f}" data-rally="{rid}">{img}</a>'
             figures.append(f'<figure class="card">{link}<figcaption><b>{esc(lines[0])}</b>'
                            f"{'<br>'.join(esc(x) for x in lines[1:])}</figcaption></figure>")  # fmt: skip
     body += ('<p class="hint">«chưa rõ»: camera không thấy đủ để kết luận (ví dụ góc camera thấp không đọc được độ '

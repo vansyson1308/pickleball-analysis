@@ -78,8 +78,13 @@ class Status:  # `DIR/status.json`: progress never goes back, not even across a 
     def write(self, state: str, progress: float | None = None, stage: str | None = None, message: str | None = None,
               error: dict | None = None, court_frame: str | None = None) -> dict:  # fmt: skip
         self.floor = max(self.floor, PROGRESS.get(state, 0.0) if progress is None else progress)
+        pkg = self.doc.get("package")
+        if pkg is None and state == "done":
+            pkg = {"state": "none", "progress": 0.0}
         doc = {"state": state, "stage": stage, "progress": round(self.floor, 3), "message": message or MESSAGES[state],
                "error": error, "updated": datetime.now().astimezone().isoformat(timespec="seconds")}  # fmt: skip
+        if pkg is not None:
+            doc["package"] = pkg
         self.doc = doc | ({"court_frame": court_frame} if court_frame else {})
         replace_json(self.doc, self.path)
         return self.doc

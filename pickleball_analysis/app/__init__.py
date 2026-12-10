@@ -28,7 +28,8 @@ def running(library: Path) -> str | None:
         url = json.loads(doc.read_text(encoding="utf-8"))["url"]
         token = url.split("t=", 1)[1]
         req = urllib.request.Request(url.split("?")[0] + "api/matches", headers={"X-PBA-Token": token})
-        with urllib.request.urlopen(req, timeout=3) as r:  # noqa: S310 - 127.0.0.1 only
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(req, timeout=3) as r:  # noqa: S310 - 127.0.0.1 only
             return url if r.status == 200 else None
     except (OSError, ValueError, KeyError, IndexError):
         return None

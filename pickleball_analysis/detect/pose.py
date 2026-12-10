@@ -155,20 +155,40 @@ def frames_of(capture, wanted: list[int]) -> Iterator[tuple[int, np.ndarray]]:
         capture.release()
 
 
-def crops_of(capture, by_frame: dict, size_px: int, batch: int, out: queue.Queue, failed: list, stop) -> None:
+def crops_of(
+    capture,
+    by_frame: dict,
+    size_px: int,
+    batch: int,
+    out: queue.Queue,
+    failed: list,
+    stop,
+    save_frames: set[int] | None = None,
+    cache_dir=None,
+) -> None:
     """Reader thread: decode the wanted frames, crop the targets, hand over batches in frame order (None ends; an
     exception is handed to the main thread through `failed`; `stop` ends it early when the main thread fails)."""
+    import cv2
+
     pending = []
+    wanted = sorted(set(by_frame) | (save_frames or set()))
+    if save_frames and cache_dir is not None:
+        cache_dir.mkdir(parents=True, exist_ok=True)
     try:
-        for frame, image in frames_of(capture, list(by_frame)):
+        for frame, image in frames_of(capture, wanted):
             if stop.is_set():
                 return
-            for r in by_frame[frame].itertuples():
-                box = (r.x1, r.y1, r.x2, r.y2)
-                pending.append((*crop(image, box, size_px), frame, r.player_id, box))
-            if len(pending) >= batch:
-                out.put(pending)
-                pending = []
+            if save_frames and cache_dir is not None and frame in save_frames:
+                ok, buf = cv2.imencode(".png", image, [cv2.IMWRITE_PNG_COMPRESSION, 1])
+                if ok:
+                    (cache_dir / f"{frame}.png").write_bytes(buf.tobytes())
+            if frame in by_frame:
+                for r in by_frame[frame].itertuples():
+                    box = (r.x1, r.y1, r.x2, r.y2)
+                    pending.append((*crop(image, box, size_px), frame, r.player_id, box))
+                if len(pending) >= batch:
+                    out.put(pending)
+                    pending = []
         if pending:
             out.put(pending)
     except Exception as error:  # noqa: BLE001 - re-raised by run_pose
@@ -212,7 +232,8 @@ def predict(net, crops: list[np.ndarray], targets: list[np.ndarray], device: str
 
 
 def run_pose(video: str, ball, players, stream, fps: float, size, cfg: Config, device: str, hw: bool = False,
-             targets: pd.DataFrame | None = None, tag: str = ""):  # fmt: skip
+             targets: pd.DataFrame | None = None, tag: str = "", save_frames: set[int] | None = None,
+             cache_dir=None):  # fmt: skip
     """Pose of the target (frame, player) pairs; returns the `pose` table, the seconds it took, the video back-end and
     the number of targets. Decoding runs in a reader thread beside the GPU; batches keep frame order. `targets` (frame,
     player_id, box) replace the ball's (`pba pose --technique`); `tag` is appended to the rows' source."""
@@ -220,32 +241,43 @@ def run_pose(video: str, ball, players, stream, fps: float, size, cfg: Config, d
 
     started = time.perf_counter()
     torch.backends.cudnn.benchmark, torch.backends.cudnn.deterministic = False, True
-    pc, pp = cfg.pose, cfg.persons
-    weights = ensure_pretrained(str(pc.weights), str(pp.cache_dir), str(pp.download_url), pc.sha256, pp.allow_download)
-    model = load_yolo(weights)
-    net = model.model.fuse().to(device).eval()  # what the predictor runs: Conv and BatchNorm fused
-    if targets is None:
-        targets = pose_targets(ball.dropna(subset=["u", "v"]), player_boxes(players, stream, cfg), fps, cfg)
-    by_frame = {f: g for f, g in targets.groupby("frame")}
-    batches: queue.Queue = queue.Queue(maxsize=8)
-    capture, backend = open_video(video, size, hw)
-    failed: list = []
-    stop = threading.Event()
-    reader = threading.Thread(target=crops_of, args=(capture, by_frame, int(pc.imgsz), BATCH, batches, failed, stop))
-    reader.start()
+    prev_threads = torch.get_num_threads()
+    if str(device).startswith("cuda") and prev_threads > 2:
+        torch.set_num_threads(2)
     try:
-        rows = pose_rows(batches, net, int(pc.imgsz), str(pc.weights) + tag, device)
-    except BaseException:
-        stop.set()  # let the reader finish its pending put and end, then re-raise
-        while batches.get() is not None:
-            pass
-        raise
+        pc, pp = cfg.pose, cfg.persons
+        weights = ensure_pretrained(
+            str(pc.weights), str(pp.cache_dir), str(pp.download_url), pc.sha256, pp.allow_download
+        )
+        model = load_yolo(weights)
+        net = model.model.fuse().to(device).eval()  # what the predictor runs: Conv and BatchNorm fused
+        if targets is None:
+            targets = pose_targets(ball.dropna(subset=["u", "v"]), player_boxes(players, stream, cfg), fps, cfg)
+        by_frame = {f: g for f, g in targets.groupby("frame")}
+        batches: queue.Queue = queue.Queue(maxsize=8)
+        capture, backend = open_video(video, size, hw)
+        failed: list = []
+        stop = threading.Event()
+        reader = threading.Thread(
+            target=crops_of,
+            args=(capture, by_frame, int(pc.imgsz), BATCH, batches, failed, stop, save_frames, cache_dir),
+        )
+        reader.start()
+        try:
+            rows = pose_rows(batches, net, int(pc.imgsz), str(pc.weights) + tag, device)
+        except BaseException:
+            stop.set()  # let the reader finish its pending put and end, then re-raise
+            while batches.get() is not None:
+                pass
+            raise
+        finally:
+            reader.join()
+        if failed:
+            raise failed[0]
+        table = pd.DataFrame(rows, columns=["frame", "player_id", "kp", "source"])
+        return table, time.perf_counter() - started, backend, len(targets)
     finally:
-        reader.join()
-    if failed:
-        raise failed[0]
-    table = pd.DataFrame(rows, columns=["frame", "player_id", "kp", "source"])
-    return table, time.perf_counter() - started, backend, len(targets)
+        torch.set_num_threads(prev_threads)
 
 
 def pose_rows(batches: queue.Queue, net, imgsz: int, source: str, device: str) -> list[dict]:

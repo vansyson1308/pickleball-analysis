@@ -157,6 +157,9 @@ def _build_parser() -> argparse.ArgumentParser:
     jb = sub.add_parser("job", help="DIR/job.json -> the ingest, the court, `pba run`, report.pdf, DIR/outputs.json "
                         "(SPEC v2.27); exit 0 done, 2 needs_court, 3 failed")  # fmt: skip
     jb.add_argument("dir", help="the job's folder, with job.json; DIR/status.json says where it is")
+    pk = sub.add_parser("package", help="render clips, reel, share clips and offline package.zip for DIR (SPEC v2.30)")
+    pk.add_argument("dir", help="a completed job or run directory")
+    pk.add_argument("--config", default=None, help="optional config YAML")
     bn = sub.add_parser("bench", help="the detectors at the configured settings timed on one segment of VIDEO -> FILE "
                         "(bench.json, SPEC v2.28)")  # fmt: skip
     bn.add_argument("video", help="the video (e.g. a job's source.mp4)")
@@ -640,6 +643,14 @@ def _cmd_qc(args: argparse.Namespace) -> int:
     return 0 if report["passed"] else 1
 
 
+def _cmd_package(args: argparse.Namespace) -> int:
+    from .package import package_job
+
+    res = package_job(args.dir, config=args.config)
+    print(f"package: {res['state']} -> {res['package']}")
+    return 0
+
+
 def _cmd_gui(_args: argparse.Namespace) -> int:
     try:
         from .gui.app import main as gui_main
@@ -692,6 +703,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_print(args)
     if args.command == "job":
         return _cmd_job(args)
+    if args.command == "package":
+        return _cmd_package(args)
     if args.command == "bench":
         return _cmd_bench(args)
     if args.command == "eval":

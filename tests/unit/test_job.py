@@ -139,6 +139,7 @@ def test_a_court_the_model_finds_runs_to_done_and_the_progress_never_goes_back(m
     assert config == {"report": {"lang": "vi"}, "hits": {"noise_diag": 5e-05}}, config
     assert read(w.dir / "run" / "names.json") == {"A1": "Lan"} and not (w.dir / "calib.json.part").exists()
     assert read(w.dir / "outputs.json") == {"report_html": "run/report.html", "report_pdf": "run/report.pdf",
+                                            "game_state": None, "source": "source.mp4", "package": None,
                                             "film": None, "clips": None, "share": ["run/share/r1.mp4"]}  # fmt: skip
     assert J.run_job(w.dir, w.runner()) == read(w.dir / "status.json") and len(w.argv) == 1  # done: nothing more
 

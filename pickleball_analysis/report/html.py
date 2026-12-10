@@ -77,6 +77,8 @@ class Run:
     trend: dict = field(default_factory=dict)
     names: dict = field(default_factory=dict)
     film: dict = field(default_factory=dict)  # the reel (SPEC v2.22): {"duration_s", "t": {rally_id: its start}}
+    has_state: bool = False
+    state_video: str = ""
 
     @property
     def rep(self) -> dict:
@@ -189,11 +191,16 @@ def tr(cells: list[str], attrs: str = "") -> str:
 
 
 def clip_link(rid: int, clips: dict, overlay: bool = False, text: str | None = None) -> str:
-    """The rally's clip (or its overlay) as a link when the index has it, else the bare rally number."""
+    """The rally's clip (or its overlay) as a link when the index has it, else a time-range seek link or bare id."""
     c = clips.get(int(rid))
     path = None if c is None else c.get("overlay" if overlay else "file")
     label = esc(text if text is not None else rid)
-    return f'<a href="{esc(path)}">{label}</a>' if path else label
+    if path:
+        return f'<a href="{esc(path)}">{label}</a>'
+    if c is not None and not overlay and "t_start" in c:
+        t0, t1 = float(c["t_start"]), float(c.get("t_end", c["t_start"]))
+        return f'<a href="#state-stage" data-seek-t="{max(0.0, t0 - 1.0):.2f}" data-seek-end="{t1 + 1.0:.2f}" data-rally="{int(rid)}">{label}</a>'
+    return label
 
 
 def evidence(ids: Any, clips: dict, k: int, start: bool = False) -> str:
@@ -209,8 +216,10 @@ def evidence(ids: Any, clips: dict, k: int, start: bool = False) -> str:
 def rally_start(rid: int, clips: dict) -> str:
     """The rally's clip linked at the rally's start (`#t=` t_start minus the clip's start, as `moment_at`)."""
     c = clips.get(int(rid))
-    if c is None or not c.get("file"):
+    if c is None:
         return str(int(rid))
+    if not c.get("file"):
+        return f'<a href="#state-stage" data-seek-t="{float(c["t_start"]):.2f}" data-rally="{int(rid)}">{int(rid)}</a>'
     _, clip, s = moment_at({"rally_id": rid, "t": c["t_start"]}, clips)
     return f'<a href="{esc(clip)}#t={s:.1f}">{int(rid)}</a>'
 
@@ -221,16 +230,20 @@ def moment_at(m: dict, clips: dict, value: str = "") -> tuple[str, str | None, f
     rid, t = int(m["rally_id"]), float(m["t"])
     label, c = f"pha {rid} · {clock(t)}{f' ({value})' if value else ''}", clips.get(rid)
     if c is None or not c.get("file"):
-        return label, None, 0.0
+        return label, None, float(f"{t:.1f}")
     s = max(0.0, t - c.get("clip_start", max(0.0, float(c["t_start"]) - PADDING_S)))
     return label, c["file"], float(f"{s:.1f}")
 
 
 def moment_link(m: dict, clips: dict, value: str = "") -> str:
     """A moment (`moment_at`) linked to its rally's clip at the moment (`clips/<id>.mp4#t=<s>`); a chip (SPEC v2.21),
-    a plain one where the index has no clip."""
+    a seek link when time-range indexed, or a plain chip where the index has no clip."""
     label, clip, s = moment_at(m, clips, value)
-    return f'<a href="{esc(clip)}#t={s:.1f}">{label}</a>' if clip else f"<span>{label}</span>"
+    if clip:
+        return f'<a href="{esc(clip)}#t={s:.1f}">{label}</a>'
+    if int(m["rally_id"]) in clips:
+        return f'<a href="#state-stage" data-seek-t="{s:.1f}" data-rally="{int(m["rally_id"])}">{label}</a>'
+    return f"<span>{label}</span>"
 
 
 def report_config(config: Any) -> Config:
@@ -293,12 +306,17 @@ def current_film(out: Path, clips: dict) -> dict:
 
 
 def film_link(run: Run) -> str:
-    """`a#xem-ca-tran` on the cover: the reel and its length."""
-    if not run.film:
-        return ""
-    return (f'<p class="film"><a id="xem-ca-tran" href="xem_ca_tran.mp4">▶ Xem cả trận</a> '
-            f'<span class="muted">{clock(run.film["duration_s"])} · {len(run.film["t"])} pha nối liền, có lớp phủ; '
-            "mỗi pha ở «Danh sách pha bóng» mở phim đúng chỗ</span></p>")  # fmt: skip
+    """`a#xem-ca-tran` on the cover: the reel and its length, else a jump to the live state stage."""
+    if run.film:
+        return (f'<p class="film"><a id="xem-ca-tran" href="xem_ca_tran.mp4">▶ Xem cả trận</a> '
+                f'<span class="muted">{clock(run.film["duration_s"])} · {len(run.film["t"])} pha nối liền, có lớp phủ; '
+                "mỗi pha ở «Danh sách pha bóng» mở phim đúng chỗ</span></p>")  # fmt: skip
+    if run.has_state:
+        return (
+            '<p class="film"><a id="xem-phim-tran" href="#state-stage">▶ Xem phim có lớp phủ trực tiếp</a> '
+            '<span class="muted">phát một video nguồn với lớp phủ từ game_state.json</span></p>'
+        )
+    return ""
 
 
 @functools.cache
@@ -341,24 +359,25 @@ def _table(out: Path, name: str) -> pd.DataFrame:
 
 
 def render(run: Run) -> str:
-    """The whole page: the cover, the sections (the trust line the summary's first block, SPEC v2.25), the player."""
-    from . import player, sections, sections_maps
+    """The whole page: the cover, the live state stage, the sections, the player."""
+    from . import player, sections, sections_maps, state_player
 
     built = [build(run) for build in (*sections.FIRST, *sections_maps.LATER)]
     i = sections.FIRST.index(sections.can_sua)  # SPEC v2.26: the fixes and, after them, the strengths on one printed
     built[i : i + 2] = [f'<div class="p3">{built[i]}{built[i + 1]}</div>\n']  # page (report.css orders it there)
-    body = "".join(built)
+    body = state_player.stage(run) + "".join(built)
     return f"""<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Báo cáo rematch Pick</title><style>{style()}</style></head>
 <body>{cover(run)}<main>
-{body}</main>{player.page(run)}{FONTS}</body></html>
+{body}</main>{player.page(run)}{state_player.assets(run)}{FONTS}</body></html>
 """
 
 
 def render_report(metrics: dict[str, Any], rallies_rows: list[dict[str, Any]], clips: dict[int, dict] | None = None,
                   tables: dict | None = None, config: Any = None, corrections: tuple = (), trend: dict | None = None,
-                  names: dict | None = None, film: dict | None = None) -> str:  # fmt: skip
+                  names: dict | None = None, film: dict | None = None, has_state: bool = False,
+                  state_video: str = "") -> str:  # fmt: skip
     """The page from metrics.json, the rallies (rows) and the other tables (`tables`: shots, players, technique);
     `trend`, `names` and `film` as `Run`'s."""
     tables = tables or {}
@@ -367,7 +386,8 @@ def render_report(metrics: dict[str, Any], rallies_rows: list[dict[str, Any]], c
     own = own_clips(rallies, clips or {})
     film = {**film, "t": {r: t for r, t in film["t"].items() if r in own}} if film else {}
     run = Run(metrics, rallies, clips=own, cfg=report_config(config), corrections=tuple(corrections),
-              trend=trend or {}, names=names or {}, film=film if film.get("t") else {}, **frames)  # fmt: skip
+              trend=trend or {}, names=names or {}, film=film if film.get("t") else {},
+              has_state=has_state, state_video=state_video, **frames)  # fmt: skip
     return render(run)
 
 
@@ -376,6 +396,7 @@ def write_report(out_dir: str | Path, config: Any = None, history: list | None =
     mapping over the defaults (`report:` replaced key by key, `report_config`); `history` earlier match dirs, whose
     named players' means replace their targets in "3 điều cần sửa" (SPEC v2.20, `trends.history_targets`); the
     roster's names name the players on the page (SPEC v2.21). Returns its path."""
+    from . import state_player
     from .trends import history_targets, roster_names
 
     out, cfg = Path(out_dir), report_config(config)
@@ -388,8 +409,12 @@ def write_report(out_dir: str | Path, config: Any = None, history: list | None =
     targets, min_n = dict(cfg.report.targets), int(cfg.report.min_n)
     trend = history_targets(names, targets, list(history), min_n, current=out) if history else {}
     clips = current_clips(out)
+    has_state = (out / "game_state.json").is_file()
+    if has_state:
+        state_player.write_state_js(out)
+    svideo = state_player.video_src(out, state_player.read_clips_doc(out)) if has_state else ""
     page = render_report(metrics, rallies.to_dict("records"), clips, tables, cfg, tuple(ops), trend, names,
-                         current_film(out, clips))  # fmt: skip
+                         current_film(out, clips), has_state=has_state, state_video=svideo)  # fmt: skip
     path = out / "report.html"
     path.write_text(page, encoding="utf-8")
     return path

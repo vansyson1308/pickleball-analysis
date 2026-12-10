@@ -421,6 +421,8 @@ def analyze_video(
     end_s: float | None = None,
     camera: Camera | None = None,
     corrections: list[dict] | None = None,
+    *,
+    review: bool = True,
 ) -> MatchData:
     """Read video, run detectors, analyse, and write all tables + metrics.json (+ run.json) into `out_dir`.
 
@@ -496,9 +498,10 @@ def analyze_video(
     }
     match.info["run"] = run_info
     write_json(run_info, out / "run.json")
-    from .report.review import write_review
+    if review:
+        from .report.review import write_review
 
-    write_review(out, frames=stream, match=match)
+        write_review(out, frames=stream, match=match)
     return match
 
 
@@ -515,6 +518,7 @@ def reanalyze_dir(
     corrections: list[dict] | None = None,
     *,
     camera: Camera | None = None,
+    review: bool = True,
 ) -> MatchData:
     """Re-run `analyze_detections` from DIR/detections.jsonl.gz (+ run.json) and rewrite tables + metrics."""
     import json
@@ -550,5 +554,85 @@ def reanalyze_dir(
     run["calibration_config"] = {"court": dict(cfg.court), "calib": dict(cfg.calib)}
     run["scorer_config_exempt"] = match.info.get("scorer_config_exempt", {})
     write_json(run, out / "run.json")
-    write_review(out, frames=stream, match=match)
+    if review:
+        write_review(out, frames=stream, match=match)
+    return match
+
+
+def reanalyze_technique_dir(
+    out_dir: str | Path,
+    config: Config | Mapping[str, Any] | None = None,
+    match_meta: MatchMeta | None = None,
+) -> MatchData:
+    """Fast post-pose stage for `pba run`: when `pose` only added TECH_SOURCE rows (never read by events), recompute
+    only `technique.parquet` and `metrics.json`, keeping all upstream tables byte-identical."""
+    from .io.detections import DETECTIONS_FILE, load_detections
+    from .io.writers import read_table, write_json, write_table
+
+    out = Path(out_dir)
+    run = json.loads((out / "run.json").read_text(encoding="utf-8"))
+    old_metrics = json.loads((out / "metrics.json").read_text(encoding="utf-8"))
+    cfg = ensure_config(config)
+    size = (int(run["image_size"][0]), int(run["image_size"][1]))
+    fps = float(run["fps_source"])
+    meta = match_meta if match_meta is not None else with_config_format(parse_meta(run.get("match_meta", {})), cfg)
+    manual = Camera.from_dict(run["manual_camera"]) if run.get("manual_camera") else None
+    stream = list(load_detections(out / DETECTIONS_FILE))
+    timeline = build_timeline(stream, size, cfg, manual=manual)
+    tables = {n: read_table(out, n) for n in ("players", "ball", "events", "contacts", "shots", "rallies", "pose")}
+    bounces = tables["events"][tables["events"].type == "bounce"]
+    started = time.perf_counter()
+    tech_report: dict = {}
+    technique = technique_table(
+        tables["shots"],
+        tables["players"],
+        tables["pose"],
+        bounces,
+        floor_points(tables["contacts"]),
+        timeline.at,
+        {fd.frame: fd.paddles for fd in stream},
+        cfg,
+        fps,
+        ball=tables["ball"],
+        report=tech_report,
+        image_size=size,
+    )
+    tech_s = time.perf_counter() - started
+    t0 = stream[0].t if stream else 0.0
+    duration_s = float(stream[-1].t - t0) if stream else float(old_metrics.get("meta", {}).get("duration_s") or 0.0)
+    match = MatchData(
+        players=tables["players"],
+        ball=tables["ball"],
+        events=tables["events"],
+        contacts=tables["contacts"],
+        shots=tables["shots"],
+        rallies=tables["rallies"],
+        pose=tables["pose"],
+        technique=technique,
+        camera=timeline.main_camera(),
+        meta=meta,
+        calib_timeline=timeline,
+        info={
+            "video": run.get("video"),
+            "fps": fps,
+            "image_size": [size[0], size[1]],
+            "n_frames": len(stream),
+            "duration_s": duration_s,
+            "calibration": timeline.summary(),
+            "calibration_detail": timeline.detail(),
+            "corrections": run.get("corrections") or [],
+            "technique_seconds": tech_s,
+            "technique_builds": tech_report.get("builds", {}),
+        },
+    )
+    match.metrics = compute_metrics(match, cfg)
+    match.metrics["meta"]["video"] = run.get("video")
+    for k in ("score", "ball_tracking", "tracking"):
+        if k in old_metrics:
+            match.metrics[k] = old_metrics[k]
+    write_table(technique, "technique", out)
+    write_json(match.metrics, out / "metrics.json")
+    run["technique_seconds"] = tech_s
+    run["technique_builds"] = tech_report.get("builds", {})
+    write_json(run, out / "run.json")
     return match

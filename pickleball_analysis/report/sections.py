@@ -278,8 +278,9 @@ def tom_tat(run: Run) -> str:
             + table(["Ván", "Tỉ số (ước tính)", "Trạng thái", "Đội thắng"], games) + "</div>")  # fmt: skip
     right = ""
     if len(r):
-        cells = "".join(f'<span data-winner="{team_of(x.winner_team) or "none"}" title="Pha {int(x.rally_id)}"></span>'
-                        for x in r.itertuples())  # fmt: skip
+        cells = "".join(f'<span data-winner="{team_of(x.winner_team) or "none"}" data-rally-id="{int(x.rally_id)}" '
+                        f'data-t-start="{float(x.t_start):.2f}" data-t-end="{float(x.t_end):.2f}" '
+                        f'title="Pha {int(x.rally_id)}"></span>' for x in r.itertuples())  # fmt: skip
         steps = [
             x for i, x in enumerate(r.itertuples()) if (i + 1) % 10 == 0 or i == len(r) - 1
         ]  # every 10th, the last

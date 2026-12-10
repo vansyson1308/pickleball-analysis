@@ -199,6 +199,10 @@ _(M8 round 2's log and questions 107–111: [`archive/CURRENT_m8_round2_2026-12-
 - **R2 WP2 (`game_state.json`, API_CONTRACT "game state v1"):** added `pickleball_analysis/state.py` (`build_game_state`, `write_game_state`, `load_game_state`, `write_game_state_from_dir`), `pba state RUN`, `report.trust_p: 0.8`, `state` stage in `stages.py` (outside `tables` digest), `outputs.json` keys (`game_state`, `source`, `package`), and `tests/unit/test_state.py`.
   - Daytona frozen run `game_state.json`: **7.74 MB** (7,738,105 bytes, 8.11 KB/s across 932 s; 52 rallies, 582 events, 310 shots).
   - Gates: `pba eval --tier 0` 339/339; `test_r2_state_*` + WP0/1 = 6/6; ruff 0.17.4 clean; `keys.py` OK. Nothing parked.
+- **R2 WP3 (page plays state, job stops rendering, `pba package DIR`):** added `report/state_player.{py,js,css}` (`window.pba`, `#state-stage`, `#mark-legend`, `button#trusted-only`, canvas overlay + minimap, `requestVideoFrameCallback`, fullscreen overlay, time-range seek for rally strip/list/"Xem lỗi", `game_state.js` for `file://`), `report/clips.py:write_clips_index`, `package.py` + `pba package DIR` (`status.json` `package: {state, progress}`), keyframe-cluster AV1 decode (`io/decode.py`), single decode pass shared between `pose` and `keyframes`, and fast post-pose `reanalyze_technique_dir`.
+  - Daytona job from stored detections to `done` on W: **post-detection CPU-s = 1,138.7 s ≤ 1,300** (M8 r2: 5,195.5 s, **4.56× cut**; `pose` 1,073.6, `reanalyze` 31.3, `state` 2.0, `keyframes` 9.1, `clips` 1.0, `report` 2.0, `qc` 12.9, `printing` 6.1; standalone `tables` 235.1; peak RAM 2,720 MB vs 5,705 MB; `outputs.json` has `film: null, share: [], package: null`).
+  - Overlay comparison screenshots (old `overlay.py` vs live canvas) on 3 Daytona frames saved in `runs/r2_wp3_screens/` (not committed).
+  - Gates: `pba eval --tier 0` 339/339; `test_r2.py` WP0–WP3 7/7 (`test_r2_page_plays_the_state` PASS); `test_m7.py` 43/43; `test_m8.py` 16/16; `test_app.py` 13/13; `test_stages/job/decode/package` all green; ruff 0.17.4 clean; `keys.py` OK. Nothing parked.
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.

@@ -228,4 +228,26 @@ def write_clips(out_dir: str | Path, video_path: str | Path, overlay: bool = Tru
     return path
 
 
-__all__ = ["PADDING_S", "ClipsError", "tables_digest", "write_clips"]
+def write_clips_index(out_dir: str | Path, video_path: str | Path) -> Path:
+    """SPEC v2.30: lightweight time-range `clips/index.json` (`file` and `overlay` null; zero ffmpeg rendering)."""
+    import os
+
+    out, video = Path(out_dir), Path(video_path)
+    run_file = out / "run.json"
+    run = json.loads(run_file.read_text(encoding="utf-8"))
+    fps = float(run["fps_source"])
+    rallies, shots = read_table(out, "rallies"), read_table(out, "shots")
+    counted = shots.groupby("rally_id").size().to_dict() if len(shots) else {}
+    entries = [{**entry(r, False, counted), "file": None, "overlay": None} for r in rallies.itertuples()]
+    try:
+        rel_video = os.path.relpath(video.resolve(), out.resolve()).replace("\\", "/")
+    except ValueError:
+        rel_video = str(video)
+    folder = out / "clips"
+    folder.mkdir(exist_ok=True)
+    run["clips_tables"] = tables_digest(out)
+    write_json(run, run_file)
+    return write_json({"video": rel_video, "fps": fps, "padding_s": PADDING_S, "clips": entries}, folder / "index.json")
+
+
+__all__ = ["PADDING_S", "ClipsError", "tables_digest", "write_clips", "write_clips_index"]

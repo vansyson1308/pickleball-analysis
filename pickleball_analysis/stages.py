@@ -27,13 +27,11 @@ NEEDS_CALIBRATION = 3  # the exit code of a run stopped for the court's points
 DETECTION = ("video", "detect", "court", "calib", "persons", "objects", "appearance")  # the config the detections read
 AFTER = ("report", "label", "overlay", "share", "app", "ingest")  # the config only the report, the labelling tool, the
 # overlay clips, the vertical clips, the app and the ingest read (qc's bounds are the KPIs' too)
-AROUND = ("ingest.py", "job.py", "report/printpdf.py", "bench.py")  # SPEC v2.27-v2.28: around `pba run`, no output
-# of it (Answer 90)
+AROUND = ("ingest.py", "job.py", "report/printpdf.py", "bench.py", "package.py", "eval.py")  # around `pba run`
 SAMPLE = 4 << 20  # the bytes read at each end of the video for its digest (its size is in it too)
 OUTPUT = {"analyze": "detections.jsonl.gz", "tables": "rallies.parquet", "pose": "pose.parquet",
           "reanalyze": "technique.parquet", "state": "game_state.json", "keyframes": "keyframes",
-          "clips": "clips/index.json", "reel": "xem_ca_tran.json", "report": "report.html", "qc": "qc.json",
-          "share": "share/index.json"}  # fmt: skip
+          "clips": "clips/index.json", "report": "report.html", "qc": "qc.json"}  # fmt: skip
 STAGE_CODE = {
     "state": ("state.py",),
     "clips": ("report/clips.py", "report/overlay.py"),
@@ -47,14 +45,15 @@ STAGE_CODE = {
         "report/trends.py",
         "report/player.py",
         "report/player.js",
+        "report/state*",
         "report/*.css",
         "report/*.svg",
         "report/fonts/*.woff2",
     ),
 }  # fmt: skip  (a pattern owns each file it matches; the tables' code: every other file, a new one too)
 NEEDS = {"tables": ("analyze",), "pose": ("tables",), "reanalyze": ("pose",), "state": ("reanalyze",),
-         "keyframes": ("reanalyze",), "clips": ("reanalyze",), "reel": ("clips",), "share": ("clips",),
-         "report": ("reel", "keyframes", "state"), "qc": ("reanalyze",)}  # fmt: skip
+         "keyframes": ("reanalyze",), "clips": ("reanalyze",), "report": ("clips", "keyframes", "state"),
+         "qc": ("reanalyze",)}  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -187,22 +186,37 @@ def camera(job: Job, cfg, run: dict):
 
 def analyze(job: Job, cfg, cam) -> None:
     from .pipeline import analyze_video
+    from .report.review import write_review
 
-    analyze_video(job.video, job.out, cfg, match_meta(job, cfg, None), device=job.device, camera=cam)
+    analyze_video(job.video, job.out, cfg, match_meta(job, cfg, None), device=job.device, camera=cam, review=False)
+    if calibration_failed(job.out):
+        write_review(job.out)
 
 
 def tables(job: Job, cfg, cam) -> None:
     from .pipeline import reanalyze_dir
+    from .report.review import write_review
 
-    reanalyze_dir(job.out, cfg, match_meta(job, cfg, read_json(job.out / "run.json")), camera=cam)
+    reanalyze_dir(job.out, cfg, match_meta(job, cfg, read_json(job.out / "run.json")), camera=cam, review=False)
+    if calibration_failed(job.out):
+        write_review(job.out)
 
 
-def technique_pose(out: Path, video: str, cfg, device: str, hw: bool = False, fresh: bool = False):
+def technique_pose(
+    out: Path,
+    video: str,
+    cfg,
+    device: str,
+    hw: bool = False,
+    fresh: bool = False,
+    cache_keyframes: bool = False,
+):
     """`pba pose --technique` (SPEC 5.8): only the technique's frames not posed yet, tagged so the event code never
     reads them; `fresh` poses them all again (the technique's earlier rows dropped: tables made again may name other
     players at those frames). Returns the whole pose table and run.json's record of it (both written by the caller)."""
     from .detect.device import resolve_device
     from .detect.pose import player_boxes, run_pose
+    from .geometry import NET_Y_M
     from .io.detections import DETECTIONS_FILE, load_detections
     from .io.writers import read_table
     from .technique.checks import TECH_SOURCE, technique_targets
@@ -211,14 +225,31 @@ def technique_pose(out: Path, video: str, cfg, device: str, hw: bool = False, fr
     stream = sorted(load_detections(out / DETECTIONS_FILE), key=lambda fd: fd.frame)
     size, fps = tuple(int(v) for v in run["image_size"]), float(run["fps_source"])
     ball, players, old, events = (read_table(out, t) for t in ("ball", "players", "pose", "events"))
+    shots = read_table(out, "shots")
     if fresh:
         old = old[~old.source.astype(str).str.endswith(TECH_SOURCE)].reset_index(drop=True)
-    want = technique_targets(read_table(out, "shots"), players, events[events.type == "bounce"], fps, cfg)
-    want = want.merge(player_boxes(players, stream, cfg), on=["frame", "player_id"])
+    want = technique_targets(shots, players, events[events.type == "bounce"], fps, cfg)
+    if players is not None and len(players):
+        need_frames = set(want.frame.astype(int).tolist()) if len(want) else set()
+        p_sub = players[players.frame.isin(need_frames)] if need_frames else players.iloc[:0]
+    else:
+        p_sub = players
+    want = want.merge(player_boxes(p_sub, stream, cfg), on=["frame", "player_id"])
     have = pd.MultiIndex.from_frame(old[["frame", "player_id"]])
     want = want[~pd.MultiIndex.from_frame(want[["frame", "player_id"]]).isin(have)].reset_index(drop=True)
+    save_frames: set[int] | None = None
+    cache_dir: Path | None = None
+    if cache_keyframes and len(shots):
+        side = players.dropna(subset=["y"]).set_index(["frame", "player_id"]).y
+        save_frames = {
+            int(s.frame)
+            for s in shots.itertuples()
+            if side.get((int(s.frame), str(s.player_id)), float("inf")) < NET_Y_M
+        }
+        cache_dir = out / "_frame_cache"
+    kwargs = {"save_frames": save_frames, "cache_dir": cache_dir} if cache_keyframes else {}
     new, seconds, backend, targets = run_pose(video, ball, players, stream, fps, size, cfg, resolve_device(device),
-                                              hw=hw, targets=want, tag=TECH_SOURCE)  # fmt: skip
+                                              hw=hw, targets=want, tag=TECH_SOURCE, **kwargs)  # fmt: skip
     record = dict(pose_technique_seconds=round(seconds, 1), pose_technique_rows=len(new),
                   pose_technique_targets=targets, pose_technique_video_backend=backend)  # fmt: skip
     return pd.concat([old, new], ignore_index=True), record
@@ -227,41 +258,53 @@ def technique_pose(out: Path, video: str, cfg, device: str, hw: bool = False, fr
 def pose(job: Job, cfg) -> None:
     from .io.writers import write_json, write_table
 
-    table, record = technique_pose(job.out, str(job.video), cfg, job.device, fresh=True)
+    table, record = technique_pose(job.out, str(job.video), cfg, job.device, fresh=True, cache_keyframes=True)
     write_table(table, "pose", job.out)
     write_json({**read_json(job.out / "run.json"), **record}, job.out / "run.json")
 
 
 def reanalyze(job: Job, cfg) -> None:
-    from .pipeline import reanalyze_dir
+    from .pipeline import reanalyze_dir, reanalyze_technique_dir
 
-    reanalyze_dir(job.out, cfg, match_meta(job, cfg, read_json(job.out / "run.json")))
+    meta = match_meta(job, cfg, read_json(job.out / "run.json"))
+    need = ("players", "ball", "events", "contacts", "shots", "rallies", "pose")
+    if (job.out / "metrics.json").is_file() and all((job.out / f"{n}.parquet").is_file() for n in need):
+        reanalyze_technique_dir(job.out, cfg, meta)
+    else:
+        reanalyze_dir(job.out, cfg, meta, review=False)
 
 
 def keyframes(job: Job, cfg) -> None:
+    import shutil
+
     from .io.writers import read_table, write_table
     from .technique.keyframes import write_keyframes
 
     run = read_json(job.out / "run.json")
     found = {name: read_table(job.out, name) for name in ("technique", "shots", "pose", "players")}
     size, fps = tuple(int(v) for v in run["image_size"]), float(run["fps_source"])
-    technique, _, _ = write_keyframes(str(job.video), found, job.out, size, fps, cfg)
+    cache_dir = job.out / "_frame_cache"
+    try:
+        technique, _, _ = write_keyframes(
+            str(job.video), found, job.out, size, fps, cfg, cache_dir=cache_dir if cache_dir.is_dir() else None
+        )
+    finally:
+        if cache_dir.is_dir():
+            shutil.rmtree(cache_dir, ignore_errors=True)
     write_table(technique, "technique", job.out)  # keyframe_path of the shots whose keyframe was written
 
 
 def steps(job: Job, cfg, cam) -> list[tuple[str, Callable[[], object]]]:
     from .checks import run_checks
-    from .report import write_clips, write_report
-    from .report.reel import write_reel
-    from .report.share import write_share
+    from .report import write_report
+    from .report.clips import write_clips_index
     from .state import write_game_state_from_dir
 
     return [("analyze", lambda: analyze(job, cfg, cam)), ("tables", lambda: tables(job, cfg, cam)),
             ("pose", lambda: pose(job, cfg)), ("reanalyze", lambda: reanalyze(job, cfg)),
             ("state", lambda: write_game_state_from_dir(job.out, cfg)),
-            ("keyframes", lambda: keyframes(job, cfg)), ("clips", lambda: write_clips(job.out, job.video, config=cfg)),
-            ("reel", lambda: write_reel(job.out)), ("report", lambda: write_report(job.out, cfg)),
-            ("qc", lambda: run_checks(job.out, cfg)), ("share", lambda: write_share(job.out, config=cfg))]  # fmt: skip
+            ("keyframes", lambda: keyframes(job, cfg)), ("clips", lambda: write_clips_index(job.out, job.video)),
+            ("report", lambda: write_report(job.out, cfg)), ("qc", lambda: run_checks(job.out, cfg))]  # fmt: skip
 
 
 # the vertical clips last: the coach's page and the checks never wait on them, nor fail with them (SPEC v2.23: after the reel)
