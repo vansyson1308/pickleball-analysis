@@ -182,6 +182,7 @@ bounces:
   min_tangent_fraction: 0.5
 
 rally:
+  decoder: rules        # rules | soft (SPEC v2.30; WP1 soft parked as no-go on r2-wp1-wip, rules stays default)
   min_dead_s: 2.0       # dead-ball period that separates rallies
   lost_ball_s: 2.0
   min_active_s: 1.0     # M0 activity segmentation: ignore shorter ball activity

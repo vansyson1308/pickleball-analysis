@@ -126,6 +126,9 @@ def analyze_detections(
         ball, candidates, players, frames, timeline, cfg, pose=seen, keep_arcs=True
     )
     arcs = fit_info.pop("arcs")  # reconstruct's own fits: the shot types reuse them (Answer 41)
+    dec_mode = getattr(cfg.rally, "decoder", "rules")
+    if dec_mode != "rules":
+        raise ValueError(f"rally.decoder={dec_mode!r} is not shipped (WP1 no-go; only 'rules' is available)")
     contact_events, shots, rallies = decoded(
         contacts, contact_events, shots, players, cfg, ball, frames
     )  # the rally decoder (SPEC 5.6 v2.12); the detection stream scales the scorer's ball image speed
