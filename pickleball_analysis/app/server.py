@@ -96,14 +96,22 @@ def alive(pid, started) -> bool:
 class App:
     """The app's state: the library, the token, the runs it started (by match id)."""
 
-    def __init__(self, library: Path, token: str, runner, link_hours: float | None = None) -> None:
+    def __init__(
+        self, library: Path, token: str, runner, link_hours: float | None = None, workers: int | str | None = None
+    ) -> None:
         from ..config import load_config
+        from ..queue import JobQueue
 
+        cfg_app = load_config().app
         self.library, self.token, self.runner = Path(library).resolve(), token, runner
-        self.link_hours = float(load_config().app.get("link_hours", 72)) if link_hours is None else float(link_hours)
-        self.procs: dict[str, object] = {}
+        self.link_hours = float(cfg_app.get("link_hours", 72)) if link_hours is None else float(link_hours)
         self.lock = threading.Lock()
         self.library.mkdir(parents=True, exist_ok=True)
+        run_fn = (lambda argv, log: runner(argv)) if runner else default_runner
+        w = cfg_app.get("workers", 1) if workers is None else workers
+        self.queue = JobQueue(self.library, run_fn, workers=w)
+        self.procs = self.queue.procs
+        self.queue.resume()
 
     def match_dir(self, mid) -> Path:
         if not isinstance(mid, str) or not ID_RE.match(mid) or mid in (".", ".."):
@@ -121,9 +129,9 @@ class App:
         return (200, p) if p.is_file() else (404, None)
 
     def running(self, name: str, progress: dict) -> bool:
-        proc = self.procs.get(name)
-        if proc is not None:
-            return proc.poll() is None
+        qst = self.queue.status(name)
+        if qst is not None:
+            return qst in ("running", "queued")
         return progress.get("status") == "running" and alive(progress.get("pid"), progress.get("started"))
 
     def foreign(self, out: Path, video: str) -> bool:
@@ -139,10 +147,14 @@ class App:
         rows, finished = [], []
         for d in sorted((p for p in self.library.iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True):
             summary, progress = read_json(d / "run_summary.json"), read_json(d / "run_progress.json")
-            job_st = read_json(d / "status.json")
-            if not summary and not progress and not job_st and d.name not in self.procs:
+            job_st, qst = read_json(d / "status.json"), self.queue.status(d.name)
+            if not summary and not progress and not job_st and qst is None:
                 continue
-            status = progress.get("status") or summary.get("status") or job_st.get("state") or "running"
+            status = (
+                "queued"
+                if qst == "queued"
+                else (progress.get("status") or summary.get("status") or job_st.get("state") or qst or "running")
+            )
             status = "needs_court" if status == "needs_calibration" else status
             elapsed = progress.get("elapsed_s", summary.get("total_s"))
             if status == "running" and not self.running(d.name, progress):
@@ -232,7 +244,7 @@ class App:
                 (out / "names.json").write_text(json.dumps(names, ensure_ascii=False, indent=1), encoding="utf-8")
             elif "roster" in body:  # the names cleared on the page: the old ones go
                 (out / "names.json").unlink(missing_ok=True)
-            self.procs[out.name] = self.runner(argv) if self.runner else default_runner(argv, out / "run.log")
+            self.queue.enqueue(out.name, argv, out / "run.log")
         return 202, {"ok": True, "id": out.name}
 
     def open_folder(self, body: dict) -> tuple[int, dict]:
@@ -452,13 +464,24 @@ class Server(ThreadingHTTPServer):
     def handle_error(self, request, client_address) -> None:  # a request's error outside its handler: app.log
         LOG.exception("request from %s", client_address[0])
 
+    def server_close(self) -> None:
+        app = getattr(self.RequestHandlerClass, "app", None)
+        if app is not None and hasattr(app, "queue"):
+            app.queue.close()
+        super().server_close()
+
 
 def make_app(
-    library: Path, port: int = 0, token: str | None = None, runner=None, link_hours: float | None = None
+    library: Path,
+    port: int = 0,
+    token: str | None = None,
+    runner=None,
+    link_hours: float | None = None,
+    workers: int | str | None = None,
 ) -> tuple[ThreadingHTTPServer, str]:
     """The server (not yet serving) and its url, http://127.0.0.1:<port>/?t=<token> (API_CONTRACT); `runner(argv)`
     starts `pba run` (default: `default_runner`, its output to <id>/run.log)."""
-    app = App(Path(library), token or secrets.token_urlsafe(18), runner, link_hours=link_hours)
+    app = App(Path(library), token or secrets.token_urlsafe(18), runner, link_hours=link_hours, workers=workers)
     handler = type("PbaHandler", (Handler,), {"app": app, "port": 0})
     server = Server(("127.0.0.1", int(port)), handler)
     handler.port = server.server_address[1]

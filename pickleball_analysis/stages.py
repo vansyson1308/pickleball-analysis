@@ -35,6 +35,7 @@ AROUND = (
     "package.py",
     "eval.py",
     "registry.py",
+    "queue.py",
 )  # around `pba run`
 SAMPLE = 4 << 20  # the bytes read at each end of the video for its digest (its size is in it too)
 OUTPUT = {"analyze": "detections.jsonl.gz", "tables": "rallies.parquet", "pose": "pose.parquet",
@@ -198,18 +199,20 @@ def camera(job: Job, cfg, run: dict):
 
 def analyze(job: Job, cfg, cam) -> None:
     from .pipeline import analyze_video
+    from .queue import gpu_detect_lock
     from .report.review import write_review
 
-    analyze_video(
-        job.video,
-        job.out,
-        cfg,
-        match_meta(job, cfg, None),
-        device=job.device,
-        camera=cam,
-        review=False,
-        clip_mode=job.mode,
-    )
+    with gpu_detect_lock(device=job.device, library=job.out.parent):
+        analyze_video(
+            job.video,
+            job.out,
+            cfg,
+            match_meta(job, cfg, None),
+            device=job.device,
+            camera=cam,
+            review=False,
+            clip_mode=job.mode,
+        )
     if calibration_failed(job.out):
         write_review(job.out)
 

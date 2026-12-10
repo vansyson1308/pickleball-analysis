@@ -307,6 +307,7 @@ app:  # `pba app` (SPEC v2.24, v2.30): the local web app
   port: 0               # 0: any free port on 127.0.0.1 (the url carries the session's token)
   open_browser: true    # open the default browser on the app's page
   link_hours: 72        # AC-8.6: private link download window before automatic deletion (hours)
+  workers: 1            # WP9: max concurrent jobs in `pba app` (1 | int | "auto" from last bench)
 
 ingest:  # `pba ingest` (SPEC v2.27-v2.28): the capture checks' limits ([fail, warn] pairs) and the one re-encode
   duration_s: [3, 14400]        # fail below the first or above the second (a video that fails is not transcoded)
