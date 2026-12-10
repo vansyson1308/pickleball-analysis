@@ -203,6 +203,9 @@ _(M8 round 2's log and questions 107–111: [`archive/CURRENT_m8_round2_2026-12-
   - Daytona job from stored detections to `done` on W: **post-detection CPU-s = 1,138.7 s ≤ 1,300** (M8 r2: 5,195.5 s, **4.56× cut**; `pose` 1,073.6, `reanalyze` 31.3, `state` 2.0, `keyframes` 9.1, `clips` 1.0, `report` 2.0, `qc` 12.9, `printing` 6.1; standalone `tables` 235.1; peak RAM 2,720 MB vs 5,705 MB; `outputs.json` has `film: null, share: [], package: null`).
   - Overlay comparison screenshots (old `overlay.py` vs live canvas) on 3 Daytona frames saved in `runs/r2_wp3_screens/` (not committed).
   - Gates: `pba eval --tier 0` 339/339; `test_r2.py` WP0–WP3 7/7 (`test_r2_page_plays_the_state` PASS); `test_m7.py` 43/43; `test_m8.py` 16/16; `test_app.py` 13/13; `test_stages/job/decode/package` all green; ruff 0.17.4 clean; `keys.py` OK. Nothing parked.
+- **R2 WP4 (2-D and 3-D rally replay):** added `report/replay.{py,js,css}` (`#replay` dialog, `window.pba.openReplay(rally_id)`, 2-D court to scale always + WebGL 3-D with vendored `three.min.js` r149 MIT + `THREE_LICENSE.txt` dynamically loaded only on 3-D open, 3 camera presets `near`/`far`/`top`, play/pause/scrub/0.5×/1×/2×, per-rally `2D/3D` buttons in `#pha-bong`).
+  - Verified on Daytona report in headless Chromium: `window.THREE` undefined before open, lazy loads local `three.min.js` on 3-D click, all 3 cameras render cleanly (screenshots in `runs/r2_wp3_screens/wp4_replay_*.png`, not committed), 0 `pageerror`.
+  - Gates: `pba eval --tier 0` 339/339 (21.8 s); `test_r2.py` WP0–WP4 8/8 (`test_r2_rally_replay` PASS); `test_stages.py` 19/19; ruff 0.17.4 clean; `keys.py` OK. Nothing parked.
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.

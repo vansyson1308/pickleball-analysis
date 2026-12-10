@@ -359,8 +359,8 @@ def _table(out: Path, name: str) -> pd.DataFrame:
 
 
 def render(run: Run) -> str:
-    """The whole page: the cover, the live state stage, the sections, the player."""
-    from . import player, sections, sections_maps, state_player
+    """The whole page: the cover, the live state stage, the sections, the player, the replay."""
+    from . import player, replay, sections, sections_maps, state_player
 
     built = [build(run) for build in (*sections.FIRST, *sections_maps.LATER)]
     i = sections.FIRST.index(sections.can_sua)  # SPEC v2.26: the fixes and, after them, the strengths on one printed
@@ -370,7 +370,7 @@ def render(run: Run) -> str:
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Báo cáo rematch Pick</title><style>{style()}</style></head>
 <body>{cover(run)}<main>
-{body}</main>{player.page(run)}{state_player.assets(run)}{FONTS}</body></html>
+{body}</main>{player.page(run)}{state_player.assets(run)}{replay.page(run)}{FONTS}</body></html>
 """
 
 
@@ -396,7 +396,7 @@ def write_report(out_dir: str | Path, config: Any = None, history: list | None =
     mapping over the defaults (`report:` replaced key by key, `report_config`); `history` earlier match dirs, whose
     named players' means replace their targets in "3 điều cần sửa" (SPEC v2.20, `trends.history_targets`); the
     roster's names name the players on the page (SPEC v2.21). Returns its path."""
-    from . import state_player
+    from . import replay, state_player
     from .trends import history_targets, roster_names
 
     out, cfg = Path(out_dir), report_config(config)
@@ -412,6 +412,7 @@ def write_report(out_dir: str | Path, config: Any = None, history: list | None =
     has_state = (out / "game_state.json").is_file()
     if has_state:
         state_player.write_state_js(out)
+        replay.copy_three(out)
     svideo = state_player.video_src(out, state_player.read_clips_doc(out)) if has_state else ""
     page = render_report(metrics, rallies.to_dict("records"), clips, tables, cfg, tuple(ops), trend, names,
                          current_film(out, clips), has_state=has_state, state_video=svideo)  # fmt: skip

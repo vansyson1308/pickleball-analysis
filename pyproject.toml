@@ -39,7 +39,7 @@ pba = "pickleball_analysis.cli:main"
 include = ["pickleball_analysis*"]
 
 [tool.setuptools.package-data]
-"pickleball_analysis.report" = ["*.html", "*.js", "*.css", "*.svg", "fonts/*"]
+"pickleball_analysis.report" = ["*.html", "*.js", "*.css", "*.svg", "*.txt", "fonts/*"]
 "pickleball_analysis.app" = ["*.html", "*.js", "*.css"]
 "pickleball_analysis.events" = ["scorer_model.json"]
 

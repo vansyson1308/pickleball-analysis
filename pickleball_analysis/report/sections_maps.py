@@ -201,6 +201,10 @@ def pha_bong(run: Run) -> str:
         if rid in run.film.get("t", {}):  # SPEC v2.22: the rally's chapter of the film
             t = run.film["t"][rid]
             video += f' · <a href="xem_ca_tran.mp4#t={t:.1f}">trong phim {clock(t)}</a>'
+        if run.has_state:
+            sep = " · " if video != "—" else ""
+            base = "" if video == "—" else video
+            video = f'{base}{sep}<button type="button" class="replay-btn" data-rally="{rid}">2D/3D</button>'
         score = (
             f"{esc(x.score_after) if not missing(x.score_after) else '—'} ({'đã sửa' if rid in fixed else 'ước tính'})"
         )
