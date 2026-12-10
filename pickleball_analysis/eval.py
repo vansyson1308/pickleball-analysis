@@ -442,7 +442,12 @@ def _run_downstream_stages(
     """Run decode -> outcome (the fast inner loop)."""
     timings: dict[str, float] = {}
     t0 = time.perf_counter()
-    dec_events, dec_shots, rallies = decoded(contacts, contact_events, shots, players, cfg, ball, frames)
+    if getattr(cfg.rally, "decoder", "rules") == "soft":
+        from .events.soft_decode import decoded as soft_decoded
+
+        dec_events, dec_shots, rallies = soft_decoded(contacts, contact_events, shots, players, cfg, ball, frames)
+    else:
+        dec_events, dec_shots, rallies = decoded(contacts, contact_events, shots, players, cfg, ball, frames)
     timings["decode"] = round(time.perf_counter() - t0, 3)
 
     t0 = time.perf_counter()

@@ -126,9 +126,14 @@ def analyze_detections(
         ball, candidates, players, frames, timeline, cfg, pose=seen, keep_arcs=True
     )
     arcs = fit_info.pop("arcs")  # reconstruct's own fits: the shot types reuse them (Answer 41)
-    contact_events, shots, rallies = decoded(
-        contacts, contact_events, shots, players, cfg, ball, frames
-    )  # the rally decoder (SPEC 5.6 v2.12); the detection stream scales the scorer's ball image speed
+    if getattr(cfg.rally, "decoder", "rules") == "soft":
+        from .events.soft_decode import decoded as soft_decoded
+
+        contact_events, shots, rallies = soft_decoded(contacts, contact_events, shots, players, cfg, ball, frames)
+    else:
+        contact_events, shots, rallies = decoded(
+            contacts, contact_events, shots, players, cfg, ball, frames
+        )  # the rally decoder (SPEC 5.6 v2.12); the detection stream scales the scorer's ball image speed
     decoder_flags = {int(r.rally_id): json.loads(r.review_flags or "[]") for r in rallies.itertuples()}  # Answer 44
     # the point's outcome, the winner and the score (SPEC 5.7); manual rally / score corrections still override it
     h = float(cfg.pose.ankle_height_m)  # an ankle's ray meets the plane at its height, not the floor
