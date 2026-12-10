@@ -27,7 +27,8 @@ class ObjectDetector:
         self.roles = class_ids_for_roles(getattr(model, "names", {}) or {0: "Paddle", 1: "Person", 2: "Pickleball"})
         self.imgsz = effective_imgsz(cfg.objects.imgsz, image_size)
         weights, batch = resolve_path(cfg.objects.weights), int(cfg.detect.batch)
-        self.predict = Predictor(model, "objects", device, self.imgsz, cfg, weights=weights, batch=batch)
+        self.predict = Predictor(model, "objects", device, self.imgsz, cfg, weights=weights, batch=batch,
+                                 section="objects")  # fmt: skip
 
     def __call__(self, images: list[np.ndarray], with_persons: bool = False) -> list[ObjectDetections]:
         if not images:

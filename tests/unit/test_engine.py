@@ -93,8 +93,8 @@ def test_no_engine_or_a_disagreeing_one_leaves_pytorch(monkeypatch, caplog, kw, 
     assert why in caplog.text and why in p.note  # the reason is logged and recorded
 
 
-def test_no_engine_without_cuda_or_weights_or_with_half_false_or_engine_pytorch(monkeypatch):
-    for kw in ({"device": "cpu"}, {"weights": None}, {"half": False}, {"engine": "pytorch"}):
+def test_no_engine_without_cuda_or_weights_or_with_engine_pytorch(monkeypatch):
+    for kw in ({"device": "cpu"}, {"weights": None}, {"engine": "pytorch"}):
         p = predictor(monkeypatch, engine_model=Model(), fail=RuntimeError("must not be called"), **kw)
         p(frames())
         assert p.engine == "pytorch" and p.model.calls == [4] and "TensorRT" not in p.note

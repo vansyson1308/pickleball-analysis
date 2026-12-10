@@ -1,4 +1,4 @@
-# AGENTS.md — instructions for the builder agent (Claude Code on the owner's PC from M3 round 5, DECISIONS D19; Codex before)
+# AGENTS.md — instructions for the builder agent (Antigravity from S0-1, DECISIONS D49; Claude Code from M3 round 5, D19; Codex before)
 
 Internal pickleball video-analytics tool for a club's high-performance **doubles** players: one fixed camera ~4 m high behind a
 baseline → players, ball, rallies, shots, rules, score, KPIs, technique keyframes, clips, Vietnamese report. Owner: Anh Sơn.

@@ -470,6 +470,8 @@ def analyze_video(
         "persons_source": timings.extra.get("persons_source"),
         "imgsz": timings.extra.get("imgsz"),
         "batch": int(cfg.detect.batch),
+        "profile": cfg.detect.get("profile"),  # SPEC v2.29
+        "persons_every": runner.every,
         "precision": runner.precision(),
         "detections": timings.detection_stats(),
         "seconds": {

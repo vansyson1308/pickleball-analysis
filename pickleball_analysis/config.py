@@ -93,15 +93,30 @@ def _read_yaml(path: Path) -> dict[str, Any]:
     return dict(data)
 
 
+def _profile(data: Mapping[str, Any]) -> tuple[str, Mapping[str, Any]]:
+    """`detect.profile` (SPEC v2.29) and its settings from `profiles:`; an unknown name is refused."""
+    name = str((data.get("detect") or {}).get("profile", "quality"))
+    profiles = data.get("profiles") or {}
+    if name not in profiles:
+        raise ValueError(f"detect.profile {name!r} is not one of the config's profiles: {sorted(profiles)}")
+    return name, profiles[name] or {}
+
+
 def load_config(path: str | Path | None = None, overrides: Mapping[str, Any] | None = None) -> Config:
-    """Load defaults, then deep-merge the YAML at ``path`` (if given), then ``overrides`` (REPLACED paths replaced)."""
+    """Load defaults, then the settings of the named detection profile (`detect.profile`, SPEC v2.29), then deep-merge
+    the YAML at ``path`` (if given), then ``overrides`` (REPLACED paths replaced): a key the user sets wins over the
+    profile's. The profile's name may come from the user's file or the overrides, and so may the profiles."""
     if not DEFAULT_CONFIG_PATH.exists():
         raise FileNotFoundError(f"default config not found: {DEFAULT_CONFIG_PATH}")
-    data = _read_yaml(DEFAULT_CONFIG_PATH)
-    if path is not None:
-        data = _layer(data, _read_yaml(Path(path)))
-    if overrides:
-        data = _layer(data, overrides)
+    base = _read_yaml(DEFAULT_CONFIG_PATH)
+    layers = ([_read_yaml(Path(path))] if path is not None else []) + ([dict(overrides)] if overrides else [])
+    data = base
+    for layer in layers:
+        data = _layer(data, layer)
+    if "profiles" in data:  # again from the defaults: the profile's settings under the user's
+        data = _layer(base, _profile(data)[1])
+        for layer in layers:
+            data = _layer(data, layer)
     return Config(data)
 
 

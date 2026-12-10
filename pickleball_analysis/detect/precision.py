@@ -8,10 +8,13 @@ On GTX 16xx (Turing TU116/TU117) Ultralytics FP16 predict returns zero boxes whe
   is used from the next batch only if FP32 found boxes and FP16 agrees; `fp16_strikes` (2) disagreements in a row
   -> FP32, logged (one alone may be chance: 0.7 % of 2-frame samples on Daytona, M8 round 2). While FP32 finds
   nothing on the check frames (an empty court, a title card) the check waits for a later batch.
-- `detect.engine: tensorrt` (SPEC v2.28): an FP16 TensorRT engine, through the same check; `half: false` keeps it off.
-  `fp16_blocklist` is PyTorch's (its FP16 on GTX 16 returns no boxes; the engine's does not, M8 round 2).
-- FP16 of either kind is checked again on every `detect.fp16_audit_frames` frames; `fp16_strikes` failed checks in a
-  row, or an engine error, is FP32 PyTorch for the rest of the run, logged in the note.
+- `engine: tensorrt` (SPEC v2.28): a TensorRT engine, through the same check: FP16, or FP32 with `half: false` (SPEC
+  v2.29's `quality` candidates). `fp16_blocklist` is PyTorch's (its FP16 on GTX 16 returns no boxes; the engine's does
+  not, M8 round 2).
+- Each model reads `engine` and `half` from its own section (`persons:`, `objects:`; `detect.profile` sets them, SPEC
+  v2.29), else from `detect:`.
+- FP16 of either kind, and an engine, is checked again on every `detect.fp16_audit_frames` frames; `fp16_strikes`
+  failed checks in a row, or an engine error, is FP32 PyTorch for the rest of the run, logged in the note.
 """
 
 from __future__ import annotations
@@ -104,20 +107,28 @@ def compare_fp16(
     return SelfCheck(True, "FP16 matches FP32 on the check frames")
 
 
+def model_setting(cfg: Config, section: str | None, key: str, default: str) -> str:
+    """A model's `engine` / `half`: its own section's (`persons:`, `objects:`), else `detect:`'s."""
+    own = cfg.get(section) or {} if section else {}
+    return str(own.get(key, cfg.detect.get(key, default))).strip().lower()
+
+
 class Predictor:
-    """Wraps `model.predict`: FP32 PyTorch, FP16 PyTorch or an FP16 TensorRT engine (`detect.engine: tensorrt`, given
-    the weights), FP16 of either kind only while it agrees with FP32 (the module's docstring)."""
+    """Wraps `model.predict`: FP32 PyTorch, FP16 PyTorch or a TensorRT engine (`engine: tensorrt`, given the weights;
+    FP16, or FP32 with `half: false`), FP16 and engines only while they agree with FP32 (the module's docstring)."""
 
     def __init__(
-        self, model: Any, name: str, device: str, imgsz: int, cfg: Config, weights: Path | None = None, batch: int = 1
-    ) -> None:
+        self, model: Any, name: str, device: str, imgsz: int, cfg: Config, weights: Path | None = None, batch: int = 1,
+        section: str | None = None,
+    ) -> None:  # fmt: skip
         self.model = model
         self.name = name
         self.device = device
         self.imgsz = int(imgsz)
         dc = cfg.detect
+        half_mode, engine_mode = model_setting(cfg, section, "half", "auto"), model_setting(cfg, section, "engine", "")
         self.gpu = gpu_name(device)
-        self._try_fp16 = needs_self_check(dc.get("half", "auto"), device, self.gpu, dc.get("fp16_blocklist", []))
+        self._try_fp16 = needs_self_check(half_mode, device, self.gpu, dc.get("fp16_blocklist", []))
         self._check_frames = max(1, int(dc.get("fp16_check_frames", 2)))
         self._max_count_diff = float(dc.get("fp16_max_count_diff_ratio", 0.2))
         self._max_conf_diff = float(dc.get("fp16_max_conf_diff", 0.1))
@@ -127,9 +138,9 @@ class Predictor:
         self.audits = self.audit_fails = 0  # FP16's checks after the first, and those that failed
         self.half: bool | None = None if self._try_fp16 else False
         self.engine = "pytorch"  # what runs the model (`pba bench` reports it)
-        cuda, fp32_only = str(device).startswith("cuda"), str(dc.get("half", "auto")).strip().lower() in FP32_WORDS
-        wants_trt = str(dc.get("engine", "pytorch")).strip().lower() == "tensorrt" and cuda and not fp32_only
-        self._trt_from = Path(weights) if wants_trt and weights is not None else None
+        cuda = str(device).startswith("cuda")
+        self._trt_from = Path(weights) if engine_mode == "tensorrt" and cuda and weights is not None else None
+        self._trt_half = half_mode not in FP32_WORDS  # `half: false`: an FP32 engine
         self._trt_wait = float(dc.get("engine_wait_s", 3600)), float(dc.get("engine_retry_s", 86400))
         self._trt_batch, self._trt_name, self._trt_note = max(1, int(batch)), "", ""
         self.trt: Any = None  # the engine, from its loading (its first check to come) until it is left
@@ -180,7 +191,8 @@ class Predictor:
         weights, self._trt_from = self._trt_from, None
         try:
             path = engine_for(weights, input_shape(self.imgsz, images[0].shape[:2]), self._trt_batch, self.device,
-                              self.gpu, wait_s=self._trt_wait[0], retry_s=self._trt_wait[1])  # fmt: skip
+                              self.gpu, half=self._trt_half, wait_s=self._trt_wait[0],
+                              retry_s=self._trt_wait[1])  # fmt: skip
             self.trt, self._trt_name = load_engine(path), path.name
         except Exception as exc:  # no TensorRT here, or the build / load failed -> PyTorch
             self._trt_note = f"; TensorRT unavailable: {type(exc).__name__}: {exc}"
@@ -204,8 +216,9 @@ class Predictor:
             self.half = check.use_fp16
             self.note = f"{'fp16' if check.use_fp16 else 'fp32'} ({check.detail}){self._trt_note}"
         elif check.use_fp16:
-            self.engine, self.half = "tensorrt", True
-            self.note = f"tensorrt fp16 {self._trt_name} ({check.detail.replace('FP16', 'the engine')})"
+            self.engine, self.half = "tensorrt", self._trt_half
+            word = "fp16" if self._trt_half else "fp32"
+            self.note = f"tensorrt {word} {self._trt_name} ({check.detail.replace('FP16', 'the engine')})"
         else:
             self.trt, self.half, self.note = None, False, f"fp32 (TensorRT {self._trt_name}: {check.detail})"
         log.log(logging.INFO if check.use_fp16 else logging.WARNING, "%s on %s (%s): %s", self.name, self.device,
@@ -241,8 +254,9 @@ class Predictor:
         return self.note + (f"; audits {self.audits}, failed {self.audit_fails}" if self.audits else "")
 
     def _leave(self, images: list[np.ndarray], why: str, **kwargs: Any) -> list[Any]:
+        what = "FP16" if self.half else "the FP32 engine"
         self.trt, self.engine, self.half = None, "pytorch", False
-        self.note = f"fp32 (FP16 left after {self._frames} frames: {why})"
+        self.note = f"fp32 ({what} left after {self._frames} frames: {why})"
         log.warning("%s on %s (%s): %s", self.name, self.device, self.gpu, self.note)
         return self._raw(images, False, **kwargs)
 
