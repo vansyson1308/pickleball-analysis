@@ -27,7 +27,15 @@ NEEDS_CALIBRATION = 3  # the exit code of a run stopped for the court's points
 DETECTION = ("video", "detect", "court", "calib", "persons", "objects", "appearance")  # the config the detections read
 AFTER = ("report", "label", "overlay", "share", "app", "ingest")  # the config only the report, the labelling tool, the
 # overlay clips, the vertical clips, the app and the ingest read (qc's bounds are the KPIs' too)
-AROUND = ("ingest.py", "job.py", "report/printpdf.py", "bench.py", "package.py", "eval.py")  # around `pba run`
+AROUND = (
+    "ingest.py",
+    "job.py",
+    "report/printpdf.py",
+    "bench.py",
+    "package.py",
+    "eval.py",
+    "registry.py",
+)  # around `pba run`
 SAMPLE = 4 << 20  # the bytes read at each end of the video for its digest (its size is in it too)
 OUTPUT = {"analyze": "detections.jsonl.gz", "tables": "rallies.parquet", "pose": "pose.parquet",
           "reanalyze": "technique.parquet", "state": "game_state.json", "keyframes": "keyframes",
