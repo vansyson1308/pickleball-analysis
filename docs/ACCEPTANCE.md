@@ -1742,15 +1742,29 @@ rounds' full gates are written when each round is set.
     in < 3 min, its unperturbed figures equal the probes' (`r1run` on Daytona: end matched .854, one rally per point .879, winner 25 / 41, server 15 / 22), and today's
     robustness figure is recorded (expected large: F-v2-77 reproduced). The product path and the measured path are made
     the same: `eval` measures what `pba run` produces (no separate posed baseline).
+    *D49:* `eval` also prints the **flip list**: every rally whose end or winner changes under a perturbation, with its
+    end time and `end_reason` before and after.
   - **S0-2 (E1, a day or two):** the soft-decoder experiment on the same data: continuous contact features instead of the
     binary kinds, the event model re-fitted with detection-noise augmentation (leave-one-clip-out as before), the hard
     re-cut of `point_anchors()` and the boolean setup / relaxed gates replaced by costs. **Go** when the robustness
     figure is ≤ 0.02 on every clip with no unperturbed figure below today's by more than 0.02 and the winner not lower;
     otherwise report what moved and stop.
-  - **S0-3 (if the owner accepts overlays drawn by the page):** the report plays one H.264 file and draws the overlay
-    itself; rally clips are time ranges; only share clips and the PDF's frames are rendered; one decode pass for the
-    stages after detection. **Exit:** CPU-seconds after detection ≤ 1,300 on the Daytona job (round 2: 5,195), the
-    page's overlay matching the rendered one on QC's frames.
+    *D49:* every contact candidate and every rally end carries a short `why` (the cost or rule that decided it) and its
+    posterior in the tables; the flip list prints them.
+  - **S0-3 (D49: accepted) — the game state and the page that plays it:** the job writes one `game_state.json`
+    (schema fixed by QC in API_CONTRACT before the round: per frame the players' ground positions and the ball, each
+    marked observed / predicted from the flight fit / interpolated; contacts with posterior and `why`; rallies; score)
+    and the report plays one H.264 file and draws the overlay itself from it, with the three marks in its legend and a
+    "trusted only" switch on events; rally clips are time ranges; only share clips and the PDF's frames are rendered;
+    one decode pass for the stages after detection. No network, as before. **Exit:** CPU-seconds after detection
+    ≤ 1,300 on the Daytona job (round 2: 5,195), the page's overlay matching the rendered one on QC's frames.
+  - **S0-4 (D49) — the rally replay:** from `game_state.json` alone, a 2-D court and a 3-D view (three.js, vendored,
+    MIT) of one rally: players, the ball's fitted flights, contacts; play, pause, scrub, three camera places. **Exit:**
+    positions equal to the tables' within 1 cm on QC's sample; opens offline on a phone-width screen.
+- **Stage 1 additions (D49; when the venue's footage and a GPU exist):** the ball bake-off includes today's detector,
+  court tiles at native resolution and WASB (official repository; R&D only until its weights' terms are settled); a
+  person bake-off includes YOLOX (Apache-2.0); a model registry (id, role, input, precision, licence, hash, measured
+  frames/s per machine) behind `detect.profile`; the capture check in the browser.
 
 ## Global
 - AC-G.1 All acceptance + unit tests pass on L and W; ruff clean.
