@@ -34,6 +34,8 @@ event decoder no longer breaks when a detection moves by a pixel — or says pla
 8. No line budget on new files (`eval*.py`, `state*.py`, `events/soft*.py`, `report/state*`, `report/replay*`,
    `registry*.py`, `queue*.py`); the budgets of old files are in `qc/probes/m3/keys.py` (raised for R2).
 9. Clean up temporary files and caches you made outside `runs/`; `runs/eval_cache/` may stay (say its size).
+10. `.gitignore` ignores `*.json` and `models/*`: add an exception for each file this run must commit
+    (`models/registry.json`, `pickleball_analysis/events/scorer_soft.json`, …) and check `git status` shows it.
 
 ## The packages
 
