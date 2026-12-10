@@ -248,6 +248,21 @@ _(M8 round 3 — builder writes here; M8 round 2's log and questions 107–111: 
 107–111. Answered 2026-12-06 in ACCEPTANCE M8 › "Answers (Questions 107–111)": 107 no pod this round (a Kaggle T4 if the owner
    gives one, CC BY footage only); 108 (a); 109 (b) a per-user engine cache; 110 quality first — `detect.profile: quality` holds every
    guard, `fast` opt-in; 111 (b) W non-regression, 3 × on deployment GPUs, lossless speed only.
+112. **(M8 round 3, A0) On W, `pba` from the repository's `.venv` cannot write the engine cache.** The folder
+   `C:\Users\MSI\Documents\Pickleball` carries a Low mandatory label of its own (`icacls` → `Mandatory Label\Low
+   Mandatory Level:(OI)(CI)(NW)`; likely the Codex sandbox's setup, the tree also has `CodexSandboxUsers` entries), which
+   everything under it inherits, `.venv\Scripts\python.exe` included (`(I)(NW)`): every process started from it runs at Low
+   integrity (`whoami /groups` from it: `Low Mandatory Level`) and Windows refuses it a new folder in `%LOCALAPPDATA%`
+   (`PermissionError: [WinError 5] Access is denied: 'C:\Users\MSI\AppData\Local\pba'`; `cmd`, PowerShell and the
+   system Python make it). So such a run logs "TensorRT unavailable" and detects with PyTorch: `fast` loses its engines
+   (bench, Daytona 300–310 s: 24.2 frames/s instead of round 2's ≈ 37). The product's fallback is as designed (logged,
+   never a crash); before A0 the engines sat beside the weights in the labelled tree, so this did not show. This round's
+   measurements run the same venv through its base interpreter (`__PYVENV_LAUNCHER__`, what the venv launcher does), at
+   Medium integrity. Options: (a) the owner recreates the venv outside `Documents\Pickleball`, or relabels `.venv` —
+   the owner's security setting, not the builder's; (b) the cache falls back to `%USERPROFILE%\AppData\LocalLow\pba\engines`
+   (Windows' folder for Low-integrity processes) when `%LOCALAPPDATA%` is refused; (c) as is: an install outside that
+   folder is unaffected.
+   The builder's suggestion: (a) for W, plus (b) if QC wants the product robust to it.
 
 ## QC log / backlog
 2026-12-06: M8 round 2 verdict — PARTIAL (D47); review `m8_round2_review`. QC's tests 71 / 71 on L, ruff, keys, CI green. Answers

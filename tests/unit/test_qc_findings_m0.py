@@ -54,8 +54,9 @@ class FakeModel:
 
 
 def _predictor(model: FakeModel, monkeypatch: pytest.MonkeyPatch, gpu: str | None, device: str = "cuda:0", **detect):
+    """A PyTorch predictor with `detect.half: auto` (the user's keys, over any profile's) unless the test sets it."""
     monkeypatch.setattr(prec, "gpu_name", lambda _device: gpu)
-    cfg = load_config(overrides={"detect": detect} if detect else None)
+    cfg = load_config(overrides={"detect": {"half": "auto", "engine": "pytorch", **detect}})
     return prec.Predictor(model, "persons", device, 640, cfg)
 
 
@@ -127,7 +128,8 @@ def test_blocklist_matching() -> None:
     assert prec.fp16_blocklisted("NVIDIA GeForce GTX 1660 Ti", ["GTX 16"])
     assert not prec.fp16_blocklisted("NVIDIA GeForce RTX 2060", ["GTX 16"])
     assert not prec.fp16_blocklisted(None, ["GTX 16"])
-    assert load_config().detect.half == "auto" and "GTX 16" in load_config().detect.fp16_blocklist
+    fast = load_config(overrides={"detect": {"profile": "fast"}})
+    assert fast.detect.half == "auto" and "GTX 16" in load_config().detect.fp16_blocklist
 
 
 # ---------------------------------------------------------------- F-M0-3: never upscale, batch 8

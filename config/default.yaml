@@ -9,6 +9,8 @@ video:
   prefetch: 32          # frames decoded ahead on a background thread (0 = off)
 
 detect:
+  # quality | fast (SPEC v2.29): the settings of `profiles:` laid over this file's, under the user's own keys
+  profile: quality
   batch: 8              # frames per inference batch (8 fits a 4 GB GTX 1650 in FP32 at <= 1280)
   # FP16 only after a startup self-check (FP32 vs FP16 on the first frames). auto | true | false
   half: auto
@@ -18,13 +20,14 @@ detect:
   fp16_max_conf_diff: 0.1
   fp16_audit_frames: 500  # FP16 (PyTorch's or an engine's) checked against FP32 again on every 500 frames; 0 = never
   fp16_strikes: 2         # checks failed in a row that leave FP16 (one alone is chance in 0.7 % of Daytona's samples)
-  # pytorch | tensorrt (SPEC v2.28): an FP16 TensorRT engine per model, input shape and batch, built once per machine
-  # from the verified weights and kept in the user's cache (%LOCALAPPDATA%\pba\engines, ~/.cache/pba/engines; SPEC
-  # v2.29, Answer 109); used after the same check against FP32 (and its audits), else PyTorch (also without
-  # TensorRT or CUDA, or with half: false). The blocklist is PyTorch FP16's only. tensorrt: Daytona 300-360 s on a GTX
-  # 1650, 14.7 -> 27.0 frames/s alone, persons 99.6 % at IoU >= 0.9 / balls 99.0 % within 2 px of the FP32 detections
-  # (M8 round 2 evidence 1); PyTorch FP16 is no alternative there (no boxes, see fp16_blocklist)
-  engine: tensorrt
+  # pytorch | tensorrt (SPEC v2.28): a TensorRT engine per model, input shape, batch and precision (FP16, FP32 with
+  # half: false), built once per machine from the verified weights and kept in the user's cache
+  # (%LOCALAPPDATA%\pba\engines, ~/.cache/pba/engines; SPEC v2.29, Answer 109); used after the same check against
+  # PyTorch FP32 (and its audits), else PyTorch (also without TensorRT or CUDA). The blocklist is PyTorch FP16's only.
+  # `persons:` / `objects:` may set their own engine and half (a profile does). FP16 engines: Daytona 300-360 s on a
+  # GTX 1650, 14.7 -> 27.0 frames/s alone, persons 99.6 % at IoU >= 0.9 / balls 99.0 % within 2 px of the FP32
+  # detections (M8 round 2 evidence 1); PyTorch FP16 is no alternative there (no boxes, see fp16_blocklist)
+  engine: pytorch
   engine_wait_s: 3600     # a process waits this long for another's build of the same engine, then runs PyTorch
   engine_retry_s: 86400   # a failed build is not tried again for this long, by any process (its record beside it)
 
@@ -81,10 +84,10 @@ persons:
   imgsz: 960
   conf: 0.35
   coco_person_class: 0
-  # the persons model on every k-th frame; the boxes between interpolated (detect/fill.py). 3: with tensorrt 36.9
-  # frames/s, 98.3 % of the every-frame boxes at IoU >= 0.5 (2: 98.8 %, 4: 97.9 % at no gain in speed; a smaller
-  # imgsz or the object model's persons lose 18-66 %: M8 round 2 evidence 1)
-  every: 3
+  # the persons model on every k-th frame; the boxes between interpolated (detect/fill.py). 3 (profile fast): with
+  # tensorrt 36.9 frames/s, 98.3 % of the every-frame boxes at IoU >= 0.5 (2: 98.8 %, 4: 97.9 % at no gain in speed;
+  # a smaller imgsz or the object model's persons lose 18-66 %: M8 round 2 evidence 1)
+  every: 1
   fill_iou: 0.3         # two boxes of persons frames k apart are one player when they overlap this much
 
 objects:
@@ -94,6 +97,15 @@ objects:
   ball_store_conf: 0.03 # retain faint ball evidence; ball.conf still defines confident activity/QC
   person_conf: 0.35     # used only when persons.source = object_model
   tile: false           # optional tiling for 4K (M3)
+
+# detection profiles (SPEC v2.29, D47): `detect.profile` names one; its settings lie over the ones above and under the
+# user's own keys. Without a profile's settings the detection is 1.1.1's: PyTorch, persons on every frame.
+profiles:
+  quality:              # q0 (all PyTorch FP32): 1.1.1's detections exactly. TODO(M8 r3 A): the measured choice
+    detect: {half: false}
+  fast:                 # M8 round 2: both models' FP16 engines, persons on every 3rd frame
+    detect: {engine: tensorrt}
+    persons: {every: 3}
 
 players:
   # M2a: candidate geometry, local tracklets, roster assignment and output smoothing.

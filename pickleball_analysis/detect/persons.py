@@ -36,7 +36,8 @@ class PersonDetector:
         self.conf = float(pc.conf)
         self.imgsz = effective_imgsz(pc.imgsz, image_size)
         batch = persons_batch(int(cfg.detect.batch), int(pc.get("every", 1)))
-        self.predict = Predictor(load_yolo(path), "persons", device, self.imgsz, cfg, weights=path, batch=batch)
+        self.predict = Predictor(load_yolo(path), "persons", device, self.imgsz, cfg, weights=path, batch=batch,
+                                 section="persons")  # fmt: skip
 
     def __call__(self, images: list[np.ndarray]) -> list[list[Box]]:
         if not images:

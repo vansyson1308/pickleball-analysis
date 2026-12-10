@@ -126,7 +126,7 @@ def stage_keys(job: Job, cfg, cam, run: dict) -> dict[str, str]:
     from .io.roster import roster_dict
 
     plain = json.loads(json.dumps(cfg, default=str))
-    analysis = {k: v for k, v in plain.items() if k not in AFTER}
+    analysis = {k: v for k, v in plain.items() if k not in AFTER and k != "profiles"}  # the chosen one's are laid in
     camera_used = cam.to_dict() if cam is not None else run.get("manual_camera")  # reanalyze's own fallback
     roster = match_meta(job, cfg, run).roster  # --roster, else the run's
     made_with = (camera_used, roster_dict(roster) if roster is not None else None, run.get("corrections") or [])
