@@ -302,10 +302,11 @@ share:  # `pba share` (SPEC v2.23): 9:16 clips of the rallies with the most shot
   pan_px_per_s: 600     # the window moves at most this far a second, in pixels of a 1920-wide frame (no jerk)
   smooth_s: 0.5         # the ball's u is smoothed by a centred median over this long before the window follows it
 
-app:  # `pba app` (SPEC v2.24): the local web app
+app:  # `pba app` (SPEC v2.24, v2.30): the local web app
   library: ~/Documents/Pickleball/tran   # one folder per match (YYYY-MM-DD_<video stem>)
   port: 0               # 0: any free port on 127.0.0.1 (the url carries the session's token)
   open_browser: true    # open the default browser on the app's page
+  link_hours: 72        # AC-8.6: private link download window before automatic deletion (hours)
 
 ingest:  # `pba ingest` (SPEC v2.27-v2.28): the capture checks' limits ([fail, warn] pairs) and the one re-encode
   duration_s: [3, 14400]        # fail below the first or above the second (a video that fails is not transcoded)

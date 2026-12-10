@@ -43,6 +43,8 @@
   function outputs(m, box) {
     if (m.report) box.append(link("Mở báo cáo", file(m.report)));
     if (m.film) box.append(link("Xem cả trận", file(m.film)));
+    if (m.share_link) box.append(link("Liên kết riêng", m.share_link));
+    if (m.expires) box.append(Object.assign(document.createElement("span"), { className: "note", textContent: `Hết hạn: ${m.expires}` }));
     if (m.share.length) box.append(Object.assign(document.createElement("span"), { className: "note", textContent: "Clip chia sẻ:" }), ...m.share.map((p, i) => link(String(i + 1), file(p))));
     box.append(button("Mở thư mục", () => api("/api/open", { id: m.id }).catch((e) => alert(e.message))));
     if (["needs_court", "failed"].includes(m.status) && m.video)  // a court stop: click it again in this match's folder

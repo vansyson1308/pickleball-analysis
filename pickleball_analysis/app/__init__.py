@@ -97,7 +97,18 @@ def serve(library: Path, port: int = 0, open_browser: bool = True) -> int:
             log.info("stop %s%s", plain, how)
 
     log.info("start %s (pba %s, pid %d)", plain, __version__, os.getpid())  # logged before the instance appears
-    keep = on_window_close(lambda: stop(" (window closed)"))
+    import threading
+
+    from .links import reap_expired
+
+    stop_reap = threading.Event()
+
+    def _reaper() -> None:
+        while not stop_reap.wait(60.0):
+            reap_expired(library)
+
+    threading.Thread(target=_reaper, daemon=True).start()
+    keep = on_window_close(lambda: (stop_reap.set(), stop(" (window closed)")))
     try:
         tmp = library / (INSTANCE + ".tmp")
         tmp.write_text(json.dumps({"url": url, "pid": os.getpid()}), encoding="utf-8")
