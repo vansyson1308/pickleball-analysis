@@ -160,11 +160,11 @@ def test_a_negative_top_or_a_still_window_is_refused(tmp_path):
 
 
 def test_a_failed_share_leaves_the_page_and_the_checks_made(tmp_path):
-    """`pba run` makes the vertical clips last: their failure never costs the coach the page."""
+    """SPEC v2.30: vertical share clips are built on demand by `pba package`, never blocking `pba run`'s page or QC."""
     from pickleball_analysis import stages as St
 
-    assert list(St.OUTPUT)[-1] == "share" and St.NEEDS["share"] == ("clips",)
-    assert "share" not in St.downstream("clips") - {"share"} and not St.downstream("share")
+    assert "share" not in St.OUTPUT and list(St.OUTPUT)[-1] == "qc"
+    assert "share" not in St.downstream("clips") and not St.downstream("share")
 
 
 @needs_ffmpeg

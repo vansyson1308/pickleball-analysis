@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.0.0 — 2026-12-11
+
+Release 2.0.0 moves the product to a single machine-readable match state (`game_state.json`, SPEC v2.30, DECISIONS D49–D50), browser-drawn live overlays, interactive 2-D / 3-D rally replay, phone-ready reports, private expiring delivery links, single-rally clip reports, a verified model registry, and a persistent multi-job queue — while cutting post-detection CPU work by 4.5× and keeping 1.1.1's exact `quality` analysis tables unchanged (21 / 21 byte-identical on D-PUB).
+
+### For coaches
+- **Live overlay directly on the match video (`report.html`):** the report draws player rings, IDs, ball trail, bounce marks, and minimap live over one source film via canvas (`requestVideoFrameCallback`), with a visible legend (`#mark-legend`: quan sát / dự đoán / nội suy) and a **"Chỉ sự kiện tin cậy"** filter (`report.trust_p: 0.8`). Clicking rallies, the rally strip, or **"Xem lỗi"** seeks the single film immediately (works offline via `file://` and in `pba app`, zero network calls).
+- **2-D and 3-D rally replay:** every rally in **Danh sách pha bóng** opens an interactive `#replay` dialog with a to-scale 2-D court view (always available) and a WebGL 3-D view (Three.js r149 MIT, loaded locally only when opened) with three camera presets (behind near baseline, behind far baseline, top-down), play/pause, scrubbing, and 0.5× / 1× / 2× speed.
+- **Phone-ready report (AC-8.5):** responsive layout at 360 / 390 / 430 px with zero horizontal scroll, ≥ 44 px touch targets, inline and fullscreen video with overlay, and a light first view (`report.html` ~288 KB; fonts, state, video, and Three.js load after first paint).
+- **Single-rally clips (AC-8.8):** drop a short single-rally clip (`--mode auto` or `rally`) to get a focused **"một pha bóng"** report (shot table, live overlay, technique, 2-D / 3-D replay) without requiring a serve setup, match score, or under-sampled `"3 điều cần sửa"`.
+- **Private delivery link with automatic deletion (AC-8.6):** each completed match gets an unguessable 192-bit private link (`/s/<token>/`) scoped strictly to that match (report, PDF, offline package) with an expiry window (`app.link_hours: 72`). Clicking **"Tôi đã tải xong"** or reaching expiry deletes the entire match folder and writes one privacy-safe log line (no names, no tokens).
+
+### For operators
+- **Deferred offline rendering (`pba package DIR`):** `pba job` / `pba run` reaches `done` with tables, `game_state.json`, `report.html`, and `report.pdf` without blocking on rendered H.264 rally clips, `xem_ca_tran.mp4`, or `share/` clips (cutting Daytona post-detection CPU from 5,195 s to ~1,139 s, 4.56× faster, with keyframe-cluster AV1 decoding and single-pass pose + keyframes). Run `pba package DIR` when an offline zip / rendered film is needed (`status.json` tracks `package: {state, progress}`).
+- **Persistent job queue (`app.workers`) & per-GPU lock:** `pba app` accepts new jobs while one runs, starts queued jobs in strict FIFO order up to `app.workers` (default `1`; `"auto"` reads the last `pba bench --streams`), isolates failing jobs, recovers cleanly across app restarts (`.pba_queue.json`), and serializes GPU detection across processes via `filelock`.
+- **Model registry, licences & device preset:** `models/registry.json` records SHA-256 (= `MANIFEST.json`), role, input shape, precision, licence, and source for every weight; `pba doctor` displays licences and proposes `detect.profile` (`quality` by default unless local `pba bench` proved `fast` inside accuracy guards); `THIRD_PARTY.md` lists every shipped model, library, and font.
+- **Evaluation harness (`pba eval`):** tier 0 (< 30 s unit suite) and tier 1 (cached D-PUB robustness & `flip_rate` against `qc/eval/dpub.json`, zero-noise identity control, inner loop ~140 s).
+- **Note on decoder:** `rally.decoder: rules` stays the default (`detect.profile: quality`). An experimental soft decoder (WP1) was evaluated and parked as no-go on branch `r2-wp1-wip`.
+
 ## 1.1.1 — 2026-12-03
 
 The printed report is the owner's prototype page for page, and no address in the browser shows the app's session

@@ -109,7 +109,7 @@ def test_a_coachs_targets_replace_the_shipped_list_and_the_rest_is_kept(tmp_path
     shipped = load_config().report
     assert cfg.report.min_n == shipped.min_n and cfg.report.max_clips == shipped.max_clips == 5
     assert cfg.metrics.set_max_speed_mps == 0.4 and cfg.zones == load_config().zones
-    assert set(shipped) == {"min_n", "max_clips", "targets"} and len(shipped.targets) >= 3  # keys.py: 3 keys
+    assert set(shipped) == {"min_n", "max_clips", "trust_p", "targets"} and len(shipped.targets) >= 3  # SPEC v2.30
     coach = tmp_path / "coach.yaml"  # the CLI's path: a YAML file through load_config, a Config handed on as it is
     coach.write_text("report:\n  targets:\n    K10_popup_rate: {target: 0.1, better: lower, scale: 0.1}\n", "utf-8")
     assert list(H.report_config(load_config(coach)).report.targets) == ["K10_popup_rate"]
@@ -269,7 +269,7 @@ def test_every_section_in_order_offline_and_one_row_per_rally_even_with_no_table
     page = render_report(metrics({}), rallies())
     assert re.findall(r'<section id="([^"]+)">', page) == SECTION_IDS and '<html lang="vi">' in page
     assert not re.search(OFFLINE, page, re.I)  # the fonts are data: URLs in the page (SPEC v2.25)
-    assert page.count("<script>") == 2  # the guided review's and the fonts' loader, inline (SPEC v2.21, v2.25)
+    assert page.count("<script>") == 4  # guided review, state player, replay, and fonts loader, inline (SPEC v2.30)
     for sid in ("pha-bong", "chat-luong"):
         part = page.split(f'<section id="{sid}">')[1].split("</section>")[0]
         assert re.findall(r'data-rally-id="(\d+)"', part) == ["1", "2"], sid

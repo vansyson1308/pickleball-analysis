@@ -1,4 +1,4 @@
-# Hướng dẫn sử dụng Pickleball Analysis 1.1.1
+# Hướng dẫn sử dụng Pickleball Analysis 2.0.0
 
 Tài liệu này đi qua từng màn hình của ứng dụng. Cài đặt, cập nhật, gỡ cài đặt: [`README.md`](../README.md). Đặt camera
 ở sân: [`CAMERA_SETUP.md`](CAMERA_SETUP.md).
@@ -14,17 +14,19 @@ dụng; trình duyệt tự giữ mã, thanh địa chỉ không hiện): máy k
 
 ## Thư viện trận
 
-Mỗi dòng là một trận trong `Documents\Pickleball\tran`: ngày, video, trạng thái (đang chạy, xong, lỗi, cần bấm lại sân)
-và các nút:
+Mỗi dòng là một trận trong `Documents\Pickleball\tran`: ngày, video, trạng thái (`đang chờ`, `đang chạy`, `xong`, `lỗi`, `cần bấm lại sân`), thời hạn tự xoá (khi đã xong) và các nút:
 
 | Nút | Việc làm |
 |---|---|
-| Mở báo cáo | trang báo cáo của trận (`report.html`) |
-| Xem cả trận | phim các pha nối liền (`xem_ca_tran.mp4`) |
-| Clip chia sẻ: 1 … 5 | các clip dọc 9:16 (`share\`), mỗi số một clip |
+| Mở báo cáo | trang báo cáo của trận (`report.html`, có lớp phủ trực tiếp và phát lại 2D/3D) |
+| Liên kết riêng | mở trang tải riêng cho khách (`/s/<token>/`), có nút «Tôi đã tải xong» để xoá ngay dữ liệu trận |
+| Xem cả trận | phim các pha nối liền (`xem_ca_tran.mp4`, xuất hiện sau khi đóng gói bằng `pba package`) |
+| Clip chia sẻ: 1 … 5 | các clip dọc 9:16 (`share\`, sau khi đóng gói `pba package`), mỗi số một clip |
 | Mở thư mục | thư mục của trận trong File Explorer |
-| Xem tiến độ | trang Đang chạy của trận (khi đang chạy) |
+| Xem tiến độ | trang Đang chạy của trận (khi đang chờ hoặc đang chạy) |
 | Tiếp tục | khi lần chạy dừng vì lỗi: chạy lại, dùng lại các bước đã xong; vì chưa nhận ra sân: mở lại bước bấm sân của chính trận đó (phần nhận diện đã xong được dùng lại) |
+
+Bạn có thể bấm **Trận mới** để gửi thêm nhiều trận liên tiếp trong khi máy đang chạy: ứng dụng xếp hàng đợi theo thứ tự (FIFO), chạy tối đa `app.workers` trận cùng lúc (mặc định 1; `"auto"` theo kết quả `pba bench`) và tự khôi phục hàng đợi nếu đóng mở lại ứng dụng.
 
 ## Trận mới
 
@@ -90,16 +92,18 @@ bấm lại sân cẩn thận hơn rồi **Phân tích** (phần nhận diện �
   sau ghi định nghĩa từng chỉ số.
 - Các phần chi tiết (đội hình, cú đánh, giao và trả giao, bản đồ lỗi, bóng bổng và tăng tốc, bản đồ nhiệt, danh sách
   pha, kỹ thuật và khung hình kỹ thuật, chất lượng dữ liệu) đều mở sẵn.
+- **Video lớp phủ trực tiếp & lọc tin cậy** — báo cáo phát trực tiếp từ một video nguồn và vẽ vòng người chơi, đường bóng, điểm nảy, bản đồ sân thu nhỏ ngay trên trình duyệt (kể cả khi mở `file://` ngoại tuyến hoặc trên điện thoại 360–430 px, chế độ toàn màn hình giữ nguyên lớp phủ). Thanh chú giải phân biệt điểm quan sát / dự đoán / nội suy; nút **Chỉ sự kiện tin cậy** ẩn các sự kiện có xác suất thấp hơn ngưỡng (`report.trust_p`).
+- **Phát lại pha bóng 2D / 3D** — trong **Danh sách pha bóng**, mỗi pha có nút mở hộp thoại phát lại theo đúng tỉ lệ sân: luôn có chế độ **2D** và bổ sung chế độ **3D** (3 góc máy: gần, xa, từ trên xuống; phát/tạm dừng, tua thanh trượt, tốc độ 0,5× / 1× / 2×).
+- **Báo cáo một pha bóng** — khi đưa clip ngắn chỉ gồm một pha (`pba job ... --mode auto` hoặc `rally`), trang ghi rõ **«một pha bóng»**, hiện bảng từng cú đánh, lớp phủ, kỹ thuật và phát lại 2D/3D (ẩn tỉ số cả trận và mục «3 điều cần sửa» khi chưa đủ số mẫu tối thiểu).
+- **Liên kết riêng & tự xoá** — mỗi trận xong có liên kết riêng bảo mật (`/s/<token>/`) hoạt động trong thời hạn mặc định 72 giờ (`app.link_hours`). Khi khách bấm **Tôi đã tải xong** hoặc hết hạn, toàn bộ thư mục trận (video, bảng số liệu, trạng thái, báo cáo, gói tải) được xoá sạch và chỉ ghi một dòng nhật ký ẩn danh trong `app.log`.
 - **In hoặc lưu PDF** — trong Chrome hoặc Edge bấm Ctrl+P, chọn "Lưu dưới dạng PDF" và bỏ chọn "Đầu trang và chân
   trang" (trong "Cài đặt khác"): trang ngang 960 × 540 pt (khổ trình chiếu 16:9), trang bìa trước, mỗi phần từ một trang
   mới (riêng «Điều đang làm tốt» in cùng trang với «3 điều cần sửa»), có số trang ở mọi trang sau bìa; phần nào sang
   trang sau thì trang đó lại có tên phần, bảng dài vẫn có hàng tiêu đề.
 
-## Clip chia sẻ
+## Gói ngoại tuyến & Clip chia sẻ
 
-Mỗi clip trong `share\` là một pha (những pha có nhiều cú đánh nhất), khung dọc 1080 × 1920 đi theo pha bóng, có lớp
-phủ (vòng và mã người chơi, đường bóng, điểm rơi) và nhãn "Pha N" ở góc dưới bên trái. Gửi được thẳng qua Zalo,
-Messenger. Hãy hỏi người trong hình trước khi chia sẻ ra ngoài CLB.
+Từ bản 2.0.0, phân tích hoàn tất ngay khi có `game_state.json`, `report.html` và `report.pdf` mà không phải chờ kết xuất từng clip. Khi cần xuất phim cả trận (`xem_ca_tran.mp4`), clip từng pha, các clip dọc 9:16 trong `share\` hoặc gói nén `package.zip`, chạy `pba package "<thư mục trận>"`. Hãy hỏi người trong hình trước khi chia sẻ ra ngoài CLB.
 
 ## Kiểm tra máy
 
@@ -109,10 +113,7 @@ Khi có gì không chạy, mở PowerShell và chạy:
 & "$env:LOCALAPPDATA\PickleballAnalysis\.venv\Scripts\pba.exe" doctor
 ```
 
-Mỗi dòng là một phần: phiên bản, Python, torch và GPU, nhiệt độ GPU (≥ 85 °C: máy cần làm mát, đặt nơi thoáng, vệ sinh
-quạt), ffmpeg và bộ mã H.264, từng mô hình (đúng hay thiếu), ổ đĩa trống. Dòng "LỖI:" phải sửa trước khi phân tích;
-dòng "Cảnh báo:" thì vẫn dùng được (ví dụ máy không có GPU chỉ chạy chậm hơn). Thường chạy lại `install.ps1` là sửa
-được lỗi thiếu mô hình hay thiếu ffmpeg.
+Mỗi dòng là một phần: phiên bản, Python, torch và GPU, cấu hình đề xuất (`detect.profile`: `quality` hoặc `fast` dựa trên `pba bench` của máy), nhiệt độ GPU (≥ 85 °C: máy cần làm mát, đặt nơi thoáng, vệ sinh quạt), ffmpeg và bộ mã H.264, từng mô hình (vai trò, kiểm tra SHA-256 và giấy phép từ `models/registry.json`), ổ đĩa trống. Dòng "LỖI:" phải sửa trước khi phân tích; dòng "Cảnh báo:" thì vẫn dùng được (ví dụ máy không có GPU chỉ chạy chậm hơn). Thường chạy lại `install.ps1` là sửa được lỗi thiếu mô hình hay thiếu ffmpeg.
 
 Khi ứng dụng tự đóng hay báo lỗi, xem `Documents\Pickleball\tran\app.log`: lúc mở, lúc đóng và mọi lỗi của ứng dụng
 (không ghi mã phiên). Lỗi của một lần phân tích nằm ở `run.log` trong thư mục của trận.

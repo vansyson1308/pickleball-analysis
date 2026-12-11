@@ -1,9 +1,6 @@
-# Pickleball Analysis 1.1.1
+# Pickleball Analysis 2.0.0
 
-Phần mềm nội bộ của CLB: phân tích video một trận pickleball **đánh đôi** quay bằng một camera đặt cố định, rồi
-làm một trang báo cáo tiếng Việt cho trận — 3 điều cần sửa (bấm vào là xem đúng lúc trong video), điều đang làm tốt,
-thẻ chỉ số của từng người chơi — cùng phim cả trận có lớp phủ và các clip dọc để chia sẻ. Chạy trên máy tính của CLB,
-không gửi video đi đâu. Hướng dẫn từng màn hình: [`docs/USER_GUIDE_VI.md`](docs/USER_GUIDE_VI.md).
+Phần mềm nội bộ của CLB: phân tích video một trận pickleball **đánh đôi** (hoặc một clip ngắn **một pha bóng**) quay bằng một camera đặt cố định, tạo trạng thái trận đấu (`game_state.json`) và trang báo cáo tiếng Việt — 3 điều cần sửa (bấm vào là tua đúng lúc trên video gốc kèm lớp phủ trực tiếp), phát lại pha bóng 2D/3D, điều đang làm tốt, thẻ chỉ số từng người chơi, xem gọn trên điện thoại, bản in PDF và liên kết riêng tự xoá sau thời hạn tải. Chạy hoàn toàn trên máy tính của CLB, không gửi video đi đâu. Hướng dẫn từng màn hình: [`docs/USER_GUIDE_VI.md`](docs/USER_GUIDE_VI.md).
 
 ## 1. Cài đặt (một lần)
 
@@ -52,18 +49,13 @@ kiểm tra: [`docs/CAMERA_SETUP.md`](docs/CAMERA_SETUP.md).
 
 Trong **Thư viện trận**, mỗi trận có các nút:
 
-- **Mở báo cáo** — trang của trận. Trang bìa ghi video, hai đội và mục lục; rồi **Tóm tắt trận đấu** (độ tin cậy của
-  lần phân tích, tỉ số ước tính, diễn biến từng pha); **3 điều cần sửa** (mỗi thẻ ghi người chơi; nút **Xem lỗi** mở
-  đúng những lúc đó trong video, có lớp phủ: vòng và mã người chơi, đường bóng, điểm rơi) và **Điều đang làm tốt**; thẻ
-  chỉ số của từng người; rồi các phần chi tiết. Mọi phần đều mở sẵn. In từ Chrome hoặc Edge (Ctrl+P, "Lưu dưới dạng
-  PDF", bỏ chọn "Đầu trang và chân trang") ra các trang ngang 960 × 540 pt như bản mẫu, mỗi phần từ một trang mới (riêng
-  «Điều đang làm tốt» cùng trang với «3 điều cần sửa»). Tên đặt ở bước
-  "Tên người chơi" hiện thay cho mã A1 … B2.
-- **Xem cả trận** — phim `xem_ca_tran.mp4`: các pha bóng nối liền, có lớp phủ và mục từng pha.
-- **Clip chia sẻ: 1 … 5** — các clip dọc 9:16 của những pha có nhiều cú đánh nhất, mỗi số một clip.
+- **Mở báo cáo** — trang của trận (`report.html`, chạy offline không cần mạng và hiển thị gọn trên điện thoại 360–430 px). Trang bìa ghi video, hai đội và mục lục; **Tóm tắt trận đấu** (độ tin cậy, tỉ số ước tính, diễn biến từng pha); **Video lớp phủ trực tiếp** vẽ vòng người chơi, đường bóng, điểm nảy và sân thu nhỏ trực tiếp trên video gốc, có chú giải độ chắc chắn (quan sát / dự đoán / nội suy) và nút **Chỉ sự kiện tin cậy**; **3 điều cần sửa** (nút **Xem lỗi** tua ngay đúng khoảnh khắc lỗi trên video) và **Điều đang làm tốt**; **Phát lại 2D / 3D** từng pha trong Danh sách pha bóng (3 góc máy, tốc độ 0,5× / 1× / 2×); thẻ chỉ số từng người và các phần chi tiết. In từ Chrome/Edge (Ctrl+P, "Lưu dưới dạng PDF") ra khổ ngang 960 × 540 pt.
+- **Liên kết riêng** — mỗi trận xong có một đường dẫn riêng bảo mật (`/s/<token>/`, hết hạn mặc định sau `app.link_hours: 72` giờ) chỉ mở đúng trận đó (báo cáo, PDF, gói ngoại tuyến). Bấm **Tôi đã tải xong** hoặc quá hạn sẽ tự động xoá toàn bộ thư mục trận.
+- **Gói ngoại tuyến (`pba package`)** — trận hoàn tất nhanh mà không chờ kết xuất lại từng clip; khi cần phim `xem_ca_tran.mp4`, clip dọc `share/` 9:16 hoặc tệp `package.zip`, chạy `pba package <thư mục trận>`.
+- **Hàng đợi nhiều trận (`app.workers`)** — có thể gửi thêm trận mới trong khi máy đang phân tích; các trận chờ chạy lần lượt theo thứ tự FIFO, tự phục hồi sau khi khởi động lại ứng dụng và khoá GPU để không tranh chấp.
+- **Clip một pha bóng (`--mode auto` / `rally`)** — đưa clip ngắn một pha bóng để nhận báo cáo riêng cho pha đó (bảng từng cú đánh, lớp phủ, kỹ thuật, phát lại 2D/3D) mà không cần tỉ số trận hay bộ 3 điều cần sửa thiếu mẫu.
 - **Mở thư mục** — mở thư mục của trận trong File Explorer.
-- **Tiếp tục** — khi lần chạy dừng: vì lỗi thì chạy tiếp từ chỗ dừng; vì chưa nhận ra sân thì mở lại bước bấm sân
-  của chính trận đó (phần nhận diện đã xong được dùng lại).
+- **Tiếp tục** — khi lần chạy dừng: vì lỗi thì chạy tiếp từ chỗ dừng; vì chưa nhận ra sân thì mở lại bước bấm sân của chính trận đó (phần nhận diện đã xong được dùng lại).
 
 ## 5. Chia sẻ
 
@@ -95,8 +87,7 @@ của mỗi lần chạy nằm ở `run.log` trong thư mục của trận; nh�
 ## Giấy phép
 
 Mã nguồn: MIT (xem `LICENSE`), fork từ [sumanblack666/pickleball-analysis](https://github.com/sumanblack666/pickleball-analysis).
-Thư viện `ultralytics` và các mô hình của nó (kể cả hai mô hình đi kèm trong `models/`) theo giấy phép **AGPL-3.0**:
-phần mềm này chỉ dùng nội bộ trong CLB; phân phối ra ngoài là quyết định của chủ dự án.
+Danh sách đầy đủ mọi mô hình, thư viện bên thứ ba và phông chữ đi kèm xem tại [`THIRD_PARTY.md`](THIRD_PARTY.md) và `models/registry.json` (`pba doctor` in rõ giấy phép từng mô hình và đề xuất `detect.profile`). Thư viện `ultralytics` và 4 trọng số YOLO theo giấy phép **AGPL-3.0** (cần giấy phép thương mại nếu phân phối mã đóng).
 
 ## Dành cho người phát triển
 
@@ -108,6 +99,4 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.lock -e .[dev]
 .venv\Scripts\ruff.exe check . ; .venv\Scripts\ruff.exe format --check .
 ```
 
-Các lệnh dòng lệnh (`pba run`, `pba app`, `pba doctor`, `pba report`, `pba clips`, `pba share`, `pba trends`,
-`pba reanalyze`, `pba review`, `pba qc`): `pba <lệnh> --help` và [`docs/SPEC.md`](docs/SPEC.md) §8. Mọi ngưỡng ở
-`config/default.yaml`. Đặc tả: [`docs/SPEC.md`](docs/SPEC.md) · nghiệm thu: [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md).
+Các lệnh dòng lệnh (`pba job`, `pba run`, `pba state`, `pba package`, `pba app`, `pba doctor`, `pba eval`, `pba bench`, `pba ingest`, `pba report`, `pba clips`, `pba share`, `pba trends`, `pba reanalyze`, `pba review`, `pba qc`): `pba <lệnh> --help` và [`docs/SPEC.md`](docs/SPEC.md) §8. Mọi ngưỡng ở `config/default.yaml`. Đặc tả: [`docs/SPEC.md`](docs/SPEC.md) · nghiệm thu: [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md).
