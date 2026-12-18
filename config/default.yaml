@@ -58,6 +58,13 @@ calib:
   manual_max_mean_px: 6.0     # refuse a manual camera whose mean click residual exceeds this
   manual_frame_s: 10.0        # default frame time shown by `pba calibrate`
 
+scale_check:  # diagnostic (docs/METRIC3D.md): players as MAGE "accidental rulers" of the calibration's metric scale
+  stature_m: 1.72           # adult stature prior (lognormal median, m); our choice, the paper has no human prior
+  stature_sigma_log: 0.06   # its spread in log units (adults of both sexes)
+  percentile: 90            # a player's standing height: this percentile of his box heights (players crouch)
+  min_boxes: 30             # boxed frames a player needs to count as a ruler
+  warn_rel: 0.10            # ratio further than this from 1 (and than 2 std) -> consistent = false
+
 persons:
   source: coco          # coco | object_model (fallback: Person class of the upstream object model)
   weights: yolo26s.pt   # Ultralytics COCO detect weights

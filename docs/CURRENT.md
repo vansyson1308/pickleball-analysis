@@ -165,6 +165,13 @@ Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.9
 ## Builder log
 _(after M7, round 5 — builder writes here; after-M7 round 4's log and questions 94–96: [`archive/CURRENT_after_m7_round4_2026-12-03.md`](archive/CURRENT_after_m7_round4_2026-12-03.md))_
 
+**2026-12-18 — the owner's ask: MAGE + WildTrack3D (arXiv:2612.17342, 2612.12963) written from the papers.**
+`pickleball_analysis/metric3d/` (MAGE log-scale posterior, RANSAC, grid + golden MAP; WildTrack3D depth anchor, robust
+RTS smoother, jitter and Eq. 6 metrics) and `calib/scale_check.py`: the players' standing heights as rulers of the
+calibration's metric scale, written to `metrics.json › calibration › scale_check` with config `scale_check`. Diagnostic
+only, no table or KPI changes. Spec, paper equations, own choices and synthetic numbers: `docs/METRIC3D.md`. Not
+measured on D-PUB (no footage in this session).
+
 **2026-12-03 — after M7, round 5 handed back: the print as the prototype, no token in the browser's address; 1.1.1.**
 Evidence: [`AFTER_M7_ROUND5_EVIDENCE.md`](AFTER_M7_ROUND5_EVIDENCE.md). Commits A `c764e7e`, B `1a1acc2`, release
 `286f57d`, docs (this). PR [#3](https://github.com/vansyson1308/pickleball-analysis/pull/3) v2 → main "Pickleball
