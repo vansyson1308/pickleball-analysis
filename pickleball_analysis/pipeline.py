@@ -451,6 +451,11 @@ def analyze_video(
     stream = list(watch_calibration(runner.run(frames_iter), image_size, cfg, manual=camera))
     t_detected = time.perf_counter()
     match = analyze_detections(stream, info.fps, image_size, cfg, match_meta, camera=camera, corrections=corrections)
+    if cfg.depth_check.enabled:  # diagnostic (docs/METRIC3D.md §5): a metric depth model audits the camera
+        from .calib.depth_check import depth_check, pick_frame
+
+        tl = match.calib_timeline
+        match.metrics["calibration"]["depth_check"] = depth_check(path, tl.main_camera(), pick_frame(tl), cfg)
     match.info["video"] = str(Path(path).resolve())
     match.metrics["meta"]["video"] = match.info["video"]
     t_analyzed = time.perf_counter()
