@@ -17,6 +17,7 @@ from typing import Any
 import pandas as pd
 
 from .calib.camera import Camera
+from .calib.scale_check import scale_check
 from .calib.timeline import build_timeline
 from .config import Config, ensure_config
 from .detect.pose import player_boxes, stream_pose, stream_rows
@@ -243,6 +244,10 @@ def analyze_detections(
         if touched:
             flags = json.loads(rallies.at[index, "review_flags"])
             rallies.at[index, "review_flags"] = json.dumps([*flags, "manual_correction"])
+    # diagnostic (docs/METRIC3D.md): the players' standing heights as rulers of the calibration's metric scale
+    match.info["calibration"]["scale_check"] = scale_check(
+        players, boxes if boxes is not None else player_boxes(players, frames, cfg), timeline.at, cfg
+    )
     match.metrics = compute_metrics(match, cfg)
     match.metrics["score"] = score
     match.metrics["ball_tracking"] = ball_info
