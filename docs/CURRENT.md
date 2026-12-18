@@ -165,6 +165,13 @@ Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.9
 ## Builder log
 _(after M7, round 5 — builder writes here; after-M7 round 4's log and questions 94–96: [`archive/CURRENT_after_m7_round4_2026-12-03.md`](archive/CURRENT_after_m7_round4_2026-12-03.md))_
 
+**2026-12-18 — the owner's ask, round 2: a real metric depth model.** MoGe-2 ViT-S (Microsoft, MIT, official ONNX)
+in `metric3d/depth.py` (onnxruntime, numpy post-processing, no torch) and `calib/depth_check.py`: court lines as MAGE
+rulers fix the depth model's scale, then the reconstructed court plane gives camera height, pitch and focal to compare
+with the calibration → `metrics.json › calibration › depth_check`, config `depth_check` (off by default), extra
+`[depth]`. Diagnostic only. Synthetic numbers in `docs/METRIC3D.md` §5; real weights not run here (Hugging Face blocked
+in this session).
+
 **2026-12-18 — the owner's ask: MAGE + WildTrack3D (arXiv:2612.17342, 2612.12963) written from the papers.**
 `pickleball_analysis/metric3d/` (MAGE log-scale posterior, RANSAC, grid + golden MAP; WildTrack3D depth anchor, robust
 RTS smoother, jitter and Eq. 6 metrics) and `calib/scale_check.py`: the players' standing heights as rulers of the

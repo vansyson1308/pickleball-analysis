@@ -65,6 +65,13 @@ scale_check:  # diagnostic (docs/METRIC3D.md): players as MAGE "accidental ruler
   min_boxes: 30             # boxed frames a player needs to count as a ruler
   warn_rel: 0.10            # ratio further than this from 1 (and than 2 std) -> consistent = false
 
+depth_check:  # diagnostic, opt-in (docs/METRIC3D.md §5): MoGe-2 metric depth + court-line rulers vs the calibrated camera
+  enabled: false            # needs onnxruntime and MoGe-2 ViT-S weights (fetched once into ~/.cache/pickleball_analysis)
+  model_path: null          # a local MoGe-2 .onnx instead of the download
+  height_warn_rel: 0.10     # camera height further than this from the calibration -> off; our choice
+  focal_warn_rel: 0.15      # focal: MoGe-2's field-of-view error is a few degrees; our choice
+  pitch_warn_deg: 3.0       # camera tilt; our choice
+
 persons:
   source: coco          # coco | object_model (fallback: Person class of the upstream object model)
   weights: yolo26s.pt   # Ultralytics COCO detect weights

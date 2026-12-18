@@ -1,4 +1,4 @@
-# metric3d — MAGE + WildTrack3D, written from the papers
+# metric3d — MAGE + WildTrack3D, written from the papers; MoGe-2 as the depth model
 
 Neither paper has released code (checked 2026-12-18). `pickleball_analysis/metric3d/` re-implements the
 equations below from the text alone; no code or weights were copied. Neither arXiv page states a licence for the
@@ -73,3 +73,33 @@ categories), 49.0 vs 30.5 (unseen).
 
 Not measured on D-PUB yet (no local footage here). Next: read `scale_check` on the D-PUB clips; a clip whose ratio
 is inconsistent points at a calibration to re-check.
+
+## 5. A real metric depth model: the camera audit (`calib/depth_check.py`, `metric3d/depth.py`)
+
+**Model [ours]:** MoGe-2 ViT-S "normal" (Microsoft, arXiv:2507.02546), code and weights MIT, official ONNX
+`microsoft/moge-2-vits-normal-onnx` on Hugging Face. Chosen over Depth Anything V2 Small (Apache-2.0 but relative
+depth only) and Depth Anything V2 Base/Large metric (CC-BY-NC). It gives metric points, its own intrinsics and a
+validity mask from one frame; its focal/shift post-processing is ported to numpy (`metric3d/depth.py`, onnxruntime
+only, no torch). The authors report AbsRel 14.36 — the error MAGE then corrects. Same module as
+vansyson1308/athletics-tracking (its D-051).
+
+**Use:** the court calibration solves focal, pose and height from one plane, where focal and tilt trade off. MoGe-2
+reads the same frame independently:
+
+1. Every court line in view is a MAGE ruler: pixel ends from the calibrated projection, true length from the court,
+   measured length = its 3-D length in the reconstruction (Eqs. 1–3, App. A.1 noise). Posterior → correction `s`.
+2. Least-squares plane through the reconstruction at a court grid (worst 20 % dropped once) **[ours]**.
+3. Depth readings: camera height = `s` × plane distance, pitch = angle between optical axis and plane, focal from
+   MoGe-2's intrinsics. Compared with the calibrated camera: `consistent = false` when height is off by more than
+   10 %, focal 15 %, pitch 3° (config `depth_check`) **[ours]**.
+
+Written to `metrics.json › calibration › depth_check` (`depth_correction_s`, `rel_std`, `n_rulers`, `outliers`,
+`calibrated`, `depth`, `off`, `consistent`, `frame`). Opt-in: `depth_check.enabled: true`, `pip install -e .[depth]`;
+weights download once (sha256-pinned in a sidecar) or `depth_check.model_path`. Any failure gives
+`{"ok": false, "reason": ...}`. Diagnostic only: no table, KPI or flag changes.
+
+**Measured here (synthetic, `tests/unit/test_depth_check.py`):** an exact rendering of the court plane with every
+length 30 % too large (MoGe-2's error, 9 court lines in view): `s` = 0.778 (true 0.769), camera height 5.06 m
+(true 5.00), pitch 21.49° (true 21.49°), consistent. A calibration with focal 10 % too long reads height 4.44 m →
+flagged; 25 % too long → height and focal flagged. Not measured with the real weights yet (Hugging Face was not
+reachable from the build session); next: run it on the D-PUB clips.
