@@ -166,9 +166,9 @@ hits:
 flights:               # contacts as the breaks between flights (docs/FLIGHT_BREAKS.md)
   breaks: segmented    # segmented: every cut of the track weighed at once | local: one candidate time at a time (1.1.1)
   max_flight_s: 2.0    # longest flight without a contact
-  rate_per_s: 1.5      # breaks expected per second of track
+  rate_per_s: 1.5      # prior rate of breaks; a tuned value, not the rate of contacts (docs/FLIGHT_BREAKS.md)
   window_s: 0.04       # a break's probability is the mass within +- this time
-  min_significance: 3.0 # velocity change / its standard error of a break with no paddle at the ball
+  min_significance: 3.0 # least velocity change of a contact / its standard error
   blur: 0.05           # centre error of a moving ball / its travel per frame
 
 bounces:

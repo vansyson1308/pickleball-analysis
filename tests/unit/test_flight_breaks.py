@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+import tracemalloc
 from itertools import combinations
 
 import numpy as np
+import pandas as pd
 import pytest
 from synth_helpers import IMAGE_SIZE, camera_matrix
 
 from pickleball_analysis import load_config
 from pickleball_analysis.calib.camera import Camera
+from pickleball_analysis.calib.timeline import CalibrationTimeline
 from pickleball_analysis.events import flight_breaks as fb
-from pickleball_analysis.events.hits import turns
+from pickleball_analysis.events.hits import track_contacts, turns
+from pickleball_analysis.io.tables import conform
+from pickleball_analysis.types import Box, FrameDetections
 
 DIAGONAL = float(np.hypot(*IMAGE_SIZE))
 BODY = np.array([2.0, 1.0, 1.0])
@@ -146,10 +151,90 @@ def test_the_net_is_not_a_contact(camera, cfg):
     assert fb.kind(stopped, camera, DIAGONAL, 5.0, np.inf, BODY, cfg) is None
 
 
-def test_a_weak_break_needs_a_paddle_at_the_ball(cfg):
-    weak = fb.Break(0.0, np.zeros(2), np.zeros(2), np.array([0.01, 0]), 0.01, 0.01, 0.3, np.zeros((4, 2)))
-    assert not fb.accepted(weak, np.inf, cfg)
-    assert fb.accepted(weak, 0.0, cfg)
+def test_an_unlikely_break_needs_a_paddle_at_the_ball(cfg):
+    turn = fb.Break(0.0, np.zeros(2), np.zeros(2), np.array([0.1, 0]), 0.01, 0.01, 0.3, np.zeros((4, 2)))
+    assert not fb.accepted(turn, np.inf, cfg)
+    assert fb.accepted(turn, 0.0, cfg)
+    turn.after = np.array([0.01, 0])  # no significant change of velocity
+    assert not fb.accepted(turn, 0.0, cfg)
+
+
+def scene(camera, seconds, xyz_at, noise_px, paddle=None, seed=0, hidden=()):
+    """A stream at 60 fps with one tagged player standing at (2, 1)."""
+    rng, stream, rows = np.random.default_rng(seed), [], []
+    foot = camera.ground_to_image([[2, 1]])[0]
+    for frame in range(round(60 * seconds)):
+        t = frame / 60
+        u, v = camera.project([xyz_at(t)])[0] + rng.normal(0, noise_px, 2)
+        balls = [] if frame in hidden else [Box(u - 5, v - 5, u + 5, v + 5, 0.9)]
+        paddles = []
+        if paddle is not None:
+            a, b = camera.project([paddle])[0]
+            paddles = [Box(a - 12, b - 12, a + 12, b + 12, 0.9)]
+        stream.append(FrameDetections(frame, t, None, [], balls, paddles))
+        rows.append(dict(frame=frame, t=t, player_id="p", u=foot[0], v=foot[1], x=2, y=1))
+    timeline = CalibrationTimeline(IMAGE_SIZE)
+    timeline.manual = camera
+    return stream, conform(pd.DataFrame(rows), "players"), timeline
+
+
+@pytest.mark.parametrize("sway", [0.03, 0.1])
+def test_a_ball_held_beside_the_paddle_is_not_a_stream_of_hits(camera, cfg, sway):
+    def held(t):
+        return [2 + sway * np.sin(5.7 * t), 1.0, 1 + 0.6 * sway * np.sin(8.2 * t)]
+
+    for seed in range(3):
+        args = scene(camera, 4, held, 0.7, paddle=[2.05, 1, 1], seed=seed)
+        assert len(track_contacts(*args, IMAGE_SIZE, cfg)[1]) <= 2
+
+
+def test_missing_samples_follow_both_sides_of_the_contact(camera, cfg):
+    def struck(t):
+        return [2.0, 1 + 4 * abs(t - 0.5), 1.0]
+
+    hidden = range(27, 33)
+    ball, events, _ = track_contacts(*scene(camera, 1, struck, 0.2, hidden=hidden), IMAGE_SIZE, cfg)
+    assert list(events.type) == ["hit"]
+    filled = ball[ball.source == "interp"]
+    assert set(filled.frame) == set(hidden)
+    truth = camera.project([struck(t) for t in filled.t])
+    assert np.linalg.norm(filled[["u", "v"]].to_numpy() - truth, axis=1).max() < 3
+
+
+def test_a_long_track_does_not_need_a_table_of_its_samples_squared(camera, prior, cfg):
+    values, contacts = rally(camera, 60, noise_px=0.3)
+    turns_, n = 80, len(values)  # three minutes without a gap
+    long = np.tile(values, (turns_, 1))
+    long[:, 0] = np.arange(len(long))
+    long[:, 1] = np.arange(len(long)) / 60
+    tracemalloc.start()
+    found = fb.clusters(long[:, 1], np.tile(np.eye(1, n, 30)[0], turns_), 0.04, 0.05)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert len(found) == turns_ and peak < 20e6
+    assert len(contacts) * 20 <= len(fb.find_breaks(long[: 20 * n], prior, 0.3 / DIAGONAL, cfg))
+
+
+def test_evidence_is_the_gaussian_density_of_the_samples(camera, prior):
+    values, _ = rally(camera, 60, noise_px=0.5)
+    t, uv = values[:12, 1], values[:12, 2:4]
+    sigma = np.linspace(1, 2, 12) / DIAGONAL
+    log_e, _ = fb.evidence(t, uv, sigma, prior, 2.0)
+    for i, j in [(0, 11), (3, 9), (5, 5)]:
+        x = (t[i : j + 1] - t[i])[:, None] ** fb.POWERS
+        expected = 0.0
+        for axis in range(2):
+            cov = x @ np.linalg.inv(prior.precision[axis]) @ x.T + np.diag(sigma[i : j + 1] ** 2)
+            residual = uv[i : j + 1, axis] - x @ prior.mean[axis]
+            expected -= 0.5 * (residual @ np.linalg.solve(cov, residual) + np.linalg.slogdet(2 * np.pi * cov)[1])
+        assert log_e[i, j - i] == pytest.approx(expected, abs=1e-3)
+
+
+def test_a_fast_ball_is_measured_less_exactly(cfg):
+    t = np.arange(20) / 60
+    slow, fast = (np.c_[v * t, 0 * t] for v in (0.0, 3.0))
+    assert fb.sample_noise(t, slow, 1e-3, cfg.flights.blur) == pytest.approx(1e-3)
+    assert fb.sample_noise(t, fast, 1e-3, cfg.flights.blur) == pytest.approx(np.hypot(1e-3, 0.05 * 3 / 60))
 
 
 def test_two_breaks_close_together_stay_two():
@@ -166,3 +251,6 @@ def test_local_tests_stay_without_a_3d_camera_or_when_asked_for(camera, cfg):
     assert fb.segmented(camera, cfg)
     assert not fb.segmented(camera, old)
     assert not fb.segmented(object(), cfg)
+    old["flights"]["breaks"] = "Segmented"
+    with pytest.raises(ValueError, match="flights.breaks"):
+        track_contacts(*scene(camera, 0.2, lambda t: [2, 1, 1], 0.1), IMAGE_SIZE, old)
