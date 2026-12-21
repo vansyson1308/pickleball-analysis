@@ -170,7 +170,7 @@ to a pixel of ball noise come from testing one candidate time at a time (`hits.t
 the track at once fixes that upstream, where `r2-wp1-wip` said it must be fixed. `events/flight_breaks.py` (exact Bayesian
 change points, flight prior from the clip's own camera and drag, floor or paddle by the likelihood of the two
 velocities), config `flights:`, default on; `flights.breaks: local` = 1.1.1 byte for byte. Unused simulated scenes, whole
-pipeline: bounces F1 .932 → .956, hits .964 → .969, at +1 px .922 → .955 and .955 → .961, rallies changed by the noise 17 / 118
+pipeline: bounces F1 .932 → .956, hits .964 → .969, at +1 px .922 → .953 and .955 → .960, rallies changed by the noise 17 / 118
 → 12 / 116; winner 55 → 54 of 60. Real hand-checked ball centres (Daytona, Orlando) at +2 px and 10 % gaps: 35.9 % → 8.2 % of
 the breaks change. Acceptance M3–M5: 5 carried failures → 4 (parity passes; two-bounce 16 → 15 of 18). Not measured: the
 D-PUB clips end to end (their detections are not in the repo). Method, papers, limits: `docs/FLIGHT_BREAKS.md`.
