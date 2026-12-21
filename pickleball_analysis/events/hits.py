@@ -19,7 +19,6 @@ from ..geometry import CALIB_POINTS_WORLD, COURT_KEYPOINTS_WORLD, NET_Y_M
 from ..io.tables import conform
 from ..track.ball import _candidates, _paths, _select
 from ..types import Box, FrameDetections
-from . import flight_breaks as fb
 
 
 class Reach:
@@ -409,47 +408,6 @@ def paddle_contacts(
     return result
 
 
-def with_paddles(contacts: list, part: np.ndarray, paddles: dict, times: np.ndarray, diagonal: float, cfg: Config):
-    """The contacts and those the detected paddles add; a paddle contact replaces the candidates at the same time."""
-    for c, pid in paddle_contacts(part, paddles, diagonal, cfg, contacts, times):
-        c.player_hint = pid
-        contacts = [
-            e
-            for e in contacts
-            if abs(e[0].t - c.t) >= cfg.hits.separation_s
-            and (e[1] != "hit" or e[2] != pid or abs(e[0].t - c.t) >= cfg.hits.link_gap_s)
-        ]
-        contacts.append((c, "hit", pid, int(np.argmin(abs(times - c.t)))))
-    return contacts
-
-
-def segmented(camera, cfg: Config) -> bool:
-    """Breaks between flights need the camera in 3-D; a fallback homography keeps the local tests."""
-    return cfg.flights.breaks == "segmented" and hasattr(camera, "project") and hasattr(camera, "ray")
-
-
-def flight_contacts(part, find, reach: Reach, paddles: dict, timeline, times, frames, diagonal: float, cfg: Config):
-    """(contact, kind, player, index) of the likely breaks between the flights of one track (events.flight_breaks)."""
-    contacts = []
-    for b in find(part):
-        i = int(np.argmin(abs(times - b.t)))
-        pixel, mapper = b.uv * diagonal, timeline.at(int(frames[i]))
-        distance, pid = reach.nearest(np.array([i]), pixel[None])
-        paddle_m, holder = paddle_at(paddles, i, pixel)
-        if not segmented(mapper, cfg) or not fb.accepted(b, paddle_m, cfg):
-            continue
-        body = reach.centers[i, pid[0]] if pid[0] >= 0 else np.full(3, np.nan)
-        kind = fb.kind(b, mapper, diagonal, distance[0], paddle_m, body, cfg)
-        if kind is None:
-            continue
-        curve = np.vstack([b.curve, np.zeros(2)])
-        c = Contact(b.t, b.uv, b.before, b.after, curve, float(np.hypot(b.before_se, b.after_se)))
-        if paddle_m <= cfg.hits.paddle_dist_m:
-            pid[0] = c.player_hint = holder
-        contacts.append((c, kind, int(pid[0]), i))
-    return contacts
-
-
 def track_contacts(
     stream: Sequence[FrameDetections],
     players: pd.DataFrame,
@@ -462,6 +420,7 @@ def track_contacts(
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """Keep observed flights connected to a tracked player; classify their image-plane breaks."""
     from .contact_turns import local_breaks, paddle_faces
+    from .flight_breaks import contact_finder
 
     if baseline is not None and baseline.empty:
         return baseline.copy(), conform(pd.DataFrame(), "events"), {"rows_removed_not_ours": 0}
@@ -477,14 +436,7 @@ def track_contacts(
     raw_paths = _paths(obs, cfg.ball)
     paths = join_paths(obs, raw_paths, cfg)
     on_court = court_pixels(timeline.main_camera(), obs[:, 2:4] * diagonal, cfg)
-    flights = segmented(timeline.main_camera(), cfg)
-    if flights:
-        prior = fb.flight_prior(timeline.main_camera(), diagonal, cfg)
-        noise = fb.track_noise([obs[p] for p in raw_paths], cfg)
-
-    def find(values):
-        return fb.find_breaks(values, prior, noise, cfg)
-
+    flights = contact_finder([obs[p] for p in raw_paths], reach, paddles, timeline, times, frames, diagonal, cfg)
     accepted = []
     for path in paths:
         values = obs[path]
@@ -496,15 +448,13 @@ def track_contacts(
             values[-1, 1] - values[:, 1] <= cfg.hits.fit_window_s
         )
         touched = bool(np.any(close & ends) and np.any(on_court[path]))
-        if flights and not touched:
-            near = flight_contacts(values, find, reach, paddles, timeline, times, frames, diagonal, cfg)
-            touched = bool(any(kind == "hit" for _, kind, *_ in near) and np.any(on_court[path]))
+        if flights and not touched and np.any(on_court[path]):
+            touched = any(kind == "hit" for _, kind, *_ in flights(values))
         for c in [] if touched or flights else turns(values, cfg):
             i = int(np.argmin(np.abs(times - c.t)))
             d, pid = reach.nearest(np.array([i]), c.uv[None, :] * diagonal)
             kind = classify(c, timeline.at(int(frames[i])), diagonal, d[0], cfg)
-            if kind == "hit":
-                touched |= bool(np.any(on_court[path]))
+            touched |= kind == "hit" and bool(np.any(on_court[path]))
         if touched:
             accepted.append(path)
     owned = {i for p in accepted for i in p}
@@ -523,14 +473,9 @@ def track_contacts(
     ]
     contacts = []
     for part in np.split(values, np.flatnonzero(np.diff(values[:, 1]) > cfg.hits.link_gap_s) + 1):
-        if flights:
-            contacts = with_paddles(
-                contacts + flight_contacts(part, find, reach, paddles, timeline, times, frames, diagonal, cfg),
-                part, paddles, times, diagonal, cfg,
-            )  # fmt: skip
-            continue
         first = len(contacts)
-        found = turns(part, cfg)
+        contacts.extend(flights(part) if flights else [])
+        found = [] if flights else turns(part, cfg)
         bounds = sorted(c.t for c in found)
         # A strong break swamps a weaker one beside it: search again on each side of every break, including
         # before the first and after the last (a hit just after a bounce at the start or end of a path).
@@ -547,8 +492,17 @@ def track_contacts(
                 pid[0] = c.player_hint = pwho
             if kind is not None:
                 contacts.append((c, kind, int(pid[0]), i))
-        contacts = with_paddles(contacts, part, paddles, times, diagonal, cfg)
-        contacts.extend(local_breaks(part, contacts[first:], reach, times, frames, diagonal, cfg, faces))
+        for c, pid in paddle_contacts(part, paddles, diagonal, cfg, contacts, times):
+            c.player_hint = pid
+            contacts = [
+                e
+                for e in contacts
+                if abs(e[0].t - c.t) >= cfg.hits.separation_s
+                and (e[1] != "hit" or e[2] != pid or abs(e[0].t - c.t) >= cfg.hits.link_gap_s)
+            ]
+            i = int(np.argmin(abs(times - c.t)))
+            contacts.append((c, "hit", pid, i))
+        contacts += [] if flights else local_breaks(part, contacts[first:], reach, times, frames, diagonal, cfg, faces)
     rows, clocks = [], [c.t for c, *_ in contacts]
     for c, kind, pid, i in sorted(contacts, key=lambda item: (item[0].t, item[1])):
         # Every break is a candidate; "no velocity change" is its type (contacts.py), not a removal.
@@ -558,9 +512,7 @@ def track_contacts(
         if kind == "hit":
             pid = c.player_hint if c.player_hint is not None else reach.hitter(i, c.uv * diagonal, pid)
         if kind == "bounce":
-            mapper = timeline.at(int(frames[i]))
-            xyz[:2] = mapper.image_to_ground([c.uv * diagonal])[0]
-            xyz[2] = 0
+            xyz[:] = *timeline.at(int(frames[i])).image_to_ground([c.uv * diagonal])[0], 0
         rows.append(
             dict(
                 event_id=len(rows) + 1,
@@ -584,11 +536,9 @@ def track_contacts(
             )
         )
         # Interpolation must follow each side of the hinge, not the chord joining its endpoints.
-        if smooth:
-            continue
         left = ball[(ball.t < c.t) & (ball.source == "det")].tail(1)
         right = ball[(ball.t >= c.t) & (ball.source == "det")].head(1)
-        if len(left) and len(right):
+        if len(left) and len(right) and not smooth:
             mask = (ball.t > left.t.iloc[0]) & (ball.t < right.t.iloc[0]) & (ball.source == "interp")
             ball.loc[mask, ["u", "v"]] = _model(ball.loc[mask, "t"].to_numpy() - c.t) @ c.coefficients * diagonal
     return ball, conform(pd.DataFrame(rows), "events"), {"rows_removed_not_ours": removed}

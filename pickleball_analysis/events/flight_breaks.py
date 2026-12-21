@@ -22,6 +22,7 @@ import numpy as np
 
 from ..config import Config
 from ..geometry import COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, net_height_at
+from .hits import Contact, paddle_at
 
 DEGREE = 5  # of the image polynomial of one flight (up to `flights.max_flight_s`, seen in perspective)
 POWERS = np.arange(DEGREE + 1)
@@ -374,3 +375,39 @@ def kind(b: Break, camera, diagonal: float, distance_m: float, paddle_m: float, 
     if not np.isfinite(ground).all():
         return None
     return "bounce" if floor_odds(b, camera, diagonal, np.r_[ground, 1.0]) > FLOOR_FAR else None
+
+
+def segmented(camera, cfg: Config) -> bool:
+    """Breaks between flights need the camera in 3-D; with a fallback homography the local tests are kept."""
+    return cfg.flights.breaks == "segmented" and hasattr(camera, "project") and hasattr(camera, "ray")
+
+
+def contact_finder(paths, reach, paddles: dict, timeline, times, frames, diagonal: float, cfg: Config):
+    """track -> [(contact, kind, player, index)] of its likely breaks, or None when the local tests apply. `paths`: the
+    clip's tracks, for its noise."""
+    main = timeline.main_camera()
+    if not segmented(main, cfg):
+        return None
+    prior, noise = flight_prior(main, diagonal, cfg), track_noise(paths, cfg)
+
+    def find(part: np.ndarray) -> list:
+        contacts = []
+        for b in find_breaks(part, prior, noise, cfg):
+            i = int(np.argmin(abs(times - b.t)))
+            pixel, camera = b.uv * diagonal, timeline.at(int(frames[i]))
+            distance, pid = reach.nearest(np.array([i]), pixel[None])
+            paddle_m, holder = paddle_at(paddles, i, pixel)
+            if not segmented(camera, cfg) or not accepted(b, paddle_m, cfg):
+                continue
+            body = reach.centers[i, pid[0]] if pid[0] >= 0 else np.full(3, np.nan)
+            what = kind(b, camera, diagonal, distance[0], paddle_m, body, cfg)
+            if what is None:
+                continue
+            curve = np.vstack([b.curve, np.zeros(2)])
+            c = Contact(b.t, b.uv, b.before, b.after, curve, float(np.hypot(b.before_se, b.after_se)))
+            if paddle_m <= cfg.hits.paddle_dist_m:
+                pid[0] = c.player_hint = holder
+            contacts.append((c, what, int(pid[0]), i))
+        return contacts
+
+    return find
