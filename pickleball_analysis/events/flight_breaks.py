@@ -1,13 +1,14 @@
 """Contacts as the breaks between flights, found for the whole track at once (docs/FLIGHT_BREAKS.md).
 
 `hits.turns` tests one candidate time after another against fixed thresholds, so one pixel of noise decides whether a
-contact exists. Here a track is a sequence of smooth flights and every way of cutting it is weighed at once: exact
+contact exists. Here a track is a sequence of smooth flights and every way of cutting it is weighed at once:
 Bayesian multiple change-point inference (Fearnhead 2006) over piecewise polynomials with shared cuts for u and v (HOPS,
-Duan 2021; TT3D, Gossard 2025). A break then has a probability, which moves a little when the pixels move a little.
+Duan 2021; TT3D, Gossard 2025); the sum over all the cuts is exact, the continuity between flights an approximation. A break then has a probability, which moves a little when the pixels move a little.
 
 - What a flight looks like comes from physics, not labels: launches over the court volume with gravity and drag, seen by
   this clip's calibrated camera (`flight_prior`).
-- The ball does not jump: a flight starts where the one before it ended (`continued`).
+- The ball does not jump: a flight starts where the one before it ended (`continued`; compared with their mean, and not
+  normalised against the prior of the start, which makes a break 3 to 4 nats dearer: `flights.rate_per_s` is tuned with it).
 - The noise is the clip's own, and grows with the ball's travel per frame (motion blur).
 - A break is a floor bounce or a paddle contact by the likelihood of its two velocities: on the floor the depth is known,
   the vertical speed turns around and part of the horizontal speed is kept; a paddle can send the ball anywhere
@@ -22,6 +23,7 @@ import numpy as np
 
 from ..config import Config
 from ..geometry import COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, net_height_at
+from .hits import Contact, paddle_at
 
 DEGREE = 5  # of the image polynomial of one flight (up to `flights.max_flight_s`, seen in perspective)
 POWERS = np.arange(DEGREE + 1)
@@ -228,14 +230,18 @@ def break_probability(log_e: np.ndarray, hazard: Hazard) -> np.ndarray:
 def clusters(t: np.ndarray, p: np.ndarray, window: float, least: float) -> list[tuple[float, float]]:
     """(time, probability) of the breaks: the probability within +-window of a gap, most certain first."""
     gap = np.r_[t[0], 0.5 * (t[1:] + t[:-1])]
-    near = np.abs(gap[:, None] - gap) <= window
+    first, last = np.searchsorted(gap, gap - window, side="left"), np.searchsorted(gap, gap + window, side="right")
     left, found = p.copy(), []
     for _ in range(len(t)):
-        mass = near @ left
+        total = np.r_[0.0, np.cumsum(left)]
+        mass = total[last] - total[first]
         j = int(np.argmax(np.minimum(mass, 1.0) + 0.2 * left))  # of equal windows, the one on a peak
         if mass[j] < least:
             break
-        own = near[j] if mass[j] < 1.2 else np.abs(gap - gap[j]) <= window / 2  # two breaks close together
+        own = np.zeros(len(t), bool)
+        own[first[j] : last[j]] = True
+        if mass[j] >= 1.2:  # two breaks close together
+            own &= np.abs(gap - gap[j]) <= window / 2
         found.append((float(left[own] @ gap[own] / left[own].sum()), float(min(mass[j], 1.0))))
         left[np.abs(gap - gap[j]) <= 1.25 * window] = 0.0
     return sorted(found)
@@ -286,7 +292,9 @@ def find_breaks(values: np.ndarray, prior: Prior, noise: float, cfg: Config, lea
         middle = int(np.searchsorted(t, clock))
         lo = min(int(np.searchsorted(t, max(clock - w, clocks[k - 1]))), max(middle - 2, 0))
         hi = max(int(np.searchsorted(t, min(clock + w, clocks[k + 1]), side="right")), min(middle + 2, len(t)))
-        fit = hinge(t[lo:hi], uv[lo:hi], noise, clock, fc.window_s) if hi - lo >= 4 else None
+        # a contact hidden in a gap of the track can be anywhere in it
+        reach = max(fc.window_s, (t[middle] - t[middle - 1]) / 2 if 0 < middle < len(t) else 0.0)
+        fit = hinge(t[lo:hi], uv[lo:hi], noise, clock, reach) if hi - lo >= 4 else None
         if fit is None or np.linalg.norm(fit[1][3]) * w < cfg.hits.min_turn_diag:
             continue
         s, curve = fit
@@ -308,9 +316,9 @@ def paddle_odds(distance_m: float) -> float:
 
 
 def accepted(b: Break, paddle_m: float, cfg: Config) -> bool:
-    """A break is a candidate when it is more likely than not, given its probability and a paddle seen at the ball; with
-    no paddle there it must also change the velocity significantly."""
-    if paddle_m > cfg.hits.paddle_dist_m and b.significance < cfg.flights.min_significance:
+    """A break is a candidate when it changes the velocity significantly (a ball held beside a paddle sways without a
+    contact) and is more likely than not, given its probability and a paddle seen at the ball."""
+    if b.significance < cfg.flights.min_significance:
         return False
     p = float(np.clip(b.p, 1e-6, 1 - 1e-6))
     return np.log(p / (1 - p)) + paddle_odds(paddle_m) > 0
@@ -374,3 +382,41 @@ def kind(b: Break, camera, diagonal: float, distance_m: float, paddle_m: float, 
     if not np.isfinite(ground).all():
         return None
     return "bounce" if floor_odds(b, camera, diagonal, np.r_[ground, 1.0]) > FLOOR_FAR else None
+
+
+def segmented(camera, cfg: Config) -> bool:
+    """Breaks between flights need the camera in 3-D; with a fallback homography the local tests are kept."""
+    return cfg.flights.breaks == "segmented" and hasattr(camera, "project") and hasattr(camera, "ray")
+
+
+def contact_finder(paths, reach, paddles: dict, timeline, times, frames, diagonal: float, cfg: Config):
+    """track -> [(contact, kind, player, index)] of its likely breaks, or None when the local tests apply. `paths`: the
+    clip's tracks, for its noise."""
+    if cfg.flights.breaks not in ("segmented", "local"):
+        raise ValueError(f"flights.breaks must be 'segmented' or 'local', not {cfg.flights.breaks!r}")
+    main = timeline.main_camera()
+    if not segmented(main, cfg):
+        return None
+    prior, noise = flight_prior(main, diagonal, cfg), track_noise(paths, cfg)
+
+    def find(part: np.ndarray) -> list:
+        contacts = []
+        for b in find_breaks(part, prior, noise, cfg):
+            i = int(np.argmin(abs(times - b.t)))
+            pixel, camera = b.uv * diagonal, timeline.at(int(frames[i]))
+            distance, pid = reach.nearest(np.array([i]), pixel[None])
+            paddle_m, holder = paddle_at(paddles, i, pixel)
+            if not segmented(camera, cfg) or not accepted(b, paddle_m, cfg):
+                continue
+            body = reach.centers[i, pid[0]] if pid[0] >= 0 else np.full(3, np.nan)
+            what = kind(b, camera, diagonal, distance[0], paddle_m, body, cfg)
+            if what is None:
+                continue
+            curve = np.vstack([b.curve, np.zeros(2)])
+            c = Contact(b.t, b.uv, b.before, b.after, curve, float(np.hypot(b.before_se, b.after_se)))
+            if paddle_m <= cfg.hits.paddle_dist_m:
+                pid[0] = c.player_hint = holder
+            contacts.append((c, what, int(pid[0]), i))
+        return contacts
+
+    return find

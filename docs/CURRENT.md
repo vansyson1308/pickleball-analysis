@@ -165,6 +165,16 @@ Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.9
 ## Builder log
 _(after M7, round 5 — builder writes here; after-M7 round 4's log and questions 94–96: [`archive/CURRENT_after_m7_round4_2026-12-03.md`](archive/CURRENT_after_m7_round4_2026-12-03.md))_
 
+**2026-12-22 — the owner's ask: a research upgrade. Contacts as the breaks between flights.** Hypothesis: contacts lost
+to a pixel of ball noise come from testing one candidate time at a time (`hits.turns`); weighing every segmentation of
+the track at once fixes that upstream, where `r2-wp1-wip` said it must be fixed. `events/flight_breaks.py` (exact Bayesian
+change points, flight prior from the clip's own camera and drag, floor or paddle by the likelihood of the two
+velocities), config `flights:`, default on; `flights.breaks: local` = 1.1.1 byte for byte. Unused simulated scenes, whole
+pipeline: bounces F1 .932 → .956, hits .964 → .969, at +1 px .922 → .955 and .955 → .961, rallies changed by the noise 17 / 118
+→ 12 / 116; winner 55 → 54 of 60. Real hand-checked ball centres (Daytona, Orlando) at +2 px and 10 % gaps: 35.9 % → 8.2 % of
+the breaks change. Acceptance M3–M5: 5 carried failures → 4 (parity passes; two-bounce 16 → 15 of 18). Not measured: the
+D-PUB clips end to end (their detections are not in the repo). Method, papers, limits: `docs/FLIGHT_BREAKS.md`.
+
 **2026-12-18 — the owner's ask, round 2: a real metric depth model.** MoGe-2 ViT-S (Microsoft, MIT, official ONNX)
 in `metric3d/depth.py` (onnxruntime, numpy post-processing, no torch) and `calib/depth_check.py`: court lines as MAGE
 rulers fix the depth model's scale, then the reconstructed court plane gives camera height, pitch and focal to compare
@@ -281,6 +291,12 @@ Analysis 1.1.1", not merged; CI on `286f57d` green (ruff, unit 746, QC 55, none 
    runs (its address no longer carries `?t=`); and Chrome's history may keep the pre-303 address with `?t=`
    (unverified). Keep the console line, or print the address without its token (then a browser the app did not open
    cannot get in)?
+99. (2026-12-22) `keys.py` caps the ball and event code at 1,750 lines, already full. `events/hits.py` stays inside it; the
+   new `events/flight_breaks.py` (about 350 code lines) and the six `flights:` keys are not counted by the probe. Do you
+   want a cap of their own, as for the scorer and the decoder? If segmented passes on D-PUB, `turns`, `classify` and
+   `contact_turns.local_breaks` can go, about 200 lines.
+100. (2026-12-22) To decide on the owner's PC: `pba reanalyze` the D-PUB clips with `flights.breaks: segmented` and `local`,
+   score the events, then refit `scorer_model.json` on the new candidates (`tools/train_contact_scorer.py`).
 
 ## QC log / backlog
 2026-12-03: after-M7 round 4 verdict — accepted, release 1.1.0; PR #2 merged at `66fb770` (merge commit `09d29aa`, D40); review `after_m7_round4_review` (QC tests on L, the CI
