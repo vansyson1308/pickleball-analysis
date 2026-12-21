@@ -33,7 +33,64 @@ little when the pixels move a little.
 Without a 3-D camera (homography fallback) the 1.1.1 tests are used. `flights.breaks: local` selects them everywhere;
 their output is then identical to 1.1.1, byte for byte (4 simulated scenes, with and without noise).
 
-@@NUMBERS@@
+## 3. Numbers
+
+Before = `flights.breaks: local` (1.1.1), after = `segmented`; same code, same streams. "+1 px" adds Gaussian noise of 1 px
+to every ball box centre, two or three seeds per scene. "Changed" = contacts lost + new + of another type, against the
+same mode's own run without the added noise, over that run's contacts.
+
+**Simulator, contact candidates** (`track_contacts` alone; ± 50 ms, right type). Five scenes never used for tuning
+(`basic60_11`, `basic30_12`, `low60_13`, `basic60_14`, `basic30_15`):
+
+| | before | after |
+|---|---|---|
+| F1 | .919 | **.938** |
+| F1 at +1 px | .888 | **.937** |
+| changed at +1 px | 12.0 % | **6.0 %** |
+| time | 39 s | 28 s |
+
+**Simulator, the whole pipeline** (`analyze_detections`, five other unused scenes, `basic60_21` … `basic30_25`, 60
+rallies):
+
+| | before | after |
+|---|---|---|
+| hits F1, clean / +1 px | .964 / .955 | **.969 / .961** |
+| bounces F1, clean / +1 px | .932 / .922 | **.956 / .955** |
+| bounces missed, clean | 45 | **31** |
+| hits and bounces changed at +1 px | 6.9 % | **5.3 %** |
+| rallies changed at +1 px (end by > .25 s, winner, split or merged) | 17 of 118 | **12 of 116** |
+| rally winner right | 55 of 60 | 54 of 60 |
+
+The low corner camera (`low60`) gains nothing: hits .932 → .927, bounces .942 → .953, noise changes 40 → 41 events.
+
+**Real ball positions** — the 996 hand-checked centres of `qc/fixtures/pub/*_ball_gt.json` (38 windows, 1080p60) through
+the calibrated cameras of the same clips; no detector, no players:
+
+| changed, Daytona + Orlando | before | after |
+|---|---|---|
+| +0.5 px | 2.1 % | 3.2 % |
+| +1 px | 8.5 % | **5.2 %** |
+| +1 px, 10 % of the frames missing | 12.0 % | **7.1 %** |
+| +2 px, 10 % of the frames missing | 35.9 % | **8.2 %** |
+
+It finds 24 breaks where the local tests find 17. Two of the new ones are contacts by the audit or by eye (Daytona 42559,
+Orlando 32189); 45819, 19067, 43354 (Daytona) and 20934, 41781 (Orlando) are doubtful: weak turns, a ball near the lens,
+jumps of the hand labels. These windows carry no contact labels, so this measures stability, not accuracy.
+
+**Acceptance tests** (M3, M3 ball, M4, M5 and the contact unit tests, on GitHub's runner): 107 passed and 5 failed
+before, all five carried as AC-4.7; 108 and 4 after. The score parity test now passes; two-bounce faults go from 16 to 15
+of 18; rally count 42 of 43 and full-game finals 1 of 3 are unchanged.
+
+## 4. What is not proven
+
+- **Accuracy on real matches.** The frozen detections and event labels of the D-PUB clips are on the owner's PC, not in the
+  repository. `pba reanalyze` on them, then the event score, is the test that decides; `flights.breaks: local` is the way
+  back.
+- **Low resolution.** On the first 70 s of `data/test.mp4` (640 × 360, 30 fps, the shipped detector) both modes find no
+  rally, and about 45 % of the raw contacts change with the equivalent of 1 px at 1080p in either mode. No gain there.
+- **The contact scorer** (`scorer_model.json`) was fitted on the old candidates. Refitting it on the new ones needs the
+  verified corpus and may give more.
+- The rally winner is not better, only as good.
 
 ## 5. Papers
 
