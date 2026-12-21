@@ -1,0 +1,58 @@
+name: exp
+on:
+  push:
+    branches: ["exp/**"]
+permissions:
+  contents: read
+concurrency:
+  group: exp-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [sim, real, accept-local, accept-segmented]
+    defaults:
+      run:
+        shell: bash
+    env:
+      VIRTUAL_ENV: ${{ github.workspace }}/.venv
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: requirements.lock
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+        if: matrix.what == 'real'
+      - run: |
+          uv venv --python 3.10 .venv
+          echo "${{ github.workspace }}/.venv/bin" >> "$GITHUB_PATH"
+          uv pip install --no-deps --index-url https://download.pytorch.org/whl/cpu torch==2.6.0+cpu torchvision==0.21.0+cpu
+          uv pip install -r requirements.lock
+          uv pip install --no-deps -e .
+          uv pip install pytest==9.2.0 pytest-xdist==3.8.0 hypothesis==6.168.5
+      - name: sim
+        if: matrix.what == 'sim'
+        run: python -W ignore exp/e2e.py sim basic60_21 basic30_22 low60_23 basic60_24 basic30_25
+      - name: real
+        if: matrix.what == 'real'
+        run: |
+          python -W ignore exp/e2e.py centres || true
+          nproc; time pba analyze data/test.mp4 --out runs/a --start 0 --end 70 --device cpu --no-video --no-report
+          python -W ignore exp/e2e.py real runs/a
+      - uses: actions/upload-artifact@v4
+        if: matrix.what == 'real' && always()
+        with:
+          name: real
+          path: runs/a
+      - name: acceptance
+        if: startsWith(matrix.what, 'accept')
+        run: |
+          kind=${{ matrix.what }}; kind=${kind#accept-}
+          sed -i "s/breaks: segmented/breaks: $kind/" config/default.yaml; grep -n "breaks:" config/default.yaml
+          python -W ignore -m pytest -q -p no:cacheprovider -n auto --tb=line tests/acceptance/test_m3.py tests/acceptance/test_m3_ball.py tests/acceptance/test_m4.py tests/acceptance/test_m5.py tests/unit/test_contacts.py tests/unit/test_contact_handling.py tests/unit/test_contact_types.py tests/unit/test_contact_turns.py tests/unit/test_ball_integration.py tests/unit/test_rally_ball.py tests/unit/test_pipeline.py | tail -60
