@@ -44,7 +44,7 @@ jobs:
         run: |
           python -W ignore exp/e2e.py centres || true
           nproc; time pba analyze data/test.mp4 --out runs/a --start 0 --end 70 --device cpu --no-video --no-report
-          python -W ignore exp/e2e.py real runs/a
+          python -W ignore exp/e2e.py real runs/a/detections.jsonl.gz
       - uses: actions/upload-artifact@v4
         if: matrix.what == 'real' && always()
         with:
