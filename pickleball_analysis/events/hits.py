@@ -420,6 +420,7 @@ def track_contacts(
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """Keep observed flights connected to a tracked player; classify their image-plane breaks."""
     from .contact_turns import local_breaks, paddle_faces
+    from .flight_breaks import contact_finder
 
     if baseline is not None and baseline.empty:
         return baseline.copy(), conform(pd.DataFrame(), "events"), {"rows_removed_not_ours": 0}
@@ -435,6 +436,7 @@ def track_contacts(
     raw_paths = _paths(obs, cfg.ball)
     paths = join_paths(obs, raw_paths, cfg)
     on_court = court_pixels(timeline.main_camera(), obs[:, 2:4] * diagonal, cfg)
+    flights = contact_finder([obs[p] for p in raw_paths], reach, paddles, timeline, times, frames, diagonal, cfg)
     accepted = []
     for path in paths:
         values = obs[path]
@@ -446,12 +448,13 @@ def track_contacts(
             values[-1, 1] - values[:, 1] <= cfg.hits.fit_window_s
         )
         touched = bool(np.any(close & ends) and np.any(on_court[path]))
-        for c in [] if touched else turns(values, cfg):
+        if flights and not touched and np.any(on_court[path]):
+            touched = any(kind == "hit" for _, kind, *_ in flights(values))
+        for c in [] if touched or flights else turns(values, cfg):
             i = int(np.argmin(np.abs(times - c.t)))
             d, pid = reach.nearest(np.array([i]), c.uv[None, :] * diagonal)
             kind = classify(c, timeline.at(int(frames[i])), diagonal, d[0], cfg)
-            if kind == "hit":
-                touched |= bool(np.any(on_court[path]))
+            touched |= kind == "hit" and bool(np.any(on_court[path]))
         if touched:
             accepted.append(path)
     owned = {i for p in accepted for i in p}
@@ -471,7 +474,8 @@ def track_contacts(
     contacts = []
     for part in np.split(values, np.flatnonzero(np.diff(values[:, 1]) > cfg.hits.link_gap_s) + 1):
         first = len(contacts)
-        found = turns(part, cfg)
+        contacts.extend(flights(part) if flights else [])
+        found = [] if flights else turns(part, cfg)
         bounds = sorted(c.t for c in found)
         # A strong break swamps a weaker one beside it: search again on each side of every break, including
         # before the first and after the last (a hit just after a bounce at the start or end of a path).
@@ -498,19 +502,17 @@ def track_contacts(
             ]
             i = int(np.argmin(abs(times - c.t)))
             contacts.append((c, "hit", pid, i))
-        contacts.extend(local_breaks(part, contacts[first:], reach, times, frames, diagonal, cfg, faces))
+        contacts += [] if flights else local_breaks(part, contacts[first:], reach, times, frames, diagonal, cfg, faces)
     rows, clocks = [], [c.t for c, *_ in contacts]
     for c, kind, pid, i in sorted(contacts, key=lambda item: (item[0].t, item[1])):
         # Every break is a candidate; "no velocity change" is its type (contacts.py), not a removal.
-        smooth = kind == "hit" and c.player_hint is None and continuous_motion(values, c, cfg, clocks)
+        smooth = not flights and kind == "hit" and c.player_hint is None and continuous_motion(values, c, cfg, clocks)
         reach_m, who = reach.nearest(np.array([i]), c.uv[None] * diagonal)
         xyz = np.full(3, np.nan)
         if kind == "hit":
             pid = c.player_hint if c.player_hint is not None else reach.hitter(i, c.uv * diagonal, pid)
         if kind == "bounce":
-            mapper = timeline.at(int(frames[i]))
-            xyz[:2] = mapper.image_to_ground([c.uv * diagonal])[0]
-            xyz[2] = 0
+            xyz[:] = *timeline.at(int(frames[i])).image_to_ground([c.uv * diagonal])[0], 0
         rows.append(
             dict(
                 event_id=len(rows) + 1,
@@ -534,11 +536,9 @@ def track_contacts(
             )
         )
         # Interpolation must follow each side of the hinge, not the chord joining its endpoints.
-        if smooth:
-            continue
         left = ball[(ball.t < c.t) & (ball.source == "det")].tail(1)
         right = ball[(ball.t >= c.t) & (ball.source == "det")].head(1)
-        if len(left) and len(right):
+        if len(left) and len(right) and not smooth:
             mask = (ball.t > left.t.iloc[0]) & (ball.t < right.t.iloc[0]) & (ball.source == "interp")
             ball.loc[mask, ["u", "v"]] = _model(ball.loc[mask, "t"].to_numpy() - c.t) @ c.coefficients * diagonal
     return ball, conform(pd.DataFrame(rows), "events"), {"rows_removed_not_ours": removed}
