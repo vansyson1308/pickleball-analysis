@@ -81,7 +81,6 @@ def test_object_detector_requests_faint_balls_but_keeps_other_class_floors():
 
 
 def test_live_detection_stats_count_confident_boxes_only(monkeypatch):
-    from pickleball_analysis.detect.court import CourtSchedule
     from pickleball_analysis.detect.objects import ObjectDetections
     from pickleball_analysis.detect.runner import DetectionRunner, DetectorTimings
     from pickleball_analysis.track.appearance import AppearanceParams
@@ -89,13 +88,13 @@ def test_live_detection_stats_count_confident_boxes_only(monkeypatch):
     runner = DetectionRunner.__new__(DetectionRunner)
     runner.cfg = load_config()
     runner.court = runner.persons = None
-    runner.schedule = CourtSchedule(runner.cfg)
     runner.appearance = AppearanceParams.from_config(runner.cfg.appearance)
     runner.timings = DetectorTimings()
     faint, strong = Box(1, 2, 4, 5, 0.04), Box(2, 3, 5, 6, 0.7)
     runner.objects = lambda images, **kw: [ObjectDetections(balls=[faint]), ObjectDetections(balls=[faint, strong])]
     monkeypatch.setattr("pickleball_analysis.detect.runner.frame_descriptors", lambda *a, **kw: [])
-    frames = runner._run_batch([(i, i / 30, np.zeros((8, 8, 3), np.uint8)) for i in range(2)], 0.0)
+    lane = runner.new_lane()
+    frames = [fd for _, fd in runner.detect([(lane, i, i / 30, np.zeros((8, 8, 3), np.uint8)) for i in range(2)])]
     assert [len(fd.balls) for fd in frames] == [1, 2]
     assert runner.timings.detection_stats()["ball_frame_frac"] == 0.5
     assert runner.timings.detection_stats()["balls"] == 1

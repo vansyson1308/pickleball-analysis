@@ -14,6 +14,7 @@ scaled to the clip) a second. Nothing else is drawn. ffmpeg (and ffprobe) on PAT
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import shutil
@@ -30,12 +31,12 @@ import pandas as pd
 from ..io.writers import read_table, write_json
 from . import overlay as ov
 from .clips import ClipsError, ffmpeg_path, remove, run_camera, trail_limits
-from .overlay import FILLED, PRESET, read_exact, said
+from .overlay import FILLED, read_exact, said
 
 log = logging.getLogger(__name__)
 OUT_W, OUT_H = 1080, 1920  # the shared clip's size (9:16)
 WIDE = 1920.0  # `share.pan_px_per_s` is in pixels of a 1920-wide frame
-CRF = "20"  # libx264: a second encode after a ~1.8x upscale, a little finer than the overlay clip's 23
+CRF = "20"  # a second encode after a ~1.8x upscale, a little finer than the overlay clip's 23 (overlay.h264)
 PANEL_PX, MARGIN_PX = 46, 32  # the "Pha N" panel's text size and its margin inside the window (output pixels)
 
 
@@ -115,7 +116,7 @@ def render(ffmpeg: str, clip: Path, x: np.ndarray, size: tuple[int, int, float],
         enc = subprocess.Popen([ffmpeg, "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s",
                                 f"{OUT_W}x{OUT_H}", "-r", str(Fraction(fps).limit_denominator(10000)), "-i", "pipe:0",
                                 "-i", str(clip), "-map", "0:v", *(["-map", "1:a", "-c:a", "aac", "-b:a", "128k"]
-                                if audio else []), "-c:v", "libx264", "-preset", PRESET, "-crf", CRF, "-pix_fmt",
+                                if audio else []), *ov.h264(ffmpeg, CRF), "-pix_fmt",
                                 "yuv420p", "-movflags", "+faststart", str(path)],
                                stdin=subprocess.PIPE, stderr=enc_log)  # fmt: skip
         done, broken = 0, None
@@ -193,7 +194,8 @@ def write_share(out_dir: str | Path, top: int | None = None, config=None) -> lis
             ov.draw_marks(img, int(frames[min(i, len(frames) - 1)]), sc, rally, fps_src)
 
         try:
-            done = render(ffmpeg, clip, x, (w, h, fps), crop_w, audio, path, marks, rally.during)
+            encode = functools.partial(render, ffmpeg, clip, x, (w, h, fps), crop_w, audio, path, marks, rally.during)
+            done = ov.with_fallback(ffmpeg, encode)
         except BaseException:  # an interrupted clip is no clip (a player browsing share/ never finds half a rally)
             remove(path)
             raise

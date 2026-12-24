@@ -36,10 +36,13 @@ def fix_moments(run: Run, pid: str, key: str) -> list[dict]:
         shown = [(m, None) for m in block["evidence"][key][: run.k]]
     for m, words in shown:
         caption, clip, s = moment_at(m, run.clips, "" if words else measured(key, m))
+        rid = int(m["rally_id"])
         if clip:
-            overlay = run.clips[int(m["rally_id"])].get("overlay") or None
-            found.append({"rally_id": int(m["rally_id"]), "clip": clip, "s": s, "caption": words or caption,
-                          "overlay": overlay})  # fmt: skip
+            overlay = run.clips[rid].get("overlay") or None
+            found.append({"rally_id": rid, "clip": clip, "s": s, "caption": words or caption, "overlay": overlay})
+        elif rid in run.clips and run.state_video:
+            found.append({"rally_id": rid, "clip": run.state_video, "s": s, "caption": words or caption,
+                          "overlay": None, "state_overlay": True})  # fmt: skip
     return found
 
 
@@ -60,7 +63,7 @@ def moments(run: Run) -> dict:
 
 DIALOG = f"""<dialog id="review-player" aria-label="Xem lỗi" data-lead-s="{LEAD_S}">
 <p class="title"></p>
-<video controls playsinline preload="auto"></video>
+<div class="review-stage"><video controls playsinline preload="auto"></video><canvas class="review-ov"></canvas></div>
 <p class="caption" aria-live="polite"></p>
 <div class="ctl"><button type="button" class="prev">◀ Trước</button><button type="button" class="next">Sau ▶</button>
 <button type="button" class="slow" aria-pressed="false">Chậm 0,5×</button><button type="button" class="close">Đóng</button>

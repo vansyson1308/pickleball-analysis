@@ -54,6 +54,7 @@ models/*
 !models/court_best.pt
 !models/ball,person,paddle.pt
 !models/MANIFEST.json
+!models/registry.json
 *.pt.part
 !schemas/*.json
 !qc/fixtures/**/*.json

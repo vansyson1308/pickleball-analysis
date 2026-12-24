@@ -63,15 +63,24 @@ def h264(ffmpeg: str | None) -> bool:
 
 
 def models() -> list[dict]:
+    from .registry import by_file
+
     try:
         manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
+    reg = by_file()
     found = []
     for rel, want in manifest.items():
         p = REPO_ROOT / rel
         got = sha256(p) if p.is_file() else None
-        found.append({"path": rel, "sha256": got, "ok": got == want})
+        entry: dict = {"path": rel, "sha256": got, "ok": got == want}
+        meta = reg.get(rel)
+        if meta:
+            for k in ("role", "licence", "source", "input", "precision"):
+                if k in meta:
+                    entry[k] = meta[k]
+        found.append(entry)
     return found
 
 
@@ -83,14 +92,19 @@ def free_gb(library: Path) -> float:
 
 
 def check(library: Path) -> tuple[dict, list[str]]:
-    """The doctor's JSON (SPEC v2.24's keys) and its lines."""
+    """The doctor's JSON (SPEC v2.24, v2.30's keys) and its lines."""
+    from .registry import find_last_bench, propose_profile
+
     t, temp, ff, fp = torch_info(), gpu_temp(), shutil.which("ffmpeg"), shutil.which("ffprobe")
     enc, ms, disk = h264(ff), models(), free_gb(library)
+    bench_doc = find_last_bench(library)
+    profile, profile_reason = propose_profile(t["gpu"], bench_doc)
     errors, warnings = [], []
     lines = [f"Phiên bản: pba {__version__} · Python {sys.version.split()[0]}"]
     if t["torch"] is None:
         errors.append(f"Không nạp được torch: {t.get('error')}")
     lines.append(f"torch {t['torch'] or '—'} · GPU: {t['gpu'] or 'không có (chạy bằng CPU)'}")
+    lines.append(f"Đề xuất cấu hình (detect.profile): {profile} — {profile_reason}")
     if not t["cuda"]:
         warnings.append("Không có GPU CUDA: phân tích chạy bằng CPU, chậm hơn nhiều lần.")
     if temp is not None:
@@ -107,7 +121,12 @@ def check(library: Path) -> tuple[dict, list[str]]:
     if not ms:
         errors.append(f"Không đọc được {MANIFEST}.")
     for m in ms:
-        lines.append(f"Mô hình {m['path']}: {'đúng' if m['ok'] else 'thiếu' if m['sha256'] is None else 'sai SHA-256'}")
+        role = f" ({m['role']})" if m.get("role") else ""
+        lic = f" · giấy phép: {m['licence']}" if m.get("licence") else ""
+        lines.append(
+            f"Mô hình {m['path']}{role}: "
+            f"{'đúng' if m['ok'] else 'thiếu' if m['sha256'] is None else 'sai SHA-256'}{lic}"
+        )
         if not m["ok"]:
             errors.append(
                 f"Mô hình {m['path']} {'thiếu' if m['sha256'] is None else 'không đúng bản'}: chạy lại install.ps1."
@@ -119,6 +138,7 @@ def check(library: Path) -> tuple[dict, list[str]]:
     lines.append("Kết quả: sẵn sàng." if not errors else f"Kết quả: {len(errors)} lỗi cần sửa trước khi phân tích.")
     doc = {"version": __version__, "python": sys.version.split()[0], "torch": t["torch"], "cuda": t["cuda"],
            "gpu": t["gpu"], "gpu_temp_c": temp, "ffmpeg": ff, "ffprobe": fp, "h264": enc, "models": ms,
+           "proposed_profile": profile, "profile_reason": profile_reason,
            "disk_free_gb": disk, "errors": errors, "warnings": warnings}  # fmt: skip
     return doc, lines
 

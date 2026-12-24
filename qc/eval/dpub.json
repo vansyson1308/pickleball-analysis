@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "name": "dpub",
+  "note": "QC's evaluation set for `pba eval --tier 1` (DECISIONS D50, SPEC v2.30). The builder reads it and never edits it. Paths are relative to the repository.",
+  "baseline_runs": "runs/m7r4/final",
+  "fixtures": "qc/fixtures/pub",
+  "clips": [
+    {
+      "id": "pirates-orlando-men",
+      "scorer": {"rules": "tools/scorer_loco/scorer_daytona.json", "soft": "tools/scorer_loco/soft_daytona.json"},
+      "config": {}
+    },
+    {
+      "id": "pirates-daytona",
+      "scorer": {"rules": "tools/scorer_loco/scorer_orlando.json", "soft": "tools/scorer_loco/soft_orlando.json"},
+      "config": {}
+    },
+    {
+      "id": "pirates-women",
+      "scorer": {"rules": "pickleball_analysis/events/scorer_model.json", "soft": "pickleball_analysis/events/scorer_soft.json"},
+      "config": {"score": {"scoring": "rally", "game_to": 21, "win_by": 1}},
+      "meta": {"scoring": "rally", "game_to": 21}
+    }
+  ],
+  "robustness": {
+    "control": {"seed": 1, "ball_px": 0.0, "persons_px": 0.0, "conf": 0.0},
+    "jitter": {"seeds": [1, 2, 3], "ball_px": 1.0, "persons_px": 3.0, "conf": 0.005},
+    "real": [{"name": "m8r2_fast", "runs": "runs/m8r2/final"}]
+  },
+  "flip": {"end_tol_s": 0.25},
+  "reference": {
+    "commit": "30673d7",
+    "decoder": "rules",
+    "pirates-daytona": {"end_matched": [35, 41], "one_per_point": [29, 33], "winner": [25, 41], "server": [15, 22], "crossings": [70, 84], "serve_from_behind": [31, 45], "n_rallies": 52, "n_shots": 301},
+    "pirates-women": {"end_matched": 0.324, "one_per_point": 0.514, "winner": [15, 36], "crossings": 0.636, "serve_from_behind": 0.364},
+    "pirates-orlando-men": {"crossings": 0.927, "serve_from_behind": 0.855}
+  },
+  "gates": {
+    "go": {"flip_rate_max": 0.10, "accuracy_drop_max": 0.02, "winner_not_lower": true},
+    "partial": {"flip_rate_factor_max": 0.5, "accuracy_drop_max": 0.02, "winner_not_lower": true}
+  }
+}

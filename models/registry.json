@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "file": "models/court_best.pt",
+      "sha256": "c67cc2df5dbec2befe8b0c48297d9abb2345080357e57ebd8eaddcbf3d4d9aac",
+      "role": "court",
+      "input": [640],
+      "precision": "fp32",
+      "licence": "Ultralytics AGPL-3.0 (commercial licence required for closed-source distribution, D47)",
+      "source": "upstream Pickleball-Analysis-System (14-keypoint court pose model)"
+    },
+    {
+      "file": "models/ball,person,paddle.pt",
+      "sha256": "05e01ebe77f3256426d0e54ffad83abf3da2d1fcadc2bcf10dbd5714fdded459",
+      "role": "objects",
+      "input": [1280],
+      "precision": "fp32",
+      "licence": "Ultralytics AGPL-3.0 (commercial licence required for closed-source distribution, D47)",
+      "source": "upstream Pickleball-Analysis-System (ball/person/paddle YOLO detector)"
+    },
+    {
+      "file": "models/pretrained/yolo26s.pt",
+      "sha256": "646f8bc3fe0a656803d95c294f7852321748cb29d13466a1af8862e2db384a1b",
+      "role": "persons",
+      "input": [960],
+      "precision": "fp32",
+      "licence": "Ultralytics AGPL-3.0 (commercial licence required for closed-source distribution, D47)",
+      "source": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26s.pt"
+    },
+    {
+      "file": "models/pretrained/yolo26s-pose.pt",
+      "sha256": "a083adb42303728ae14c4bd6bd56d80da46f82fb2564dbd6f31dcc92ea321646",
+      "role": "pose",
+      "input": [320],
+      "precision": "fp32",
+      "licence": "Ultralytics AGPL-3.0 (commercial licence required for closed-source distribution, D47)",
+      "source": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26s-pose.pt"
+    }
+  ]
+}

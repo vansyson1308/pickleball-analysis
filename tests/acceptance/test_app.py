@@ -369,3 +369,25 @@ def test_v2_26_no_token_in_addresses(app):
     st, _, page = _req(app, "GET", "/?t=tok123")
     assert st == 200 and b"t=tok123" not in page.replace(b"X-PBA-Token", b""), "the page itself shows no ?t= link"
     assert _req(app, "GET", "/api/matches", token=None, headers={"Cookie": f"pba_t_{app['port']}=tok123"})[0] == 403
+
+
+# ---------- SPEC v2.27 (M8 round 1, DECISIONS D41): Answer 98 ------------------------------------------------------
+def test_v2_27_cookie_lifetime_and_403_page(app):
+    """Answer 98: the cookie outlives a browser restart (Max-Age >= 7 days; the token changes at every start); a page or
+    file refused for its token answers 403 with a short Vietnamese HTML page that says to reopen the app from the Desktop
+    icon, and shows no token; the API keeps its JSON 403."""
+    c = http.client.HTTPConnection("127.0.0.1", app["port"], timeout=20)
+    c.request("GET", "/?t=tok123", headers={"Host": f"127.0.0.1:{app['port']}"})
+    r = c.getresponse()
+    r.read()
+    cookie = r.getheader("Set-Cookie") or ""
+    c.close()
+    age = re.search(r"(?i)max-age=(\d+)", cookie)
+    assert age and int(age.group(1)) >= 7 * 86400, cookie
+    for path in ("/", "/?t=nope", "/files/2026-11-30_daytona/report.html", "/files/2026-11-30_daytona/report.html?t=x"):
+        st, ctype, body = _req(app, "GET", path, follow=False, headers={"Cookie": f"pba_t_{app['port']}=old"})
+        text = body.decode("utf-8", "replace")
+        assert st == 403 and "text/html" in ctype, (path, st, ctype)
+        assert "Desktop" in text and "Pickleball Analysis" in text and "tok123" not in text, (path, text[:300])
+    st, ctype, body = _req(app, "GET", "/api/matches", token="nope")
+    assert st == 403 and "json" in ctype and "message" in json.loads(body), (st, ctype)

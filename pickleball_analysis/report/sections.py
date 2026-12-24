@@ -259,8 +259,49 @@ def corrected(run: Run) -> set[int]:
 
 
 def tom_tat(run: Run) -> str:
-    """SPEC v2.25 (the prototype's page 2): the trust line first, the score card and the rally strip, by team."""
-    from .sections_maps import trust
+    """SPEC v2.25 (the prototype's page 2): the trust line first, the score card and the rally strip, by team;
+    AC-8.8 single-rally clip: says 'một pha bóng', lists shots & hitters, omits match score."""
+    from .html import is_rally_report
+    from .sections_maps import END, trust
+
+    if is_rally_report(run):
+        r = run.rallies
+        n_shots = len(run.shots)
+        dur = (
+            float(r.t_end.iloc[0] - r.t_start.iloc[0])
+            if len(r)
+            else float((run.metrics.get("meta") or {}).get("duration_s") or 0.0)
+        )
+        end_txt = END.get(str(r.end_reason.iloc[0]), str(r.end_reason.iloc[0])) if len(r) else "—"
+        rid = int(r.rally_id.iloc[0]) if len(r) else 1
+        replay_btn = (
+            f' <button type="button" class="replay-btn" data-rally="{rid}">Phát lại 2D/3D</button>'
+            if run.has_state
+            else ""
+        )
+        card = (
+            f'<div class="card"><h3>Tóm tắt một pha bóng</h3>'
+            f"<p>Đoạn clip này là <strong>một pha bóng</strong> (không tính tỉ số trận đấu): "
+            f"<strong>{n_shots}</strong> cú đánh · thời lượng <strong>{num(dur, 1, 's')}</strong> · "
+            f"kết thúc: {esc(end_txt)}.{replay_btn}</p>"
+            '<p class="hint">Các chỉ số cần ít nhất '
+            f"{int(run.rep.min_n)} lần đo sẽ để trống («—») và không vào «3 điều cần sửa».</p></div>"
+        )
+        srows = [
+            tr(
+                [
+                    str(int(s.idx)),
+                    f"{num(float(s.t), 2, 's')}",
+                    esc(run.names.get(str(s.player_id), str(s.player_id))),
+                    esc(SHOT_TYPES.get(str(s.shot_type), str(s.shot_type))),
+                    num(s.speed_out, 1, "m/s") if not missing(getattr(s, "speed_out", None)) else "—",
+                    num(s.net_clearance_m, 2, "m") if not missing(getattr(s, "net_clearance_m", None)) else "—",
+                ]
+            )
+            for s in run.shots.itertuples()
+        ]
+        shots_tbl = table(["Cú", "Thời điểm", "Người đánh", "Loại cú", "Tốc độ", "Qua lưới"], srows)
+        return section("tom-tat", "Tóm tắt một pha bóng", f"{trust(run)}{card}{shots_tbl}", framed=False)
 
     score, match = run.metrics.get("score", {}), run.metrics.get("match", {})
     final = score.get("final") or [None, None]
@@ -278,8 +319,9 @@ def tom_tat(run: Run) -> str:
             + table(["Ván", "Tỉ số (ước tính)", "Trạng thái", "Đội thắng"], games) + "</div>")  # fmt: skip
     right = ""
     if len(r):
-        cells = "".join(f'<span data-winner="{team_of(x.winner_team) or "none"}" title="Pha {int(x.rally_id)}"></span>'
-                        for x in r.itertuples())  # fmt: skip
+        cells = "".join(f'<span data-winner="{team_of(x.winner_team) or "none"}" data-rally-id="{int(x.rally_id)}" '
+                        f'data-t-start="{float(x.t_start):.2f}" data-t-end="{float(x.t_end):.2f}" '
+                        f'title="Pha {int(x.rally_id)}"></span>' for x in r.itertuples())  # fmt: skip
         steps = [
             x for i, x in enumerate(r.itertuples()) if (i + 1) % 10 == 0 or i == len(r) - 1
         ]  # every 10th, the last

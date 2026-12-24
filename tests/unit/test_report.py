@@ -109,7 +109,7 @@ def test_a_coachs_targets_replace_the_shipped_list_and_the_rest_is_kept(tmp_path
     shipped = load_config().report
     assert cfg.report.min_n == shipped.min_n and cfg.report.max_clips == shipped.max_clips == 5
     assert cfg.metrics.set_max_speed_mps == 0.4 and cfg.zones == load_config().zones
-    assert set(shipped) == {"min_n", "max_clips", "targets"} and len(shipped.targets) >= 3  # keys.py: 3 keys
+    assert set(shipped) == {"min_n", "max_clips", "trust_p", "targets"} and len(shipped.targets) >= 3  # SPEC v2.30
     coach = tmp_path / "coach.yaml"  # the CLI's path: a YAML file through load_config, a Config handed on as it is
     coach.write_text("report:\n  targets:\n    K10_popup_rate: {target: 0.1, better: lower, scale: 0.1}\n", "utf-8")
     assert list(H.report_config(load_config(coach)).report.targets) == ["K10_popup_rate"]
@@ -269,7 +269,7 @@ def test_every_section_in_order_offline_and_one_row_per_rally_even_with_no_table
     page = render_report(metrics({}), rallies())
     assert re.findall(r'<section id="([^"]+)">', page) == SECTION_IDS and '<html lang="vi">' in page
     assert not re.search(OFFLINE, page, re.I)  # the fonts are data: URLs in the page (SPEC v2.25)
-    assert page.count("<script>") == 2  # the guided review's and the fonts' loader, inline (SPEC v2.21, v2.25)
+    assert page.count("<script>") == 4  # guided review, state player, replay, and fonts loader, inline (SPEC v2.30)
     for sid in ("pha-bong", "chat-luong"):
         part = page.split(f'<section id="{sid}">')[1].split("</section>")[0]
         assert re.findall(r'data-rally-id="(\d+)"', part) == ["1", "2"], sid
@@ -542,9 +542,8 @@ def test_the_print_has_the_prototypes_type_and_pages():
     assert (head + 'Cách đo<span class="sub">Thẻ cầu thủ</span></h3>') in cards.split(end, 1)[1]  # after the cards'
     # frame (its own page, its own title), never inside it
     assert "<th><div" not in page and "<th><h" not in page  # a heading never in a <th>
-    rows = {f"{s} {r}": int(o) for s, r, o in re.findall(r"#(can-sua|diem-manh) > (\.head)[^{]*\{ grid-row: \d; order: (\d)",
-                                                         printed)}  # fmt: skip
-    assert rows == {"can-sua .head": 1, "diem-manh .head": 2}  # both titles read first (Question 97); shown in place
+    rows = re.findall(r"#(?:can-sua|diem-manh) > [^{]*\{ grid-row: (\d); order: (\d)", printed)
+    assert len(rows) == 6 and all(r == o for r, o in rows)  # read in the order shown (SPEC v2.27, Answer 97)
     tech = pd.DataFrame(dict(shot_id=[1], player_id="A1", check="stationary_at_contact", value=0.2, unit="m/s",
                              verdict="flag", band=np.nan, keyframe_path="keyframes/1.jpg"))  # fmt: skip
     shots = pd.DataFrame(dict(shot_id=[1], rally_id=1, idx=2, player_id="A1", team="A", frame=10, t=0.3,

@@ -8,7 +8,7 @@ import numpy as np
 
 from ..config import Config
 from ..types import Box
-from .models import effective_imgsz, load_yolo
+from .models import effective_imgsz, load_yolo, resolve_path
 from .parse import boxes_by_class, class_ids_for_roles
 from .precision import Predictor
 
@@ -26,7 +26,9 @@ class ObjectDetector:
         model = load_yolo(cfg.objects.weights)
         self.roles = class_ids_for_roles(getattr(model, "names", {}) or {0: "Paddle", 1: "Person", 2: "Pickleball"})
         self.imgsz = effective_imgsz(cfg.objects.imgsz, image_size)
-        self.predict = Predictor(model, "objects", device, self.imgsz, cfg)
+        weights, batch = resolve_path(cfg.objects.weights), int(cfg.detect.batch)
+        self.predict = Predictor(model, "objects", device, self.imgsz, cfg, weights=weights, batch=batch,
+                                 section="objects")  # fmt: skip
 
     def __call__(self, images: list[np.ndarray], with_persons: bool = False) -> list[ObjectDetections]:
         if not images:

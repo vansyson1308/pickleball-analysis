@@ -770,6 +770,135 @@ Event semantics:
 - `annotated.mp4`: original video with boxes, IDs, ball trail, court overlay, minimap, current score (after clips; lowest priority).
 - `pba trends <match_dirs…>`: aggregates metrics across matches per player into `trends.html` + `trends.csv`.
 
+### 5.11 A customer's video in, the deliverable out (M8; DECISIONS D41; plan `qc/research/m8_upload_mobile_2026-12.md`)
+- **[v2.27, 2026-12-04] Ingest, the job, the PDF; Answers 97–98 (M8 round 1).**
+  - **`pba ingest SRC --out DIR`** (`pickleball_analysis/ingest.py`: `ingest(src, out_dir, config=None) -> dict`) writes
+    `DIR/source.mp4` and `DIR/ingest.json` (returned), exit 0, or 3 when the verdict is `fail`. Probe with ffprobe:
+    the **shown** size (a rotation tag of ±90° swaps width and height), the **nominal rate** — the standard rate (24000/1001,
+    24, 25, 30000/1001, 30, 48, 50, 60000/1001, 60, 100, 120000/1001, 120, 240) nearest 1 / the median interval of the
+    video packets' timestamps — `vfr` (more than 1 % of intervals off 1 / nominal by more than a quarter of it), `hdr`
+    (transfer `smpte2084` or `arib-std-b67`, or more than 8 bits). The output rate is the nominal rate if ≤ 60, else the
+    nominal divided by the smallest whole number that brings it to ≤ 60.
+  - **Copy or re-encode.** A source that is H.264 `yuv420p`, not HDR, not VFR, untagged, long side ≤ 1920 and nominal
+    ≤ 60 is **copied** (`reencoded: false`): the same video packets, remuxed with `+faststart`, audio copied (AAC) or
+    re-encoded to AAC. Anything else is re-encoded once (`reencoded: true`): the rotation applied (no tag left), HDR
+    tone-mapped to SDR (e.g. zscale + tonemap), long side scaled to 1920 (even sizes, aspect kept), constant rate at the
+    output rate (frames duplicated or dropped on the timestamps), H.264 `yuv420p` tagged BT.709 (primaries, transfer,
+    matrix), x264 `-preset veryfast -crf 18` or the GPU's encoder at equal quality, AAC, `+faststart`.
+  - **`ingest.json`:** `version` 1; `src` {name, bytes, codec, width, height (shown), rotation, fps (nominal), vfr, hdr,
+    duration_s}; `out` {path "source.mp4", codec, width, height, fps, frames (video packets), duration_s, reencoded};
+    `checks` in this order, each {id, level ok | warn | fail | skip, value, limit, message — Vietnamese, what is wrong
+    and how to film it, empty when ok / skip}; `verdict` the worst level (skip ignored); `seconds`. The checks
+    (limits under `ingest:` in the config, ≤ 12 keys):
+    `duration` fail < 3 s or > 4 h; `resolution` (the shown short side) fail < 360, warn < 720; `fps` (output) fail <
+    24, warn < 30; `bitrate` (bits per pixel per frame of the source's video) warn < 0.03; `light` (mean luma of the
+    samples, 0–255) warn < 60 or > 200; `court` on 8 frames of the output at (i + ½) / 8 of its length, `court_best.pt`
+    with `calib.kp_conf`: a frame finds the court with ≥ 6 keypoints, ok ≥ 6 / 8, warn 3–5, fail ≤ 2 (the message names
+    the court and `docs/CAMERA_SETUP.md`'s rule: behind the baseline, high, the whole court in view); `stable` the
+    largest median shift of the keypoints common to a found frame and the first found frame, in % of the image's
+    diagonal, ok ≤ 1, warn ≤ 3, fail above, skip with fewer than two found frames. A source that fails `duration` is not
+    transcoded.
+  - **`pba job DIR`** (`pickleball_analysis/job.py`: `run_job(job_dir, runner=None) -> dict`, exit 0 done, 2
+    needs_court, 3 failed). `DIR/job.json`: {video, mode "auto" | "match" (`rally` comes with M8 round 6), names?
+    {A1…B2}, court_points? (the `points.json` document the app writes), config?}. Steps: ingest into `DIR` (skipped
+    when `DIR/ingest.json` exists with a verdict other than fail and `source.mp4` is there); court: `court_points` →
+    `DIR/points.json`, else the court model and the M1 solver on the samples — accepted when its mean reprojection error
+    is ≤ `calib.manual_max_mean_px`, written as `DIR/calib.json`; else state `needs_court` with `court_frame`
+    (`DIR/court_frame.jpg`, the sample with the most keypoints) and the job stops (a later call with `court_points`
+    resumes); `runner(["run", DIR/source.mp4, "--out", DIR/run, "--points" DIR/points.json | "--calib" DIR/calib.json,
+    ("--config", …)])` (default: `pba run` in a child process), the names as `DIR/run/names.json` (the app's file);
+    print `DIR/run/report.pdf`; `DIR/outputs.json` {report_html, report_pdf, film, clips (the index), share (list)}:
+    paths relative to DIR, null when absent. `DIR/status.json` is rewritten atomically at every step: {state queued |
+    ingesting | calibrating | needs_court | running | printing | done | failed, stage (the run's stage while running),
+    progress 0–1 non-decreasing, message (Vietnamese), error null | {code input_rejected | run_failed | print_failed |
+    internal, message (Vietnamese)}, court_frame?, updated (ISO time with offset)}; `run_job` returns it. A done job
+    does nothing more; a failed one resumes at its failed step (the run's own cache does the rest).
+  - **`pba print DIR`** (`pickleball_analysis/report/printpdf.py`: `print_report(run_dir, out=None) -> Path`): headless
+    Chromium (Playwright; on Windows the installed Edge is acceptable) opens `report.html`, print media, CSS page size,
+    backgrounds → `report.pdf`; SPEC v2.26's print rules hold on it. `pba run` itself is unchanged.
+  - **Answer 97:** page 3's grid paints in its rows' order (`order` = the grid row), so the strengths' title follows the
+    fix cards in the PDF's text, copy and screen readers.
+  - **Answer 98:** the cookie carries `Max-Age=2592000`; a page or file refused for its token answers 403 with a short
+    Vietnamese HTML page (no token): "Phiên làm việc đã hết. Mở lại Pickleball Analysis từ biểu tượng trên màn hình
+    Desktop (hoặc địa chỉ trong cửa sổ của ứng dụng)."; the API keeps its JSON 403; the console line stays.
+- **[v2.28, 2026-12-05] Ingest corrections (Answers 99–106) and the speed instrument (M8 round 2, DECISIONS D44).**
+  - **Rate (99, 100):** the nominal rate is the standard rate nearest 1 / the mean of the intervals within 5 % of their
+    median or 1.5 ticks of the time base; `vfr` when more than 1 % of the intervals are off 1 / nominal by more than the
+    larger of 10 % of it and 1.5 ticks. **Interlace:** `src.interlaced` (a `field_order` other than progressive /
+    unknown); an interlaced source is re-encoded with `bwdif` (one frame per frame) before the rate filter.
+  - **Copy (106):** copied when the source is H.264, HEVC, AV1 or VP9, `yuv420p` 8-bit, not HDR, progressive, not VFR,
+    untagged, long side ≤ 1920, nominal ≤ 60, **and the run's reader (OpenCV) decodes its first frame**; `out.codec` is
+    then the source's. Everything else is re-encoded to H.264 as in v2.27.
+  - **`stable` (103) reads the picture:** on the samples where the court is found (`court.kp_conf`, `court.min_kps`),
+    grey, scaled to 640 px wide, OpenCV `phaseCorrelate` with a Hanning window for every pair; a pair is the same view
+    when the response is ≥ 0.1 and the shift ≤ the warn limit (3 % of the diagonal). Reference: the sample with the most
+    same-view partners (earliest on a tie); `value`: the largest shift among the reference's same-view samples (% of the
+    diagonal, 2 decimals); `others`: the found samples not in the reference's view. **fail** when `others` ≥ 2, **warn**
+    when `others` = 1 or `value` > the ok limit (1 %), **ok** otherwise, **skip** below two found samples. The message
+    says which: the camera moved / was handheld, or the video is cut or edited.
+  - **The job (105):** `court_points` are solved before the run (the solve `pba run --points` does); a refusal is
+    `needs_court` with `court_frame.jpg` and the reason.
+  - **The `ingest:` keys (102):** the checks' limits and the output's settings, ≤ 12.
+  - **`pba bench VIDEO --out FILE [--start S] [--seconds N] [--config C]`** (`pickleball_analysis/bench.py`:
+    `bench(video, start=None, seconds=60.0, config=None) -> dict`, outside every stage digest): the product's detectors
+    at the configured settings on one segment (default: 60 s from the video's middle), timed. `bench.json`: `version`;
+    `machine` {os, python, cpu, gpu (name or null), driver, vram_gb, torch, ultralytics, ffmpeg}; `video` {name, width,
+    height, fps}; `segment` {start_s, seconds, frames}; `decode_fps` (the reader alone); `models` [{name: persons |
+    objects | appearance, weights, imgsz, batch, half, every, ms_per_frame}] (a model the configuration does not run is
+    absent: persons from the objects model leaves `objects` alone); `product_fps` (the product's read-and-detect path
+    on the segment); `gpu` {clock_mhz, temp_c, use_pct, power_w} means over the run (`nvidia-smi`), null without one;
+    `seconds`. **`--streams K`** (default 1; D46): K decoders of the same segment feed one model process that batches
+    across them (Ultralytics' multi-stream pattern); `streams` = K and `aggregate_fps` = all streams' frames / wall
+    seconds (with K = 1 it equals `product_fps`). It prints a short table too.
+  - **Detection settings (round 2's ladder):** `persons.every` (k ≥ 1: the persons model on every k-th frame, boxes
+    between from the tracker or by interpolation of the same track, so the detections file keeps a row set per frame),
+    `persons.imgsz`, `persons.source` (`coco` | `object_model`), `detect.batch` (frames per model call), half precision
+    where the GPU passes the agreement test (ACCEPTANCE M8 round 2), and `detect.engine` (`pytorch` | `tensorrt`: a TensorRT engine per model, FP16, built once per machine and cached beside the weights, rebuilt when the weights or the TensorRT version change; `pba bench` reports which ran). The objects model stays at ≥ 1280 px on every frame
+    (§5.2). Clips encode with `h264_nvenc` where available, else libx264.
+- **[v2.29, 2026-12-06] Quality first (M8 round 3, DECISIONS D47; Answers 107–111).**
+  - **`detect.profile: quality | fast`** (default `quality`), each a named set of detector settings in the config
+    (`profiles:`): `quality` = the fastest settings whose re-detected D-PUB runs hold every guard bound against 1.1.1
+    (ACCEPTANCE M8 round 3), `fast` = M8 round 2's (persons every 3rd frame, FP16 engines). A key set explicitly in a
+    user config overrides the profile's. `run.json`, `run_summary.json` and `bench.json` record the profile.
+  - **Engines (Answer 109):** TensorRT engines are built on the machine from checkpoints that passed
+    `verify_checkpoint`, kept in a per-user cache outside the repository and `models/` (`%LOCALAPPDATA%\pba\engines`,
+    `~/.cache/pba/engines`) with their record; never shipped, copied or downloaded; a mismatch rebuilds.
+  - **The review (Answer 111):** written once per run, after reanalyze (and at the court stop).
+  - **`bench.json` (Answer 108)** also holds `appearance_ms_per_frame`, `device` and `profile`.
+- **[v2.30, 2026-12-11] Release 2.0 (DECISIONS D48–D50; `docs/prompts/R2_MISSION.md`; API_CONTRACT "R2").**
+  - **The harness (`pba eval`).** Tier 0: the pure-logic unit tests. Tier 1: for each clip of QC's set
+    (`qc/eval/dpub.json`) the events → rallies → score stages of `pba run` from the frozen detections and players,
+    unperturbed, under the control (every sigma 0: the tables must equal the unperturbed ones), the jitter seeds and the
+    real variants. **Flip:** a rally of the unperturbed run whose end moves by more than `flip.end_tol_s`, that splits,
+    merges or disappears, or whose winner changes; an added rally counts as one. **Flip rate** of a variant = flips ÷
+    the unperturbed run's rallies; a clip's robustness is its largest. The perturbation adds noise to the cached
+    inputs; it never recomputes them (F-v2-79). The set, not the package, names clips, scoring and scorers.
+  - **`rally.decoder: rules | soft`.** `rules` is 1.1.1's: its tables stay byte-identical. `soft` decides contacts,
+    set-ups and rally ends by costs on continuous evidence in one decoding, trained leave-one-clip-out with detection
+    noise; each contact and each rally end keeps its posterior and a `why`. It is the default only after its go
+    (ACCEPTANCE R2-1).
+  - **The game state.** `game_state.json` is a pure function of a run's tables (API_CONTRACT "game state v1") and the
+    only thing the page needs besides the film: positions by frame with a mark — **observed** (detected), **predicted**
+    (the ball on its fitted flight, unseen), **interpolated** (a gap filled) —, events with posterior and reason, shots,
+    rallies. Nothing in it is absent from the tables.
+  - **The page draws.** The report plays one film (`source.mp4`) and draws the overlay from the state, in step with the
+    film; a rally is a time range. The legend names the three marks; "Chỉ sự kiện tin cậy" (on at load) hides events
+    whose posterior is below `report.trust_p` (0.8); an event without a posterior stays. A rally opens in the replay:
+    the court to scale in 2-D, and in 3-D where WebGL exists (three.js, a local file, loaded on opening). `file://`
+    and the app; no network. At 360–430 px: no sideways scroll, buttons ≥ 44 px.
+  - **The job renders nothing.** `done` = tables, state, report, PDF. The rendered clips, the film, the share clips
+    and the offline package are `pba package DIR`, after `done` (`status.json › package`). The time a customer waits is
+    the time to `done`.
+  - **The private link (AC-8.6).** A finished job has a link with a token of ≥ 128 bits showing that job only, for
+    `app.link_hours` (72). The student's "Tôi đã tải xong" or the window's end deletes the job's folder; `app.log` keeps
+    the time, the job's id and the reason. No accounts.
+  - **The queue.** `queued` jobs start in order, at most `app.workers` at once (1; `auto` from the last bench); detection
+    one job at a time per GPU unless the bench's `--streams` figure allows more; a failed job frees its place; a restart
+    resumes.
+  - **The registry.** `models/registry.json` records each weight's file, hash, role, input, precision, licence and
+    source; `pba doctor` prints it and proposes `detect.profile` from the machine and its last bench (`quality` unless
+    a bench on this machine shows `fast` inside the guards). `THIRD_PARTY.md` lists every model, library and font.
+
 ## 6. Configuration
 `config/default.yaml` — every threshold above with the key names used here. CLI `--config` overrides. Tests use defaults.
 

@@ -223,6 +223,9 @@ figure.card figcaption b { display: block; margin-bottom: 2px; font-size: 14px; 
   .kpi col.v { width: 58px; }
   .kpi col.n { width: 66px; }
   h2 { font-size: 24px; }
+  button, [role=button], summary, a.btn { min-width: 44px; min-height: 44px; }
+  nav.toc a { min-height: 44px; display: inline-flex; align-items: center; }
+  main, header.cover { overflow-x: clip; }
 }
 
 /* ---- print: 960 x 540 pt pages, the running header, the gradient foot (Chromium's "Lưu dưới dạng PDF"); the type
@@ -267,14 +270,13 @@ figure.card figcaption b { display: block; margin-bottom: 2px; font-size: 14px; 
   section { margin: 0; break-before: page; }
   .part { break-before: page; margin-top: 0; }
   /* page 3, one grid: the rows show the fixes, the strengths, then the method ("Cách chọn" stays in can-sua's own
-     text); `order` paints both titles first, so the PDF's text opens the page with them, as v2.25's print rule (each
-     section's title at the top of a page) still reads it; Question 97 asks QC whether to read it in the order shown */
+     text); `order` = the row (SPEC v2.27, Answer 97), so the PDF's text, copy and search follow the page as it looks */
   .p3 { display: grid; grid-template-columns: minmax(0, 1fr); break-before: page; }
   .p3 > section { display: contents; }
   #can-sua > .head { grid-row: 1; order: 1; }
-  #diem-manh > .head { grid-row: 4; order: 2; margin: 10pt 0 6pt; padding: 0; border: 0; }
-  #can-sua > .fixes { grid-row: 2; order: 3; }
-  #can-sua > p { grid-row: 3; order: 4; margin-top: 6pt; }
+  #can-sua > .fixes { grid-row: 2; order: 2; }
+  #can-sua > p { grid-row: 3; order: 3; margin-top: 6pt; }
+  #diem-manh > .head { grid-row: 4; order: 4; margin: 10pt 0 6pt; padding: 0; border: 0; }
   #diem-manh > .strengths, #diem-manh > p { grid-row: 5; order: 5; }
   #can-sua > .method { grid-row: 6; order: 6; }
   #diem-manh h2 { font-size: 16.5pt; font-weight: 700; color: var(--title); letter-spacing: 0; }

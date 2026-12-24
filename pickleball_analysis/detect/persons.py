@@ -15,6 +15,12 @@ from .precision import Predictor
 log = logging.getLogger(__name__)
 
 
+def persons_batch(batch: int, every: int) -> int:
+    """The persons model's batch (its TensorRT engine's): the persons frames of one video's batch of `batch` frames
+    when it sees every `every`-th. Longer calls (several videos) are split, shorter padded, by the predictor."""
+    return -(-max(1, batch) // max(1, every))
+
+
 class PersonDetector:
     def __init__(self, cfg: Config, device: str, image_size: tuple[int, int]) -> None:
         pc = cfg.persons
@@ -29,7 +35,9 @@ class PersonDetector:
         self.class_id = int(pc.coco_person_class)
         self.conf = float(pc.conf)
         self.imgsz = effective_imgsz(pc.imgsz, image_size)
-        self.predict = Predictor(load_yolo(path), "persons", device, self.imgsz, cfg)
+        batch = persons_batch(int(cfg.detect.batch), int(pc.get("every", 1)))
+        self.predict = Predictor(load_yolo(path), "persons", device, self.imgsz, cfg, weights=path, batch=batch,
+                                 section="persons")  # fmt: skip
 
     def __call__(self, images: list[np.ndarray]) -> list[list[Box]]:
         if not images:
