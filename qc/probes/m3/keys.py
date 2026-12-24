@@ -28,12 +28,13 @@ LINE_BUDGET, TRACK_LINE_BUDGET = (
 # events/shot_types*.py joins the group, +250, so the typing can reuse reconstruct's fits)
 DECODER_LINES, RALLY_KEYS, POSE_KEYS = (
     560,
-    8,
+    12,
     6,
-)  # round 8: events/{rally,point}*.py, `rally:`; 520 until 2026-11-25 (D25)
+)  # round 8: events/{rally,point}*.py, `rally:`; 520 until 2026-11-25 (D25); R2 (D50): 12 keys (`rally.decoder` and
+# the soft decoder's); the soft decoder's own files (events/soft*.py) carry no line budget (D48), the rules' files keep theirs
 SCORER_LINES, SCORER_KEYS = (
     250,
-    4,
+    8,
 )  # round 10 (DECISIONS D23): events/scorer*.py, `scorer:` keys; the model JSON is data, not code
 OUTCOME_LINES, RULES_KEYS = (
     560,
@@ -47,13 +48,15 @@ TECHNIQUE_LINES, TECHNIQUE_KEYS = (
 )  # 15 keys from 2026-11-28 (M7 round 3, DECISIONS D33, Answer 71: `technique.edge_cut_frac`); M6 (DECISIONS D28): technique/*.py, `technique:` keys (5 at M5's close); 700 / 8 until 2026-11-27 (M6 round 2,
 # DECISIONS D29: Answer 57's five verdict thresholds to config; Answers 56 and F-v2-65's per-player body and range); 760 / 13
 # until 2026-11-28 (M7 round 1 A0, DECISIONS D31: SPEC v2.18's depth_tan_min)
-CLIPS_LINES = 500  # M7 round 1 (DECISIONS D32, Answer 65): report/clips.py + report/overlay.py, no config key
+CLIPS_LINES = 600  # 500 until R2 (D50: a rally is a time range, rendering on demand); M7 round 1 (DECISIONS D32, Answer 65): report/clips.py + report/overlay.py, no config key
 REPORT_LINES, REPORT_KEYS = (
-    1000,
-    3,
+    1300,
+    6,
 )  # M7 round 2 (D32): report/html.py + report/sections*.py; `report:` keys (min_n, targets, max_clips); 900 lines from
 # M7 round 4 (D34: strengths, cards with bullet graphs, detail on demand, print; SPEC v2.21); 1,000 from after-M7 round 4
 # (D39, SPEC v2.25: the owner's design; its style in report/report.css, capped below)
+# R2 (D50): 1,300 lines / 6 keys (`report.trust_p`, the page that plays the state); the state player and the replay are
+# new files (report/state*, report/replay*) without a budget. R2 also: `scorer:` 8 keys, the app 1,200 lines / 8 keys
 REPORT_CSS_LINES = 600  # after M7 round 4 (D39): report/report.css (the fonts and cover.svg are assets, not counted)
 TRENDS_LINES = 300  # M7 round 3 (DECISIONS D33): report/trends*.py (AC-7.3); its keys count with `report:`
 PLAYER_LINES = (
@@ -64,11 +67,20 @@ SHARE_LINES, SHARE_KEYS = (
     3,
 )  # after M7 round 2 (D37), 320 in round 3 (D38, Answer 85 b): report/share.py; `share:` keys
 APP_LINES, APP_KEYS = (
-    800,
-    3,
-)  # after M7 round 3 (D38, SPEC v2.24): pickleball_analysis/app/ (.py .js .html .css); `app:` keys; 800 from round 4 (D39)
-DOCTOR_LINES = 150  # after M7 round 3 (D38): pickleball_analysis/doctor.py
-OVERLAY_KEYS = 2  # after M7 round 2 (D37, Answer 83 b): `overlay:` keys (trail_max_gap_frames, trail_max_jump_px)
+    1200,
+    8,
+)  # after M7 round 3 (D38, SPEC v2.24): pickleball_analysis/app/ (.py .js .html .css); `app:` keys; 800 from round 4 (D39);
+# 840 from M8 round 1 (D41, Answer 98: the cookie's lifetime and the 403 page)
+DOCTOR_LINES = (
+    250  # 150 until R2 (D50: the device preset and the registry); after M7 round 3 (D38): pickleball_analysis/doctor.py
+)
+INGEST_LINES, INGEST_KEYS = (
+    400,
+    12,
+)  # M8 round 1 (D41, SPEC v2.27): pickleball_analysis/ingest*.py; `ingest:` keys (the checks' limits)
+BENCH_LINES = 250  # M8 round 2 (D44, SPEC v2.28): pickleball_analysis/bench*.py
+JOB_LINES = 450  # 300 until R2 (D50: the package step, the private link's window); M8 round 1 (D41, SPEC v2.27): pickleball_analysis/job*.py + report/printpdf*.py (the job, the PDF)
+OVERLAY_KEYS = 4  # 2 until R2 (D50); after M7 round 2 (D37, Answer 83 b): `overlay:` keys (trail_max_gap_frames, trail_max_jump_px)
 
 
 def count_keys(d) -> int:
@@ -148,11 +160,22 @@ def main() -> int:
     print(
         f"report lines (report/html.py + sections*.py) = {n_rep} (cap {REPORT_LINES}); report keys {k_rep} (<= {REPORT_KEYS})"
     )
+    n_ing = sum(code_lines(p) for p in sorted(pkg.glob("ingest*.py")))
+    n_job = sum(code_lines(p) for p in [*sorted(pkg.glob("job*.py")), *sorted(rep.glob("printpdf*.py"))])
+    k_ing = count_keys(cfg.get("ingest", {}))
+    n_bench = sum(code_lines(p) for p in sorted(pkg.glob("bench*.py")))
+    print(f"bench lines (bench*.py) = {n_bench} (cap {BENCH_LINES})")
+    print(f"ingest lines (ingest*.py) = {n_ing} (cap {INGEST_LINES}); ingest keys {k_ing} (<= {INGEST_KEYS})")
+    print(f"job + pdf lines (job*.py + report/printpdf*.py) = {n_job} (cap {JOB_LINES})")
     css = rep / "report.css"
     n_css = code_lines(css) if css.exists() else 0
     print(f"report css lines (report/report.css) = {n_css} (cap {REPORT_CSS_LINES})")
     ok = (
-        n_clips <= CLIPS_LINES
+        n_bench <= BENCH_LINES
+        and n_ing <= INGEST_LINES
+        and k_ing <= INGEST_KEYS
+        and n_job <= JOB_LINES
+        and n_clips <= CLIPS_LINES
         and n_player <= PLAYER_LINES
         and n_share <= SHARE_LINES
         and k_share <= SHARE_KEYS

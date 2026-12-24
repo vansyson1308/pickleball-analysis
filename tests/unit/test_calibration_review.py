@@ -89,7 +89,7 @@ def test_failed_analyze_exit_saves_stream_and_review(tmp_path, monkeypatch, caps
 
     frames = failed_run(tmp_path / "seed")
     runner = SimpleNamespace(
-        run=lambda _: iter(frames), precision=lambda: {}, timings=DetectorTimings(frames=len(frames))
+        run=lambda _: iter(frames), precision=lambda: {}, every=1, timings=DetectorTimings(frames=len(frames))
     )
     monkeypatch.setattr("pickleball_analysis.detect.runner.DetectionRunner", lambda *a, **k: runner)
     monkeypatch.setattr(

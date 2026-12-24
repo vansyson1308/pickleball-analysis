@@ -41,7 +41,8 @@ def clip_2s(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def smoke_config(tmp_path_factory: pytest.TempPathFactory) -> Path:
     path = tmp_path_factory.mktemp("cfg") / "smoke.yaml"
     path.write_text(
-        "persons:\n  source: object_model\nobjects:\n  imgsz: 640\nvideo:\n  frame_stride: 3\ndetect:\n  batch: 4\n",
+        "persons:\n  source: object_model\nobjects:\n  imgsz: 640\nvideo:\n  frame_stride: 3\ndetect:\n  batch: 4\n"
+        "  engine: pytorch\n",  # the CLI's flow, not a TensorRT engine of this clip's shape built on a GPU machine
         encoding="utf-8",
     )
     return path

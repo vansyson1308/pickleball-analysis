@@ -16,9 +16,11 @@ change no table.
 
 from __future__ import annotations
 
+import functools
 import logging
 import subprocess
 import tempfile
+from contextlib import suppress
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -27,6 +29,7 @@ import numpy as np
 import pandas as pd
 
 from ..geometry import CENTER_X_M, COURT_LENGTH_M, COURT_WIDTH_M, NET_Y_M, NVZ_FAR_Y_M, NVZ_NEAR_Y_M
+from ..io.decode import read_exact
 
 log = logging.getLogger(__name__)
 TRAIL_S = 0.6  # the ball trail's length
@@ -38,11 +41,60 @@ TEAM_BGR = {"A": (255, 150, 30), "B": (30, 140, 255)}
 OTHER_BGR, MARK_BGR, BALL_BGR, LINE_BGR = (200, 200, 200), (0, 235, 255), (60, 60, 255), (235, 235, 235)
 MAP_SPAN = ((-1.5, COURT_WIDTH_M + 1.5), (-3.0, COURT_LENGTH_M + 3.0))  # the minimap's x and y range (m)
 MAP_H = 0.34  # the minimap's height, a share of the frame's
-PRESET, CRF = "veryfast", "23"  # libx264
+PRESET, CRF = "veryfast", "23"  # libx264's preset and -crf; h264_nvenc's -cq = crf + 10, the same SSIM (M8 round 2)
+NVENC_OFF: set[str] = set()  # the ffmpeg executables whose h264_nvenc failed in this process: libx264 from then on
 
 
 class ClipsError(RuntimeError):
     """ffmpeg could not write a clip."""
+
+
+def nvenc(crf: str) -> list[str]:
+    return ["-c:v", "h264_nvenc", "-preset", "p4", "-tune", "hq", "-rc", "vbr", "-cq", str(int(crf) + 10), "-b:v", "0"]
+
+
+def nvenc_works(ffmpeg: str) -> bool:
+    """ffmpeg has NVIDIA's H.264 encoder and a 1080p test encode with the clips' own arguments goes through it now (a
+    build lists the encoder on any machine). `has_nvenc`: asked once per ffmpeg and process."""
+    test = ["-v", "error", "-f", "lavfi", "-i", "color=black:s=1920x1080:r=30:d=0.2", *nvenc(CRF), "-pix_fmt", "yuv420p",
+            "-f", "null", "-"]  # fmt: skip
+    try:
+        listed = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, encoding="utf-8",
+                                errors="replace", timeout=30)  # fmt: skip
+        ok = " h264_nvenc " in listed.stdout and subprocess.run([ffmpeg, *test], capture_output=True,
+                                                                  timeout=60).returncode == 0  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired):
+        ok = False
+    log.info("clips: H.264 by %s", "h264_nvenc (GPU)" if ok else "libx264 (CPU)")
+    return ok
+
+
+has_nvenc = functools.cache(nvenc_works)
+
+
+def uses_nvenc(ffmpeg: str) -> bool:
+    return ffmpeg not in NVENC_OFF and has_nvenc(ffmpeg)
+
+
+def h264(ffmpeg: str, crf: str = CRF) -> list[str]:
+    """The video encoder's arguments (SPEC v2.28): h264_nvenc where ffmpeg and the GPU have it, else libx264."""
+    return nvenc(crf) if uses_nvenc(ffmpeg) else ["-c:v", "libx264", "-preset", PRESET, "-crf", crf]
+
+
+def with_fallback(ffmpeg: str, encode):
+    """encode() on the encoder decided first (encode's threads probing at once could disagree); when it fails on
+    h264_nvenc with NVENC's own error (its sessions or the GPU's memory taken: a driver may allow fewer sessions than a
+    run's workers open) or NVIDIA's encoder fails its test now too, libx264 for the rest of this process and encode()
+    once more, so the clips a reel joins never mix encoders. Another failure (a full disk, the source) is raised."""
+    nvenc = bool(ffmpeg) and uses_nvenc(ffmpeg)
+    try:
+        return encode()
+    except ClipsError as err:
+        if not nvenc or ("OpenEncodeSession" not in str(err) and nvenc_works(ffmpeg)):
+            raise
+        NVENC_OFF.add(ffmpeg)
+        log.warning("clips: h264_nvenc failed (%s); libx264 from here on", str(err)[-200:])
+        return encode()
 
 
 def seek(frame: int, fps: float, offset: float) -> float:
@@ -118,13 +170,13 @@ def text_panel(lines: list[str], size: int) -> np.ndarray:
 
 
 def paste(img: np.ndarray, panel: np.ndarray, x: int, y: int) -> None:
-    """Alpha-blend a BGRA panel onto the frame at (x, y), clipped to the frame."""
+    """Alpha-blend a BGRA panel onto the frame at (x, y), clipped to the frame (OpenCV's blend: 1/6 numpy's CPU)."""
     h, w = min(panel.shape[0], img.shape[0] - y), min(panel.shape[1], img.shape[1] - x)
     if h <= 0 or w <= 0:
         return
-    alpha = panel[:h, :w, 3:4].astype(np.float32) / 255.0
+    alpha = panel[:h, :w, 3].astype(np.float32)
     roi = img[y : y + h, x : x + w]
-    roi[:] = (panel[:h, :w, :3] * alpha + roi * (1.0 - alpha)).astype(np.uint8)
+    roi[:] = cv2.blendLinear(np.ascontiguousarray(panel[:h, :w, :3]), roi, alpha, 255.0 - alpha)
 
 
 class Minimap:
@@ -253,16 +305,11 @@ def draw_marks(img: np.ndarray, f: int, sc: Scene, rally: Rally, fps: float) -> 
     return people, marks
 
 
-def read_exact(stream, n: int) -> bytearray | None:
-    """n bytes from a pipe, None at its end."""
-    buf, got = bytearray(n), 0
-    view = memoryview(buf)
-    while got < n:
-        k = stream.readinto(view[got:])
-        if not k:
-            return None
-        got += k
-    return buf
+def plain_args(ffmpeg: str, n: int, fps: float, path) -> list[str]:
+    """The plain clip's output: n frames from the input's seek, H.264 (an odd size cropped by a pixel), audio AAC."""
+    return ["-map", "0:v:0", "-map", "0:a:0?", "-frames:v", str(n), "-t", f"{n / fps:.6f}", "-vsync", "passthrough",
+            "-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0", *h264(ffmpeg), "-pix_fmt", "yuv420p", "-c:a", "aac",
+            "-b:a", "128k", "-movflags", "+faststart", str(path)]  # fmt: skip
 
 
 def said(log_file) -> str:
@@ -272,28 +319,30 @@ def said(log_file) -> str:
 
 
 def render(ffmpeg: str, video: str, span: tuple[int, int], fps: float, size: tuple[int, int], sc: Scene, rally: Rally,
-           path, offset: float = 0.0) -> int:  # fmt: skip
+           path, offset: float = 0.0, plain=None) -> int:  # fmt: skip
     """Source frames span[0]..span[1] with the overlay -> `path` (H.264, the source's audio copied), at the source's
     size (an odd one cropped by a pixel for H.264). The decode starts at `seek` (the video stream starting `offset` s
     into the container) and passes the frames through one for one, so on a constant-rate video the n-th frame out is
-    source frame span[0] + n (a variable rate is `write_clips`' warning). On a failure the partial file is removed
-    and ClipsError raised. Returns the number of frames written."""
+    source frame span[0] + n (a variable rate is `write_clips`' warning). With `plain`, the same decode also writes
+    the plain clip there (`clips.cut`'s output: one decode for both, M8 round 2). On a failure the partial files are
+    removed and ClipsError raised. Returns the number of frames written."""
     k0, k1 = span
     w, h = size[0] // 2 * 2, size[1] // 2 * 2
     start, n = seek(k0, fps, offset), k1 - k0 + 1
     logs = {"dir": path.parent}  # ffmpeg's own messages, beside the clip (a child may not write the system's temp)
     with tempfile.TemporaryFile(**logs) as dec_log, tempfile.TemporaryFile(**logs) as enc_log:
-        dec = subprocess.Popen([ffmpeg, "-v", "error", "-ss", f"{start:.6f}", "-i", str(video), "-frames:v", str(n),
-                                "-an", "-vsync", "passthrough", "-vf", f"crop={w}:{h}:0:0", "-f", "rawvideo",
+        dec = subprocess.Popen([ffmpeg, "-y", "-v", "error", "-ss", f"{start:.6f}", "-i", str(video),
+                                *(plain_args(ffmpeg, n, fps, plain) if plain else []), "-frames:v", str(n), "-an",
+                                "-vsync", "passthrough", "-vf", f"crop={w}:{h}:0:0", "-f", "rawvideo",
                                 "-pix_fmt", "bgr24", "pipe:1"], stdout=subprocess.PIPE, stderr=dec_log)  # fmt: skip
         enc = subprocess.Popen([ffmpeg, "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}",
                                 "-r", str(Fraction(fps).limit_denominator(10000)), "-i", "pipe:0", "-ss", f"{start:.6f}",
                                 "-t", f"{n / fps:.6f}", "-i", str(video), "-map", "0:v", "-map", "1:a?",
-                                "-c:v", "libx264", "-preset", PRESET, "-crf", CRF, "-pix_fmt", "yuv420p", "-c:a", "copy",
+                                *h264(ffmpeg), "-pix_fmt", "yuv420p", "-c:a", "copy",
                                 "-movflags", "+faststart", str(path)], stdin=subprocess.PIPE, stderr=enc_log)  # fmt: skip
-        minimap, done, broken = Minimap(h, w), 0, None
+        minimap, done, broken, frame = Minimap(h, w), 0, None, bytearray(w * h * 3)  # one buffer for every frame
         try:
-            while done < n and (buf := read_exact(dec.stdout, w * h * 3)) is not None:
+            while done < n and (buf := read_exact(dec.stdout, len(frame), frame)) is not None:
                 img = np.frombuffer(buf, np.uint8).reshape(h, w, 3)
                 draw(img, k0 + done, sc, rally, fps, minimap)
                 enc.stdin.write(buf)
@@ -306,11 +355,13 @@ def render(ffmpeg: str, video: str, span: tuple[int, int], fps: float, size: tup
                     pipe.close()
                 except OSError:
                     pass
-            if dec.poll() is None and done < n:
+            if dec.poll() is None and done < n and broken is not None:  # at the end it may still be writing `plain`
                 dec.kill()
             codes = dec.wait(), enc.wait()
-        if broken is not None or codes[1] != 0 or done == 0:
-            path.unlink(missing_ok=True)
+        if broken is not None or codes[1] != 0 or done == 0 or (plain and (codes[0] != 0 or not plain.exists())):
+            for clip in (path, plain) if plain else (path,):
+                with suppress(OSError):  # one a player holds open stays: the error says what failed
+                    clip.unlink(missing_ok=True)
             raise ClipsError(f"ffmpeg could not write the overlay {path.name}: {said(enc_log) or said(dec_log)}")
     if done < n:  # a container's frame count can overstate the video's end
         log.warning("overlay %s: %d of %d frames decoded", path, done, n)

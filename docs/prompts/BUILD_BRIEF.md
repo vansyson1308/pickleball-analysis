@@ -60,6 +60,11 @@ background on sub-steps. Read `AGENTS.md` first.
 6. **M5 MVP KPIs** (the eight of SPEC §7 v2, each linked to its rally ids) → hand-back → remaining KPIs — AC-5.x.
 7. **M6 pose/technique** with the camera-honest limits of SPEC §5.8 v2 — AC-6.x.
 8. **M7 full report, trends, annotated video, Vietnamese README** — AC-7.x, AC-G.2.
+9. **M8 a customer's video in, the report on a phone (D41, D42)** — R1 ingest + capture checks, `pba job`, the PDF on the
+   machine, the speed baseline (AC-8.1–8.3) → R2 speed (AC-8.4) → R3 the report on a phone, overlays drawn by the page
+   (AC-8.5) → R4 accounts and upload from a phone, the source deleted after processing (AC-8.6) → R5 the court without
+   clicks (AC-8.7) → R6 one rally (AC-8.8). The product goes open source (AGPL-3.0) and free, premium later (D42); accuracy
+   claims against PB Vision wait for AC-8.9. Never break `pba run` or the D-PUB guards for M8 work.
 **Real footage for v1 = D-PUB (DECISIONS D16–D18, 2026-11-10):** the product is built, demonstrated and accepted on the public
 clips in `PBA_OWN_DIR/pub/` (low corner views, manual calibration, edited video). Every later hand-back reports their numbers.
 Club footage comes later and re-tunes the product; do not wait for it and do not design only for a 4 m behind-baseline camera.

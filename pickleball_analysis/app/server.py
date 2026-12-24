@@ -32,6 +32,13 @@ ID_RE = re.compile(r"^[\w.-]{1,120}$")
 STEM_CHARS = 80  # a match id: the date, "_", the video's name cut to this
 FONT_RE = re.compile(r"open-sans-(latin-ext|latin|vietnamese)-(\d{3})-normal\.woff2")  # /fonts/: the report's Open Sans
 LOG = logging.getLogger("pba.app")  # <library>/app.log (`serve`): the tracebacks of failed requests
+COOKIE_AGE_S = 30 * 86400  # SPEC v2.27 (Answer 98): Max-Age; the token itself changes at every start
+REFUSED_PAGE = (  # SPEC v2.27 (Answer 98): a page or file refused for its token; no token in it
+    '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+    '<title>Pickleball Analysis</title><p style="font:18px/1.5 sans-serif;max-width:32em;margin:3em auto;padding:0 1em">'
+    "Phiên làm việc đã hết. Mở lại Pickleball Analysis từ biểu tượng trên màn hình Desktop (hoặc địa chỉ trong cửa sổ "
+    "của ứng dụng).</p></html>"
+)
 
 
 def mean_limit(cfg) -> float:
@@ -89,11 +96,22 @@ def alive(pid, started) -> bool:
 class App:
     """The app's state: the library, the token, the runs it started (by match id)."""
 
-    def __init__(self, library: Path, token: str, runner) -> None:
+    def __init__(
+        self, library: Path, token: str, runner, link_hours: float | None = None, workers: int | str | None = None
+    ) -> None:
+        from ..config import load_config
+        from ..queue import JobQueue
+
+        cfg_app = load_config().app
         self.library, self.token, self.runner = Path(library).resolve(), token, runner
-        self.procs: dict[str, object] = {}
+        self.link_hours = float(cfg_app.get("link_hours", 72)) if link_hours is None else float(link_hours)
         self.lock = threading.Lock()
         self.library.mkdir(parents=True, exist_ok=True)
+        run_fn = (lambda argv, log: runner(argv)) if runner else default_runner
+        w = cfg_app.get("workers", 1) if workers is None else workers
+        self.queue = JobQueue(self.library, run_fn, workers=w)
+        self.procs = self.queue.procs
+        self.queue.resume()
 
     def match_dir(self, mid) -> Path:
         if not isinstance(mid, str) or not ID_RE.match(mid) or mid in (".", ".."):
@@ -111,9 +129,9 @@ class App:
         return (200, p) if p.is_file() else (404, None)
 
     def running(self, name: str, progress: dict) -> bool:
-        proc = self.procs.get(name)
-        if proc is not None:
-            return proc.poll() is None
+        qst = self.queue.status(name)
+        if qst is not None:
+            return qst in ("running", "queued")
         return progress.get("status") == "running" and alive(progress.get("pid"), progress.get("started"))
 
     def foreign(self, out: Path, video: str) -> bool:
@@ -123,24 +141,37 @@ class App:
         return bool(was) and not same(was, video)
 
     def matches(self) -> dict:
+        from .links import ensure_link, reap_expired
+
+        reap_expired(self.library)
         rows, finished = [], []
         for d in sorted((p for p in self.library.iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True):
             summary, progress = read_json(d / "run_summary.json"), read_json(d / "run_progress.json")
-            if not summary and not progress and d.name not in self.procs:
+            job_st, qst = read_json(d / "status.json"), self.queue.status(d.name)
+            if not summary and not progress and not job_st and qst is None:
                 continue
-            status = progress.get("status") or summary.get("status") or "running"
+            status = (
+                "queued"
+                if qst == "queued"
+                else (progress.get("status") or summary.get("status") or job_st.get("state") or qst or "running")
+            )
             status = "needs_court" if status == "needs_calibration" else status
             elapsed = progress.get("elapsed_s", summary.get("total_s"))
             if status == "running" and not self.running(d.name, progress):
                 status = "failed"  # the run's process ended without a word
             elif status == "running" and epoch(progress.get("started")) is not None:
                 elapsed = round(time.time() - epoch(progress.get("started")), 1)
-            rel, share = d.name, read_json(d / "share" / "index.json").get("clips", [])
+            root = (d / "run") if (d / "run" / "report.html").is_file() else d
+            rel_base = f"{d.name}/run" if root != d else d.name
+            share = read_json(root / "share" / "index.json").get("clips", [])
+            link = ensure_link(d, self.link_hours) if status == "done" and (root / "report.html").is_file() else None
             rows.append({"id": d.name, "video": summary.get("video"), "status": status,
                          "started": progress.get("started"), "elapsed_s": elapsed,
-                         "report": f"{rel}/report.html" if (d / "report.html").is_file() else None,
-                         "film": f"{rel}/xem_ca_tran.mp4" if (d / "xem_ca_tran.mp4").is_file() else None,
-                         "share": [f"{rel}/{c['file']}" for c in share if (d / c["file"]).is_file()],
+                         "report": f"{rel_base}/report.html" if (root / "report.html").is_file() else None,
+                         "film": f"{rel_base}/xem_ca_tran.mp4" if (root / "xem_ca_tran.mp4").is_file() else None,
+                         "share": [f"{rel_base}/{c['file']}" for c in share if (root / c["file"]).is_file()],
+                         "share_link": f"/s/{link['token']}/" if link else None,
+                         "expires": link["expires"] if link else None,
                          "stage": progress.get("stage"), "index": progress.get("index"), "of": progress.get("of"),
                          "done": progress.get("done", []), "message": progress.get("message"),
                          "video_s": summary.get("video_s")})  # fmt: skip
@@ -213,7 +244,7 @@ class App:
                 (out / "names.json").write_text(json.dumps(names, ensure_ascii=False, indent=1), encoding="utf-8")
             elif "roster" in body:  # the names cleared on the page: the old ones go
                 (out / "names.json").unlink(missing_ok=True)
-            self.procs[out.name] = self.runner(argv) if self.runner else default_runner(argv, out / "run.log")
+            self.queue.enqueue(out.name, argv, out / "run.log")
         return 202, {"ok": True, "id": out.name}
 
     def open_folder(self, body: dict) -> tuple[int, dict]:
@@ -277,14 +308,16 @@ class Handler(BaseHTTPRequestHandler):
     def json(self, code: int, doc) -> None:
         self.send(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
-    def cookie(self) -> str:  # named by port: two apps on one PC keep their own
-        return f"pba_t_{self.port}={self.app.token}; Path=/; SameSite=Strict; HttpOnly"
+    def cookie(self) -> str:  # named by port: two apps on one PC keep their own; outlives a browser restart (Answer 98)
+        return f"pba_t_{self.port}={self.app.token}; Path=/; Max-Age={COOKIE_AGE_S}; SameSite=Strict; HttpOnly"
+
+    def host_ok(self) -> bool:
+        return self.headers.get("Host", "") in (f"127.0.0.1:{self.port}", f"localhost:{self.port}")
 
     def allowed(self, api: bool) -> bool:
         """Host first; the API by its header only; a page or file by a `?t=` (a wrong one is refused whatever the
         cookie) else by the cookie."""
-        host = self.headers.get("Host", "")
-        if host not in (f"127.0.0.1:{self.port}", f"localhost:{self.port}"):
+        if not self.host_ok():
             return False
         if api:
             return same_token(self.headers.get("X-PBA-Token", ""), self.app.token)
@@ -301,10 +334,47 @@ class Handler(BaseHTTPRequestHandler):
         where = "/" + split.path.lstrip("/\\") + (f"?{rest}" if rest else "")  # "/\host" reads as "//host" too
         self.send(303, b"", "text/plain; charset=utf-8", {"Location": where, "Set-Cookie": self.cookie()})
 
+    def share_get(self, rest: str) -> None:
+        from .links import REFUSED_SHARE, landing_html, resolve_token, scoped_file
+
+        if not self.host_ok():
+            return self.send(403, REFUSED_SHARE.encode("utf-8"), "text/html; charset=utf-8")
+        parts = rest.split("/", 1)
+        tok, sub = parts[0], (parts[1] if len(parts) > 1 else "")
+        hit = resolve_token(self.app.library, tok)
+        if hit is None:
+            return self.send(403, REFUSED_SHARE.encode("utf-8"), "text/html; charset=utf-8")
+        job_dir, doc = hit
+        if not sub:
+            return self.send(200, landing_html(job_dir, tok, doc), "text/html; charset=utf-8")
+        code, p = scoped_file(job_dir, sub)
+        if p is None:
+            if code == 403:
+                return self.send(403, REFUSED_SHARE.encode("utf-8"), "text/html; charset=utf-8")
+            return self.send(404, b"Khong thay tep.", "text/plain; charset=utf-8")
+        self.stream_file(p)
+
+    def share_post(self, rest: str) -> None:
+        from .links import DELETED_PAGE, REFUSED_SHARE, delete_job, resolve_token
+
+        if not self.host_ok():
+            return self.send(403, REFUSED_SHARE.encode("utf-8"), "text/html; charset=utf-8")
+        parts = rest.split("/", 1)
+        tok, sub = parts[0], (parts[1] if len(parts) > 1 else "")
+        hit = resolve_token(self.app.library, tok)
+        if hit is None or sub != "done":
+            return self.send(403, REFUSED_SHARE.encode("utf-8"), "text/html; charset=utf-8")
+        delete_job(self.app.library, hit[0], "downloaded")
+        return self.send(200, DELETED_PAGE.encode("utf-8"), "text/html; charset=utf-8")
+
     def do_GET(self) -> None:  # noqa: N802
         path = urlsplit(self.path).path
-        if not self.allowed(path.startswith("/api/")):
-            return self.json(403, {"message": "Không được phép."})
+        if path.startswith("/s/"):
+            return self.share_get(path[len("/s/") :])
+        if not self.allowed(path.startswith("/api/")):  # a page or file: the page that says what to do (Answer 98)
+            if path.startswith("/api/"):
+                return self.json(403, {"message": "Không được phép."})
+            return self.send(403, REFUSED_PAGE.encode("utf-8"), "text/html; charset=utf-8")
         if not path.startswith("/api/") and "t" in parse_qs(urlsplit(self.path).query, keep_blank_values=True):
             return self.without_token()
         try:
@@ -333,6 +403,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = urlsplit(self.path).path
+        if path.startswith("/s/"):
+            return self.share_post(path[len("/s/") :])
         if not self.allowed(True):
             return self.json(403, {"message": "Không được phép."})
         try:
@@ -361,6 +433,9 @@ class Handler(BaseHTTPRequestHandler):
         code, p = self.app.library_file(rel)
         if p is None:
             return self.json(code, {"message": "Không có tệp này trong thư viện."})
+        self.stream_file(p)
+
+    def stream_file(self, p: Path) -> None:
         size, ctype = p.stat().st_size, mimetypes.guess_type(p.name)[0] or "application/octet-stream"
         ctype += "; charset=utf-8" if ctype.startswith("text/") else ""
         m = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range", ""))
@@ -389,11 +464,24 @@ class Server(ThreadingHTTPServer):
     def handle_error(self, request, client_address) -> None:  # a request's error outside its handler: app.log
         LOG.exception("request from %s", client_address[0])
 
+    def server_close(self) -> None:
+        app = getattr(self.RequestHandlerClass, "app", None)
+        if app is not None and hasattr(app, "queue"):
+            app.queue.close()
+        super().server_close()
 
-def make_app(library: Path, port: int = 0, token: str | None = None, runner=None) -> tuple[ThreadingHTTPServer, str]:
+
+def make_app(
+    library: Path,
+    port: int = 0,
+    token: str | None = None,
+    runner=None,
+    link_hours: float | None = None,
+    workers: int | str | None = None,
+) -> tuple[ThreadingHTTPServer, str]:
     """The server (not yet serving) and its url, http://127.0.0.1:<port>/?t=<token> (API_CONTRACT); `runner(argv)`
     starts `pba run` (default: `default_runner`, its output to <id>/run.log)."""
-    app = App(Path(library), token or secrets.token_urlsafe(18), runner)
+    app = App(Path(library), token or secrets.token_urlsafe(18), runner, link_hours=link_hours, workers=workers)
     handler = type("PbaHandler", (Handler,), {"app": app, "port": 0})
     server = Server(("127.0.0.1", int(port)), handler)
     handler.port = server.server_address[1]

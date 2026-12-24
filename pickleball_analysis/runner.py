@@ -102,7 +102,7 @@ def _run_job(job: S.Job, plan: list | None, progress: Progress) -> int:
     job.out.mkdir(parents=True, exist_ok=True)
     summary = {"version": __version__, "video": str(Path(job.video).resolve()), "stages": seconds, "total_s": 0.0,
                "video_s": round(probe(job.video).duration_s, 1), "status": "running", "this_run_s": 0.0,
-               "keys": done, "reused": []}  # fmt: skip
+               "profile": cfg.detect.get("profile"), "keys": done, "reused": []}  # fmt: skip
 
     def save(status: str) -> None:
         summary.update(status=status, total_s=round(sum(seconds.values()), 1),

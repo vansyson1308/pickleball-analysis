@@ -1,0 +1,80 @@
+{
+ "approved": true,
+ "approved_by": "Anh Sơn (owner)",
+ "approved_on": "2026-12-04",
+ "approval_reference": "DECISIONS D43: the owner asked QC to find more varied videos for the builder (2026-12-04); every one CC BY, checked by QC on its watch page",
+ "videos": [
+  {
+   "id": "ts-vn-semifinal",
+   "url": "https://www.youtube.com/watch?v=Ccjbntq9TfU",
+   "licence": "Creative Commons Attribution (CC BY), YouTube licence field checked by QC 2026-12-04; attribution: TS Pickleball",
+   "note": "53:53, 1080p30; Vietnam, indoor, high behind the baseline, centred, crowd: the closest to a club camera"
+  },
+  {
+   "id": "ts-vn-final",
+   "url": "https://www.youtube.com/watch?v=VjKMlsGWEAg",
+   "licence": "Creative Commons Attribution (CC BY), YouTube licence field checked by QC 2026-12-04; attribution: TS Pickleball",
+   "note": "33:18, 1080p60; Vietnam, indoor, elevated behind the baseline, crowd, score graphic"
+  },
+  {
+   "id": "ts-vn-national",
+   "url": "https://www.youtube.com/watch?v=ZyekM8yOq6U",
+   "licence": "Creative Commons Attribution (CC BY), YouTube licence field checked by QC 2026-12-04; attribution: TS Pickleball",
+   "note": "1:07:58, 1080p30; Vietnam national championship; frames show changing angles (cuts test)"
+  },
+  {
+   "id": "craig-vn-exhibition",
+   "url": "https://www.youtube.com/watch?v=Td0T02a6FmM",
+   "licence": "Creative Commons Attribution (CC BY), YouTube licence field checked by QC 2026-12-04; attribution: Craig vs Pickleball",
+   "note": "10:06, 1080p60; Vietnam (HCMC) singles exhibition, elevated sideline, burned-in text"
+  },
+  {
+   "id": "craig-roundrobin",
+   "url": "https://www.youtube.com/watch?v=IMQ4GtDWYgs",
+   "licence": "Creative Commons Attribution (CC BY), YouTube licence field checked by QC 2026-12-04; attribution: Craig vs Pickleball",
+   "note": "8:13, 1080p60; covered outdoor, low behind the baseline, burned-in score text, rec play"
+  },
+  {
+   "id": "ne-eleveno-women",
+   "url": "https://www.youtube.com/watch?v=LwqH1LsxYk4",
+   "licence": "Creative Commons Attribution (CC BY), YouTube licence field checked by QC 2026-12-04; attribution: New England Pickleball LIVE",
+   "note": "15:11, 1080p60; indoor, elevated corner livestream camera, score overlay"
+  },
+  {
+   "id": "atp-orem-mixed",
+   "url": "https://www.youtube.com/watch?v=E87VWLj-Ab4",
+   "licence": "Creative Commons Attribution (CC BY), YouTube licence field checked by QC 2026-12-04; attribution: All Things Pickleball TV",
+   "note": "21:36, 2160p30 source; indoor, low behind the baseline, centred"
+  },
+  {
+   "id": "atp-orem-40",
+   "url": "https://www.youtube.com/watch?v=qdMbEf3MvRk",
+   "licence": "Creative Commons Attribution (CC BY), YouTube licence field checked by QC 2026-12-04; attribution: All Things Pickleball TV",
+   "note": "6:25, 1080p60; indoor, low corner, short"
+  },
+  {
+   "id": "bt-outdoor-rec",
+   "url": "https://www.youtube.com/watch?v=63HheyDLY3M",
+   "licence": "Creative Commons Attribution (CC BY), YouTube licence field checked by QC 2026-12-04; attribution: BT Pickleball",
+   "note": "1:24:29, 2160p60 source; outdoor, many courts, behind the baseline offset, long rec session"
+  },
+  {
+   "id": "jarry-singles-fence",
+   "url": "https://www.youtube.com/watch?v=MXCDrPyd3vc",
+   "licence": "Creative Commons Attribution (CC BY), YouTube licence field checked by QC 2026-12-04; attribution: Jarry Tapia",
+   "note": "7:27, 1080p24; indoor singles filmed through the fence mesh, 24 fps (hard case)"
+  },
+  {
+   "id": "jarry-doubles-rec",
+   "url": "https://www.youtube.com/watch?v=OQnd_8FJPPw",
+   "licence": "Creative Commons Attribution (CC BY), YouTube licence field checked by QC 2026-12-04; attribution: Jarry Tapia",
+   "note": "11:15, 1080p24; indoor rec doubles, low behind the baseline, 24 fps, score text"
+  },
+  {
+   "id": "pb4you-singles",
+   "url": "https://www.youtube.com/watch?v=L64q0_Qefyg",
+   "licence": "Creative Commons Attribution (CC BY), YouTube licence field checked by QC 2026-12-04; attribution: pickleball4you",
+   "note": "18:32, 1080p30; singles, camera near spectators (stability / occlusion test)"
+  }
+ ]
+}

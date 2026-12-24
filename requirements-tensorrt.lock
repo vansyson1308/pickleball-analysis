@@ -1,0 +1,9 @@
+# The detectors' TensorRT engines (`detect.engine: tensorrt`, SPEC v2.28) on a machine with an NVIDIA GPU: install.ps1
+# adds these after requirements.lock when nvidia-smi answers (pyproject's `tensorrt` extra, pinned). Without them the
+# detectors stay on PyTorch. The engines are built once per machine, beside the weights, at the first run.
+tensorrt-cu12==10.16.1.11
+tensorrt-cu12-bindings==10.16.1.11
+tensorrt-cu12-libs==10.16.1.11
+onnx==1.23.2
+protobuf==7.36.2
+ml-dtypes==0.7.0

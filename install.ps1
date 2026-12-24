@@ -3,7 +3,8 @@
 # Run it again from a newer copy to update: the library of matches stays, the program is replaced (config\default.yaml
 # too). Close the app and let running analyses finish first: the script refuses while anything runs from its .venv.
 # It installs into -Dir (default %LOCALAPPDATA%\PickleballAnalysis): Python 3.10 in .venv, torch (CUDA 12.4 when
-# nvidia-smi answers, else CPU), the packages of requirements.lock, this program (not editable), the models of
+# nvidia-smi answers, else CPU), the packages of requirements.lock (and requirements-tensorrt.lock with the GPU's
+# torch), this program (not editable), the models of
 # models/MANIFEST.json (checked by SHA-256), ffmpeg when missing, the desktop shortcut "Pickleball Analysis", then
 # runs "pba doctor". Only cmdlets and the WScript.Shell object: it also runs in Constrained Language mode.
 # Saved as UTF-8 with BOM so that Windows PowerShell 5.1 reads the Vietnamese messages.
@@ -45,7 +46,7 @@ function Invoke-Uv { & uv @args; if ($LASTEXITCODE -ne 0) { Fail "uv $($args -jo
 
 # ---- 0. what is installed from where, and nothing running from it ----------------------------------------------------
 if ('AMD64' -notin $env:PROCESSOR_ARCHITECTURE, $env:PROCESSOR_ARCHITEW6432) { Fail 'cần Windows 64-bit (x64).' }
-foreach ($f in 'pyproject.toml', 'requirements.lock', 'models\MANIFEST.json', 'config\default.yaml') {
+foreach ($f in 'pyproject.toml', 'requirements.lock', 'requirements-tensorrt.lock', 'models\MANIFEST.json', 'config\default.yaml') {
     if (-not (Test-Path (Join-Path $Src $f))) { Fail "thiếu $f cạnh install.ps1: hãy chạy từ thư mục mã nguồn." }
 }
 $Dir = (New-Item -ItemType Directory -Force -Path $Dir).FullName   # absolute: the checks, the shortcut and Push-Location need it
@@ -98,6 +99,10 @@ Invoke-Uv pip install --python $Py --no-deps --index-url "https://download.pytor
 # ---- 4. the pinned packages and this program -----------------------------------------------------------------------------
 Say 'Cài các gói (requirements.lock)'
 Invoke-Uv pip install --python $Py -r (Join-Path $Src 'requirements.lock')
+if ($gpu) {   # the detectors' TensorRT engines (SPEC v2.28); built once on this machine at the first analysis
+    Say 'Cài TensorRT (requirements-tensorrt.lock)'
+    Invoke-Uv pip install --python $Py -r (Join-Path $Src 'requirements-tensorrt.lock')
+}
 Say 'Cài chương trình'
 Invoke-Uv pip install --python $Py --no-deps --reinstall-package pickleball-analysis $Src
 

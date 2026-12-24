@@ -8,6 +8,7 @@
   const LEAD = Number(dlg.dataset.leadS) || 1.5;  // player.py's LEAD_S
   const fixes = JSON.parse(doc.textContent).fixes || [];
   const video = dlg.querySelector("video");
+  const ovCanvas = dlg.querySelector("canvas.review-ov");
   const caption = dlg.querySelector(".caption");
   const title = dlg.querySelector(".title");
   const slow = dlg.querySelector("button.slow");
@@ -84,10 +85,31 @@
     show(0);
   }
 
+  function drawOv() {
+    if (!ovCanvas || !list.length) return;
+    const m = list[i];
+    if (m && m.state_overlay && window.pba && window.pba.state) {
+      ovCanvas.style.display = "block";
+      const fps = window.pba.state.fps || 30;
+      window.pba.drawFrame(Math.round(video.currentTime * fps), ovCanvas, video);
+    } else {
+      ovCanvas.style.display = "none";
+    }
+  }
+
   video.addEventListener("timeupdate", () => {
+    drawOv();
     // at the clip's end its last timeupdate and `ended` come together: `ended` alone counts there
     if (list.length && !done && !video.ended && video.currentTime >= span()[1]) next();
   });
+  video.addEventListener("seeked", drawOv);
+  if (typeof video.requestVideoFrameCallback === "function") {
+    const tick = () => {
+      if (dlg.open) drawOv();
+      video.requestVideoFrameCallback(tick);
+    };
+    video.requestVideoFrameCallback(tick);
+  }
   video.addEventListener("ended", next);
   dlg.addEventListener("close", () => {
     if (dlg.open) return;  // opened again before this event came

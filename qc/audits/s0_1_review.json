@@ -1,0 +1,116 @@
+{
+ "round": "S0-1",
+ "date": "2026-12-11",
+ "builder": "Antigravity",
+ "commits": [
+  "a70f635",
+  "b2275a6",
+  "30673d7"
+ ],
+ "verdict": "ACCEPTED",
+ "decision": "D50",
+ "qc_paths_touched": [],
+ "L": {
+  "python": "3.13.18",
+  "pandas": "3.0.5",
+  "ruff": "0.17.4",
+  "ruff_check": "clean",
+  "ruff_format": "eval.py:699 would be reformatted",
+  "tier0": "337 passed, 1 failed in 46.7 s (2 CPUs)",
+  "test_m8": "16/16 (after QC's seg fixture fix)",
+  "test_app": "13/13",
+  "keys": "OK"
+ },
+ "W_qc_run": {
+  "clip": "pirates-daytona",
+  "unperturbed": {
+   "end_matched": [
+    35,
+    41
+   ],
+   "one_per_point": [
+    29,
+    33
+   ],
+   "winner": [
+    25,
+    41
+   ],
+   "server": [
+    15,
+    22
+   ],
+   "crossings": [
+    70,
+    84
+   ],
+   "serve_from_behind": [
+    31,
+    45
+   ],
+   "n_rallies": 52,
+   "n_shots": 301,
+   "seconds": 152.8
+  },
+  "sigma0_through_perturbation": {
+   "end_matched": [
+    35,
+    41
+   ],
+   "one_per_point": [
+    28,
+    33
+   ],
+   "winner": [
+    25,
+    41
+   ],
+   "server": [
+    15,
+    22
+   ],
+   "crossings": [
+    70,
+    84
+   ],
+   "serve_from_behind": [
+    33,
+    47
+   ],
+   "n_rallies": 55,
+   "n_shots": 304,
+   "seconds": 159.9
+  }
+ },
+ "builder_reported": {
+  "tier0_W": "338 passed, 19.4-24.0 s",
+  "tier1_wall_s": 691.0,
+  "stage_cpu_s": {
+   "contacts": 1540.7,
+   "reconstruct": 1320.2,
+   "decode": 422.9,
+   "read_det": 202.7,
+   "ball2d": 84.1,
+   "perturb": 59.7,
+   "timeline": 49.5,
+   "outcome": 43.1
+  },
+  "flips_total": 331
+ },
+ "findings": [
+  "F-v2-79",
+  "F-v2-80",
+  "F-v2-81",
+  "F-v2-82"
+ ],
+ "test_r2_baseline": {
+  "passed": 1,
+  "failed": 2,
+  "skipped": 11
+ },
+ "test_r2_on_qc_reference": {
+  "passed": 11,
+  "skipped": 3,
+  "note": "scratch worktree: reference state.py, page hooks, delta perturbation; load_eval_set, registry and version not built in the reference"
+ }
+}

@@ -1,6 +1,6 @@
 # CURRENT — project state
 
-Updated: 2026-12-03 (QC: **after-M7 round 4 accepted — release 1.1.0, the report on the owner's design; PR #2 merged by QC (D40); Answers 94–96 → after-M7 round 5 current: the print as the prototype (F-v2-76), no token in addresses, release 1.1.1; then the product waits for the club's footage**)
+Updated: 2026-12-11 (QC: **S0-1 ACCEPTED (D50), findings F-v2-79 … 82. Current: R2 — one long run to release 2.0.0 in work packages WP0 … WP10 (`docs/prompts/R2_MISSION.md`), builder Antigravity**)
 Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_BRIEF.md`.
 
 ## Milestones (QC keeps this table; builder edits the Builder log only)
@@ -36,24 +36,44 @@ Authority: DECISIONS → SPEC → ACCEPTANCE/API_CONTRACT; plan: `prompts/BUILD_
 | After M7, round 2 (D37): Answers 80–83 (A0); "Xem lỗi" (A); vertical clips `pba share` (B); winners on frames (measure) | **A0 + A, B ACCEPTED (QC 2026-11-30, D38)** | `test_m7` 39 / 39 on L; the player on the real page in Chromium (5 moments, each window twice, keys, 0.5×, 390 px); 5 vertical clips by eye; F-v2-74 (plain clips, no name); winners on frames: 7 of 16 a missed contact / dead-ball touch |
 | After M7, round 3 (D38): version 1.0.0 — Answers 84–85 + F-v2-74 (A0); `pba app`, `pba doctor`, progress (A); installer, README, CI (B); PR `v2` → `main` (C) | **ACCEPTED (QC 2026-12-01, D39); PR #1 merged (`0eb7ca8`)** | QC tests 48 / 48 on L; CI green (735 unit + 48); the shortcut cold start and the app in Chrome on the real desktop; F-v2-75 (the court step's controls) |
 | After M7, round 4 (D39): the report on the owner's design; Answers 87–93; the app's court step | **ACCEPTED (QC 2026-12-03, D40); PR #2 merged (`09d29aa`)** | QC tests 53 / 53 on L; CI green (744 unit + 53); the print beside the prototype page by page: the design right, F-v2-76 (type 15 % small, split pages, continued pages untitled) |
-| **After M7, round 5 (D40): the print as the prototype (F-v2-76); no token in addresses (Answer 96); release 1.1.1** | **current** | ACCEPTANCE "After M7, round 5"; `test_m7.py` 42 passed, 1 failed; `test_app.py` 10 passed, 2 failed (baseline) |
+| After M7, round 5 (D40): the print as the prototype (F-v2-76); no token in addresses (Answer 96); release 1.1.1 | **ACCEPTED (QC 2026-12-04, D41); PR #3 merged (`4d18710`)** | QC tests 55 / 55 on L; CI green; the print 19 / 19 pages, `check_print_like_prototype` 0 findings, beside the prototype page by page |
+| M8 round 1 (D41): ingest (A), `pba job` (B), the PDF (C); Answers 97–98 (A0) | **ACCEPTED (QC 2026-12-05, D44)** | QC tests 68 / 68 on L; CI green on `92e43b9`; evidence (1)–(5) read; QC's `stable` rule found wrong by its evidence (Answer 103) |
+| M8 round 2 (D44): speed — Answers 99–106 (A0), `pba bench` (A), the detection ladder (B), clips on NVENC (C) | **PARTIAL (QC 2026-12-06, D47)** | QC tests 71 / 71 on L; CI green on `143dbf5`; job 3.89 × on W (gates fail); Daytona end matched −.073 with the fast defaults (not accepted) |
+| M8 round 3 (D47): quality first | **PARKED by the owner (D48)**, work on `m8r3-wip` | not judged |
+| Stage 0 S0-1 (D48, D49): defaults back to 1.1.1's, `pba eval` (tiers 0 / 1, robustness set, flip list) | **ACCEPTED (QC 2026-12-11, D50)** | exit's figures reproduced by QC on W (35 / 41, 29 / 33, 25 / 41, 15 / 22); `test_m8` 16 + `test_app` 13 on L; findings F-v2-79 … 82 → R2 WP0 |
+| **R2 (D50): release 2.0.0 — WP0 harness · WP1 soft decoder · WP2 game state · WP3 the page plays it · WP4 replay · WP5 phone · WP6 private link · WP7 one rally · WP8 registry · WP9 queue · WP10 release · WPX ball bake-off (stretch)** | **current** (builder: Antigravity) | ACCEPTANCE "R2"; `prompts/R2_MISSION.md`; `tests/acceptance/test_r2.py` baseline 1 passed / 2 failed / 11 skipped |
 
-`qc/CURRENT_MILESTONE` = 7. Earlier state/logs: [`archive/`](archive/) (`CURRENT_after_m7_round4_2026-12-03.md` = the builder's after-M7 round-4 log and questions 94–96, verbatim; `CURRENT_after_m7_round3_2026-12-01.md` = the builder's after-M7 round-3 log and questions 87–93, verbatim; `CURRENT_after_m7_round2_2026-11-30.md` = the builder's after-M7 round-2 log and questions 84–86, verbatim; `CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
+`qc/CURRENT_MILESTONE` = 9 (R2). Earlier state/logs: [`archive/`](archive/) (`CURRENT_m8_round2_2026-12-06.md` = the builder's M8 round-2 log and questions 107–111, verbatim; `CURRENT_m8_round1_2026-12-05.md` = the builder's M8 round-1 log and questions 99–106, verbatim; `CURRENT_after_m7_round5_2026-12-04.md` = the builder's after-M7 round-5 log and questions 97–98, verbatim; `CURRENT_after_m7_round4_2026-12-03.md` = the builder's after-M7 round-4 log and questions 94–96, verbatim; `CURRENT_after_m7_round3_2026-12-01.md` = the builder's after-M7 round-3 log and questions 87–93, verbatim; `CURRENT_after_m7_round2_2026-11-30.md` = the builder's after-M7 round-2 log and questions 84–86, verbatim; `CURRENT_after_m7_round1_2026-11-30.md` = the builder's after-M7 round-1 log and questions 80–83, verbatim; `CURRENT_m7_round4_2026-11-29.md` = the builder's M7 round-4 log and questions 78–79, verbatim; `CURRENT_m7_round3_2026-11-29.md` = the builder's M7 round-3 log and questions 76–77, verbatim; `CURRENT_m7_round2_2026-11-28.md` = the builder's M7 round-2 log and questions 70–75, verbatim; `CURRENT_m7_round1_2026-11-28.md` = the builder's M7 round-1 log and questions 65–69, verbatim; `CURRENT_m6_round3_2026-11-28.md` = the builder's M6 round-3 log and questions 62–64, verbatim; `CURRENT_m6_round2_2026-11-27.md` = the builder's M6 round-2 log and questions 59–61, verbatim; `CURRENT_m6_round1_2026-11-27.md` = the builder's M6 round-1 log and questions 56–58, verbatim; `CURRENT_m5_round3_2026-11-27.md` = the builder's M5 round-3 log and questions 51–55, verbatim; `CURRENT_m5_round2_2026-11-26.md` = the builder's M5 round-2 log and questions 47–50, verbatim; `CURRENT_m5_round1_2026-11-26.md` = the builder's M5 round-1 log and questions 43–46, verbatim; `CURRENT_m4_round3_2026-11-25.md` = the builder's M4 round-3 log and questions 41–42, verbatim; `CURRENT_m4_round2_2026-11-24.md` = the builder's M4 round-2 log and questions 37–40, verbatim; `CURRENT_m4_round1_2026-11-23.md` = the builder's M4 round-1 log and questions 33–36, verbatim; `CURRENT_m3_round10_2026-11-21.md` = the builder's round-10 log and questions 26–32, verbatim; evidence `M3_ROUND10_EVIDENCE.md`, sample `M3_ROUND10_AUDIT.jsonl`).
 
-## QC verdict — after M7, round 4 (`1ab7631`, `3831757`, `ff766f9`, `c96ab03`, `b7bd296`, `32efa9e`): ACCEPTED — 1.1.0, PR #2 merged (D40)
-Review `qc/audits/after_m7_round4_review.json`; the verdict and Answers 94–96 in ACCEPTANCE M7 › "After M7, round 4".
+## QC verdict — S0-1 (`a70f635`, `b2275a6`, `30673d7`): ACCEPTED (D50)
+Review `qc/audits/s0_1_review.json`; the verdict in ACCEPTANCE "Stage 0" › S0-1. M8 round 2's verdict: ACCEPTANCE M8 › "M8 round 2", `qc/audits/m8_round2_review.json`.
 
-| After M7, round 4 | Value | Gate | Reading |
+| S0-1 | Value | Gate | Reading |
 |---|---|---|---|
-| QC's `test_m7` + `test_app` on L · CI on the PR | 53 / 53 · ruff, 744 unit, 53 acceptance, none skipped | all | **PASS** |
-| The print beside the prototype (21 / 19 pages), the screen at 1440 / 390 | the design is the prototype's; type ~15 % small, strengths and player cards on extra pages, continued pages untitled | SPEC v2.25 | **PASS**; F-v2-76 → round 5 |
-| Answer 91 (builder) | torch 2.6.0 vs 2.14.1 on Daytona's 180 s: boxes within 0.01 px, 135 / 135 events identical | measure | torch 2.6.0 + cu124 stays |
-| Engine; D-PUB guards (builder) | untouched since `b8f52b1`; 21 / 21 byte-identical; `pub_score` .878 / .879 | guards | **PASS** |
+| QC paths touched | none | none | **PASS** |
+| Defaults (`detect.profile: quality` = 1.1.1's) · `test_m8` + `test_app` on L | 16 + 13 | all | **PASS** |
+| Tier 0 | W 19–24 s (338); L 46.7 s on 2 CPUs, 337 / 338 | < 30 s on W | **PASS** on W; L's failure is F-v2-80 |
+| Tier 1 unperturbed Daytona (QC's own run on W) | 35 / 41, 29 / 33, winner 25 / 41, server 15 / 22 | = `r1run` | **PASS** |
+| Tier 1 time | 691 s, 15 runs, 6 workers | < 3 min, or per stage with a cut | reported with a cut → R2 WP0 |
+| Zero noise through the perturbation path (QC on W) | 55 rallies for 52; 28 / 33 for 29 / 33 | the identity | **finding F-v2-79** |
+| ruff as CI (0.17.4) | `eval.py` line 699 | clean | **finding F-v2-80** |
 
 ## Open QC findings
-- **F-v2-76 the print is smaller and longer than the prototype (after M7 round 4, QC; round 5):** every type ~15 % small (cover 54 / 66 pt,
-  titles 22 / 24, tables 8 / 9.4, header 7.5 / 8.2); "Điều đang làm tốt" and the player cards on extra pages; continued pages without the
-  section title; "Cách đo" without its green bar.
+- **F-v2-79 the harness moves the players with zero noise (S0-1, QC on W):** `perturb_players` smooths the cached positions
+  again; Daytona at every sigma 0: 55 rallies for 52, one rally per point 28 / 33 for 29 / 33. The S0-1 flip counts include it.
+  → R2 WP0: add the noise's effect, never recompute; a control per clip that must be identical.
+- **F-v2-80 two environments (S0-1):** a read-only `to_numpy()` under pandas 3 (L, CI) fails `test_eval.py`; `eval.py` unformatted
+  for CI's ruff 0.17.4. → R2 WP0: copy before writing; `ruff==0.17.4` in the `dev` extra.
+- **F-v2-81 the robustness figure (S0-1):** |Δ| of rates hides flips (Daytona seed 2: same end matched, 21 of 52 flipped) and is
+  undefined on Orlando. → the flip rate (SPEC v2.30).
+- **F-v2-82 the evaluation set in the code (S0-1):** clip names, scoring and scorer fallback in `eval.py`; the scorer used is not
+  recorded. → `qc/eval/dpub.json`, recorded in `eval.json`.
+- **F-v2-78 a job's CPU is the backend's second cost (M8 round 2 evidence 6, QC):** ≈ 9,998 CPU-s per Daytona job (5,195 after
+  detection: clips 2,256, pose 1,231, keyframes 604, reanalyze 627) → ≈ 179 of W's cores for 50 jobs within 3 ×; part of it is the
+  video decoded again by each stage. Round 3 B starts on it; the queue (M9 V4) sizes it.
+- **F-v2-77 the rally decoder hangs on marginal detections (M8 round 2, QC):** the FP16 objects engine keeps 99.2 % of Daytona's balls
+  within 3 px, yet four rally ends move (−.098 end matched); persons every 3rd frame moves others (−.091 one per point). The decoder was
+  developed on these frozen detections (M3 rounds 7–8). Not widened by tolerance; measured on new footage by D-VENUE (M9 V1).
 - **F-v2-75 the court step of "Trận mới" is the review page's tool (after M7 round 3, QC; round 4):** three frame pickers (slider,
   list, frame number), a "Mở video gốc" file box and review wording ("Camera được giải khi chạy lại bằng points.json"); the library row
   names its clips "Clip chia sẻ, Clip 2 … Clip 5".
@@ -163,7 +183,13 @@ SHA256: `283ac61d21e20f85e5138e8218ae53d380ca79a5d3a863e3e920cd9fc84319ab`.
 Roster: `qc/fixtures/own/own1_roster.json`, anchors at 457/6214. Round-5 .942/.972 used different detections.
 
 ## Builder log
-_(after M7, round 5 — builder writes here; after-M7 round 4's log and questions 94–96: [`archive/CURRENT_after_m7_round4_2026-12-03.md`](archive/CURRENT_after_m7_round4_2026-12-03.md))_
+_(R2 — the builder writes here, ≤ 8 lines per work package; S0-1's log: [`archive/CURRENT_s0_1_2026-12-11.md`](archive/CURRENT_s0_1_2026-12-11.md))_
+_(M8 round 2's log and questions 107–111: [`archive/CURRENT_m8_round2_2026-12-06.md`](archive/CURRENT_m8_round2_2026-12-06.md))_
+
+**2026-12-25 — the owner's ask: `v2` (release 2.0.0) merged into `main`.** Three conflicts: `pipeline.py` keeps `clip_mode` (v2)
+and `depth_check` (main); `pyproject.toml` keeps the extras `depth` and `tensorrt`; here, both logs, and main's Questions 99–100
+are now 112–113 (v2 had used 99–111). `flights.breaks: segmented` stays the default, as on main: the D-PUB numbers of
+`R2_RESULTS.md` were measured without it and are to be measured again (Question 113).
 
 **2026-12-22 — the owner's ask: a research upgrade. Contacts as the breaks between flights.** Hypothesis: contacts lost
 to a pixel of ball noise come from testing one candidate time at a time (`hits.turns`); weighing every segmentation of
@@ -189,23 +215,41 @@ calibration's metric scale, written to `metrics.json › calibration › scale_c
 only, no table or KPI changes. Spec, paper equations, own choices and synthetic numbers: `docs/METRIC3D.md`. Not
 measured on D-PUB (no footage in this session).
 
-**2026-12-03 — after M7, round 5 handed back: the print as the prototype, no token in the browser's address; 1.1.1.**
-Evidence: [`AFTER_M7_ROUND5_EVIDENCE.md`](AFTER_M7_ROUND5_EVIDENCE.md). Commits A `c764e7e`, B `1a1acc2`, release
-`286f57d`, docs (this). PR [#3](https://github.com/vansyson1308/pickleball-analysis/pull/3) v2 → main "Pickleball
-Analysis 1.1.1", not merged; CI on `286f57d` green (ruff, unit 746, QC 55, none skipped); this push runs it again.
-- **A:** the prototype's type in print (cover 66 / 18.8 pt, titles 24, header 8.2, long tables 9.4, card rows 8.6
-  regular; 18 of 19 pages exactly its sizes, page 4 adds 6.9 for "chưa kiểm chứng"); page 3 the fixes, strengths, method; the four cards on
-  one page; "Cách đo" titled; a continued section titled again (a `<thead>` frame: Chromium repeats no CSS header
-  group). runs/r1run at `286f57d`: **19 pages**, `check_print_like_prototype` **0 findings** (1.1.0: 21 / 50),
-  **report.html 463,595 bytes**; screens at 1440 / 390 px 0 differing pixels against 1.1.0's code.
-- **Page 3's reading order:** both titles painted first so QC's v2.25 print test still passes; Question 97.
-- **B:** `?t=` on a page or file → 303 without it + the cookie; a wrong `t` 403; no `t` in links or script; the API
-  by its header only. The console still prints the start address with its token: Question 98.
-- **Gates at `286f57d`:** QC test_m7 43 + test_app 12 = **55 / 55**, none skipped (baseline 42 + 10); unit 746;
-  acceptance (.venv) 372 / 5 carried (unchanged) / 20 skipped (12 Playwright, run above); ruff clean; keys OK
-  (report 978 / 1,000, report.css 317 / 600, app 799 / 800); engine and QC paths untouched. D-PUB guard (reanalyze +
-  keyframes, the same package code): **21 / 21 tables byte-identical**; pub_score Daytona **.878 / .879, 21 / 41**
-  (PASS). Install updated to 1.1.1 (doctor "sẵn sàng").
+- **R2 WP0 (harness, F-v2-79..82):** zero-noise identity (`perturb_frames`/`perturb_players` delta-from-clean, `copy=True` for pandas 3); `ruff==0.17.4` pinned; `load_eval_set(qc/eval/dpub.json)`, no clip names in `eval.py`; `control` check (exit 3 on mismatch); hashed `runs/eval_cache/` (18 files, 1,032 MB) + `--full`; schema v2 + `flip_rate`.
+  - Gates: `pba eval --tier 0` 338/338 (27.2 s); `test_r2_eval_*` 3/3; ruff 0.17.4 clean; `keys.py` OK.
+  - Tier 1 `--full` (wall 908.3 s, 0H/18M) & cached inner loop (**wall 139.9 s < 3 min**, 18H/0M, exact match): `control` 0 flips (`control_identical=true`) on all 3 clips; unperturbed Daytona = reference (`end_m 0.854` 35/41, `1/pt 0.879` 29/33, `win 25/41`, `srv 15/22`, `cross 0.833`, `serveB 0.689`, 52 rallies, 301 shots); women `.324/.514/15-36/.636/.364`; Orlando `.927/.855`.
+  - **WP1 "before" flip_rate (control / j1 / j2 / j3 / m8r2_fast → max):** Orlando `0 / .475 / .459 / .623 / .344 → .623` (116 flips); Daytona `0 / .481 / .327 / .365 / .519 → .519` (88 flips, max |Δ| `.122/.061`); women `0 / .765 / .618 / .794 / .941 → .941` (106 flips). Total 310 flips; top causes: `ended_early:unk->unk (46)`, `winner_flip_same_end:unk (43)`, `added_or_split (36)`, `dropped_short (35)`, `ran_on:unk->unk (33)`. Nothing parked.
+- **R2 WP1 (soft decoder, 3 attempts → NO-GO, parked on `r2-wp1-wip` `5d27e74`):** kept `rally.decoder: rules` on `v2` (`test_r2_decoder_key` PASS; `rules` tables untouched 21/21 byte-identical). Noise-aug LOCO training used seeds 101–102 (disjoint from 1–3) + sim corpus.
+  - Ablation on WP0 cache: `players`-only jitter = 1–3 flips (`0.016–0.058`), `contacts`-only = 25–28 flips (`0.459–0.765`); 1 px ball jitter drops 7–12% of upstream `contacts` rows and flips `kind` on 8–10%.
+  - Attempt 1 (continuous features + poly2 LR + continuous setup/relax + single Viterbi, no `point_anchors`): max `flip_rate` Orlando `.433` / Daytona `.549` / women `.719` (278 flips, `no_go`); Orlando cross `.987`, women win `17/36`, Daytona `end_m .805` / `win 23/41`. Diagnosis: 3-D fit residuals/`conf` jumped 2.2–3.1σ under 1 px jitter.
+  - Attempt 2 (removed 3-D fit residual/`conf` & `poly2`, pure linear LR on jitter-invariant 2-D features): max `flip_rate` `.492 / .578 / .846` (316 flips, `no_go`); crossings `.987/.939/1.000` (max |Δ| `.018/.011/.000`), Daytona `end_m .756` / `win 17/41`.
+  - Attempt 3 (dense 0.25 s grid 2-state Viterbi rally segmentation + per-rally soft decode): max `flip_rate` `.481 / .681 / .891` (299 flips, `no_go`; j1 dropped to `.315` Orlando, `.391` women), but `outcome.py` `winner_flip_same_end` (134/299 flips) + upstream contact drops prevented reaching Partial (≤ 0.5× WP0).
+  - Why no-go: a downstream-only decoder cannot eliminate flips caused by upstream 7–12% contact-candidate drops and `outcome.py`'s `next_floor`/server-chain propagation; needs upstream ball/contact-detector stability (Stage 1). Gates: tier 0 338/338, `test_r2_decoder_key` + `test_r2_eval_*` 4/4, ruff 0.17.4 clean, `keys.py` OK.
+- **R2 WP2 (`game_state.json`, API_CONTRACT "game state v1"):** added `pickleball_analysis/state.py` (`build_game_state`, `write_game_state`, `load_game_state`, `write_game_state_from_dir`), `pba state RUN`, `report.trust_p: 0.8`, `state` stage in `stages.py` (outside `tables` digest), `outputs.json` keys (`game_state`, `source`, `package`), and `tests/unit/test_state.py`.
+  - Daytona frozen run `game_state.json`: **7.74 MB** (7,738,105 bytes, 8.11 KB/s across 932 s; 52 rallies, 582 events, 310 shots).
+  - Gates: `pba eval --tier 0` 339/339; `test_r2_state_*` + WP0/1 = 6/6; ruff 0.17.4 clean; `keys.py` OK. Nothing parked.
+- **R2 WP3 (page plays state, job stops rendering, `pba package DIR`):** added `report/state_player.{py,js,css}` (`window.pba`, `#state-stage`, `#mark-legend`, `button#trusted-only`, canvas overlay + minimap, `requestVideoFrameCallback`, fullscreen overlay, time-range seek for rally strip/list/"Xem lỗi", `game_state.js` for `file://`), `report/clips.py:write_clips_index`, `package.py` + `pba package DIR` (`status.json` `package: {state, progress}`), keyframe-cluster AV1 decode (`io/decode.py`), single decode pass shared between `pose` and `keyframes`, and fast post-pose `reanalyze_technique_dir`.
+  - Daytona job from stored detections to `done` on W: **post-detection CPU-s = 1,138.7 s ≤ 1,300** (M8 r2: 5,195.5 s, **4.56× cut**; `pose` 1,073.6, `reanalyze` 31.3, `state` 2.0, `keyframes` 9.1, `clips` 1.0, `report` 2.0, `qc` 12.9, `printing` 6.1; standalone `tables` 235.1; peak RAM 2,720 MB vs 5,705 MB; `outputs.json` has `film: null, share: [], package: null`).
+  - Overlay comparison screenshots (old `overlay.py` vs live canvas) on 3 Daytona frames saved in `runs/r2_wp3_screens/` (not committed).
+  - Gates: `pba eval --tier 0` 339/339; `test_r2.py` WP0–WP3 7/7 (`test_r2_page_plays_the_state` PASS); `test_m7.py` 43/43; `test_m8.py` 16/16; `test_app.py` 13/13; `test_stages/job/decode/package` all green; ruff 0.17.4 clean; `keys.py` OK. Nothing parked.
+- **R2 WP4 (2-D and 3-D rally replay):** added `report/replay.{py,js,css}` (`#replay` dialog, `window.pba.openReplay(rally_id)`, 2-D court to scale always + WebGL 3-D with vendored `three.min.js` r149 MIT + `THREE_LICENSE.txt` dynamically loaded only on 3-D open, 3 camera presets `near`/`far`/`top`, play/pause/scrub/0.5×/1×/2×, per-rally `2D/3D` buttons in `#pha-bong`).
+  - Verified on Daytona report in headless Chromium: `window.THREE` undefined before open, lazy loads local `three.min.js` on 3-D click, all 3 cameras render cleanly (screenshots in `runs/r2_wp3_screens/wp4_replay_*.png`, not committed), 0 `pageerror`.
+  - Gates: `pba eval --tier 0` 339/339 (21.8 s); `test_r2.py` WP0–WP4 8/8 (`test_r2_rally_replay` PASS); `test_stages.py` 19/19; ruff 0.17.4 clean; `keys.py` OK. Nothing parked.
+- **R2 WP5 (phone report AC-8.5, light first view):** moved WOFF2 fonts out of base64 inline `<style>` into relative `out/fonts/*.woff2` (copied by `write_report`; Daytona `report.html` 526,909 → **288,058 bytes** vs 900,000 limit; fonts, state, film and Three.js all load after first view); enforced ≥ 44×44 px touch targets on `button.review`, `#review-player`, `#state-stage`, `#replay`, and phone CSS; added pseudo-fullscreen overlay fallback (`.stage-wrap.is-fs`) alongside native Fullscreen API.
+  - Gates: `test_r2.py` 12/12 passing (`test_r2_report_on_a_phone[360/390/430]` + `test_r2_first_view_is_light` PASS); `test_m7.py` 43/43 (print prototype + offline fonts unchanged); `test_app.py` 13/13; `pba eval --tier 0` 339/339 (22.0 s); ruff 0.17.4 clean; `keys.py` OK. Nothing parked.
+- **R2 WP6 (private link, download window, deletion AC-8.6):** added `app.link_hours: 72` in `config/default.yaml`, `pickleball_analysis/app/links.py`, `/s/<token>/` scoped routes + `POST /s/<token>/done` + background reaper in `app/server.py` & `app/__init__.py`, expiry + link display in `app/app.js`, and `tests/unit/test_private_link.py`.
+  - Verified: 192-bit (≥ 128-bit) unguessable token per finished job scoped strictly to that job's report/PDF/state/source/package; wrong/expired/corrupt token returns Vietnamese 403 HTML (no token leaked); "Tôi đã tải xong" and window expiry delete entire job folder and write one privacy-safe line (`delete job=<id> reason=<downloaded|expired>`, zero names/tokens) to `app.log`; no accounts.
+  - Gates: `test_private_link.py` 2/2; `test_app.py` 13/13; `test_app_server.py` 20/20; `pba eval --tier 0` 339/339 (19.3 s); ruff 0.17.4 clean; `keys.py` OK (`app` 1,014/1,200, `app:` 4/8). Nothing parked.
+- **R2 WP7 (single rally in, rally report out AC-8.8):** added `clip_mode: auto | match | rally` across `pipeline.py`, `job.py`, `stages.py`, `cli.py` (`--mode`); `mode: auto` detects single-rally clips (≤ 60 s with 0/1 rallies or ≤ 30 s with no inter-rally pause, falling back to `rally.points: false` without requiring a serve setup) and omits match scores. Report (`html.py`, `sections.py`) labels `"một pha bóng"`, renders a per-shot table (shot #, time, hitter, type, speed, net clearance), live overlay + 2D/3D replay + technique, no match score, and no `"3 điều cần sửa"` below `report.min_n`.
+  - Gates: `test_single_rally.py` 2/2 (simulated mid-rally without serve setup + Daytona rally cut from stored detections, no new detection run); `test_job.py` 11/11; `pba eval --tier 0` 339/339 (20.3 s); ruff 0.17.4 clean; `keys.py` OK (`report` 1,078/1,300, `job+pdf` 305/450). Nothing parked.
+- **R2 WP8 (model registry, device preset, licences):** added `models/registry.json` (4 models matching `MANIFEST.json` SHA-256 hashes, roles, inputs, precision, licences, sources; `.gitignore` exception `!models/registry.json`), `pickleball_analysis/registry.py` (`load_registry`, `propose_profile`), updated `doctor.py` (prints model roles/licences and proposes `detect.profile: quality` unless local `bench.json` on this GPU passed guards with `fast`), `THIRD_PARTY.md` (every model, vendored JS/font, and dependency), and `tests/unit/test_registry.py`.
+  - Gates: `test_r2_model_registry` PASS (13/14 `test_r2.py` passing, only WP10 `test_r2_version` left); `pba doctor` exit 0 on W (`proposed_profile: quality`); `test_registry.py` + `test_doctor.py` green; `pba eval --tier 0` 339/339 (19.9 s); ruff 0.17.4 clean; `keys.py` OK (`doctor` 130/250). Nothing parked.
+- **R2 WP9 (job queue & GPU detection lock):** added `app.workers: 1` (`1 | int | "auto"` reading last `bench.json`), `pickleball_analysis/queue.py` (persistent FIFO `.pba_queue.json`, bounded concurrency, restart recovery `resume()`, per-GPU `filelock` `gpu_detect_lock` wired into `stages.py:analyze`), wired into `app/server.py` + `app/app.js` (`queued: "đang chờ"`), and `tests/unit/test_queue.py`.
+  - Gates: `test_queue.py` 3/3 (5 jobs fake runner: strict FIFO, max active ≤ `workers` for 1 & 2, failing job never blocks, mid-run restart resumes all; `auto` + `gpu_detect_lock`); `test_app_server.py` 20/20; `test_private_link.py` 2/2; `test_stages.py` 19/19; `test_app.py` 13/13; `pba eval --tier 0` 339/339 (18.7 s); ruff 0.17.4 clean; `keys.py` OK (`app` 1,036/1,200, `app:` 5/8). Nothing parked.
+- **R2 WP10 (release 2.0.0):** bumped `pyproject.toml` & `__version__` to `2.0.0`; updated `CHANGELOG.md` (coach then operator), `README.md`, `docs/USER_GUIDE_VI.md`, `.github/workflows/ci.yml` (+`test_r2.py`), and 3 pre-v2.0 builder unit assertions (`test_report.py`, `test_share.py`); wrote `docs/R2_RESULTS.md` (≤ 2 pages).
+  - Full suite on W: **947 / 947 passed (0 skipped)** — `tests/unit` 861/861, `test_r2.py` 14/14, `test_m7.py` 43/43, `test_app.py` 13/13, `test_m8.py` 16/16; `pba eval --tier 0` 339/339; `pba eval --tier 1` 133.1 s (`control` 0 flips, Daytona `0.854 / 0.879 / 25-41 / 15-22` exact match); `ruff 0.17.4` clean (277 files); `keys.py` OK; `pba doctor` exit 0; wheel 31/31 non-Python assets matched in `THIRD_PARTY.md`; `runs/eval_cache/` = 1,032 MB.
+  - Daytona 2.0.0 release job (`runs/r2_wp10_daytona_job`, default `quality`): exit 0, wall 10,870.0 s (`analyze` 10,506.5 s with GPU thermally throttled at 300 MHz / 92 °C; post-detection **332.1 s wall / 1,519.3 CPU-s** vs M8 r2 1,285.4 s / 5,195.5 CPU-s; peak RAM **4,084 MB** vs 5,705 MB); `qc.json` PASS, `report.html` 288 KB, `game_state.json` 7.73 MB, `report.pdf` 19 pages, `pub_score` round-8 gate PASS (35/41 end matched, 29/33 one/pt, 26/41 winner, 15/22 server).
+  - Operator note: `gh` CLI keyring token is invalid on W (`gh auth status` failed), so CI dispatch on `v2` and opening PR `v2 → main` (unmerged, no tags) require owner re-auth or GitHub web UI. WPX stretch not started.
 
 ## Questions - owner/QC
 1. Owner decisions D16–D19 stand.
@@ -274,31 +318,49 @@ Analysis 1.1.1", not merged; CI on `286f57d` green (ruff, unit 746, QC 55, none 
    the cookie accepted.
 94–96. Answered 2026-12-03 in ACCEPTANCE M7 › "Answers (Questions 94–96)": the test's UTF-8 fixed by QC; the docs name no version; no
    token in any visible address (round 5).
-97. (QC) Two of your print rules disagree on page 3. `test_v2_25_print_pages` wants every section's title among the first
-   lines of some printed page; v2.26 prints "Điều đang làm tốt" under the fixes. With the PDF's text in the order the
-   page shows (fixes, then the strengths' title), that test fails on "Điều đang làm tốt" (measured while building:
-   54 / 55, not saved), and CI runs it. I kept CI green: the page looks as v2.26 says, but its grid paints both titles
-   first (`report.css`, the `.p3` rules: `order` 1 and 2 for the two titles), so copy, search or an untagged screen
-   reader meet "Điều đang làm tốt" before the fix cards, and that test reads it as starting a page (v2.26's own check
-   passes either way). Choose: (a) update `test_v2_25_print_pages` for v2.26 and I set `order` equal to the grid rows
-   (fixes 2, hint 3, strengths' title 4; one unit test changes with it); (b) keep this order.
-98. (QC / owner) The browser's address no longer holds the token, but the console window does: it prints the start
-   address with its token ("Pickleball Analysis: …" and, on a second start, "Ứng dụng đang chạy: …",
-   `app/__init__.py`), which is how one opens the app when no browser started; the instance file keeps it too (your
-   test reads it). Also, by SameSite=Strict, the page after the 303 opens only if the browser sends the cookie: not when
-   the start address is clicked on another web site, nor when cookies are blocked for 127.0.0.1 (both were 200 before);
-   the cookie lasts the browser's session, so a tab reopened after the browser restarts gets 403 while the app still
-   runs (its address no longer carries `?t=`); and Chrome's history may keep the pre-303 address with `?t=`
-   (unverified). Keep the console line, or print the address without its token (then a browser the app did not open
-   cannot get in)?
-99. (2026-12-22) `keys.py` caps the ball and event code at 1,750 lines, already full. `events/hits.py` stays inside it; the
+97–98. Answered 2026-12-04 in ACCEPTANCE M7 › "Answers (Questions 97–98)": (a) page 3 in the order it shows, QC's v2.25 print
+   test updated; the console line stays, the cookie lives 30 days, a refused page answers a Vietnamese 403 page.
+99–106. Answered 2026-12-05 in ACCEPTANCE M8 › "Answers (Questions 99–106)": 99 (a); 100 (b) + (c); 101 (a); 102 (a);
+   103 the picture, not the keypoints (cuts warn, two moved samples fail); 104 (a); 105 (a); 106 copy what the run decodes.
+107–111. Answered 2026-12-06 in ACCEPTANCE M8 › "Answers (Questions 107–111)": 107 no pod this round (a Kaggle T4 if the owner
+   gives one, CC BY footage only); 108 (a); 109 (b) a per-user engine cache; 110 quality first — `detect.profile: quality` holds every
+   guard, `fast` opt-in; 111 (b) W non-regression, 3 × on deployment GPUs, lossless speed only.
+112. (2026-12-22, asked as 99 on main) `keys.py` caps the ball and event code at 1,750 lines, already full. `events/hits.py` stays inside it; the
    new `events/flight_breaks.py` (about 350 code lines) and the six `flights:` keys are not counted by the probe. Do you
    want a cap of their own, as for the scorer and the decoder? If segmented passes on D-PUB, `turns`, `classify` and
    `contact_turns.local_breaks` can go, about 200 lines.
-100. (2026-12-22) To decide on the owner's PC: `pba reanalyze` the D-PUB clips with `flights.breaks: segmented` and `local`,
+113. (2026-12-22, asked as 100 on main) To decide on the owner's PC: `pba reanalyze` the D-PUB clips with `flights.breaks: segmented` and `local`,
    score the events, then refit `scorer_model.json` on the new candidates (`tools/train_contact_scorer.py`).
 
 ## QC log / backlog
+2026-12-11: D50 — S0-1 accepted (QC's own tier-1 run on W reproduces the exit; zero-noise check finds F-v2-79); R2 set: the mission
+(`prompts/R2_MISSION.md`), ACCEPTANCE "R2", SPEC v2.30, API_CONTRACT "R2", `qc/eval/dpub.json`, `tests/acceptance/test_r2.py` (14
+tests, checked against QC's scratch reference: all 11 buildable ones pass on it), `keys.py` budgets raised. QC's `test_m8` fixture
+made independent of ffmpeg's faststart default.
+2026-12-11: D49 — the owner's four sites read (`qc/research/learn_pitch_intent_2026-12.md`); taken: the game state as the page's
+one input, page-drawn overlays and a 2-D / 3-D replay, observed / predicted / interpolated, a reason per decision, a model registry,
+WASB / tiles / YOLOX as bake-off candidates; not taken: the whole analysis in the browser. Builder: Antigravity from S0-1.
+2026-12-07: D48 — the owner parked M8 round 3; Antigravity's plan reviewed (`qc/research/review_breakthrough_plan_2026-12.md`): its
+code diagnosis verified on `scorer_model.json`, `point.py`, `rally_decode.py`, `pipeline.py`; direction adopted with conditions and
+stages; Stage 0 set (S0-1 harness, S0-2 E1, S0-3 page overlays). QC's process: short rounds, verdicts from the harness.
+2026-12-06: M8 round 2 verdict — PARTIAL (D47); review `m8_round2_review`. QC's tests 71 / 71 on L, ruff, keys, CI green. Answers
+107–111: quality first (`detect.profile`), W bounds non-regression, 3 × on deployment GPUs. F-v2-77 (decoder sensitivity), F-v2-78
+(CPU per job). `test_m8.py`: bench records the profile; `test_v2_29_quality_first_default`; baseline 14 passed, 2 failed.
+2026-12-06: D46 — the owner's targets: ≤ 3 × the video, 50 at once, cloud and offline. Research §10 (sizing); M8 round 2 gains
+`pba bench --streams`, a required rented-GPU run and a sizing table; `test_v2_28_bench` runs two streams.
+2026-12-05: D45 — a venue has signed. Research `qc/research/m9_venue_realtime_infra_2026-12.md` (GPU time per 100 videos, how
+Ultralytics / Pixellot do multi-stream and edge, three kinds of real time, camera spec, rental options, licence). M8 round 2
+gains S6 TensorRT; M9 (venue) outlined; five questions to the owner.
+2026-12-05: M8 round 1 verdict — accepted (D44); review `m8_round1_review`. Answers 99–106. QC's `stable` rule replaced (the
+picture, phase correlation; checked on L: still 0.01 %, 2 %/s pan fail, broadcast 0.04 %); OpenCV's Linux wheel does not
+decode AV1 (the copy rule tests decoding). `test_m8.py` +4 (v2.28 AV1 copy-or-re-encode, picture `stable` with cuts, rate
+switch + interlace, `pba bench`); the three ingest tests proved passable on a scratch reference; baseline 11 passed, 4 failed. M8 round 2 set (speed).
+2026-12-04: after-M7 round 5 verdict — accepted, release 1.1.1; PR #3 merged by the owner's account at `e3e8fd8` (merge commit `4d18710`),
+remote `v2` re-created at `4d18710` (D41); review `after_m7_round5_review` (QC tests on L, CI, the builder's print by
+`check_print_like_prototype` and beside the prototype); Answers 97–98 (QC's v2.25 print test updated, checked on both orders). M8 set
+(D41): research `qc/research/m8_upload_mobile_2026-12.md` (PB Vision's inputs and turnaround, upload limits, R2, GPU prices, the YOLO
+licence for a service, Law 91/2025/QH15); SPEC v2.27 §5.11; API_CONTRACT ingest / job / print; `test_m8.py` 12 (videos made with
+ffmpeg from `data/test.mp4`; passable: proved on a scratch reference implementation, not committed); `test_app.py` +1; keys caps.
 2026-12-03: after-M7 round 4 verdict — accepted, release 1.1.0; PR #2 merged at `66fb770` (merge commit `09d29aa`, D40); review `after_m7_round4_review` (QC tests on L, the CI
 log, the builder's Daytona print beside the prototype page by page with the type sizes read from both PDFs, the screen at 1440 / 390);
 Answers 94 and 95 done by QC; F-v2-76. SPEC v2.26; `check_print_like_prototype` (passes on the prototype's PDF, 50 findings on 1.1.0's);

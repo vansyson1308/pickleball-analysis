@@ -18,6 +18,7 @@ drawn from (`clips_tables`): after a reanalysis that changed them the report lin
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import logging
@@ -25,6 +26,7 @@ import re
 import shutil
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -36,6 +38,7 @@ from .overlay import ClipsError, seek
 
 log = logging.getLogger(__name__)
 PADDING_S = 1.0  # SPEC 5.10: each clip's padding before the rally's start and after its end
+WORKERS = 2  # rallies cut at once: W's fastest, its CPU then full (8 Daytona rallies, 1-4: 46 / 42 / 43 / 44 s)
 CLIP_FILE = re.compile(r"^\d+(_ov)?\.mp4$")
 DRAWN_FROM = ("rallies", "shots", "ball", "players", "events")  # the index's and the overlay's tables
 
@@ -90,11 +93,8 @@ def span(t_start: float, t_end: float, fps: float, n_frames: int) -> tuple[int, 
 def cut(ffmpeg: str, video: str, frames: tuple[int, int], fps: float, path: Path, offset: float = 0.0) -> None:
     """Re-encode the frames' span of the video (H.264, its audio AAC) to `path`, frame for frame (an odd size cropped
     by a pixel for H.264); ClipsError (no file left) on failure."""
-    n = frames[1] - frames[0] + 1
     cmd = [ffmpeg, "-y", "-v", "error", "-ss", f"{seek(frames[0], fps, offset):.6f}", "-i", str(video),
-           "-map", "0:v:0", "-map", "0:a:0?", "-frames:v", str(n), "-t", f"{n / fps:.6f}", "-vsync", "passthrough",
-           "-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0", "-c:v", "libx264", "-preset", ov.PRESET, "-crf", ov.CRF,
-           "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(path)]  # fmt: skip
+           *ov.plain_args(ffmpeg, frames[1] - frames[0] + 1, fps, path)]  # fmt: skip
     done = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace")
     if done.returncode != 0 or not path.exists():
         path.unlink(missing_ok=True)
@@ -153,6 +153,41 @@ def trail_limits(cfg, run: dict) -> tuple[int, float, int]:
     return int(cfg.overlay.trail_max_gap_frames), float(cfg.overlay.trail_max_jump_px), max(1, int(stride))
 
 
+def cut_all(ffmpeg: str, video: str, info, fps: float, offset: float, folder: Path, sc, rallies: pd.DataFrame,
+            counted: dict, fixed: set) -> tuple[dict, list[dict], set[str]]:  # fmt: skip
+    """Every rally's clip and, with a scene `sc`, its overlay variant from the same decode, `WORKERS` rallies at once:
+    (seconds cutting / drawing summed over the rallies, with the overlay all under "overlay"; the index's entries; the
+    files written). No partial file of a rally is left behind; a failure stops the rest."""
+
+    def one(rally) -> tuple[float, float]:
+        rid, frames = int(rally.rally_id), span(float(rally.t_start), float(rally.t_end), fps, info.n_frames)
+        plain, over = folder / f"{rid}.mp4", folder / f"{rid}_ov.mp4"
+        t0 = time.perf_counter()
+        try:
+            if sc is None:
+                cut(ffmpeg, video, frames, fps, plain, offset)
+            else:
+                shown = ov.rally_panels(rally, frames, sc, fps, max(14, round(26 * info.height / 1080)), rid in fixed)
+                ov.render(ffmpeg, video, frames, fps, (info.width, info.height), sc, shown, over, offset, plain)
+        except BaseException:
+            remove(plain, over)
+            raise
+        took = time.perf_counter() - t0
+        return (took, 0.0) if sc is None else (0.0, took)
+
+    rows = list(rallies.itertuples())
+    with ThreadPoolExecutor(WORKERS) as pool:
+        jobs = [pool.submit(one, rally) for rally in rows]
+        try:
+            took = [job.result() for job in jobs]
+        except BaseException:
+            pool.shutdown(cancel_futures=True)
+            raise
+    seconds = {"cut": sum(c for c, _ in took), "overlay": sum(o for _, o in took)}
+    names = {f"{int(r.rally_id)}{kind}.mp4" for r in rows for kind in ("", "_ov")[: 1 + (sc is not None)]}
+    return seconds, [entry(rally, sc is not None, counted) for rally in rows], names
+
+
 def write_clips(out_dir: str | Path, video_path: str | Path, overlay: bool = True, config=None) -> Path:
     """Write out_dir/clips/ (a clip and, with `overlay`, its overlay variant for every rally) and its index.json, last;
     the stage's seconds and the tables' digest go to run.json. Returns the index's path. FileNotFoundError without
@@ -180,29 +215,12 @@ def write_clips(out_dir: str | Path, video_path: str | Path, overlay: bool = Tru
         sc = ov.scene(tables["ball"], tables["players"], tables["events"], run_camera(out, run), limits)
     counted = shots.groupby("rally_id").size().to_dict() if len(shots) else {}
     fixed = {op["rally_id"] for op in run.get("corrections") or [] if op.get("op") == "score"}  # the owner's scores
-    seconds, entries, written = {"cut": 0.0, "overlay": 0.0}, [], set()
-    for rally in rallies.itertuples():
-        rid, frames = int(rally.rally_id), span(float(rally.t_start), float(rally.t_end), fps, info.n_frames)
-        plain, over = folder / f"{rid}.mp4", folder / f"{rid}_ov.mp4"
-        t0 = t1 = time.perf_counter()
-        try:
-            cut(ffmpeg, str(video), frames, fps, plain, offset)
-            t1 = time.perf_counter()
-            if sc is not None:
-                px = max(14, round(26 * info.height / 1080))
-                shown = ov.rally_panels(rally, frames, sc, fps, px, rid in fixed)
-                ov.render(ffmpeg, str(video), frames, fps, (info.width, info.height), sc, shown, over, offset)
-        except BaseException:  # no partial file of this rally is left behind
-            remove(plain, over)
-            raise
-        seconds["cut"] += t1 - t0
-        seconds["overlay"] += time.perf_counter() - t1
-        entries.append(entry(rally, sc is not None, counted))
-        written |= {plain.name, over.name} if sc is not None else {plain.name}
+    clip_all = functools.partial(cut_all, ffmpeg, str(video), info, fps, offset, folder, sc)
+    seconds, entries, written = ov.with_fallback(ffmpeg, lambda: clip_all(rallies, counted, fixed))  # one encoder
     remove(*(old for old in folder.iterdir() if CLIP_FILE.match(old.name) and old.name not in written))
     index = {"video": str(video), "fps": fps, "padding_s": PADDING_S, "clips": entries}
-    run["clips_seconds"] = {**{k: round(v, 1) for k, v in seconds.items()},
-                            "total": round(time.perf_counter() - started, 1), "clips": len(entries)}  # fmt: skip
+    run["clips_seconds"] = {**{k: round(v, 1) for k, v in seconds.items()}, "total": round(time.perf_counter() - started,
+                            1), "clips": len(entries), "encoder": ov.h264(ffmpeg)[1] if ffmpeg else None}  # fmt: skip
     run["clips_tables"] = tables_digest(out)
     write_json(run, run_file)
     path = write_json(index, folder / "index.json")
@@ -210,4 +228,26 @@ def write_clips(out_dir: str | Path, video_path: str | Path, overlay: bool = Tru
     return path
 
 
-__all__ = ["PADDING_S", "ClipsError", "tables_digest", "write_clips"]
+def write_clips_index(out_dir: str | Path, video_path: str | Path) -> Path:
+    """SPEC v2.30: lightweight time-range `clips/index.json` (`file` and `overlay` null; zero ffmpeg rendering)."""
+    import os
+
+    out, video = Path(out_dir), Path(video_path)
+    run_file = out / "run.json"
+    run = json.loads(run_file.read_text(encoding="utf-8"))
+    fps = float(run["fps_source"])
+    rallies, shots = read_table(out, "rallies"), read_table(out, "shots")
+    counted = shots.groupby("rally_id").size().to_dict() if len(shots) else {}
+    entries = [{**entry(r, False, counted), "file": None, "overlay": None} for r in rallies.itertuples()]
+    try:
+        rel_video = os.path.relpath(video.resolve(), out.resolve()).replace("\\", "/")
+    except ValueError:
+        rel_video = str(video)
+    folder = out / "clips"
+    folder.mkdir(exist_ok=True)
+    run["clips_tables"] = tables_digest(out)
+    write_json(run, run_file)
+    return write_json({"video": rel_video, "fps": fps, "padding_s": PADDING_S, "clips": entries}, folder / "index.json")
+
+
+__all__ = ["PADDING_S", "ClipsError", "tables_digest", "write_clips", "write_clips_index"]

@@ -1,7 +1,7 @@
-# SPEC v2.24: on pull requests to main, ruff, the unit tests and QC's test_m7.py / test_app.py, on CPU torch with
-# ffmpeg and Playwright's Chromium. The packages come from requirements.lock (as install.ps1 installs them); the tools
-# are pinned to the builder's versions so that the format check means the same thing here and on the PC (pypdf reads
-# the printed report in test_m7, SPEC v2.25).
+# SPEC v2.24: on pull requests to main, ruff, the unit tests and QC's test_m7.py / test_app.py / test_m8.py (SPEC
+# v2.27), on CPU torch with ffmpeg and Playwright's Chromium. The packages come from requirements.lock (as install.ps1
+# installs them; Playwright is one of them since `pba print`); the tools are pinned to the builder's versions so that
+# the format check means the same thing here and on the PC (pypdf reads the printed report in test_m7, SPEC v2.25).
 name: ci
 
 on:
@@ -44,7 +44,7 @@ jobs:
           uv pip install --no-deps --index-url https://download.pytorch.org/whl/cpu torch==2.6.0+cpu torchvision==0.21.0+cpu
           uv pip install -r requirements.lock
           uv pip install --no-deps -e .
-          uv pip install ruff==0.17.4 pytest==9.2.0 pytest-xdist==3.8.0 hypothesis==6.168.5 playwright==1.58.0 pypdf==6.21.3
+          uv pip install ruff==0.17.4 pytest==9.2.0 pytest-xdist==3.8.0 hypothesis==6.168.5 pypdf==6.21.3
 
       - name: Playwright Chromium
         run: python -m playwright install --with-deps chromium
@@ -57,7 +57,11 @@ jobs:
       - name: unit tests
         run: python -m pytest -q -p no:cacheprovider -n auto tests/unit
 
-      - name: QC acceptance (M7, the app), none skipped
+      - name: QC acceptance (M7, the app, M8, R2), none skipped
         run: |
-          python -m pytest -q -p no:cacheprovider -rs tests/acceptance/test_m7.py tests/acceptance/test_app.py | tee acceptance.txt
+          ffmpeg -version | sed -n 1p
+          ffmpeg -hide_banner -encoders | grep -E "libx264|libx265|libsvtav1" || true  # test_m8 makes its phone videos with them
+          ffmpeg -hide_banner -filters | grep -E " (zscale|tonemap) " || true  # the ingest's HDR tone-mapping
+          python -m pytest -q -p no:cacheprovider -rs tests/acceptance/test_m7.py tests/acceptance/test_app.py \
+            tests/acceptance/test_m8.py tests/acceptance/test_r2.py | tee acceptance.txt
           if grep -qE "[0-9]+ skipped" acceptance.txt; then echo "::error::an acceptance test was skipped"; exit 1; fi

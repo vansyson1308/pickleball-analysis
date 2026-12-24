@@ -43,6 +43,7 @@ def _build_parser() -> argparse.ArgumentParser:
     rn.add_argument("--config", default=None, help="YAML file deep-merged over config/default.yaml")
     rn.add_argument("--roster", help="confirmed roster.json")
     rn.add_argument("--device", default="auto", help="auto | cpu | 0 | cuda:0 (default auto)")
+    rn.add_argument("--mode", choices=["auto", "match", "rally"], default="auto", help="auto | match | rally (AC-8.8)")
     court = rn.add_mutually_exclusive_group()
     court.add_argument("--points", help="the court's named points.json from `pba review` panel 0. Sân")
     court.add_argument("--calib", help="a confirmed calib.json")
@@ -86,6 +87,10 @@ def _build_parser() -> argparse.ArgumentParser:
     r.add_argument("--config", default=None, help="a config YAML (its report: targets, min_n, max_clips)")
     r.add_argument("--history", nargs="+", default=None, metavar="DIR",
                    help="earlier match dirs: a named player's mean replaces his targets (SPEC v2.20)")  # fmt: skip
+
+    st = sub.add_parser("state", help="write DIR/game_state.json from DIR's tables (SPEC v2.30)")
+    st.add_argument("dir", help="run directory with parquet tables")
+    st.add_argument("--config", default=None, help="optional config YAML (its report.trust_p)")
 
     t = sub.add_parser("trends", help="trends.csv + trends.html of the report's target KPIs across match dirs (AC-7.3)")
     t.add_argument("dirs", nargs="+", help="match dirs, in the order to show")
@@ -142,8 +147,136 @@ def _build_parser() -> argparse.ArgumentParser:
     dr.add_argument("--library", default=None, help="the library folder whose free disk is checked")
     dr.add_argument("--json", dest="json_out", default=None, help="also write the findings to this JSON file")
 
+    ing = sub.add_parser("ingest", help="any video -> DIR/source.mp4 + DIR/ingest.json with the capture checks (SPEC "
+                         "v2.27); exit 3 when the verdict is fail")  # fmt: skip
+    ing.add_argument("src", help="the video as the camera or the phone made it")
+    ing.add_argument("--out", required=True, help="the folder for source.mp4 and ingest.json")
+    ing.add_argument("--config", default=None, help="a config YAML (its ingest: limits)")
+    pr = sub.add_parser("print", help="DIR/report.html -> DIR/report.pdf by headless Chromium (the installed Edge)")
+    pr.add_argument("dir", help="a run folder with report.html")
+    pr.add_argument("--out", default=None, help="the PDF (default: DIR/report.pdf)")
+    jb = sub.add_parser("job", help="DIR/job.json -> the ingest, the court, `pba run`, report.pdf, DIR/outputs.json "
+                        "(SPEC v2.27); exit 0 done, 2 needs_court, 3 failed")  # fmt: skip
+    jb.add_argument("dir", help="the job's folder, with job.json; DIR/status.json says where it is")
+    pk = sub.add_parser("package", help="render clips, reel, share clips and offline package.zip for DIR (SPEC v2.30)")
+    pk.add_argument("dir", help="a completed job or run directory")
+    pk.add_argument("--config", default=None, help="optional config YAML")
+    bn = sub.add_parser("bench", help="the detectors at the configured settings timed on one segment of VIDEO -> FILE "
+                        "(bench.json, SPEC v2.28)")  # fmt: skip
+    bn.add_argument("video", help="the video (e.g. a job's source.mp4)")
+    bn.add_argument("--out", required=True, help="bench.json")
+    bn.add_argument("--start", type=float, default=None, help="the segment's start in seconds (default: the middle)")
+    bn.add_argument("--seconds", type=float, default=60.0, help="the segment's length (default 60)")
+    bn.add_argument("--streams", type=int, default=1, help="K copies decoded at once, batched into the one set of "
+                    "models (default 1)")  # fmt: skip
+    bn.add_argument("--config", default=None, help="a config YAML (the detectors' settings)")
+
+    evh = sub.add_parser("eval", help="Evaluation harness: tier 0 pure-logic tests (< 30 s) and tier 1 "
+                         "events->rallies->score + robustness set + flip list -> eval.json (SPEC v2.30)")  # fmt: skip
+    evh.add_argument(
+        "--tier", choices=["0", "1", "all"], default="1", help="0 (unit), 1 (eval set), or all (default 1)"
+    )
+    evh.add_argument("--set", dest="eval_set", default=None, help="QC evaluation set JSON (default qc/eval/dpub.json)")
+    evh.add_argument("--full", action="store_true", help="recompute everything (ignore upstream cache on read)")
+    evh.add_argument("--out", default="eval.json", help="output JSON path for tier 1 / all (default eval.json)")
+    evh.add_argument("--clips", nargs="+", default=None, help="subset of clips to evaluate")
+    evh.add_argument("--workers", type=int, default=None, help="parallel worker processes")
+    evh.add_argument("--config", default=None, help="optional config YAML override")
+    evh.add_argument("--decoder", choices=["rules", "soft"], default=None, help="override rally.decoder")
+    evh.add_argument("--cache-dir", default=None, help="upstream cache dir (default runs/eval_cache)")
+
     sub.add_parser("gui", help="launch the optional desktop GUI (legacy, needs the [gui] extra)")
     return parser
+
+
+def _cmd_ingest(args: argparse.Namespace) -> int:
+    from .ingest import IngestError, ingest
+
+    try:
+        doc = ingest(args.src, args.out, args.config)
+    except IngestError as exc:
+        print(f"pba ingest: {exc}", file=sys.stderr)
+        return 3
+    for c in doc["checks"]:
+        print(f"{c['id']:<10} {c['level']:<4} {c['value']!s:<8} {c['message']}".rstrip())
+    out = doc["out"]
+    how = "chép nguyên" if out["reencoded"] is False else "mã hoá lại" if out["reencoded"] else "không tạo"
+    print(f"verdict {doc['verdict']}; source.mp4 {how}; {doc['seconds']} s -> {Path(args.out) / 'ingest.json'}")
+    return 3 if doc["verdict"] == "fail" else 0
+
+
+def _cmd_bench(args: argparse.Namespace) -> int:
+    from .bench import bench, table
+
+    doc = bench(args.video, args.start, args.seconds, args.config, args.streams)
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(table(doc))
+    print(f"-> {out}")
+    return 0
+
+
+def _cmd_eval(args: argparse.Namespace) -> int:
+    from .eval import ControlMismatchError, format_table, run_tier0, run_tier1
+
+    doc: dict = {}
+    rc = 0
+    if args.tier in ("0", "all"):
+        t0 = run_tier0(workers=args.workers)
+        doc["tier0"] = {k: v for k, v in t0.items() if k != "output"}
+        print(f"pba eval (tier 0): {t0['summary']} in {t0['seconds']:.2f} s ({t0['n_files']} files)")
+        if t0["returncode"] != 0:
+            if t0["output"]:
+                print(t0["output"], file=sys.stderr)
+            rc = int(t0["returncode"])
+            if args.tier == "0":
+                return rc
+    if args.tier in ("1", "all"):
+        try:
+            t1 = run_tier1(
+                set_path=args.eval_set,
+                clips=args.clips,
+                workers=args.workers,
+                full=args.full,
+                cache_dir=args.cache_dir,
+                config_path=args.config,
+                decoder=args.decoder,
+            )
+        except ControlMismatchError as exc:
+            print(f"pba eval: REFUSED — zero-noise control mismatch: {exc}", file=sys.stderr)
+            return 3
+        print(format_table(t1))
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        payload = t1 if args.tier == "1" else {"tier0": doc["tier0"], "tier1": t1}
+        out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"-> {out}")
+    return rc
+
+
+def _cmd_print(args: argparse.Namespace) -> int:
+    from .report.printpdf import PrintError, print_report
+
+    try:
+        print(print_report(args.dir, args.out))
+    except PrintError as exc:
+        print(f"pba print: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _cmd_job(args: argparse.Namespace) -> int:
+    from .job import EXIT, run_job
+
+    try:
+        st = run_job(args.dir)
+    except Exception as exc:  # noqa: BLE001 - not even status.json could be written: still the failed exit
+        print(f"failed (internal): {type(exc).__name__}: {exc}", file=sys.stderr)
+        return EXIT["failed"]
+    code, state = (st.get("error") or {}).get("code"), st.get("state", "failed")  # another job's: its status as is
+    print(f"{state}{f' ({code})' if code else ''}: {st.get('message', '')}")
+    return EXIT.get(state, 3)
 
 
 def _library(arg: str | None) -> Path:
@@ -262,7 +395,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
     try:
         return run_job(Job(Path(args.video), Path(args.out), args.config, args.roster, args.points, args.calib,
-                           args.device))  # fmt: skip
+                           args.device, args.mode))  # fmt: skip
     except ClipsError as exc:  # ffmpeg's own words; the summary says "failed", a re-run resumes there
         print(f"pba run: {exc}", file=sys.stderr)
         return 1
@@ -390,6 +523,16 @@ def _cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_state(args: argparse.Namespace) -> int:
+    from .config import load_config
+    from .state import write_game_state_from_dir
+
+    cfg = load_config(args.config) if args.config else None
+    path = write_game_state_from_dir(args.dir, cfg)
+    print(f"state: {path.stat().st_size} bytes -> {path}")
+    return 0
+
+
 def _cmd_trends(args: argparse.Namespace) -> int:
     from .config import load_config
     from .report import write_trends
@@ -501,6 +644,14 @@ def _cmd_qc(args: argparse.Namespace) -> int:
     return 0 if report["passed"] else 1
 
 
+def _cmd_package(args: argparse.Namespace) -> int:
+    from .package import package_job
+
+    res = package_job(args.dir, config=args.config)
+    print(f"package: {res['state']} -> {res['package']}")
+    return 0
+
+
 def _cmd_gui(_args: argparse.Namespace) -> int:
     try:
         from .gui.app import main as gui_main
@@ -519,6 +670,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_calibrate(args)
     if args.command == "report":
         return _cmd_report(args)
+    if args.command == "state":
+        return _cmd_state(args)
     if args.command == "clips":
         return _cmd_clips(args)
     if args.command == "share":
@@ -545,6 +698,18 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_app(args)
     if args.command == "doctor":
         return _cmd_doctor(args)
+    if args.command == "ingest":
+        return _cmd_ingest(args)
+    if args.command == "print":
+        return _cmd_print(args)
+    if args.command == "job":
+        return _cmd_job(args)
+    if args.command == "package":
+        return _cmd_package(args)
+    if args.command == "bench":
+        return _cmd_bench(args)
+    if args.command == "eval":
+        return _cmd_eval(args)
     raise NotImplementedError(f"no handler for {args.command!r}")  # every subcommand has one (argparse refuses others)
 
 

@@ -102,9 +102,9 @@ def jobs(tables: dict[str, pd.DataFrame], fps: float, fastest: float = np.inf) -
 
 
 def write_keyframes(video: str, tables: dict[str, pd.DataFrame], out: Path, size, fps: float,
-                    cfg: Config) -> tuple[pd.DataFrame, int, float]:  # fmt: skip
+                    cfg: Config, cache_dir: Path | None = None) -> tuple[pd.DataFrame, int, float]:  # fmt: skip
     """Render the near-side shots' keyframes; returns the technique table with their paths, the number written and the
-    seconds it took."""
+    seconds it took. Uses `cache_dir/<frame>.png` when present (one decode pass with pose, SPEC v2.30)."""
     import cv2
 
     from ..detect.pose import frames_of, open_video
@@ -112,13 +112,26 @@ def write_keyframes(video: str, tables: dict[str, pd.DataFrame], out: Path, size
     started = time.perf_counter()
     todo = jobs(tables, fps, float(cfg.qc.max_player_speed_mps))
     (out / "keyframes").mkdir(parents=True, exist_ok=True)
-    capture, _ = open_video(video, size)
     written = {}
-    for frame, image in frames_of(capture, sorted(todo)):
-        for path, shot_id, kp, lines in todo[frame]:
-            picture = render(image, kp, lines, float(cfg.pose.kp_conf))
-            if cv2.imwrite(str(out / path), picture, [cv2.IMWRITE_JPEG_QUALITY, 90]):
-                written[shot_id] = path
+    missing_frames = []
+    for frame in sorted(todo):
+        cached = (cache_dir / f"{frame}.png") if cache_dir is not None else None
+        if cached is not None and cached.is_file():
+            image = cv2.imdecode(np.fromfile(str(cached), dtype=np.uint8), cv2.IMREAD_COLOR)
+            if image is not None:
+                for path, shot_id, kp, lines in todo[frame]:
+                    picture = render(image, kp, lines, float(cfg.pose.kp_conf))
+                    if cv2.imwrite(str(out / path), picture, [cv2.IMWRITE_JPEG_QUALITY, 90]):
+                        written[shot_id] = path
+                continue
+        missing_frames.append(frame)
+    if missing_frames:
+        capture, _ = open_video(video, size)
+        for frame, image in frames_of(capture, missing_frames):
+            for path, shot_id, kp, lines in todo[frame]:
+                picture = render(image, kp, lines, float(cfg.pose.kp_conf))
+                if cv2.imwrite(str(out / path), picture, [cv2.IMWRITE_JPEG_QUALITY, 90]):
+                    written[shot_id] = path
     tech = tables["technique"]
     hitter = dict(zip(tables["shots"].shot_id, tables["shots"].player_id, strict=True))
     paths = [
